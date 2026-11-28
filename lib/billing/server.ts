@@ -3,6 +3,7 @@ import {createHmac, timingSafeEqual} from "node:crypto";
 import {createAdminClient} from "../../utils/supabase/admin";
 import {OPENROUTER_BASE} from "../core/free-catalog";
 import {getPremiumCatalog} from "../core/model-router";
+import {isCoreAdminId} from "../core/permissions";
 import {offerIds, type Offer} from "./offers";
 
 export function variant(id: Offer) { return process.env["LEMON_VARIANT_" + id.toUpperCase()] || ""; }
@@ -48,24 +49,30 @@ export async function billingMode() {
   }
 }
 
-async function availablePremiumModels() {
-  const key = process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY;
-  if (!key) return [];
-  try {
-    const {data, error} = await createAdminClient().from("nexus_core_limits")
-      .select("paid_enabled").eq("id", true).single();
-    if (error || data?.paid_enabled !== true) return [];
-    return await getPremiumCatalog(process.env.AI_BASE_URL || OPENROUTER_BASE, key);
-  } catch {
-    return [];
-  }
-}
-
-export async function billingAvailability(adminPro = false) {
+export async function billingAvailability(adminId?: string) {
   const mode = await billingMode();
-  const adminModelsEnabled = adminPro && process.env.NEXUS_BILLING_MODE !== "test";
-  const premiumModels = mode === "live" || adminModelsEnabled ? await availablePremiumModels() : [];
-  return {mode, paymentsEnabled: mode === "test" || (mode === "live" && premiumModels.length > 0), premiumModels};
+  const key = process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY;
+  const admin = adminId && isCoreAdminId(adminId) && process.env.NEXUS_BILLING_MODE !== "test" ? adminId : null;
+  const unavailable = {mode, paymentsEnabled: mode === "test", premiumModels: [], budget: undefined};
+  if (!key || (mode !== "live" && !admin)) return unavailable;
+  try {
+    const db = createAdminClient();
+    const [limits, grant] = await Promise.all([
+      db.from("nexus_core_limits").select("paid_enabled,user_budget_microusd").eq("id", true).single(),
+      admin ? db.from("nexus_admin_model_access").select("user_id").eq("user_id", admin).maybeSingle() : null,
+    ]);
+    if (limits.error || !limits.data) return unavailable;
+    const paidEnabled = limits.data.paid_enabled === true;
+    const hasGrant = admin !== null && !grant?.error && grant?.data?.user_id === admin;
+    if (!hasGrant && !paidEnabled) return unavailable;
+    const budget = Number(limits.data.user_budget_microusd);
+    if (!Number.isSafeInteger(budget) || budget <= 0) return unavailable;
+    const premiumModels = await getPremiumCatalog(process.env.AI_BASE_URL || OPENROUTER_BASE, key);
+    return {mode, paymentsEnabled: mode === "live" && paidEnabled && premiumModels.length > 0, premiumModels,
+      budget};
+  } catch {
+    return unavailable;
+  }
 }
 
 export async function checkEnvironment(){

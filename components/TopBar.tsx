@@ -27,6 +27,7 @@ const brandFiles = new Map([
   // These two marks are the light-theme icons from particle.ai and recursive.com.
   ["particle-ai", "particle-ai.png"], ["recursive", "recursive.png"],
 ]);
+const modelPrice = new Intl.NumberFormat("tr-TR", {maximumFractionDigits: 4});
 
 function ModelLogo({ id }: { id: string }) {
   const publisher = id.split("/")[0];
@@ -73,7 +74,7 @@ export function TopBar({
   onMenuToggle,
 }: TopBarProps) {
   const [dropdownOpen, setDropdownOpen] = useState(false);
-  const [filter, setFilter] = useState<"all" | "free" | "vision">("all");
+  const [filter, setFilter] = useState<"all" | "free" | "pro" | "vision">("all");
   const [query, setQuery] = useState("");
   const popRef = useRef<HTMLDivElement>(null);
   const modelButtonRef = useRef<HTMLButtonElement>(null);
@@ -103,10 +104,12 @@ export function TopBar({
   const featuredIds = new Set<string>(FEATURED_PRO_MODELS.map(model => model.id));
   const catalog: ModelInfo[] = [
     ...FEATURED_PRO_MODELS.map(model => ({ ...models.find(entry => entry.id === model.id), ...model, free: false })),
-    ...models.filter(model => !featuredIds.has(model.id)),
+    ...models.filter(model => !featuredIds.has(model.id)).sort((a, b) =>
+      Number(Boolean(b.free)) - Number(Boolean(a.free)) || a.name.localeCompare(b.name, "tr")),
   ];
   const filteredModels = catalog.filter((m) => {
     if (filter === "free" && !m.free) return false;
+    if (filter === "pro" && m.free) return false;
     if (filter === "vision" && !m.vision) return false;
     if (query.trim()) {
       const q = query.toLowerCase();
@@ -188,6 +191,9 @@ export function TopBar({
                 >
                   Ücretsiz
                 </button>
+                <button type="button" className={filter === "pro" ? "active" : ""} aria-pressed={filter === "pro"} onClick={() => setFilter("pro")}>
+                  Pro
+                </button>
                 <button type="button" className={filter === "vision" ? "active" : ""} aria-pressed={filter === "vision"} onClick={() => setFilter("vision")}>
                   Görsel
                 </button>
@@ -220,6 +226,7 @@ export function TopBar({
                           : m.contextLength ? `${Math.round(m.contextLength / 1000)}K bağlam` : m.id}
                         {m.free ? " · Ücretsiz" : hasPro && !available ? " · Şu anda kapalı" : ""}
                       </small>
+                      {m.costPerMillion && <small>{modelPrice.format(m.costPerMillion.input)} $ giriş · {modelPrice.format(m.costPerMillion.output)} $ çıkış / 1M token</small>}
                     </div>
                     <div className="model-option-badges">
                       {!m.free && <span className="model-pro-label">{!available && <Lock size={11} />} Pro</span>}

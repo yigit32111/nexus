@@ -1,4 +1,4 @@
-import {PRO_MODELS} from "../core/plans.ts";
+import {isProChatModel} from "../core/plans.ts";
 import {parsePrice,type CatalogModel} from "../core/model-policy.ts";
 
 const cachePrices = ["input_cache_read", "input_cache_write", "input_cache_write_1h"];
@@ -19,11 +19,12 @@ function tierOutsideContext(tier: unknown): boolean {
     && Object.entries(p).every(([key, value]) => tierPrices.has(key) && parsePrice(value) !== null);
 }
 
-export function premiumCatalog(entries:unknown, allow: readonly string[]=PRO_MODELS): (CatalogModel & {name:string})[] {
+export function premiumCatalog(entries:unknown, allow?: readonly string[]): (CatalogModel & {name:string})[] {
   if(!Array.isArray(entries)) return [];
   return entries.flatMap(m=>{
-    if(!m || !allow.includes(m.id) || m.active===false ||
+    if(!m || typeof m.id !== "string" || !(allow ? allow.includes(m.id) : isProChatModel(m.id)) || m.active===false ||
        !m.architecture?.input_modalities?.includes("text") || !m.architecture?.output_modalities?.includes("text") ||
+       (Array.isArray(m.endpoints) && !m.endpoints.includes("/api/v1/chat/completions")) ||
        !Number.isSafeInteger(m.context_length) || m.context_length<4096) return [];
     const p=m.pricing, prompt=parsePrice(p?.prompt), completion=parsePrice(p?.completion);
     if(prompt===null || completion===null || prompt<=0 || completion<=0) return [];

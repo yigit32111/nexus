@@ -72,6 +72,7 @@ export type ModelInfo = {
   free?: boolean;
   vision?: boolean;
   supportedParameters?: string[];
+  costPerMillion?: {input: number; output: number};
 };
 
 export type CanvasVersion = {

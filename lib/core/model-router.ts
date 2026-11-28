@@ -1,5 +1,5 @@
 import "server-only";
-import {chooseModel,estimateReservation} from "./model-policy";
+import {affordableOutput,chooseModel,estimateReservation} from "./model-policy";
 import {OPENROUTER_BASE,parseFreeCatalog,validProviderBase,type FreeCatalogModel} from "./free-catalog";
 import {premiumCatalog} from "../billing/premium";
 let catalog:{expires:number;models:FreeCatalogModel[];paid:FreeCatalogModel[]}|undefined;
@@ -12,7 +12,7 @@ export async function getFreeCatalog(base:string,key:string){
    if(!r.ok)throw new Error("CORE_CATALOG");
    const payload=await r.json();
    const allow=process.env.NEXUS_PRO_MODELS?.split(",").map(s=>s.trim()).filter(Boolean);
-   catalog={models:parseFreeCatalog(payload),paid:premiumCatalog(payload.data,allow),expires:Date.now()+120000};
+   catalog={models:parseFreeCatalog(payload),paid:premiumCatalog(payload.data,allow?.length ? allow : undefined),expires:Date.now()+120000};
   })().finally(()=>{loading=undefined});
   await loading;
  }
@@ -23,12 +23,15 @@ export async function getPremiumCatalog(base:string,key:string){
  await getFreeCatalog(base,key);
  return catalog?.paid ?? [];
 }
-export async function routeModel(args:{base:string;key:string;requested:string;defaultId:string;query:string;images:number;inputTokens:number;web:boolean;freeOnly?:boolean;exclude?:string}){
+export async function routeModel(args:{base:string;key:string;requested:string;defaultId:string;query:string;images:number;inputTokens:number;maxCompletionTokens:number;budget?:number;web:boolean;freeOnly?:boolean;exclude?:string}){
  if(args.web)throw new Error("CORE_PAID_DISABLED");
  const free=await getFreeCatalog(args.base,args.key);
  const catalog=args.freeOnly===false && args.requested!=="auto" ? [...free,...await getPremiumCatalog(args.base,args.key)] : free;
  const model=chooseModel(catalog.filter(m=>m.id!==args.exclude),args.requested,args.defaultId,args.query,args.images,args.inputTokens);
  if(!model)throw new Error("CORE_MODEL");
- return {model,reserve:estimateReservation(model,args.inputTokens,args.images,false),maxPrice:{prompt:model.prompt*1e6,completion:model.completion*1e6,request:0,image:0}};
+ const maxCompletionTokens = args.budget === undefined ? args.maxCompletionTokens
+   : affordableOutput(model, args.inputTokens, args.maxCompletionTokens, args.budget);
+ if (!maxCompletionTokens) throw new Error("CORE_BUDGET");
+ return {model,maxCompletionTokens,reserve:estimateReservation(model,args.inputTokens,args.images,false,maxCompletionTokens),maxPrice:{prompt:model.prompt*1e6,completion:model.completion*1e6,request:0,image:0}};
 }
 

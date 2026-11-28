@@ -1,0 +1,130 @@
+"use client";
+
+import {useState} from "react";
+import {Check, Pencil, Plus, Trash2, X} from "lucide-react";
+import type {MemoryCategory, Prefs} from "../types/nexus";
+
+type MemorySettingsProps = {
+  prefs: Prefs;
+  onUpdate: (update: (prefs: Prefs) => Prefs) => void;
+  onAdd: (text: string, category: MemoryCategory, approved: boolean) => void;
+};
+
+const modes = [
+  {id: "hybrid", label: "Akıllı", hint: "Onaylı kayıtları kullanır ve sohbetten öneri çıkarır."},
+  {id: "manual", label: "Manuel", hint: "Yalnızca onaylı kayıtları kullanır."},
+  {id: "off", label: "Kapalı", hint: "Hafıza kayıtlarının kullanımını durdurur."},
+] as const;
+const categories: MemoryCategory[] = ["Profil", "Tercih", "Hedef", "Proje", "Diğer"];
+
+export function MemorySettings({prefs, onUpdate, onAdd}: MemorySettingsProps) {
+  const [view, setView] = useState<"saved" | "pending">("saved");
+  const [draft, setDraft] = useState("");
+  const [category, setCategory] = useState<MemoryCategory>("Diğer");
+  const [edit, setEdit] = useState<{id: string; text: string} | null>(null);
+  const savedCount = prefs.memoryItems.filter(item => item.approved).length;
+  const hybrid = prefs.memoryMode === "hybrid";
+  const records = prefs.memoryItems
+    .filter(item => item.approved === (view === "saved"))
+    .sort((a, b) => b.createdAt - a.createdAt);
+
+  function saveEdit() {
+    if (!edit) return;
+    const text = edit.text.trim().replace(/\s+/g, " ");
+    if (!text) return;
+    onUpdate(p => ({...p, memoryItems: p.memoryItems.map(item => item.id === edit.id ? {...item, text} : item)}));
+    setEdit(null);
+  }
+
+  return <div className="memory-settings">
+    <section className="memory-panel" aria-labelledby="memory-mode-title">
+      <h3 id="memory-mode-title">Sohbet hafızası</h3>
+      <p>Onayladığın kayıtlar, ilgili sorularda yanıtları kişiselleştirmek için kullanılır.</p>
+      <div className="memory-mode-group" role="group" aria-label="Hafıza modu">
+        {modes.map(mode => <button key={mode.id} type="button" aria-pressed={prefs.memoryMode === mode.id}
+          onClick={() => onUpdate(p => ({...p, memoryMode: mode.id}))}>
+          <b>{mode.label}</b><span>{mode.hint}</span>
+        </button>)}
+      </div>
+      <details className="memory-options">
+        <summary>Sohbet bağlamı ve öneriler</summary>
+        <label className="memory-toggle">
+          <span><b>Otomatik öneriler</b><small>Akıllı modda sohbetten yeni hafıza önerileri çıkarır.</small></span>
+          <input type="checkbox" checked={hybrid && prefs.autoMemoryExtract} disabled={!hybrid}
+            onChange={e => onUpdate(p => ({...p, autoMemoryExtract: e.target.checked}))}/>
+        </label>
+        <label className="memory-toggle">
+          <span><b>Önceki sohbetleri tara</b><small>Akıllı modda ilgili eski sohbet parçaları modelle paylaşılabilir. Projelerde arama aynı projeyle sınırlıdır.</small></span>
+          <input type="checkbox" checked={hybrid && prefs.historyRecall === true} disabled={!hybrid}
+            onChange={e => onUpdate(p => ({...p, historyRecall: e.target.checked}))}/>
+        </label>
+        <label className="memory-toggle">
+          <span><b>Uzun sohbetleri özetle</b><small>Gerektiğinde açık sohbetin eski mesajlarını kısaltır ve son 12 mesajı korur.</small></span>
+          <input type="checkbox" checked={prefs.smartContext !== false}
+            onChange={e => onUpdate(p => ({...p, smartContext: e.target.checked}))}/>
+        </label>
+      </details>
+    </section>
+
+    <section className="memory-panel" aria-labelledby="memory-records-title">
+      <h3 id="memory-records-title">Hafıza kayıtları</h3>
+      <form className="memory-form" onSubmit={e => {
+        e.preventDefault();
+        if (!draft.trim()) return;
+        onAdd(draft, category, true);
+        setDraft("");
+        setView("saved");
+      }}>
+        <label className="memory-new-text">
+          <span>Yeni kayıt</span>
+          <input value={draft} onChange={e => setDraft(e.target.value)} maxLength={240} placeholder="Örn. Kısa yanıtları tercih ederim." />
+        </label>
+        <label><span>Kategori</span><select value={category}
+          onChange={e => setCategory(e.target.value as MemoryCategory)}>
+          {categories.map(item => <option key={item}>{item}</option>)}
+        </select></label>
+        <button type="submit" className="memory-primary" disabled={!draft.trim()}><Plus size={16}/> Ekle</button>
+      </form>
+      <div className="segmented memory-views" role="group" aria-label="Hafıza kayıtlarını filtrele">
+        <button type="button" className={view === "saved" ? "active" : ""} aria-pressed={view === "saved"}
+          onClick={() => setView("saved")}>Onaylı ({savedCount})</button>
+        <button type="button" className={view === "pending" ? "active" : ""} aria-pressed={view === "pending"}
+          onClick={() => setView("pending")}>Öneriler ({prefs.memoryItems.length - savedCount})</button>
+      </div>
+      {records.length === 0 && <p className="memory-no-records" role="status">
+        {view === "saved" ? "Henüz onaylı kayıt yok." : "Onay bekleyen öneri yok."}
+      </p>}
+      <div className="memory-records">
+        {records.map(item => <article className="memory-entry" key={item.id}>
+          <div className="memory-entry-main">
+            <div><span className="memory-category">{item.category}</span>
+              <span className="memory-date">{new Date(item.createdAt).toLocaleDateString("tr-TR")}</span></div>
+            {edit?.id === item.id ? <input className="memory-edit" aria-label="Kayıt metni" value={edit.text}
+              autoFocus maxLength={240} onChange={e => setEdit({...edit, text: e.target.value})}
+              onKeyDown={e => {
+                if (e.key === "Enter") saveEdit();
+                if (e.key === "Escape") { e.stopPropagation(); setEdit(null); }
+              }}/> : <p>{item.text}</p>}
+          </div>
+          <div className="memory-actions">
+            {edit?.id === item.id ? <>
+              <button type="button" onClick={saveEdit} disabled={!edit.text.trim()}><Check size={14}/> Kaydet</button>
+              <button type="button" onClick={() => setEdit(null)}><X size={14}/> Vazgeç</button>
+            </> : <>
+              {!item.approved && <button type="button" onClick={() => onUpdate(p => ({
+                ...p, memoryItems: p.memoryItems.map(entry => entry.id === item.id ? {...entry, approved: true} : entry),
+              }))}><Check size={14}/> Onayla</button>}
+              <button type="button" onClick={() => setEdit({id: item.id, text: item.text})}><Pencil size={14}/> Düzenle</button>
+              <button type="button" className="memory-remove" onClick={() => onUpdate(p => ({
+                ...p, memoryItems: p.memoryItems.filter(entry => entry.id !== item.id),
+              }))}><Trash2 size={14}/> {item.approved ? "Sil" : "Reddet"}</button>
+            </>}
+          </div>
+        </article>)}
+      </div>
+      {prefs.memoryItems.length > 0 && <button type="button" className="clear-memory-button" onClick={() => {
+        if (window.confirm("Tüm hafıza kayıtları ve öneriler silinsin mi?")) onUpdate(p => ({...p, memoryItems: []}));
+      }}><Trash2 size={14}/> Tüm hafızayı temizle</button>}
+    </section>
+  </div>;
+}

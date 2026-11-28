@@ -32,13 +32,13 @@ export async function GET() {
   const adminPro = isCoreAdminId(user.id);
   const [wallet, billing] = await Promise.all([
     balance(user.id).catch(() => null),
-    billingAvailability(adminPro),
+    billingAvailability(adminPro ? user.id : undefined),
   ]);
   return NextResponse.json({
     model: "auto",
     plan: adminPro || wallet?.pro ? "pro" : wallet ? "free" : null,
     wallet,
-    premiumEnabled: billing.premiumModels.length > 0,
+    premiumEnabled: (adminPro || wallet?.pro === true) && billing.premiumModels.length > 0,
     paymentsEnabled: billing.paymentsEnabled,
     provider,
     isAdmin: adminPro,
