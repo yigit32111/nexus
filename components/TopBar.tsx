@@ -1,21 +1,43 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import {
   Check,
   ChevronDown,
   Download,
   Eye,
+  Lock,
   Menu,
   Moon,
   PanelRight,
   Search,
   SlidersHorizontal,
   Sun,
-  Zap,
 } from "lucide-react";
 import { Gem, ModelInfo } from "../types/nexus";
+import { FEATURED_PRO_MODELS } from "../lib/core/plans";
 import { renderGemIcon } from "./Sidebar";
+
+const brandFiles = new Map([
+  ["anthropic", "claude-color.svg"], ["openai", "openai.svg"], ["google", "gemini-color.svg"],
+  ["nvidia", "nvidia-color.svg"], ["baidu", "baidu-color.svg"], ["liquid", "liquid.svg"],
+  ["qwen", "qwen-color.svg"], ["deepseek", "deepseek-color.svg"], ["meta-llama", "meta-color.svg"],
+  ["mistralai", "mistral-color.svg"],
+  // These two marks are the light-theme icons from particle.ai and recursive.com.
+  ["particle-ai", "particle-ai.png"], ["recursive", "recursive.png"],
+]);
+
+function ModelLogo({ id }: { id: string }) {
+  const publisher = id.split("/")[0];
+  const file = brandFiles.get(publisher);
+  const logo = id === "auto" ? "/icon.svg" : file ? `/model-brands/${file}` : null;
+  return (
+    <span className="model-brand" aria-hidden="true">
+      {logo ? <Image src={logo} alt="" width={16} height={16} unoptimized /> : publisher[0]?.toUpperCase()}
+    </span>
+  );
+}
 
 type TopBarProps = {
   chatTitle: string;
@@ -23,6 +45,7 @@ type TopBarProps = {
   provider: string;
   selectedModelId: string;
   models: ModelInfo[];
+  hasPro: boolean;
   onSelectModel: (modelId: string) => void;
   theme: "dark" | "light";
   onToggleTheme: () => void;
@@ -39,6 +62,7 @@ export function TopBar({
   provider,
   selectedModelId,
   models,
+  hasPro,
   onSelectModel,
   theme,
   onToggleTheme,
@@ -75,7 +99,13 @@ export function TopBar({
   const currentModel = models.find((m) => m.id === selectedModelId);
   const displayModelName = selectedModelId==="auto"?"NEXUS Auto":currentModel?.name || selectedModelId || `${provider} Varsayılan`;
 
-  const filteredModels = models.filter((m) => {
+  const availableIds = new Set(models.map(model => model.id));
+  const featuredIds = new Set<string>(FEATURED_PRO_MODELS.map(model => model.id));
+  const catalog: ModelInfo[] = [
+    ...FEATURED_PRO_MODELS.map(model => ({ ...models.find(entry => entry.id === model.id), ...model, free: false })),
+    ...models.filter(model => !featuredIds.has(model.id)),
+  ];
+  const filteredModels = catalog.filter((m) => {
     if (filter === "free" && !m.free) return false;
     if (filter === "vision" && !m.vision) return false;
     if (query.trim()) {
@@ -123,7 +153,7 @@ export function TopBar({
             aria-expanded={dropdownOpen}
             aria-controls={dropdownOpen ? "nexus-model-picker" : undefined}
           >
-            <Zap size={13} />
+            <ModelLogo id={selectedModelId || "auto"} />
             <span>{displayModelName}</span>
             <ChevronDown size={13} />
           </button>
@@ -145,55 +175,54 @@ export function TopBar({
                 <button
                   type="button"
                   className={filter === "all" ? "active" : ""}
+                  aria-pressed={filter === "all"}
                   onClick={() => setFilter("all")}
                 >
-                  Tümü ({models.length})
+                  Tümü
                 </button>
                 <button
                   type="button"
                   className={filter === "free" ? "active" : ""}
+                  aria-pressed={filter === "free"}
                   onClick={() => setFilter("free")}
                 >
                   Ücretsiz
                 </button>
-                <button
-                  type="button"
-                  className={filter === "vision" ? "active" : ""}
-                  onClick={() => setFilter("vision")}
-                >
+                <button type="button" className={filter === "vision" ? "active" : ""} aria-pressed={filter === "vision"} onClick={() => setFilter("vision")}>
                   Görsel
                 </button>
               </div>
 
               <div className="model-popover-list">
-                <button
-                  type="button"
-                  className={`model-option ${selectedModelId === "" ? "selected" : ""}`}
-                  onClick={() => chooseModel("")}
-                >
-                  <div>
-                    <b>NEXUS Auto (varsayılan)</b>
-                    <small>Uygun ücretsiz modeli sunucu seçer</small>
-                  </div>
-                  {selectedModelId === "" && <Check size={14} />}
+                <button type="button" className={`model-option ${selectedModelId === "auto" ? "selected" : ""}`} onClick={() => chooseModel("auto")}>
+                  <ModelLogo id="auto" />
+                  <div className="model-option-text"><b>NEXUS Auto</b><small>Uygun ücretsiz modeli seçer</small></div>
+                  {selectedModelId === "auto" && <Check size={14} />}
                 </button>
 
-                <button type="button" className={`model-option ${selectedModelId==="auto"?"selected":""}`} onClick={() => chooseModel("auto")}><div><b>NEXUS Auto</b><small>Ücretsiz uygun modeli sunucu seçer</small></div>{selectedModelId==="auto"&&<Check size={14}/>}</button>
-                {filteredModels.map((m) => (
+                {filteredModels.map((m) => {
+                  const available = availableIds.has(m.id) && (m.free || hasPro);
+                  return (
                   <button
                     key={m.id}
                     type="button"
                     className={`model-option ${selectedModelId === m.id ? "selected" : ""}`}
+                    disabled={!available}
+                    aria-pressed={selectedModelId === m.id}
                     onClick={() => chooseModel(m.id)}
                   >
-                    <div>
+                    <ModelLogo id={m.id} />
+                    <div className="model-option-text">
                       <b>{m.name}</b>
                       <small>
-                        {m.contextLength ? `${Math.round(m.contextLength / 1024)}K bağlam` : m.id}
-                        {m.free ? " · Ücretsiz" : ""}
+                        {m.description && featuredIds.has(m.id)
+                          ? m.description
+                          : m.contextLength ? `${Math.round(m.contextLength / 1000)}K bağlam` : m.id}
+                        {m.free ? " · Ücretsiz" : hasPro && !available ? " · Şu anda kapalı" : ""}
                       </small>
                     </div>
                     <div className="model-option-badges">
+                      {!m.free && <span className="model-pro-label">{!available && <Lock size={11} />} Pro</span>}
                       {m.vision && (
                         <span title="Görsel analizi destekler">
                           <Eye size={13} />
@@ -202,7 +231,8 @@ export function TopBar({
                       {selectedModelId === m.id && <Check size={14} />}
                     </div>
                   </button>
-                ))}
+                  );
+                })}
 
                 {filteredModels.length === 0 && (
                   <div className="model-popover-empty">Eşleşen model bulunamadı.</div>

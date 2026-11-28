@@ -1,6 +1,24 @@
 import {PRO_MODELS} from "../core/plans.ts";
 import {parsePrice,type CatalogModel} from "../core/model-policy.ts";
 
+const cachePrices = ["input_cache_read", "input_cache_write", "input_cache_write_1h"];
+const basePrices = new Set(["prompt", "completion", "web_search", "overrides", ...cachePrices]);
+const tierPrices = new Set(["min_prompt_tokens", "prompt", "completion", ...cachePrices]);
+
+function inputCeiling(pricing: Record<string, unknown>, prompt: number): number | null {
+  const prices = cachePrices.map(key => pricing[key] == null ? 0 : parsePrice(pricing[key]));
+  if (prices.some(value => value === null || value > 2 * prompt)) return null;
+  return Math.max(prompt, ...prices.map(value => value ?? 0));
+}
+
+function tierOutsideContext(tier: unknown): boolean {
+  if (!tier || typeof tier !== "object" || Array.isArray(tier)) return false;
+  const p = tier as Record<string, unknown>;
+  return typeof p.min_prompt_tokens === "number" && Number.isSafeInteger(p.min_prompt_tokens)
+    && p.min_prompt_tokens >= 100_000
+    && Object.entries(p).every(([key, value]) => tierPrices.has(key) && parsePrice(value) !== null);
+}
+
 export function premiumCatalog(entries:unknown, allow: readonly string[]=PRO_MODELS): (CatalogModel & {name:string})[] {
   if(!Array.isArray(entries)) return [];
   return entries.flatMap(m=>{
@@ -9,8 +27,12 @@ export function premiumCatalog(entries:unknown, allow: readonly string[]=PRO_MOD
        !Number.isSafeInteger(m.context_length) || m.context_length<4096) return [];
     const p=m.pricing, prompt=parsePrice(p?.prompt), completion=parsePrice(p?.completion);
     if(prompt===null || completion===null || prompt<=0 || completion<=0) return [];
-    if(Object.entries(p).some(([k,v])=>!["prompt","completion","input_cache_read","input_cache_write"].includes(k)&&parsePrice(v)!==0)) return [];
-    if(["input_cache_read","input_cache_write"].some(k=>p[k]!=null && (parsePrice(p[k])??Infinity)>prompt)) return [];
-    return [{id:m.id,name:String(m.name||m.id),context:m.context_length,vision:false,prompt,completion,request:0,image:0,supported:Array.isArray(m.supported_parameters)?m.supported_parameters:[]}];
+    if(Object.entries(p).some(([key,value])=>!basePrices.has(key)&&parsePrice(value)!==0)) return [];
+    // Chat completions never send web tools or cache settings. Billable requests are capped below these tiers.
+    if (p.web_search != null && parsePrice(p.web_search) === null) return [];
+    if (p.overrides != null && (!Array.isArray(p.overrides) || !p.overrides.every(tierOutsideContext))) return [];
+    const cachedInputCeiling = inputCeiling(p, prompt);
+    if (cachedInputCeiling === null || (m.expiration_date != null && !(Date.parse(m.expiration_date) > Date.now()))) return [];
+    return [{id:m.id,name:String(m.name||m.id),context:m.context_length,vision:false,prompt,completion,request:0,image:0,cachedInputCeiling,supported:Array.isArray(m.supported_parameters)?m.supported_parameters:[]}];
   });
 }

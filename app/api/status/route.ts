@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "../../../utils/supabase/server";
 import { validProviderBase,OPENROUTER_BASE } from "../../../lib/core/free-catalog";
-import {balance,configured} from "../../../lib/billing/server";
+import {balance,billingAvailability} from "../../../lib/billing/server";
 import { isCoreAdminId } from "../../../lib/core/permissions";
 
 export const runtime = "nodejs";
@@ -29,15 +29,19 @@ export async function GET() {
     ? "OPENAI"
     : "CUSTOM AI";
 
-  const wallet=await balance(user.id);
+  const adminPro = isCoreAdminId(user.id);
+  const [wallet, billing] = await Promise.all([
+    balance(user.id).catch(() => null),
+    billingAvailability(adminPro),
+  ]);
   return NextResponse.json({
     model: "auto",
-    plan:wallet.pro?"pro":"free",
+    plan: adminPro || wallet?.pro ? "pro" : wallet ? "free" : null,
     wallet,
-    premiumEnabled:configured() && process.env.NEXUS_BILLING_MODE==="live",
-    paymentsEnabled:configured(),
+    premiumEnabled: billing.premiumModels.length > 0,
+    paymentsEnabled: billing.paymentsEnabled,
     provider,
-    isAdmin: isCoreAdminId(user.id),
+    isAdmin: adminPro,
     accountId: user.id,
     configured: Boolean((process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY)
       && validProviderBase(process.env.AI_BASE_URL||OPENROUTER_BASE)),

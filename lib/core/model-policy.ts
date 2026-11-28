@@ -1,5 +1,5 @@
 import {modelPriority} from "./plans.ts";
-export type CatalogModel = {id:string; context:number; vision:boolean; prompt:number; completion:number; request:number; image:number; supported:string[]};
+export type CatalogModel = {id:string; context:number; vision:boolean; prompt:number; completion:number; request:number; image:number; supported:string[]; cachedInputCeiling?:number};
 export function isFreeModel(m: CatalogModel) {
   return m.prompt === 0 && m.completion === 0 && m.request === 0 && m.image === 0;
 }
@@ -20,7 +20,7 @@ export function chooseModel(models:CatalogModel[],requested:string,defaultId:str
   return free.sort((a,b)=>score(b)-score(a)||a.id.localeCompare(b.id))[0];
 }
 export function estimateReservation(m:CatalogModel,inputTokens:number,images:number,web:boolean){
-  const total=m.prompt*inputTokens+m.completion*4096+m.request+m.image*images+(web?0.05:0);
+  const total=(m.cachedInputCeiling ?? m.prompt)*inputTokens+m.completion*4096+m.request+m.image*images+(web?0.05:0);
   return Math.ceil(total*1.25*1e6);
 }
 export function parsePrice(v:unknown):number|null{

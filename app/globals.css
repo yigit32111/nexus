@@ -804,6 +804,28 @@ button, input, textarea, select { font-family: inherit !important; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.model-brand {
+  display: inline-grid;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  background: #f7f8fa;
+  color: #313b57;
+  font-size: 11px;
+  font-weight: 700;
+}
+.model-brand img {
+  object-fit: contain;
+}
+.model-switcher-btn .model-brand {
+  flex-basis: 21px;
+  width: 21px;
+  height: 21px;
+  border-radius: 6px;
+}
 .model-popover {
   position: absolute;
   top: calc(100% + 8px);
@@ -864,9 +886,17 @@ button, input, textarea, select { font-family: inherit !important; }
   border-radius: 8px;
   text-align: left;
 }
-.model-option:hover,
+.model-option:not(:disabled):hover,
 .model-option.selected {
   background: var(--panel-2);
+}
+.model-option:disabled {
+  cursor: default;
+}
+.model-option-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .model-option b {
   display: block;
@@ -884,6 +914,16 @@ button, input, textarea, select { font-family: inherit !important; }
   align-items: center;
   gap: 6px;
   color: var(--accent);
+}
+.model-option-badges .model-pro-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 3px 5px;
+  color: var(--muted);
+  font-size: 10px;
 }
 .model-popover-empty {
   padding: 20px;

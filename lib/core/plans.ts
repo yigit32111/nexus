@@ -1,4 +1,11 @@
-export const PRO_MODELS = Object.freeze(["openai/gpt-5.6-luna","anthropic/claude-haiku-5.5"] as const);
+export const FEATURED_PRO_MODELS = [
+  { id: "anthropic/claude-haiku-5.5", name: "Claude Haiku 5.5", description: "Hızlı yanıt ve özet" },
+  { id: "anthropic/claude-sonnet-5.5", name: "Claude Sonnet 5.5", description: "Kod, yazı ve günlük analiz" },
+  { id: "anthropic/claude-opus-5.5", name: "Claude Opus 5.5", description: "Karmaşık işler ve ayrıntılı analiz" },
+  { id: "openai/gpt-5.6-luna", name: "GPT-5.6 Luna", description: "Hızlı genel amaçlı sohbet" },
+] as const;
+
+export const PRO_MODELS: readonly string[] = Object.freeze(FEATURED_PRO_MODELS.map(model => model.id));
 export const FREE_MODELS = Object.freeze({
  chat:"baidu/ernie-5.5-flash-preview:free",
  reasoning:"nvidia/nemotron-3-ultra-550b-a55b:free",

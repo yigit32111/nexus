@@ -286,7 +286,8 @@ export default function Home() {
         setProvider(String(s.provider || "AI"));
         setConfigured(Boolean(s.configured));
         setAdminAccountId(s.isAdmin === true ? String(s.accountId || "") : "");
-        setPlanStatus(typeof s.accountId === "string" ? {accountId:s.accountId,plan:s.plan==="pro"?"pro":"free"} : null);
+        setPlanStatus(typeof s.accountId === "string" && (s.plan === "pro" || s.plan === "free")
+          ? {accountId: s.accountId, plan: s.plan} : null);
         if (!hydrated.model && s.model) setPrefs((p) => ({ ...p, model: String(s.model) }));
       }
       if (modelResponse?.ok) {
@@ -961,6 +962,7 @@ export default function Home() {
             provider={provider}
             selectedModelId={effectiveModelId}
             models={models}
+            hasPro={planStatus?.accountId === userId && planStatus?.plan === "pro"}
             onSelectModel={(modelId) => setPrefs((p) => ({ ...p, model: modelId }))}
             theme={prefs.theme}
             onToggleTheme={() =>
