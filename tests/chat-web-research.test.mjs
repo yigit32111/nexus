@@ -33,7 +33,19 @@ test("unlisted teams and current news trigger topic-specific research without an
   assert.equal(ask("Samsunspor'un güncel kadrosu")?.topic, "squad");
   assert.equal(ask("Trabzonspor transfer haberleri")?.topic, "transfer");
   assert.equal(ask("İzmir'de bugün ne oldu?")?.topic, "news");
+  assert.equal(ask("Türkiye hakkında güncel haberler")?.topic, "news");
   assert.equal(ask("Bu dizinin oyuncu kadrosu üzerine bir hikâye yaz."), null);
+});
+
+test("time words and casual personal news do not trigger external research", () => {
+  for (const content of [
+    "Bugün çok üzgünüm.",
+    "Dün arkadaşımla konuşamadım.",
+    "Bugün sana iyi bir haberim var.",
+    "Güncel notlarımı düzenlememe yardım et.",
+  ]) {
+    assert.equal(chatResearchRequest([{ role: "user", content }]), null);
+  }
 });
 
 test("topic search accepts an approved publisher from the news index and rejects lookalikes", async () => {

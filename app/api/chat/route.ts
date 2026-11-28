@@ -13,7 +13,7 @@ import { writeUsageLog } from "../../../utils/supabase/admin";
 import { estimateTokens } from "../../../lib/nexus-utils";
 import { thinkingProfile, retryAfterSeconds } from "../../../lib/core/chat-profiles";
 import { routeModel } from "../../../lib/core/model-router";
-import {balance} from "../../../lib/billing/server";
+import {balance,billingAvailability} from "../../../lib/billing/server";
 import {createAdminClient} from "../../../utils/supabase/admin";
 import { reserveRequest, reportedCost } from "../../../lib/core/budget";
 import {relevantMemory,summarizeHistory,recallChats} from "../../../lib/workspace/intelligence";
@@ -334,9 +334,15 @@ export async function POST(req: NextRequest) {
     // Core routing uses server-verified provider metadata.
 
     const paidChoice = !comparison && model !== "auto" && !model.endsWith(":free");
-    const wallet = paidChoice || pdfs.length ? await balance(user.id) : null;
-    if (paidChoice && !wallet?.pro) return fail("Bu model için etkin Pro üyeliği gerekir.",403);
-    if (paidChoice && process.env.NEXUS_BILLING_MODE !== "live") return fail("Test ortamında ücretli model çağrıları kapalı.",403);
+    const wallet = paidChoice || pdfs.length ? await balance(user.id).catch(() => null) : null;
+    if (paidChoice) {
+      if (!wallet) return fail("Üyelik şu anda doğrulanamıyor. Auto ile devam edebilirsin.", 503);
+      if (!wallet.pro) return fail("Bu model için etkin Pro üyeliği gerekir.", 403);
+      const {premiumModels} = await billingAvailability();
+      if (!premiumModels.some(candidate => candidate.id === model)) {
+        return fail("Bu ücretli model şu anda kullanılamıyor. Auto ile devam edebilirsin.", 503);
+      }
+    }
     const wantStream = body.stream !== false && !paidChoice;
     const requestId = crypto.randomUUID();
     async function settle(cost:number){

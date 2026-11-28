@@ -1,6 +1,8 @@
 import "server-only";
 import {createHmac, timingSafeEqual} from "node:crypto";
 import {createAdminClient} from "../../utils/supabase/admin";
+import {OPENROUTER_BASE} from "../core/free-catalog";
+import {getPremiumCatalog} from "../core/model-router";
 import {offerIds, type Offer} from "./offers";
 
 export function variant(id: Offer) { return process.env["LEMON_VARIANT_" + id.toUpperCase()] || ""; }
@@ -28,10 +30,41 @@ export async function lemon(path: string, body?: object) {
 }
 export async function balance(user: string) {
   if (!configured()) return {pro:false, monthly:0, extra:0, pending:0};
-  await checkEnvironment();
+  if (!(await billingMode())) throw new Error("Billing environment mismatch");
   const {data,error} = await createAdminClient().rpc("nexus_billing_balance",{p_user:user});
-  if (error) throw new Error("BILLING_DATABASE");
+  if (error || !data) throw new Error("BILLING_DATABASE");
   return data as {pro:boolean; monthly:number; extra:number; pending:number};
+}
+
+export async function billingMode() {
+  const mode = process.env.NEXUS_BILLING_MODE;
+  if ((mode !== "test" && mode !== "live") || !configured()) return null;
+  try {
+    const {data, error} = await createAdminClient().from("nexus_billing_environment")
+      .select("mode").eq("id", true).maybeSingle();
+    return !error && (!data || data.mode === mode) ? mode : null;
+  } catch {
+    return null;
+  }
+}
+
+async function availablePremiumModels() {
+  const key = process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY;
+  if (!key) return [];
+  try {
+    const {data, error} = await createAdminClient().from("nexus_core_limits")
+      .select("paid_enabled").eq("id", true).single();
+    if (error || data?.paid_enabled !== true) return [];
+    return await getPremiumCatalog(process.env.AI_BASE_URL || OPENROUTER_BASE, key);
+  } catch {
+    return [];
+  }
+}
+
+export async function billingAvailability() {
+  const mode = await billingMode();
+  const premiumModels = mode === "live" ? await availablePremiumModels() : [];
+  return {mode, paymentsEnabled: mode === "test" || premiumModels.length > 0, premiumModels};
 }
 
 export async function checkEnvironment(){

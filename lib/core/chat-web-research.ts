@@ -12,7 +12,8 @@ const SPORTS_MATCH = /\b(?:mac(?:i|in|inda|inin|lar|lari)?|karsilasma\w*|fikstur
 const SCORE_IN_TITLE = /(?<![\d.-])\d{1,2}\s*[-–]\s*\d{1,2}(?![\d.-])/u;
 const SPORTS_SQUAD = /\b(?:kadro\w*|futbolcu\w*)\b/u;
 const SPORTS_TRANSFER = /\btransfer\w*\b/u;
-const NEWS_REQUEST = /\b(?:son dakika|son durum|haber\w*|guncel|bugun|dun|ne oldu)\b/u;
+const NEWS_REQUEST = /\b(?:son dakika|son durum|haberler\w*|guncel (?:haber|bilgi|gelisme|fiyat)\w*)\b/u;
+const RECENT_EVENT_QUESTION = /\b(?:bugun|dun)\b.*\bne oldu[?!.\s]*$/u;
 const REQUEST_WORDS = new Set([
   "bana", "bilgi", "ver", "ara", "araştır", "arastir", "bul", "kontrol", "doğrula", "dogrula",
   "et", "hakkında", "hakkinda", "lütfen", "lutfen", "internette", "internetten",
@@ -56,7 +57,7 @@ function topicFor(intent: string): ResearchTopic {
     if (SPORTS_TRANSFER.test(intent)) return "transfer";
     if (SPORTS_SQUAD.test(intent)) return "squad";
   }
-  return NEWS_REQUEST.test(intent) ? "news" : "general";
+  return NEWS_REQUEST.test(intent) || RECENT_EVENT_QUESTION.test(intent) ? "news" : "general";
 }
 
 export function chatResearchRequest(turns: readonly ChatTurn[]): { query: string; topic: ResearchTopic } | null {
