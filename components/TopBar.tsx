@@ -20,16 +20,18 @@ import { FEATURED_PRO_MODELS } from "../lib/core/plans";
 import { renderGemIcon } from "./Sidebar";
 
 const brandFiles = new Map([
-  ["anthropic", "claude-color"], ["openai", "openai"], ["google", "gemini-color"],
-  ["nvidia", "nvidia-color"], ["baidu", "baidu-color"], ["liquid", "liquid"],
-  ["qwen", "qwen-color"], ["deepseek", "deepseek-color"], ["meta-llama", "meta-color"],
-  ["mistralai", "mistral-color"],
+  ["anthropic", "claude-color.svg"], ["openai", "openai.svg"], ["google", "gemini-color.svg"],
+  ["nvidia", "nvidia-color.svg"], ["baidu", "baidu-color.svg"], ["liquid", "liquid.svg"],
+  ["qwen", "qwen-color.svg"], ["deepseek", "deepseek-color.svg"], ["meta-llama", "meta-color.svg"],
+  ["mistralai", "mistral-color.svg"],
+  // These two marks are the light-theme icons from particle.ai and recursive.com.
+  ["particle-ai", "particle-ai.png"], ["recursive", "recursive.png"],
 ]);
 
 function ModelLogo({ id }: { id: string }) {
   const publisher = id.split("/")[0];
   const file = brandFiles.get(publisher);
-  const logo = id === "auto" ? "/icon.svg" : file ? `/model-brands/${file}.svg` : null;
+  const logo = id === "auto" ? "/icon.svg" : file ? `/model-brands/${file}` : null;
   return (
     <span className="model-brand" aria-hidden="true">
       {logo ? <Image src={logo} alt="" width={16} height={16} unoptimized /> : publisher[0]?.toUpperCase()}
