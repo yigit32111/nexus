@@ -119,6 +119,16 @@ try {
     await search.waitFor();
     const bounds = await page.locator("#nexus-model-picker").boundingBox();
     assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width);
+    const options = page.locator(".model-option");
+    assert.match(await options.nth(0).innerText(), /NEXUS Auto/);
+    assert.match(await options.nth(1).innerText(), /Claude Haiku 5.5/);
+    const haiku = page.getByRole("button", {name:/Claude Haiku 5.5/});
+    assert.equal(await haiku.isDisabled(), true);
+    assert.equal(await haiku.locator("img").getAttribute("src"), "/model-brands/claude-color.svg");
+    await search.fill("opus");
+    assert.equal(await haiku.count(), 0);
+    assert.equal(await page.getByRole("button", {name:/Claude Opus 5.5/}).count(), 1);
+    await search.clear();
     await search.press("Escape");
     assert.equal(await modelPicker.getAttribute("aria-expanded"), "false");
     assert.equal(await modelPicker.evaluate(element => element === document.activeElement), true);

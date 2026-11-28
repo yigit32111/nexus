@@ -14,6 +14,7 @@ import { estimateTokens } from "../../../lib/nexus-utils";
 import { thinkingProfile, retryAfterSeconds } from "../../../lib/core/chat-profiles";
 import { routeModel } from "../../../lib/core/model-router";
 import {balance,billingAvailability} from "../../../lib/billing/server";
+import {isCoreAdminId} from "../../../lib/core/permissions";
 import {createAdminClient} from "../../../utils/supabase/admin";
 import { reserveRequest, reportedCost } from "../../../lib/core/budget";
 import {relevantMemory,summarizeHistory,recallChats} from "../../../lib/workspace/intelligence";
@@ -334,11 +335,13 @@ export async function POST(req: NextRequest) {
     // Core routing uses server-verified provider metadata.
 
     const paidChoice = !comparison && model !== "auto" && !model.endsWith(":free");
-    const wallet = paidChoice || pdfs.length ? await balance(user.id).catch(() => null) : null;
+    const adminPro = isCoreAdminId(user.id);
+    const wallet = paidChoice || (!adminPro && pdfs.length) ? await balance(user.id).catch(() => null) : null;
+    const complimentary = adminPro && !wallet?.pro;
     if (paidChoice) {
-      if (!wallet) return fail("Üyelik şu anda doğrulanamıyor. Auto ile devam edebilirsin.", 503);
-      if (!wallet.pro) return fail("Bu model için etkin Pro üyeliği gerekir.", 403);
-      const {premiumModels} = await billingAvailability();
+      if (!adminPro && !wallet) return fail("Üyelik şu anda doğrulanamıyor. Auto ile devam edebilirsin.", 503);
+      if (!adminPro && !wallet?.pro) return fail("Bu model için etkin Pro üyeliği gerekir.", 403);
+      const {premiumModels} = await billingAvailability(adminPro);
       if (!premiumModels.some(candidate => candidate.id === model)) {
         return fail("Bu ücretli model şu anda kullanılamıyor. Auto ile devam edebilirsin.", 503);
       }
@@ -358,7 +361,7 @@ export async function POST(req: NextRequest) {
     }
     const imageAllowance = imageParts.length * 8192;
     const pdfContext = selectPdfContext(pdfs, latestUserQuery,
-      Buffer.byteLength(serializedText()) + imageAllowance, wallet?.pro ? "pro":"free");
+      Buffer.byteLength(serializedText()) + imageAllowance, adminPro || wallet?.pro ? "pro":"free");
     if (pdfContext.overBudget) {
       return fail("Sohbet geçmişi ve ekler giriş sınırını aşıyor. Daha kısa bir sohbet veya daha az ek kullan.", 413);
     }
@@ -402,13 +405,13 @@ export async function POST(req: NextRequest) {
     };
     const signal = AbortSignal.any([req.signal, AbortSignal.timeout(120000)]);
     async function complete(route: NonNullable<typeof first>) {
-      if (paidChoice) {
+      if (paidChoice && !complimentary) {
         const {data,error}=await createAdminClient().rpc("nexus_billing_reserve",{
           p_user:user!.id,p_request:requestId,p_model:route.model.id,p_amount:route.reserve,p_extra:body.useExtra===true,
         });
         if(error) throw error;
         if(!data) return null;
-      } else if (!(await reserveRequest(user!.id, "chat", 0))) return null;
+      } else if (!(await reserveRequest(user!.id, "chat", paidChoice ? route.reserve : 0))) return null;
       effectiveModel = route.model.id;
       return fetchUntilHeaders(attemptSignal => fetch(`${base}/chat/completions`, {
         method: "POST",
@@ -429,7 +432,7 @@ export async function POST(req: NextRequest) {
     }
 
     let response = await complete(first);
-    if (!response && paidChoice) return fail("Bu istek için Pro bakiyesi yetersiz veya kullanım limitine ulaşıldı. Auto ile devam edebilirsin.",402);
+    if (!response && paidChoice && !complimentary) return fail("Bu istek için Pro bakiyesi yetersiz veya kullanım limitine ulaşıldı. Auto ile devam edebilirsin.",402);
     if (!response) return fail("Günlük kota doldu veya ücretli özellik kapalı.", 429);
     if (automatic && !comparison && !useWebSearch) {
       response = await retryCompletion(response, signal, async () => {
@@ -439,7 +442,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (!response.ok) {
-      if(paidChoice && response.status>=400 && response.status<500) await settle(0);
+      if(paidChoice && !complimentary && response.status>=400 && response.status<500) await settle(0);
       await response.body?.cancel().catch(() => {});
       if (response.status === 429) {
         const wait = retryAfterSeconds(response.headers.get("retry-after"));
@@ -563,7 +566,7 @@ export async function POST(req: NextRequest) {
     }
 
     const payload = await response.json().catch(() => ({}));
-    if(paidChoice){
+    if(paidChoice && !complimentary){
       const cost=reportedCost(payload?.usage);
       if(cost !== undefined) await settle(cost);
     }

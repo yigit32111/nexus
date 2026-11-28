@@ -962,6 +962,7 @@ export default function Home() {
             provider={provider}
             selectedModelId={effectiveModelId}
             models={models}
+            hasPro={planStatus?.accountId === userId && planStatus?.plan === "pro"}
             onSelectModel={(modelId) => setPrefs((p) => ({ ...p, model: modelId }))}
             theme={prefs.theme}
             onToggleTheme={() =>

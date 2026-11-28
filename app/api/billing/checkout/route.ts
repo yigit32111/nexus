@@ -2,6 +2,7 @@ import {createClient} from "../../../../utils/supabase/server";
 import {createAdminClient} from "../../../../utils/supabase/admin";
 import {billingAvailability, billingMode, balance, lemon, signature, variant, checkEnvironment} from "../../../../lib/billing/server";
 import {offers, offerIds, type Offer} from "../../../../lib/billing/offers";
+import {isCoreAdminId} from "../../../../lib/core/permissions";
 
 export async function POST(req:Request) {
   const site=new URL(process.env.NEXT_PUBLIC_APP_URL || req.url).origin;
@@ -10,6 +11,9 @@ export async function POST(req:Request) {
   if (!user) return Response.json({error:"Önce hesabına giriş yap."},{status:401});
   const action = new URL(req.url).searchParams.get("offer") as Offer | "portal";
   if (action !== "portal" && !offerIds.includes(action)) return new Response(null,{status:400});
+  if (action !== "portal" && action !== "extra" && isCoreAdminId(user.id)) {
+    return Response.json({error:"Yönetici hesabında Pro erişimi etkin."},{status:409});
+  }
   try {
     const mode = action === "portal" ? await billingMode() : await billingAvailability().then(
       billing => billing.paymentsEnabled ? billing.mode : null,

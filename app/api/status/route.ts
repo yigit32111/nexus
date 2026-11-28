@@ -29,18 +29,19 @@ export async function GET() {
     ? "OPENAI"
     : "CUSTOM AI";
 
+  const adminPro = isCoreAdminId(user.id);
   const [wallet, billing] = await Promise.all([
     balance(user.id).catch(() => null),
-    billingAvailability(),
+    billingAvailability(adminPro),
   ]);
   return NextResponse.json({
     model: "auto",
-    plan:wallet ? (wallet.pro ? "pro" : "free") : null,
+    plan: adminPro || wallet?.pro ? "pro" : wallet ? "free" : null,
     wallet,
     premiumEnabled: billing.premiumModels.length > 0,
     paymentsEnabled: billing.paymentsEnabled,
     provider,
-    isAdmin: isCoreAdminId(user.id),
+    isAdmin: adminPro,
     accountId: user.id,
     configured: Boolean((process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY)
       && validProviderBase(process.env.AI_BASE_URL||OPENROUTER_BASE)),

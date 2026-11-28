@@ -61,10 +61,11 @@ async function availablePremiumModels() {
   }
 }
 
-export async function billingAvailability() {
+export async function billingAvailability(adminPro = false) {
   const mode = await billingMode();
-  const premiumModels = mode === "live" ? await availablePremiumModels() : [];
-  return {mode, paymentsEnabled: mode === "test" || premiumModels.length > 0, premiumModels};
+  const adminModelsEnabled = adminPro && process.env.NEXUS_BILLING_MODE !== "test";
+  const premiumModels = mode === "live" || adminModelsEnabled ? await availablePremiumModels() : [];
+  return {mode, paymentsEnabled: mode === "test" || (mode === "live" && premiumModels.length > 0), premiumModels};
 }
 
 export async function checkEnvironment(){
