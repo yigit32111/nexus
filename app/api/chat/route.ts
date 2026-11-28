@@ -338,13 +338,15 @@ export async function POST(req: NextRequest) {
     const adminPro = isCoreAdminId(user.id);
     const wallet = paidChoice || (!adminPro && pdfs.length) ? await balance(user.id).catch(() => null) : null;
     const complimentary = adminPro && !wallet?.pro;
+    let paidBudget: number | undefined;
     if (paidChoice) {
       if (!adminPro && !wallet) return fail("Üyelik şu anda doğrulanamıyor. Auto ile devam edebilirsin.", 503);
       if (!adminPro && !wallet?.pro) return fail("Bu model için etkin Pro üyeliği gerekir.", 403);
-      const {premiumModels} = await billingAvailability(adminPro);
-      if (!premiumModels.some(candidate => candidate.id === model)) {
+      const {premiumModels, budget} = await billingAvailability(adminPro ? user.id : undefined);
+      if (!budget || !premiumModels.some(candidate => candidate.id === model)) {
         return fail("Bu ücretli model şu anda kullanılamıyor. Auto ile devam edebilirsin.", 503);
       }
+      paidBudget = budget;
     }
     const wantStream = body.stream !== false && !paidChoice;
     const requestId = crypto.randomUUID();
@@ -389,11 +391,15 @@ export async function POST(req: NextRequest) {
       query: latestUserQuery + profile.routingHint,
       images: imageParts.length,
       inputTokens: Buffer.byteLength(textOnly) + imageAllowance,
+      maxCompletionTokens: profile.maxTokens,
+      budget: paidBudget,
       web: useWebSearch,
       freeOnly: !paidChoice,
       exclude: excludedModel,
     };
-    const first = await routeModel(routing).catch(() => null);
+    const first = await routeModel(routing).catch((error: unknown) =>
+      error instanceof Error && error.message === "CORE_BUDGET" ? "budget" : null);
+    if (first === "budget") return fail("Bu mesaj seçilen modelin kullanım bütçesini aşıyor. Daha kısa bir mesaj veya daha ekonomik bir model dene.", 429);
     if (!first) return fail("Uygun model bulunamadı.", 503);
     if (useCodeExecution) return fail("Kod çalıştırmak için çalışma alanındaki Code Lab'i aç.", 400);
 
@@ -404,7 +410,7 @@ export async function POST(req: NextRequest) {
       "X-Title": "NEXUS",
     };
     const signal = AbortSignal.any([req.signal, AbortSignal.timeout(120000)]);
-    async function complete(route: NonNullable<typeof first>) {
+    async function complete(route: Awaited<ReturnType<typeof routeModel>>) {
       if (paidChoice && !complimentary) {
         const {data,error}=await createAdminClient().rpc("nexus_billing_reserve",{
           p_user:user!.id,p_request:requestId,p_model:route.model.id,p_amount:route.reserve,p_extra:body.useExtra===true,
@@ -422,7 +428,7 @@ export async function POST(req: NextRequest) {
         body: JSON.stringify({
           model: route.model.id,
           messages: [systemMessage, ...messages],
-          max_completion_tokens: profile.maxTokens,
+          max_completion_tokens: route.maxCompletionTokens,
           stream: wantStream,
           provider: { max_price: route.maxPrice },
           usage: { include: true },

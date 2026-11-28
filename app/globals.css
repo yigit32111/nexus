@@ -459,6 +459,57 @@ button, input, textarea, select { font-family: inherit !important; }
 .settings-content { font-size: 13px; }
 .setting-label, .toggle-setting, .settings-description { font-size: 12px; }
 .memory-entry p { font-size: 12px; }
+
+.settings-dialog :is(button, input, select, summary):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.settings-nav button { min-height: 42px; }
+.settings-nav button:hover, .model-health button:hover { background: var(--panel-2); color: var(--text); }
+.settings-dialog button:disabled { opacity: .6; cursor: default; }
+.model-health button { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; font-size: 12px; }
+.settings-model-summary { margin: 9px 0 0; color: var(--muted); font-size: 12px; }
+.settings-dialog .done-button { min-height: 42px; font-size: 13px; }
+
+.memory-settings { display: grid; gap: 14px; }
+.memory-panel { min-width: 0; border: 1px solid var(--line); border-radius: 12px; padding: 15px; background: var(--panel-2); }
+.memory-panel h3 { margin: 0 0 8px; font-size: 15px; font-weight: 650; }
+.memory-panel > p { margin: 0 0 12px; color: var(--muted); line-height: 1.5; }
+.memory-mode-group { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.memory-mode-group button { padding: 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); text-align: left; }
+.memory-mode-group button[aria-pressed="true"] { border-color: var(--accent); background: var(--panel-3); }
+.memory-mode-group b, .memory-mode-group span { display: block; }
+.memory-mode-group span { margin-top: 4px; color: var(--muted); font-size: 11px; line-height: 1.45; }
+.memory-options { margin-top: 12px; }
+.memory-options summary { padding: 9px 0; cursor: pointer; color: var(--text); }
+.memory-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line-soft); }
+.memory-toggle small { display: block; margin-top: 3px; color: var(--muted); line-height: 1.45; }
+.memory-toggle input { flex: 0 0 20px; width: 20px; height: 20px; accent-color: var(--accent); }
+.memory-form { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: end; gap: 8px; }
+.memory-form label { display: grid; min-width: 0; gap: 5px; color: var(--muted); }
+.memory-form :is(input, select), .memory-records .memory-edit {
+  width: 100%; min-width: 0; min-height: 42px; border: 1px solid var(--line); border-radius: 8px;
+  padding: 0 9px; background: var(--bg); color: var(--text); font-size: 13px;
+}
+.memory-primary, .memory-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 42px; padding: 0 9px; border: 1px solid var(--line); border-radius: 8px; }
+.memory-primary { background: var(--accent-strong); color: var(--bg); font-weight: 700; }
+.memory-views { margin: 13px 0 9px; }
+.memory-views button { min-height: 40px; font-size: 12px; }
+.memory-panel .memory-no-records { margin: 12px 0 0; }
+.memory-records { display: grid; gap: 8px; }
+.memory-records .memory-entry { align-items: start; flex-direction: column; background: var(--bg); }
+.memory-records .memory-entry-main { width: 100%; }
+.memory-records :is(.memory-category, .memory-date) { font-size: 10px; }
+.memory-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.memory-actions button:hover { background: var(--panel-3); }
+.memory-remove { color: var(--red); }
+.memory-panel .clear-memory-button { min-height: 40px; font-size: 11px; }
+@media (max-width: 540px) {
+  .memory-new-text { grid-column: 1 / -1; }
+  .memory-form { grid-template-columns: minmax(0, 1fr) auto; }
+  .memory-mode-group { grid-template-columns: 1fr; }
+  .memory-panel { padding: 12px; }
+}
 .done-button { border-radius: 8px; background: #ececec; color: #161616; font-size: 12px; }
 :root[data-theme="light"] .done-button { background: #202123; color: #fff; }
 

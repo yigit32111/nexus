@@ -1,13 +1,28 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {premiumCatalog} from "../lib/billing/premium.ts";
-import {estimateReservation} from "../lib/core/model-policy.ts";
+import {affordableOutput, estimateReservation} from "../lib/core/model-policy.ts";
 const model={id:"provider/text",context_length:64000,architecture:{input_modalities:["text"],output_modalities:["text"]},pricing:{prompt:"0.000001",completion:"0.000004"}};
 test("only listed, priced text models with bounded charges enter the paid catalog",()=>{
  assert.deepEqual(premiumCatalog([model],[]),[]);
  assert.equal(premiumCatalog([model],[model.id])[0].completion,0.000004);
  for(const extra of [{active:false},{pricing:{...model.pricing,image:0.01}},{pricing:{...model.pricing,input_cache_write:0.1}},{pricing:{...model.pricing,completion:null}}])
   assert.equal(premiumCatalog([{...model,...extra}],[model.id]).length,0);
+});
+
+test("eligible current and older OpenAI and Claude chat models are discovered without batch or specialty entries", () => {
+ const ids = ["openai/gpt-6.2-astra-pro", "openai/gpt-5-nano", "anthropic/claude-fable-5.2",
+  "openai/gpt-oss-20b", "openai/gpt-6.2-astra:batch", "openai/gpt-5-image", "anthropic/claude-haiku-5.5:free"];
+ assert.deepEqual(premiumCatalog(ids.map(id => ({...model, id}))).map(entry => entry.id), ids.slice(0, 4));
+});
+
+test("output cap adjusts expensive models to the existing budget and leaves affordable requests intact", () => {
+ const premium = {...premiumCatalog([model], [model.id])[0], completion: 0.00005};
+ const cap = affordableOutput(premium, 1500, 4096, 250_000);
+ assert.ok(cap > 0 && cap < 4096);
+ assert.ok(estimateReservation(premium, 1500, 0, false, cap) <= 250_000);
+ assert.equal(affordableOutput(premium, 1500, 1024, 250_000), 1024);
+ assert.equal(affordableOutput(premium, 300_000, 1024, 250_000), 0);
 });
 
 test("Claude pricing outside the chat token cap can be listed while cache cost is reserved", () => {

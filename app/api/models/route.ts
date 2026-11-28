@@ -4,6 +4,7 @@ import {balance,billingAvailability} from "../../../lib/billing/server";
 import {getFreeCatalog} from "../../../lib/core/model-router";
 import {OPENROUTER_BASE,validProviderBase} from "../../../lib/core/free-catalog";
 import {isCoreAdminId} from "../../../lib/core/permissions";
+import type {ModelInfo} from "../../../types/nexus";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 export async function GET(){
@@ -14,11 +15,14 @@ export async function GET(){
   const base=process.env.AI_BASE_URL||OPENROUTER_BASE;
   const key=process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY;
   if(!key||!validProviderBase(base))return NextResponse.json({models:[],total:0,configured:false,provider:"OPENROUTER",note:"Ücretsiz OpenRouter bağlantısı yapılandırılmamış."},{headers:{"Cache-Control":"private, no-store"}});
-  const models=(await getFreeCatalog(base,key)).map(m=>({id:m.id,name:m.name,description:"Ücretsiz OpenRouter modeli",contextLength:m.context,free:true,vision:m.vision,supportedParameters:m.supported})).sort((a,b)=>Number(b.vision)-Number(a.vision)||a.name.localeCompare(b.name));
+  const models: ModelInfo[] = (await getFreeCatalog(base,key)).map(m=>({id:m.id,name:m.name,description:"Ücretsiz OpenRouter modeli",contextLength:m.context,free:true,vision:m.vision,supportedParameters:m.supported})).sort((a,b)=>Number(b.vision)-Number(a.vision)||a.name.localeCompare(b.name));
   const adminPro = isCoreAdminId(user.id);
   if(adminPro || (await balance(user.id).catch(() => null))?.pro) {
-    const {premiumModels} = await billingAvailability(adminPro);
-    for(const m of premiumModels) models.push({id:m.id,name:m.name,description:"Pro kullanım bakiyesi",contextLength:m.context,free:false,vision:m.vision,supportedParameters:m.supported});
+    const {premiumModels} = await billingAvailability(adminPro ? user.id : undefined);
+    for(const m of premiumModels) models.push({
+      id:m.id, name:m.name, contextLength:m.context, free:false, vision:m.vision, supportedParameters:m.supported,
+      costPerMillion: {input: m.prompt * 1e6, output: m.completion * 1e6},
+    });
   }
   return NextResponse.json({models,total:models.length,configured:true,provider:"OPENROUTER",updatedAt:new Date().toISOString()},{headers:{"Cache-Control":"private, no-store"}});
  }catch{

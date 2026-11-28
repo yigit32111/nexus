@@ -1,11 +1,10 @@
 "use client";
 
-import { RefObject, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import {
   Activity,
   BarChart3,
   Brain,
-  Check,
   CheckCheck,
   CircleHelp,
   Code2,
@@ -13,8 +12,7 @@ import {
   Globe,
   LogOut,
   Moon,
-  Pencil,
-  Plus,
+  RefreshCw,
   ShieldCheck,
   SlidersHorizontal,
   Sun,
@@ -25,6 +23,7 @@ import {
 } from "lucide-react";
 
 import { EMPTY_USAGE_STATS, MemoryCategory, ModelInfo, Prefs } from "../types/nexus";
+import { MemorySettings } from "./MemorySettings";
 
 type SettingsModalProps = {
   isAdmin: boolean;
@@ -36,7 +35,7 @@ type SettingsModalProps = {
   onUpdatePrefs: (updater: (prev: Prefs) => Prefs) => void;
   models: ModelInfo[];
   modelsError: string;
-  onRefreshModels: () => void;
+  onRefreshModels: () => Promise<void>;
   provider: string;
   configured: boolean;
   isGroqProvider: boolean;
@@ -73,31 +72,20 @@ export function SettingsModal({
   onLogout,
   onAddMemory,
 }: SettingsModalProps) {
-  const [memoryDraft, setMemoryDraft] = useState("");
-  const [memoryCategory, setMemoryCategory] = useState<MemoryCategory>("Diğer");
-  const [editingMemory, setEditingMemory] = useState<string | null>(null);
-  const [editingMemoryText, setEditingMemoryText] = useState("");
-
+  const [refreshing, setRefreshing] = useState(false);
+  const dialog = useRef<HTMLElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const previousFocus = document.activeElement;
+    closeButton.current?.focus();
+    return () => { if (previousFocus instanceof HTMLElement) previousFocus.focus(); };
+  }, []);
   const approvedMemory = prefs.memoryItems.filter((m) => m.approved);
   const stats = prefs.usageStats || EMPTY_USAGE_STATS;
   const totalTokens = stats.totalPromptTokens + stats.totalCompletionTokens;
   const modelEntries = Object.entries(stats.byModel || {}).sort(
     (a, b) => b[1].tokens - a[1].tokens
   );
-
-  function saveMemoryEdit(id: string) {
-    const value = editingMemoryText.trim().replace(/\s+/g, " ");
-    if (value) {
-      onUpdatePrefs((p) => ({
-        ...p,
-        memoryItems: p.memoryItems.map((m) =>
-          m.id === id ? { ...m, text: value.slice(0, 240) } : m
-        ),
-      }));
-    }
-    setEditingMemory(null);
-    setEditingMemoryText("");
-  }
 
   return (
     <div
@@ -106,23 +94,32 @@ export function SettingsModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <section className="settings-dialog">
+      <section ref={dialog} className="settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title"
+        onKeyDown={event => {
+          if (event.key === "Escape") { event.stopPropagation(); onClose(); }
+          if (event.key !== "Tab") return;
+          const controls = [...(dialog.current?.querySelectorAll<HTMLElement>(
+            "button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, a[href]",
+          ) ?? [])].filter(item => item.offsetParent !== null);
+          const edge = event.shiftKey ? controls.at(-1) : controls[0];
+          const otherEdge = event.shiftKey ? controls[0] : controls.at(-1);
+          if (document.activeElement === otherEdge && edge) { event.preventDefault(); edge.focus(); }
+        }}>
         <header className="settings-header">
           <div>
-            <div className="settings-eyebrow">NEXUS 5.1 AYARLAR</div>
-            <h2>Ayarlar</h2>
-            <p>Çalışma alanını, hafızanı ve kullanım istatistiklerini yönet.</p>
+            <h2 id="settings-title">Ayarlar</h2>
           </div>
-          <button type="button" className="icon-button" onClick={onClose}>
+          <button ref={closeButton} type="button" className="icon-button" aria-label="Ayarları kapat" onClick={onClose}>
             <X size={18} />
           </button>
         </header>
 
         <div className="settings-body">
-          <nav className="settings-nav">
+          <nav className="settings-nav" aria-label="Ayarlar bölümleri">
             <button
               type="button"
               className={tab === "general" ? "selected" : ""}
+              aria-current={tab === "general" ? "true" : undefined}
               onClick={() => onChangeTab("general")}
             >
               <SlidersHorizontal size={16} /> Genel
@@ -130,6 +127,7 @@ export function SettingsModal({
             <button
               type="button"
               className={tab === "memory" ? "selected" : ""}
+              aria-current={tab === "memory" ? "true" : undefined}
               onClick={() => onChangeTab("memory")}
             >
               <Brain size={16} /> Hafıza <span>{approvedMemory.length}</span>
@@ -137,6 +135,7 @@ export function SettingsModal({
             <button
               type="button"
               className={tab === "analytics" ? "selected" : ""}
+              aria-current={tab === "analytics" ? "true" : undefined}
               onClick={() => onChangeTab("analytics")}
             >
               <BarChart3 size={16} /> Analitik
@@ -144,6 +143,7 @@ export function SettingsModal({
             <button
               type="button"
               className={tab === "account" ? "selected" : ""}
+              aria-current={tab === "account" ? "true" : undefined}
               onClick={() => onChangeTab("account")}
             >
               <ShieldCheck size={16} /> Hesap ve veri
@@ -151,6 +151,7 @@ export function SettingsModal({
             <button
               type="button"
               className={tab === "system" ? "selected" : ""}
+              aria-current={tab === "system" ? "true" : undefined}
               onClick={() => onChangeTab("system")}
             >
               <Activity size={16} /> Sistem
@@ -254,33 +255,42 @@ export function SettingsModal({
                 <label className="setting-label">Aktif model</label>
                 <select
                   className="settings-select"
-                  value={prefs.model}
+                  aria-label="Varsayılan sohbet modeli"
+                  value={models.some(model => model.id === prefs.model) ? prefs.model : "auto"}
                   onChange={(e) => onUpdatePrefs((p) => ({ ...p, model: e.target.value }))}
                 >
-                  <option value="">NEXUS Auto (varsayılan)</option>
-                  <option value="auto">NEXUS Auto (ücretsiz)</option>
-                  {models.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name}
-                      {m.vision ? " · Görsel" : ""}
-                      {m.free ? " · Ücretsiz" : ""}
-                    </option>
-                  ))}
+                  <option value="auto">NEXUS Auto</option>
+                  {[["Ücretsiz modeller", true], ["Pro modeller", false]].map(([label, free]) => {
+                    const options = models.filter(model => model.free === free);
+                    return options.length ? <optgroup key={String(label)} label={String(label)}>
+                      {options.map(model => <option key={model.id} value={model.id}>
+                        {model.name}{model.vision ? " · Görsel" : ""}
+                      </option>)}
+                    </optgroup> : null;
+                  })}
                 </select>
                 <div className="model-health">
                   <span className={`health-dot ${configured ? "" : "offline"}`} />
                   <div>
                     <b>{provider}</b>
-                    <small>
-                      {models.length
+                    <small role="status">
+                      {modelsError || (models.length
                         ? `${models.length} model bulundu`
-                        : modelsError || "Model kataloğu bekleniyor"}
+                        : "Model kataloğu bekleniyor")}
                     </small>
                   </div>
-                  <button type="button" onClick={onRefreshModels}>
-                    Yenile
+                  <button type="button" disabled={refreshing} onClick={async () => {
+                    setRefreshing(true);
+                    try { await onRefreshModels(); } finally { setRefreshing(false); }
+                  }}>
+                    <RefreshCw size={14}/> {refreshing ? "Yenileniyor…" : "Model listesini yenile"}
                   </button>
                 </div>
+                {accountPlan === "pro" && <p className="settings-model-summary">
+                  {models.some(model => model.free === false)
+                    ? `${models.filter(model => model.free === false).length} ücretli model seçilebilir.`
+                    : "Hesabın Pro. Ücretli modeller şu anda kullanılamıyor."}
+                </p>}
 
                 <label className="setting-label spaced">
                   Yaratıcılık seviyesi{" "}
@@ -326,201 +336,7 @@ export function SettingsModal({
               </>
             )}
 
-            {tab === "memory" && (
-              <>
-                <div className="settings-section-title">KİŞİSEL HAFIZA</div>
-                <p className="settings-description">
-                  NEXUS yalnızca onayladığın kayıtları yanıtlarında kullanır. Otonom çıkarım açık
-                  olduğunda sohbet içindeki meslek, proje ve tercih bilgilerini otomatik önerir.
-                </p>
-
-                <label className="toggle-setting">
-                  <span>
-                    <Brain size={16} /> Otonom hafıza çıkarımı (sohbetten otomatik algıla)
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={prefs.autoMemoryExtract}
-                    onChange={(e) =>
-                      onUpdatePrefs((p) => ({ ...p, autoMemoryExtract: e.target.checked }))
-                    }
-                  />
-                </label>
-
-                <label className="toggle-setting"><span><Brain size={16}/> Önceki sohbetleri hatırla</span><input type="checkbox" checked={prefs.historyRecall===true&&prefs.memoryMode==="hybrid"} disabled={prefs.memoryMode!=="hybrid"} onChange={e=>onUpdatePrefs(p=>({...p,historyRecall:e.target.checked}))}/></label>
-                <p className="settings-description">İsteğe bağlıdır. Akıllı modda ilgili eski sohbet parçaları AI sağlayıcısına gönderilebilir. Proje sohbetlerinde yalnızca aynı proje taranır. Kapattığında bu arama durur; eski sohbetlerin silinmez.</p>
-                <label className="toggle-setting"><span><Brain size={16}/> Smart Context · Akıllı sohbet bağlamı</span><input type="checkbox" checked={prefs.smartContext!==false} onChange={e=>onUpdatePrefs(p=>({...p,smartContext:e.target.checked}))}/></label>
-                <p className="settings-description">Uzun sohbetlerde eski mesajlar kısaltılabilir; son 12 mesaj korunur. Bu özellik sohbetleri silmez, kalıcı hafızayı değiştirmez. Kesin geçmiş, kod ve dosya gerektiren isteklerde kısaltma yapılmaz. Tam bağlam için kapatabilirsin (sunucunun mevcut 32 mesaj sınırı geçerlidir).</p>
-                <label className="setting-label">Hafıza modu</label>
-                <div className="segmented three memory-modes">
-                  <button
-                    type="button"
-                    className={prefs.memoryMode === "hybrid" ? "active" : ""}
-                    onClick={() => onUpdatePrefs((p) => ({ ...p, memoryMode: "hybrid" }))}
-                  >
-                    Akıllı
-                  </button>
-                  <button
-                    type="button"
-                    className={prefs.memoryMode === "manual" ? "active" : ""}
-                    onClick={() => onUpdatePrefs((p) => ({ ...p, memoryMode: "manual" }))}
-                  >
-                    Manuel
-                  </button>
-                  <button
-                    type="button"
-                    className={prefs.memoryMode === "off" ? "active" : ""}
-                    onClick={() => onUpdatePrefs((p) => ({ ...p, memoryMode: "off" }))}
-                  >
-                    Kapalı
-                  </button>
-                </div>
-
-                <div className="memory-stats">
-                  <div>
-                    <b>{approvedMemory.length}</b>
-                    <span>Onaylı kayıt</span>
-                  </div>
-                  <div>
-                    <b>{prefs.memoryItems.filter((m) => !m.approved).length}</b>
-                    <span>Bekleyen öneri</span>
-                  </div>
-                  <div>
-                    <b>{prefs.memoryItems.length}</b>
-                    <span>Toplam kayıt</span>
-                  </div>
-                </div>
-
-                <div className="memory-add">
-                  <input
-                    value={memoryDraft}
-                    onChange={(e) => setMemoryDraft(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        onAddMemory(memoryDraft, memoryCategory, true);
-                        setMemoryDraft("");
-                      }
-                    }}
-                    placeholder="Hatırlanmasını istediğin bilgiyi yaz…"
-                  />
-                  <select
-                    value={memoryCategory}
-                    onChange={(e) => setMemoryCategory(e.target.value as MemoryCategory)}
-                  >
-                    <option>Profil</option>
-                    <option>Tercih</option>
-                    <option>Hedef</option>
-                    <option>Proje</option>
-                    <option>Diğer</option>
-                  </select>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onAddMemory(memoryDraft, memoryCategory, true);
-                      setMemoryDraft("");
-                    }}
-                    disabled={!memoryDraft.trim()}
-                  >
-                    <Plus size={16} />
-                  </button>
-                </div>
-
-                <div className="memory-list">
-                  {prefs.memoryItems
-                    .slice()
-                    .sort((a, b) => Number(a.approved) - Number(b.approved) || b.createdAt - a.createdAt)
-                    .map((item) => (
-                      <div
-                        className={`memory-entry ${item.approved ? "" : "pending"}`}
-                        key={item.id}
-                      >
-                        <div className="memory-entry-main">
-                          <div>
-                            <span className="memory-category">{item.category}</span>
-                            <span className="memory-date">
-                              {new Date(item.createdAt).toLocaleDateString("tr-TR")}
-                            </span>
-                          </div>
-                          {editingMemory === item.id ? (
-                            <input
-                              className="memory-edit"
-                              value={editingMemoryText}
-                              onChange={(e) => setEditingMemoryText(e.target.value)}
-                              onKeyDown={(e) => e.key === "Enter" && saveMemoryEdit(item.id)}
-                            />
-                          ) : (
-                            <p>{item.text}</p>
-                          )}
-                        </div>
-                        <div className="memory-entry-actions">
-                          {editingMemory === item.id ? (
-                            <>
-                              <button type="button" onClick={() => saveMemoryEdit(item.id)}>
-                                <Check size={14} />
-                              </button>
-                              <button type="button" onClick={() => setEditingMemory(null)}>
-                                <X size={14} />
-                              </button>
-                            </>
-                          ) : (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingMemory(item.id);
-                                  setEditingMemoryText(item.text);
-                                }}
-                              >
-                                <Pencil size={14} />
-                              </button>
-                              {!item.approved && (
-                                <button
-                                  type="button"
-                                  className="approve"
-                                  onClick={() =>
-                                    onUpdatePrefs((p) => ({
-                                      ...p,
-                                      memoryItems: p.memoryItems.map((m) =>
-                                        m.id === item.id ? { ...m, approved: true } : m
-                                      ),
-                                    }))
-                                  }
-                                >
-                                  <Check size={14} />
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                className="delete"
-                                onClick={() =>
-                                  onUpdatePrefs((p) => ({
-                                    ...p,
-                                    memoryItems: p.memoryItems.filter((m) => m.id !== item.id),
-                                  }))
-                                }
-                              >
-                                <Trash2 size={14} />
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                </div>
-
-                <button
-                  type="button"
-                  className="clear-memory-button"
-                  onClick={() => {
-                    if (window.confirm("Tüm hafıza kayıtları silinsin mi?")) {
-                      onUpdatePrefs((p) => ({ ...p, memoryItems: [] }));
-                    }
-                  }}
-                >
-                  <Trash2 size={13} /> Tüm hafızayı temizle
-                </button>
-              </>
-            )}
+            {tab === "memory" && <MemorySettings prefs={prefs} onUpdate={onUpdatePrefs} onAdd={onAddMemory}/>}
 
             {tab === "analytics" && (
               <>

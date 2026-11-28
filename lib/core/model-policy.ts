@@ -19,9 +19,14 @@ export function chooseModel(models:CatalogModel[],requested:string,defaultId:str
   const score=(m:CatalogModel)=> (images&&m.vision?5:0)+(code&&/coder|code/i.test(m.id)?4:0)+(reason&&/reason|think|deepseek|qwen/i.test(m.id)?3:0)+(m.id===defaultId?1:0)+Math.min(m.context,128000)/128000;
   return free.sort((a,b)=>score(b)-score(a)||a.id.localeCompare(b.id))[0];
 }
-export function estimateReservation(m:CatalogModel,inputTokens:number,images:number,web:boolean){
-  const total=(m.cachedInputCeiling ?? m.prompt)*inputTokens+m.completion*4096+m.request+m.image*images+(web?0.05:0);
+export function estimateReservation(m:CatalogModel,inputTokens:number,images:number,web:boolean,outputTokens=4096){
+  const total=(m.cachedInputCeiling ?? m.prompt)*inputTokens+m.completion*outputTokens+m.request+m.image*images+(web?0.05:0);
   return Math.ceil(total*1.25*1e6);
+}
+
+export function affordableOutput(m: CatalogModel, inputTokens: number, desired: number, budget: number) {
+  const inputCost = (m.cachedInputCeiling ?? m.prompt) * inputTokens + m.request;
+  return Math.min(desired, Math.max(0, Math.floor((budget / 1.25e6 - inputCost) / m.completion)));
 }
 export function parsePrice(v:unknown):number|null{
   if((typeof v!=="number"&&typeof v!=="string")||String(v).trim()==="")return null;

@@ -1138,13 +1138,16 @@ export default function Home() {
           onUpdatePrefs={setPrefs}
           models={models}
           modelsError={modelsError}
-          onRefreshModels={() => {
-            fetch("/api/models", { cache: "no-store" })
-              .then(async (r) => {
-                const d = await r.json();
-                if (r.ok) setModels(d.models || []);
-              })
-              .catch(() => {});
+          onRefreshModels={async () => {
+            try {
+              const response = await fetch("/api/models", {cache: "no-store"});
+              const data = await response.json();
+              if (!response.ok) throw new Error(data.error || "Model listesi alınamadı.");
+              setModels(Array.isArray(data.models) ? data.models : []);
+              setModelsError(data.note || "");
+            } catch (error) {
+              setModelsError(error instanceof Error ? error.message : "Model listesi alınamadı.");
+            }
           }}
           provider={provider}
           configured={configured}
