@@ -346,7 +346,12 @@ export async function POST(req: NextRequest) {
       if (!budget || !premiumModels.some(candidate => candidate.id === model)) {
         return fail("Bu ücretli model şu anda kullanılamıyor. Auto ile devam edebilirsin.", 503);
       }
-      paidBudget = budget;
+      const {data:remaining,error:remainingError} = await createAdminClient().rpc("nexus_core_chat_remaining",{p_user:user.id});
+      if (remainingError || remaining == null || !Number.isSafeInteger(Number(remaining))) {
+        return fail("Günlük bütçe doğrulanamıyor. Lütfen tekrar dene.",503);
+      }
+      paidBudget = Math.min(budget,Number(remaining));
+      if (paidBudget <= 0) return fail("Günlük API bütçesi doldu. UTC 00:00'da yenilenir. Auto ile devam edebilirsin.",429);
     }
     const wantStream = body.stream !== false && !paidChoice;
     const requestId = crypto.randomUUID();
@@ -391,7 +396,7 @@ export async function POST(req: NextRequest) {
       query: latestUserQuery + profile.routingHint,
       images: imageParts.length,
       inputTokens: Buffer.byteLength(textOnly) + imageAllowance,
-      maxCompletionTokens: profile.maxTokens,
+      maxCompletionTokens: preferences.thinkingMode !== "deep" && preferences.style === "concise" ? Math.min(profile.maxTokens,512) : profile.maxTokens,
       budget: paidBudget,
       web: useWebSearch,
       freeOnly: !paidChoice,
@@ -417,7 +422,13 @@ export async function POST(req: NextRequest) {
         });
         if(error) throw error;
         if(!data) return null;
-      } else if (!(await reserveRequest(user!.id, "chat", paidChoice ? route.reserve : 0))) return null;
+      } else if (paidChoice) {
+        const {data,error}=await createAdminClient().rpc("nexus_core_chat_reserve",{
+          p_user:user!.id,p_request:requestId,p_amount:route.reserve,
+        });
+        if(error) throw error;
+        if(data!==true) return null;
+      } else if (!(await reserveRequest(user!.id, "chat", 0))) return null;
       effectiveModel = route.model.id;
       return fetchUntilHeaders(attemptSignal => fetch(`${base}/chat/completions`, {
         method: "POST",
@@ -439,7 +450,9 @@ export async function POST(req: NextRequest) {
 
     let response = await complete(first);
     if (!response && paidChoice && !complimentary) return fail("Bu istek için Pro bakiyesi yetersiz veya kullanım limitine ulaşıldı. Auto ile devam edebilirsin.",402);
-    if (!response) return fail("Günlük kota doldu veya ücretli özellik kapalı.", 429);
+    if (!response) return fail(paidChoice
+      ? "Günlük istek veya API bütçesi sınırına ulaşıldı. Daha kısa bir yanıt, Auto veya daha ekonomik bir model dene."
+      : "Günlük istek kotası doldu. UTC 00:00'da yenilenir.",429);
     if (automatic && !comparison && !useWebSearch) {
       response = await retryCompletion(response, signal, async () => {
         const fallback = await routeModel({ ...routing, exclude: first.model.id }).catch(() => null);
@@ -449,6 +462,10 @@ export async function POST(req: NextRequest) {
 
     if (!response.ok) {
       if(paidChoice && !complimentary && response.status>=400 && response.status<500) await settle(0);
+      if(paidChoice && complimentary && [400,401,402,403,404,422,429].includes(response.status)){
+        const {error}=await createAdminClient().rpc("nexus_core_chat_settle",{p_request:requestId,p_actual:0});
+        if(error) console.error("NEXUS CORE SETTLEMENT FAILED");
+      }
       await response.body?.cancel().catch(() => {});
       if (response.status === 429) {
         const wait = retryAfterSeconds(response.headers.get("retry-after"));
@@ -572,9 +589,15 @@ export async function POST(req: NextRequest) {
     }
 
     const payload = await response.json().catch(() => ({}));
-    if(paidChoice && !complimentary){
+    if(paidChoice){
       const cost=reportedCost(payload?.usage);
-      if(cost !== undefined) await settle(cost);
+      if(cost !== undefined){
+        if(!complimentary) await settle(cost);
+        else {
+          const {error}=await createAdminClient().rpc("nexus_core_chat_settle",{p_request:requestId,p_actual:cost});
+          if(error) console.error("NEXUS CORE SETTLEMENT FAILED");
+        }
+      }
     }
     const choice = payload?.choices?.[0];
     const reply = String(choice?.message?.content || "").trim();
