@@ -1,4 +1,5 @@
 import { Chat, MemoryCategory, Message, INTRO_MESSAGE } from "../types/nexus";
+import {sanitizeMetrics} from "./core/response-metrics";
 import {sanitizeWebSources} from "./core/web-source";
 
 export const MAX_FILES = 4;
@@ -65,6 +66,8 @@ export function safeMessageList(value: unknown): Message[] {
       imageUrl: typeof m.imageUrl === "string" ? m.imageUrl : undefined,
       ragSources: Array.isArray(m.ragSources) ? m.ragSources.slice(0, 6) : undefined,
       webSources: sanitizeWebSources(m.webSources),
+       metrics: sanitizeMetrics(m.metrics),
+       feedback: m.feedback==="up"||m.feedback==="down"?m.feedback:undefined,
       modelId: typeof m.modelId === "string" ? m.modelId.slice(0,180) : undefined,
       createdAt: Number(m.createdAt) || Date.now(),
       attachments: Array.isArray(m.attachments)
