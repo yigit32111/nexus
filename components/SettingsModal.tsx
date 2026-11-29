@@ -239,7 +239,7 @@ export function SettingsModal({
                 </div>
 
                 <div className="setting-divider" />
-                <div className="settings-section-title">MODEL SEÇİMİ</div>
+                <div className="settings-section-title">YANIT VE DÜŞÜNME</div>
                 <label className="setting-label">
                   Düşünme profili
                   <select value={prefs.thinkingMode} onChange={e => {
@@ -252,23 +252,7 @@ export function SettingsModal({
                     <option value="deep">Derin analiz</option>
                   </select>
                 </label>
-                <label className="setting-label">Aktif model</label>
-                <select
-                  className="settings-select"
-                  aria-label="Varsayılan sohbet modeli"
-                  value={models.some(model => model.id === prefs.model) ? prefs.model : "auto"}
-                  onChange={(e) => onUpdatePrefs((p) => ({ ...p, model: e.target.value }))}
-                >
-                  <option value="auto">NEXUS Auto</option>
-                  {[["Ücretsiz modeller", true], ["Pro modeller", false]].map(([label, free]) => {
-                    const options = models.filter(model => model.free === free);
-                    return options.length ? <optgroup key={String(label)} label={String(label)}>
-                      {options.map(model => <option key={model.id} value={model.id}>
-                        {model.name}{model.vision ? " · Görsel" : ""}
-                      </option>)}
-                    </optgroup> : null;
-                  })}
-                </select>
+                <p className="settings-model-summary">Model seçimini sohbetin üstündeki menüden yapabilirsin.</p>
                 <div className="model-health">
                   <span className={`health-dot ${configured ? "" : "offline"}`} />
                   <div>
