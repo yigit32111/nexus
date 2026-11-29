@@ -26,5 +26,5 @@ export function isArticle(row:SearchResult){
 export function filterDatedNews(rows:readonly SearchResult[],window:"day"|"week",now=new Date()){
  const today=dayKey(now);
  const start=window==="day"?today:dayKey(new Date(now.getTime()-6*86400000));
- return rows.filter(row=>row.publishedAt&&/^\d{4}-\d{2}-\d{2}$/.test(row.publishedAt)&&row.publishedAt>=start&&row.publishedAt<=today&&isArticle(row)&&!row.coverage?.includes("dizin tarihi"));
+ return rows.filter(row=>row.publishedAt&&/^\d{4}-\d{2}-\d{2}$/.test(row.publishedAt)&&row.publishedAt>=start&&row.publishedAt<=today&&isArticle(row)&&!/\bdizin(?:i)?\s+tarihi\b/u.test(norm(row.coverage??"")));
 }
