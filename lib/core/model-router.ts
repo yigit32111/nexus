@@ -5,12 +5,12 @@ import {premiumCatalog} from "../billing/premium";
 import {FEATURED_PRO_MODELS} from "./plans";
 const unavailableUntil=new Map<string,number>();
 let freePoolUntil=0;
-export function noteFreeRateLimit(id:string,seconds?:string){
+export function noteFreeRateLimit(id:string,seconds?:string,scope:"account"|"model"|"unknown"="unknown"){
  const now=Date.now();
  const delay=Math.min(3600000,Math.max(30000,Number(seconds||60)*1000||60000));
  for(const [k,v] of unavailableUntil)if(v<=now)unavailableUntil.delete(k);
  unavailableUntil.set(id,now+delay);
- if(id.endsWith(":free"))freePoolUntil=Math.max(freePoolUntil,now+delay);
+ if(id.endsWith(":free")&&scope!=="model")freePoolUntil=Math.max(freePoolUntil,now+delay);
 }
 function availableFree(id:string){return (unavailableUntil.get(id)||0)<=Date.now()&&(!id.endsWith(":free")||freePoolUntil<=Date.now());}
 const newest=(a:FreeCatalogModel,b:FreeCatalogModel)=>(b.created||0)-(a.created||0)||a.id.localeCompare(b.id);
