@@ -171,8 +171,8 @@ export function readNewsFeed(xml: string): SearchResult[] {
     const publisher = normalizeUrl(decode(publisherUrl));
     if (!url || url.hostname !== "news.google.com" || !/^\/rss\/articles\/[A-Za-z0-9_-]+$/.test(url.pathname) || !publisher) return [];
     const date = Date.parse(item.match(/<pubDate>([^<]{1,110})<\/pubDate>/)?.[1] ?? "");
-    const dateText = Number.isFinite(date) ? " · " + new Date(date).toISOString().slice(0, 10) : "";
-    return [{ title: decode(title).slice(0, 220), url: url.href, publisherHost: publisher.hostname, publishedAt:Number.isFinite(date)?new Date(date).toISOString().slice(0,10):undefined, coverage:"Haber başlığı (tam metin değil)",
+    const dateText = Number.isFinite(date) ? " · " + new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Istanbul",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(date)) : "";
+    return [{ title: decode(title).slice(0, 220), url: url.href, publisherHost: publisher.hostname, publishedAt:Number.isFinite(date)?new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Istanbul",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(date)):undefined, coverage:"Haber başlığı (tam metin değil)",
       excerpt: `${publisher.hostname.replace(/^www\./, "")}${dateText} · Haber dizini bağlantısı` }];
   });
 }
