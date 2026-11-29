@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {newsWindow,filterDatedNews,dayKey} from "../lib/core/news-freshness.ts";
-import {searchPlan} from "../lib/core/tavily-search.ts";
+import {searchPlan,parseTavilyResults} from "../lib/core/tavily-search.ts";
 import {integratedResearchRequest,integratedSearch,researchContext} from "../lib/core/integrated-web-search.ts";
 const question="Bugünün dünyadaki en önemli 5 teknoloji haberi nedir?";
 const now=new Date("2026-11-29T21:30:00Z");
@@ -50,4 +50,10 @@ test("all providers' stale, undated and category results are filtered",async()=>
  const context=researchContext(rows,now,"day");
  assert.match(context,/Olay tarihi ile yayın tarihini ayır/);
  assert.match(context,/Beş haber yoksa daha az haber ver/);
+});
+
+test("date-only provider dates are not rejected after local midnight",()=>{
+ const result=parseTavilyResults({results:[{title:"New article",url:"https://example.com/news/article",content:"News evidence",published_date:"2026-11-30"},{title:"Future article",url:"https://example.com/news/future",content:"Future evidence",published_date:"2026-12-01"}]},"technology news",now);
+ assert.equal(result[0].publishedAt,"2026-11-30");
+ assert.equal(result[1].publishedAt,undefined);
 });
