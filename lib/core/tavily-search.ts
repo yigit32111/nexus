@@ -54,8 +54,11 @@ export function parseTavilyResults(data:unknown,query:string,now=new Date()):Sea
   const excerpt=relevantPassages(raw,content,query);
   if(!excerpt)return [];
   seen.add(url);
-  const timestamp=typeof row.published_date==="string"?Date.parse(row.published_date):NaN;
-  const publishedAt=Number.isFinite(timestamp)&&timestamp<=now.getTime()?dayKey(new Date(timestamp)):undefined;
+  const date=typeof row.published_date==="string"?row.published_date:"";
+  const timestamp=Date.parse(date);
+  // A date-only value is a calendar date, not a UTC midnight timestamp.
+  const dateOnly=/^\d{4}-\d{2}-\d{2}$/.test(date)&&Number.isFinite(timestamp)&&new Date(timestamp).toISOString().slice(0,10)===date;
+  const publishedAt=dateOnly?(date<=dayKey(now)?date:undefined):Number.isFinite(timestamp)&&timestamp<=now.getTime()?dayKey(new Date(timestamp)):undefined;
   return [{title:clean(row.title).slice(0,180),url,excerpt,publisherHost:new URL(url).hostname,publishedAt,
     coverage:raw.trim()?"Tavily sayfa içeriğinden ilgili alıntılar":"Tavily arama alıntısı"}];
  });
