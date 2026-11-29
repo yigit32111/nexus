@@ -661,6 +661,7 @@ export default function Home() {
              multiStepResearch: prefs.multiStepResearch===true,
              compressWebContext: prefs.compressWebContext===true,
              searchCache: prefs.searchCache===true,
+             responseCache: prefs.responseCache===true,
             codeExecution: false,
             liveVoice: opts?.liveVoice === true,
           },
