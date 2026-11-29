@@ -102,7 +102,7 @@ export default function Home() {
   const [provider, setProvider] = useState("AI SAĞLAYICISI");
   const [configured, setConfigured] = useState(false);
   const [adminAccountId, setAdminAccountId] = useState("");
-  const [planStatus, setPlanStatus] = useState<{accountId:string;plan:"free"|"pro"}|null>(null);
+  const [planStatus, setPlanStatus] = useState<{accountId:string;plan:"free"|"pro";hasExtraCredits:boolean}|null>(null);
   const [projects, setProjects] = useState<{id:string;name:string}[]>([]);
   const [projectFilter, setProjectFilter] = useState("");
 
@@ -156,6 +156,7 @@ export default function Home() {
   const [extraAccount,setExtraAccount]=useState("");
   const effectiveModelId = models.some(m=>m.id===desiredModelId&&(m.free===true || (planStatus?.accountId===userId && planStatus?.plan==="pro"))) ? desiredModelId : "auto";
   const selectedModel = models.find((m) => m.id === effectiveModelId);
+  const canUseExtra = Boolean(userId && planStatus?.accountId===userId && planStatus.hasExtraCredits && selectedModel && !selectedModel.free);
   const isGroqProvider = provider === "GROQ";
 
   useEffect(() => {
@@ -287,7 +288,7 @@ export default function Home() {
         setConfigured(Boolean(s.configured));
         setAdminAccountId(s.isAdmin === true ? String(s.accountId || "") : "");
         setPlanStatus(typeof s.accountId === "string" && (s.plan === "pro" || s.plan === "free")
-          ? {accountId: s.accountId, plan: s.plan} : null);
+          ? {accountId: s.accountId, plan: s.plan, hasExtraCredits:s.wallet?.pro===true && Number(s.wallet?.extra)>0} : null);
         if (!hydrated.model && s.model) setPrefs((p) => ({ ...p, model: String(s.model) }));
       }
       if (modelResponse?.ok) {
@@ -637,7 +638,7 @@ export default function Home() {
           projectId: activeChat.projectId,
           chatId: activeChat.id,
           model: effectiveModelId || undefined,
-          useExtra: Boolean(userId && extraAccount===userId),
+          useExtra: canUseExtra && extraAccount===userId,
           modelSupportsVision:
             selectedModel?.vision === true || VISION_ID_RE.test(effectiveModelId),
           modelSupportsTemperature: supportsTemp,
@@ -785,7 +786,7 @@ export default function Home() {
             m.id === assistantId
               ? {
                   ...m,
-                  content: `**Bağlantı hatası**\n${message}`,
+                  content: `**İstek tamamlanamadı**\n${message}`,
                 }
               : m
           ),
@@ -1050,7 +1051,6 @@ export default function Home() {
             }
           />
 
-          {selectedModel && !selectedModel.free && <label><input type="checkbox" checked={Boolean(userId && extraAccount===userId)} onChange={e=>setExtraAccount(e.target.checked?userId:"")} /> Aylık hakkım yetmezse satın aldığım ek krediyi kullan</label>}
           <Composer
             accountId={userId}
             input={input}
@@ -1085,6 +1085,7 @@ export default function Home() {
             isGroqProvider={isGroqProvider}
             onEnhancePrompt={() => setInput(buildEnhancedPrompt(input))}
             modelLabel={effectiveModelId}
+            extraCredit={canUseExtra ? {checked:extraAccount===userId,onChange:(checked:boolean)=>setExtraAccount(checked?userId:"")} : undefined}
           />
         </section>
 
