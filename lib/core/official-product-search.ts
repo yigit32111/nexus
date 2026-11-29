@@ -3,8 +3,8 @@ import {boundedText,type SearchResult} from "./chat-web-research.ts";
 const normalize=(value:string)=>value.toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"");
 type ProductSource={entity:RegExp;topic:RegExp;url:string;title:string;marker:RegExp};
 const sources:ProductSource[]=[
- {entity:/\b(?:nvidia|geforce|rtx)\b/,topic:/\b(?:ekran|kart\w*|gpu|graphics|geforce|rtx)\b/,url:"https://www.nvidia.com/en-us/geforce/graphics-cards/",title:"NVIDIA — GeForce graphics cards",marker:/\b(?:GeForce\s+)?RTX\s+\d{2}\s+Series\b/gi},
- {entity:/\b(?:nvidia|geforce|rtx)\b/,topic:/\b(?:ekran|kart\w*|gpu|graphics|geforce|rtx)\b/,url:"https://www.nvidia.com/en-us/geforce/graphics-cards/compare/",title:"NVIDIA — Current and previous GeForce graphics cards",marker:/\b(?:GeForce\s+)?RTX\s+\d{4}(?:\s+(?:Ti|SUPER)){0,2}\b/gi},
+ {entity:/\b(?:nvidia|geforce|rtx)\b/,topic:/\b(?:ekran|kart\w*|gpu|graphics|geforce|rtx)\b/,url:"https://www.nvidia.com/en-us/geforce/graphics-cards/",title:"NVIDIA — GeForce graphics cards",marker:/\b(?:GeForce\s+)?RTX[™®]?\s+\d{2}\s+Series\b/gi},
+ {entity:/\b(?:nvidia|geforce|rtx)\b/,topic:/\b(?:ekran|kart\w*|gpu|graphics|geforce|rtx)\b/,url:"https://www.nvidia.com/en-us/geforce/graphics-cards/compare/",title:"NVIDIA — Current and previous GeForce graphics cards",marker:/\b(?:GeForce\s+)?RTX[™®]?\s+\d{4}(?:\s+(?:Ti|SUPER)){0,2}\b/gi},
 ];
 function plain(html:string){
  return html.replace(/<(script|style|svg|noscript|nav|footer)\b[^>]*>[\s\S]*?<\/\1>/gi," ").replace(/<[^>]+>/g," ").replace(/&(?:nbsp|amp|quot|#39|lt|gt);/g," ").replace(/\s+/g," ").trim();
