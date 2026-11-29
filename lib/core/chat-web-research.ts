@@ -24,7 +24,7 @@ const REQUEST_WORDS = new Set([
   "sonucu", "sonucunu", "daki", "deki", "yılındaki", "yilindaki",
 ]);
 const OFFICIAL = ["uefa.com", "tff.org", "fifa.com", "fenerbahce.org", "liverpoolfc.com",
-  "who.int", "un.org", "europa.eu", "nasa.gov", "openai.com", "anthropic.com", "google.com", "deepmind.google", "tcmb.gov.tr", "tuik.gov.tr", "microsoft.com", "apple.com", "github.com", "python.org", "nodejs.org"];
+  "who.int", "un.org", "europa.eu", "nasa.gov", "openai.com", "anthropic.com", "google.com", "deepmind.google", "tcmb.gov.tr", "tuik.gov.tr", "microsoft.com", "apple.com", "github.com", "python.org", "nodejs.org", "nvidia.com", "amd.com", "intel.com", "samsung.com", "qualcomm.com"];
 const NEWS = ["aa.com.tr", "trthaber.com", "reuters.com", "apnews.com", "bbc.com", "bbc.co.uk", "ntv.com.tr"];
 const SPORTS = ["mackolik.com", "transfermarkt.com.tr", "transfermarkt.com", "ntvspor.net", "trtspor.com.tr"];
 const TOPIC_DOMAINS: Partial<Record<ResearchTopic, readonly string[]>> = {
@@ -46,19 +46,19 @@ function topicTerms(text: string) {
 }
 
 // Strip Turkish question words and proper-name apostrophe suffixes before querying indexes.
-const GENERAL_FILLER=new Set(["en","son","hangi","hangisi","hangileri","nedir","neler","ne","kac","kadar","kim","nasil","guncel","gunceli","guncelde","su","anda","anki","bugun","bugunku","hakkinda","bilgi","ver","arastir","ara","internette","webde","bana","lutfen","var","mi","mu","midir","latest","current","what","which","is","the","of","about","please"]);
+const GENERAL_FILLER=new Set(["en","son","yeni","newest","hangi","hangisi","hangileri","nedir","neler","ne","kac","kadar","kim","nasil","guncel","gunceli","guncelde","su","anda","anki","bugun","bugunku","hakkinda","bilgi","ver","arastir","ara","internette","webde","bana","lutfen","var","mi","mu","midir","latest","current","what","which","is","the","of","about","please"]);
 export function generalSearchTerms(query:string){
- const stripped=query.replace(/([\p{L}\p{N}])['’][\p{L}]+/gu,"$1");
+ const stripped=query.replace(/([\p{L}\p{N}])['’][\p{L}]+/gu,"$1").replace(/ekran\s+kart\p{L}*/giu,"GPU");
  return (stripped.match(/[\p{L}\p{N}][\p{L}\p{N}.-]*/gu)||[]).filter(w=>w.length>=2&&!GENERAL_FILLER.has(normalize(w))).slice(0,8);
 }
-const entityDomains:Record<string,string[]>={openai:["openai.com"],chatgpt:["openai.com"],anthropic:["anthropic.com","claude.com"],claude:["anthropic.com","claude.com"],gemini:["google.com","deepmind.google"],google:["google.com","deepmind.google"],tcmb:["tcmb.gov.tr"],tuik:["tuik.gov.tr"],microsoft:["microsoft.com"],apple:["apple.com"],python:["python.org"],nodejs:["nodejs.org"],github:["github.com"]};
+const entityDomains:Record<string,string[]>={openai:["openai.com"],chatgpt:["openai.com"],anthropic:["anthropic.com","claude.com"],claude:["anthropic.com","claude.com"],gemini:["google.com","deepmind.google"],google:["google.com","deepmind.google"],tcmb:["tcmb.gov.tr"],tuik:["tuik.gov.tr"],microsoft:["microsoft.com"],apple:["apple.com"],python:["python.org"],nodejs:["nodejs.org"],github:["github.com"],nvidia:["nvidia.com"],geforce:["nvidia.com"],rtx:["nvidia.com"],amd:["amd.com"],radeon:["amd.com"],intel:["intel.com"],samsung:["samsung.com"],qualcomm:["qualcomm.com"]};
 export function generalSourceDomains(query:string){
  const terms=generalSearchTerms(query).map(normalize);
  return [...new Set(terms.flatMap(t=>entityDomains[t]||[]))];
 }
 function generalTermMatch(token:string,text:string){
  const stem=token.replace(/(?:lari|leri|inin|unun|inin|inin|ini|unu|nin|nun|in|un|i|u)$/u,"");
- const variants:Record<string,string[]>={model:["model","gpt","claude","gemini"],modeli:["model","gpt","claude","gemini"],enflasyon:["enflasyon","inflation"],surum:["surum","version","release"],surumu:["surum","version","release"]};
+ const variants:Record<string,string[]>={gpu:["gpu","graphics card","graphics cards","geforce","radeon","rtx","ekran kart"],model:["model","gpt","claude","gemini"],modeli:["model","gpt","claude","gemini"],enflasyon:["enflasyon","inflation"],surum:["surum","version","release"],surumu:["surum","version","release"]};
  return text.includes(token)||(stem.length>=4&&text.includes(stem))||(variants[token]||[]).some(v=>text.includes(v));
 }
 function isFenerbahceLiverpoolMatch(text: string): boolean {
@@ -225,7 +225,9 @@ export function rankResearchResults(results: readonly SearchResult[], query: str
     const relevance = tokens.filter(token => match(token,title+" "+content+" "+(integrated?host:""))).length;
     const scoped=integrated&&topic==="general"&&matchesDomain(host,generalSourceDomains(query));
     if ((!titleRelevance && !scoped) || relevance < Math.min(2, tokens.length)) return [];
-    const score = relevance * 4 + titleRelevance * 2 + quality * 2
+    const age=Date.now()-Date.parse(result.publishedAt??"");
+    const recency=integrated&&!MATCH_YEAR.test(query)&&Number.isFinite(age)&&age>=0?Math.max(0,3-Math.floor(age/2592000000)):0;
+    const score = relevance * 4 + titleRelevance * 2 + quality * 2 + recency
       + Number(matchesDomain(host, TOPIC_DOMAINS[topic] ?? [])) + (topic === "match" && SCORE_IN_TITLE.test(title) ? 3 : 0);
     return [{ score, result: { ...result, url: url.href }, fingerprint: title + "|" + host }];
   }).sort((a, b) => b.score - a.score);
