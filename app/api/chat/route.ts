@@ -4,6 +4,7 @@ import { extractPdfText, PDF_PAGE_LIMIT } from "../../../lib/core/pdf-text";
 import { asksForDeveloper, DEVELOPER_CREDIT, developerCreditResponse } from "../../../lib/core/developer-credit";
 import { selectPdfContext, type PdfText } from "../../../lib/core/pdf-context";
 import { fetchUntilHeaders } from "../../../lib/core/provider-timeout";
+import { boundedText } from "../../../lib/core/chat-web-research";
 import { integratedResearchRequest, integratedSearch, researchContext } from "../../../lib/core/integrated-web-search";
 import { safeResearchUrl, type WebSource } from "../../../lib/core/web-source";
 import { localChatResponse } from "../../../lib/core/local-chat-response";
@@ -12,7 +13,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "../../../utils/supabase/server";
 import { writeUsageLog } from "../../../utils/supabase/admin";
 import { estimateTokens } from "../../../lib/nexus-utils";
-import { thinkingProfile, retryAfterSeconds } from "../../../lib/core/chat-profiles";
+import { thinkingProfile, retryAfterSeconds, completionTokenLimit, providerRateScope, completionNotice } from "../../../lib/core/chat-profiles";
 import { routeModel, getFreeCatalog, noteFreeRateLimit } from "../../../lib/core/model-router";
 import {balance,billingAvailability} from "../../../lib/billing/server";
 import {isCoreAdminId} from "../../../lib/core/permissions";
@@ -407,7 +408,7 @@ export async function POST(req: NextRequest) {
       query: latestUserQuery + profile.routingHint,
       images: imageParts.length,
       inputTokens: Buffer.byteLength(textOnly) + imageAllowance,
-      maxCompletionTokens: preferences.thinkingMode !== "deep" && preferences.style === "concise" ? Math.min(profile.maxTokens,512) : profile.maxTokens,
+      maxCompletionTokens: completionTokenLimit(preferences.thinkingMode,preferences.style,webSources.length>0),
       budget: paidBudget,
       web: false, // external source retrieval, not paid provider-native search
       freeOnly: !paidChoice,
@@ -474,15 +475,19 @@ export async function POST(req: NextRequest) {
         const {error}=await createAdminClient().rpc("nexus_core_chat_settle",{p_request:requestId,p_actual:0});
         if(error) console.error("NEXUS CORE SETTLEMENT FAILED");
       }
-      await response.body?.cancel().catch(() => {});
       if (response.status === 429) {
         const wait = retryAfterSeconds(response.headers.get("retry-after"));
-        if(!paidChoice)noteFreeRateLimit(first.model.id,wait);
+        const raw=await boundedText(new Response(response.body,{status:200}),32768).catch(()=>"");
+        let scope:"account"|"model"|"unknown"="unknown";
+        try{scope=providerRateScope(JSON.parse(raw))}catch{}
+        if(!paidChoice)noteFreeRateLimit(first.model.id,wait,scope);
+        const detail=scope==="account"?"OpenRouter hesabının ortak kullanım kotasına ulaşıldı.":scope==="model"?"Seçili model sağlayıcısı geçici olarak yoğun.":"AI sağlayıcısının kullanım sınırına ulaşıldı; sınırın kapsamı doğrulanamadı.";
         return NextResponse.json(
-          {error:"AI sağlayıcısının kullanım sınırına ulaşıldı. Daha sonra tekrar dene."},
+          {error:detail+(wait?" "+wait+" saniye sonra tekrar dene.":" Daha sonra tekrar dene.")+(!paidChoice?" Auto ücretli modele geçmez.":"")},
           {status:429,headers:{"Cache-Control":"no-store",...(wait ? {"Retry-After":wait} : {})}}
         );
       }
+      await response.body?.cancel().catch(() => {});
       const message = response.status === 401
         ? "AI sağlayıcısına bağlanılamadı."
         : response.status === 402
@@ -501,6 +506,8 @@ export async function POST(req: NextRequest) {
           let buffer = "";
           let fullReply = "";
           let providerUsage:any;
+          let finishReason:unknown;
+          let receivedDone=false;
 
           if(webSources.length) controller.enqueue(encoder.encode(`data: ${JSON.stringify({type:"web_sources",sources:webSources})}\n\n`));
           if (ragSources.length > 0) {
@@ -527,11 +534,13 @@ export async function POST(req: NextRequest) {
                 const line = rawLine.trim();
                 if (!line || !line.startsWith("data:")) continue;
                 const dataStr = line.slice(5).trim();
-                if (dataStr === "[DONE]") continue;
+                if (dataStr === "[DONE]") {receivedDone=true;continue;}
 
                 try {
                   const parsed = JSON.parse(dataStr);
                   if(parsed?.usage)providerUsage=parsed.usage;
+                  if(parsed?.choices?.[0]?.finish_reason)finishReason=parsed.choices[0].finish_reason;
+                  if(parsed?.error)finishReason="error";
                   const delta = parsed?.choices?.[0]?.delta;
                   const reasoningPiece =
                     typeof delta?.reasoning === "string"
@@ -564,7 +573,10 @@ export async function POST(req: NextRequest) {
             }
           } finally {
             const completionTokensEst = estimateTokens(fullReply);
-            try { controller.enqueue(
+            const notice=completionNotice(finishReason)||(!finishReason&&!receivedDone?"Model bağlantısı yanıt tamamlanmadan kapandı.":undefined);
+            try {
+            if(notice)controller.enqueue(encoder.encode(`data: ${JSON.stringify({type:"completion_notice",text:notice})}\n\n`));
+            controller.enqueue(
               encoder.encode(
                 `data: ${JSON.stringify({
                   type: "usage",
@@ -622,6 +634,7 @@ export async function POST(req: NextRequest) {
     });
     return NextResponse.json({
       reply,
+      completionNotice: completionNotice(choice?.finish_reason)||(payload?.error?"Model yanıtı tamamlanamadı.":undefined),
       reasoning: choice?.message?.reasoning || "",
       model: effectiveModel,
       ragSources,
