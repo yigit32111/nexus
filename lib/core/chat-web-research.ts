@@ -24,7 +24,7 @@ const REQUEST_WORDS = new Set([
   "sonucu", "sonucunu", "daki", "deki", "yılındaki", "yilindaki",
 ]);
 const OFFICIAL = ["uefa.com", "tff.org", "fifa.com", "fenerbahce.org", "liverpoolfc.com",
-  "who.int", "un.org", "europa.eu", "nasa.gov"];
+  "who.int", "un.org", "europa.eu", "nasa.gov", "openai.com", "anthropic.com", "google.com", "deepmind.google", "tcmb.gov.tr", "tuik.gov.tr", "microsoft.com", "apple.com", "github.com", "python.org", "nodejs.org"];
 const NEWS = ["aa.com.tr", "trthaber.com", "reuters.com", "apnews.com", "bbc.com", "bbc.co.uk", "ntv.com.tr"];
 const SPORTS = ["mackolik.com", "transfermarkt.com.tr", "transfermarkt.com", "ntvspor.net", "trtspor.com.tr"];
 const TOPIC_DOMAINS: Partial<Record<ResearchTopic, readonly string[]>> = {
@@ -45,6 +45,22 @@ function topicTerms(text: string) {
     .slice(0, 12);
 }
 
+// Strip Turkish question words and proper-name apostrophe suffixes before querying indexes.
+const GENERAL_FILLER=new Set(["en","son","hangi","hangisi","hangileri","nedir","neler","ne","kac","kadar","kim","nasil","guncel","gunceli","guncelde","su","anda","anki","bugun","bugunku","hakkinda","bilgi","ver","arastir","ara","internette","webde","bana","lutfen","var","mi","mu","midir","latest","current","what","which","is","the","of","about","please"]);
+export function generalSearchTerms(query:string){
+ const stripped=query.replace(/([\p{L}\p{N}])['’][\p{L}]+/gu,"$1");
+ return (stripped.match(/[\p{L}\p{N}][\p{L}\p{N}.-]*/gu)||[]).filter(w=>w.length>=2&&!GENERAL_FILLER.has(normalize(w))).slice(0,8);
+}
+const entityDomains:Record<string,string[]>={openai:["openai.com"],chatgpt:["openai.com"],anthropic:["anthropic.com","claude.com"],claude:["anthropic.com","claude.com"],gemini:["google.com","deepmind.google"],google:["google.com","deepmind.google"],tcmb:["tcmb.gov.tr"],tuik:["tuik.gov.tr"],microsoft:["microsoft.com"],apple:["apple.com"],python:["python.org"],nodejs:["nodejs.org"],github:["github.com"]};
+export function generalSourceDomains(query:string){
+ const terms=generalSearchTerms(query).map(normalize);
+ return [...new Set(terms.flatMap(t=>entityDomains[t]||[]))];
+}
+function generalTermMatch(token:string,text:string){
+ const stem=token.replace(/(?:lari|leri|inin|unun|inin|inin|ini|unu|nin|nun|in|un|i|u)$/u,"");
+ const variants:Record<string,string[]>={model:["model","gpt","claude","gemini"],modeli:["model","gpt","claude","gemini"],enflasyon:["enflasyon","inflation"],surum:["surum","version","release"],surumu:["surum","version","release"]};
+ return text.includes(token)||(stem.length>=4&&text.includes(stem))||(variants[token]||[]).some(v=>text.includes(v));
+}
 function isFenerbahceLiverpoolMatch(text: string): boolean {
   return /\bfenerbahce\b/u.test(text) && /\bliverpool\b/u.test(text) &&
     (/\b(?:mac\w*|karsilasma\w*|skor\w*|sonuc\w*|fikstur\w*|ne zaman)\b/u.test(text) ||
@@ -189,8 +205,8 @@ export function readLiverpoolArchive(html: string, query: string): SearchResult[
   return rankResearchResults(matches, query);
 }
 
-export function rankResearchResults(results: readonly SearchResult[], query: string, topic: ResearchTopic = "general"): SearchResult[] {
-  const tokens = [...new Set(topicTerms(query).map(normalize).filter(token =>
+export function rankResearchResults(results: readonly SearchResult[], query: string, topic: ResearchTopic = "general", integrated=false): SearchResult[] {
+  const tokens = [...new Set((integrated&&topic==="general"?generalSearchTerms(query):topicTerms(query)).map(normalize).filter(token =>
     /\p{L}/u.test(token) && !/^(?:kadro\w*|mac\w*|skor\w*|haber\w*|transfer\w*|futbolcu\w*|fikstur\w*)$/u.test(token)))];
   const ranked = results.flatMap(result => {
     const url = normalizeUrl(result.url);
@@ -204,9 +220,11 @@ export function rankResearchResults(results: readonly SearchResult[], query: str
     const content = normalize(result.excerpt ?? "");
     if (topic === "match" && /\bu(?:17|19|21)\b/u.test(title) && !/\bu(?:17|19|21)\b/u.test(normalize(query))) return [];
     if (topic === "squad" && !/\b(?:kadro\w*|squad|roster|futbolcu\w*)\b/u.test(title + " " + content)) return [];
-    const titleRelevance = tokens.filter(token => title.includes(token)).length;
-    const relevance = tokens.filter(token => title.includes(token) || content.includes(token)).length;
-    if (!titleRelevance || relevance < Math.min(2, tokens.length)) return [];
+    const match = integrated&&topic==="general"?generalTermMatch:(token:string,text:string)=>text.includes(token);
+    const titleRelevance = tokens.filter(token => match(token,title)).length;
+    const relevance = tokens.filter(token => match(token,title+" "+content+" "+(integrated?host:""))).length;
+    const scoped=integrated&&topic==="general"&&matchesDomain(host,generalSourceDomains(query));
+    if ((!titleRelevance && !scoped) || relevance < Math.min(2, tokens.length)) return [];
     const score = relevance * 4 + titleRelevance * 2 + quality * 2
       + Number(matchesDomain(host, TOPIC_DOMAINS[topic] ?? [])) + (topic === "match" && SCORE_IN_TITLE.test(title) ? 3 : 0);
     return [{ score, result: { ...result, url: url.href }, fingerprint: title + "|" + host }];
@@ -230,11 +248,12 @@ export async function searchChatWeb(query: string, requestSignal: AbortSignal, f
     return text ? JSON.parse(text) : {};
   };
   const news = async (): Promise<SearchResult[]> => {
-    const terms = topicTerms(query).filter(word => /\p{L}/u.test(word)).slice(0, 5);
+    const terms = (integrated&&topic==="general"?generalSearchTerms(query):topicTerms(query)).filter(word => /\p{L}/u.test(word)).slice(0, integrated?3:5);
     if (!terms.length) return [];
-    const domainFilter = TOPIC_DOMAINS[topic]?.map(domain => `domainis:${domain}`).join(" OR ");
+    const scoped=integrated&&topic==="general"?generalSourceDomains(query):TOPIC_DOMAINS[topic];
+    const domainFilter = scoped?.map(domain => `domainis:${domain}`).join(" OR ");
     const params = new URLSearchParams({
-      query: terms.map(word => `"${word}"`).join(" ") + (domainFilter ? ` (${domainFilter})` : ""),
+      query: (integrated&&topic==="general"?terms.map(word=>word.replace(/[^\p{L}\p{N}.-]/gu,"")).join(" "):terms.map(word => `"${word}"`).join(" ")) + (domainFilter ? ` (${domainFilter})` : ""),
       mode: "artlist", format: "json", maxrecords: "40", timespan: "3months",
     });
     const data = await get(`https://api.gdeltproject.org/api/v2/doc/doc?${params}`, undefined, 4500);
@@ -242,7 +261,7 @@ export async function searchChatWeb(query: string, requestSignal: AbortSignal, f
   };
   const wiki = async (lang: "tr" | "en"): Promise<SearchResult[]> => {
     const params = new URLSearchParams({
-      action: "query", generator: "search", gsrsearch: query, gsrlimit: "5",
+      action: "query", generator: "search", gsrsearch: integrated&&topic==="general"?generalSearchTerms(query).join(" "):query, gsrlimit: "5",
       prop: "extracts", exintro: "1", explaintext: "1", exchars: integrated?"1000":"300", format: "json", formatversion: "2",
     });
     const data = await get(`https://${lang}.wikipedia.org/w/api.php?${params}`);
@@ -267,10 +286,12 @@ export async function searchChatWeb(query: string, requestSignal: AbortSignal, f
   }
   const tasks = [news()];
   if (topic === "general") tasks.push(wiki("tr"), wiki("en"));
-  const domains = TOPIC_DOMAINS[topic] ?? (integrated ? [...OFFICIAL,...NEWS] : undefined);
+  const entityScope=generalSourceDomains(query);
+  const domains = TOPIC_DOMAINS[topic] ?? (integrated ? [...new Set([...entityScope,...NEWS,...OFFICIAL.slice(0,9)])] : undefined);
   if (domains) {
     tasks.push((async () => {
-      const scopedQuery = `${query} (${domains.map(domain => `site:${domain}`).join(" OR ")})`;
+      const searchTerms=integrated&&topic==="general"?generalSearchTerms(query).join(" "):query;
+      const scopedQuery = `${searchTerms} (${domains.map(domain => `site:${domain}`).join(" OR ")})`;
       const params = new URLSearchParams({
         q: scopedQuery + (MATCH_YEAR.test(query) ? "" : " when:30d"), hl: "tr", gl: "TR", ceid: "TR:tr",
       });
@@ -295,7 +316,7 @@ export async function searchChatWeb(query: string, requestSignal: AbortSignal, f
     })());
   }
   const outcomes = await Promise.allSettled(tasks);
-  return rankResearchResults(outcomes.flatMap(result => result.status === "fulfilled" ? result.value : []), query, topic);
+  return rankResearchResults(outcomes.flatMap(result => result.status === "fulfilled" ? result.value : []), query, topic, integrated);
 }
 
 export function formatChatResearch(results: readonly SearchResult[]): string {
