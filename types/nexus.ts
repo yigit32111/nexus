@@ -117,6 +117,7 @@ export type Prefs = {
   thinkingMode: "fast" | "balanced" | "deep";
   temperature: number;
   model: string;
+  favoriteModelIds?: string[];
   theme: "dark" | "light";
   voiceResponses: boolean;
   systemPrompt: string;
