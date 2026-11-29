@@ -702,6 +702,8 @@ export default function Home() {
                 receivedSources = evt.sources;
               } else if(evt.type==="web_sources") {
                 receivedWebSources = sanitizeWebSources(evt.sources);
+              } else if(evt.type==="completion_notice" && typeof evt.text==="string") {
+                setNotice(evt.text.slice(0,300));
               } else if (evt.type === "reasoning" && evt.text) {
                 accumulatedReasoning += evt.text;
               } else if (evt.type === "content" && evt.text) {
@@ -750,6 +752,7 @@ export default function Home() {
         routedModel=answer.model;
         receivedSources=answer.ragSources || [];
         receivedWebSources=sanitizeWebSources(answer.webSources);
+        if(typeof answer.completionNotice==="string")setNotice(answer.completionNotice.slice(0,300));
       }
       if (!accumulatedContent.trim()) {
         accumulatedContent = "Yanıt alınamadı. Modeli değiştirip tekrar dene.";
