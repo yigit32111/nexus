@@ -188,8 +188,25 @@ try {
   await page.getByTitle("Gönder",{exact:true}).click();
   await page.getByText("Araştırma yanıtı [1]",{exact:true}).waitFor();
   const sourceLink=page.getByRole("link",{name:/NASA örnek kaynağı/});
-  await sourceLink.waitFor();
-  assert.equal(await sourceLink.getAttribute("href"),"https://www.nasa.gov/news");
+  const sourcePanel=page.locator(".web-source-panel").last();
+  const sourceSummary=sourcePanel.locator("summary");
+  const answer=page.getByText("Araştırma yanıtı [1]",{exact:true});
+  await sourceSummary.waitFor();
+  assert.equal(await sourcePanel.getAttribute("open"),null);
+  assert.equal(await sourcePanel.locator("a").first().isVisible(),false);
+  assert.equal(await answer.isVisible(),true);
+  const answerBounds=await answer.boundingBox(), sourceBounds=await sourceSummary.boundingBox();
+  assert.ok(answerBounds && sourceBounds && answerBounds.y+answerBounds.height<=sourceBounds.y+1);
+  for(const width of [1280,320]){
+    await page.setViewportSize({width,height:740});
+    await sourceSummary.click();
+    await sourceLink.waitFor();
+    assert.equal(await sourceLink.getAttribute("href"),"https://www.nasa.gov/news");
+    assert.equal(await answer.isVisible(),true);
+    await sourceSummary.click();
+    assert.equal(await sourcePanel.locator("a").first().isVisible(),false);
+  }
+  await page.setViewportSize({width:1280,height:740});
   await webToggle.click();
   assert.equal(await webToggle.getAttribute("aria-pressed"),"false");
   console.log("OK integrated web toggle and source links");
