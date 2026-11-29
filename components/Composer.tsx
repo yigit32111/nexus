@@ -4,6 +4,7 @@ import { RefObject } from "react";
 import {
   Code2,
   Brain,
+  Globe,
   FileText,
   Image as ImageIcon,
   LockKeyhole,
@@ -37,6 +38,8 @@ type ComposerProps = {
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   isRecording: boolean;
   onToggleDictate: () => void;
+  webSearch: boolean;
+  onToggleWebSearch: () => void;
   deepThinking: boolean;
   onToggleDeepThinking: () => void;
   codeExecution: boolean;
@@ -66,6 +69,8 @@ export function Composer({
   textareaRef,
   isRecording,
   onToggleDictate,
+  webSearch,
+  onToggleWebSearch,
   deepThinking,
   onToggleDeepThinking,
   codeExecution,
@@ -240,6 +245,10 @@ export function Composer({
           </div>
         </div>
         <div className="composer-modes">
+          <button type="button" className="composer-tool-toggle" aria-pressed={webSearch}
+            disabled={busy} onClick={onToggleWebSearch} title="Web kaynaklarını araştır ve seçili modelle analiz et">
+            <Globe size={15} aria-hidden="true" /> Web ara
+          </button>
           <ChatResearch draft={input} disabled={busy} accountId={accountId} />
           <button type="button" className="composer-tool-toggle" aria-pressed={deepThinking}
             disabled={busy} onClick={onToggleDeepThinking}>

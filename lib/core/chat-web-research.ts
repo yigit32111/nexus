@@ -1,8 +1,8 @@
 type ChatTurn = { role: string; content: unknown };
-type SearchResult = { title: string; url: string; excerpt?: string; publisherHost?: string };
-type IndexRow = { title?: unknown; url?: unknown; description?: unknown; snippets?: unknown };
+export type SearchResult = { title: string; url: string; excerpt?: string; publisherHost?: string; publishedAt?: string; coverage?: string };
+type IndexRow = { title?: unknown; url?: unknown; description?: unknown; snippets?: unknown; seendate?: unknown };
 type WikiRow = { title?: unknown; pageid?: unknown; extract?: unknown };
-type ResearchTopic = "match" | "squad" | "transfer" | "news" | "general";
+export type ResearchTopic = "match" | "squad" | "transfer" | "news" | "general";
 
 const WEB_REFERENCE = /\b(?:internette(?:n)?|webde(?:n)?|google['’]?da|online)\b/u;
 const SEARCH_ACTION = /\b(?:ara|arastir|bul|dogrula|kontrol et|bilgi ver|ne oldu)\b/u;
@@ -115,7 +115,8 @@ function readIndexRows(value: unknown, max: number): SearchResult[] {
   return value.slice(0, max).flatMap((row: IndexRow | null) => {
     if (typeof row?.title !== "string" || typeof row?.url !== "string") return [];
     const snippet = Array.isArray(row.snippets) ? row.snippets.find(value => typeof value === "string") : undefined;
-    return [{ title: row.title.slice(0, 220), url: row.url,
+    const publishedAt = typeof row.seendate==="string" && /^\d{8}T\d{6}Z$/.test(row.seendate) ? row.seendate.slice(0,4)+"-"+row.seendate.slice(4,6)+"-"+row.seendate.slice(6,8) : undefined;
+    return [{ title: row.title.slice(0, 220), url: row.url, publishedAt, coverage:"Haber dizini (tam metin değil)",
       excerpt: typeof snippet === "string" ? snippet.slice(0, 500)
         : typeof row.description === "string" ? row.description.slice(0, 300) : undefined }];
   });
@@ -155,7 +156,7 @@ export function readNewsFeed(xml: string): SearchResult[] {
     if (!url || url.hostname !== "news.google.com" || !/^\/rss\/articles\/[A-Za-z0-9_-]+$/.test(url.pathname) || !publisher) return [];
     const date = Date.parse(item.match(/<pubDate>([^<]{1,110})<\/pubDate>/)?.[1] ?? "");
     const dateText = Number.isFinite(date) ? " · " + new Date(date).toISOString().slice(0, 10) : "";
-    return [{ title: decode(title).slice(0, 220), url: url.href, publisherHost: publisher.hostname,
+    return [{ title: decode(title).slice(0, 220), url: url.href, publisherHost: publisher.hostname, publishedAt:Number.isFinite(date)?new Date(date).toISOString().slice(0,10):undefined, coverage:"Haber başlığı (tam metin değil)",
       excerpt: `${publisher.hostname.replace(/^www\./, "")}${dateText} · Haber dizini bağlantısı` }];
   });
 }
@@ -182,7 +183,7 @@ export function readLiverpoolArchive(html: string, query: string): SearchResult[
     matches.push({
       title: `${homeName}${score}${awayName}`,
       url: LIVERPOOL_ORIGIN + path,
-      excerpt: `${day}.${month}.${year} · ${label} · Liverpool FC resmî maç arşivi`,
+      excerpt: `${day}.${month}.${year} · ${label} · Liverpool FC resmî maç arşivi`, publishedAt:`${year}-${month}-${day}`, coverage:"Resmî maç arşivi",
     });
   }
   return rankResearchResults(matches, query);
@@ -219,7 +220,7 @@ export function rankResearchResults(results: readonly SearchResult[], query: str
   }).slice(0, 5);
 }
 
-export async function searchChatWeb(query: string, requestSignal: AbortSignal, fetcher = fetch, topic: ResearchTopic = "general"): Promise<SearchResult[]> {
+export async function searchChatWeb(query: string, requestSignal: AbortSignal, fetcher = fetch, topic: ResearchTopic = "general", integrated = false): Promise<SearchResult[]> {
   const signal = AbortSignal.any([requestSignal, AbortSignal.timeout(9000)]);
   const headers = { "User-Agent": "NEXUS (https://nexus-ifn5.onrender.com)" };
   const get = async (url: string, extraHeaders?: Record<string, string>, timeout?: number) => {
@@ -242,7 +243,7 @@ export async function searchChatWeb(query: string, requestSignal: AbortSignal, f
   const wiki = async (lang: "tr" | "en"): Promise<SearchResult[]> => {
     const params = new URLSearchParams({
       action: "query", generator: "search", gsrsearch: query, gsrlimit: "5",
-      prop: "extracts", exintro: "1", explaintext: "1", exchars: "300", format: "json", formatversion: "2",
+      prop: "extracts", exintro: "1", explaintext: "1", exchars: integrated?"1000":"300", format: "json", formatversion: "2",
     });
     const data = await get(`https://${lang}.wikipedia.org/w/api.php?${params}`);
     const pages: (WikiRow | null)[] = Array.isArray(data?.query?.pages) ? data.query.pages : [];
@@ -250,7 +251,7 @@ export async function searchChatWeb(query: string, requestSignal: AbortSignal, f
       if (typeof row?.title !== "string" || typeof row.pageid !== "number"
           || !Number.isSafeInteger(row.pageid) || row.pageid <= 0) return [];
       return [{ title: row.title.slice(0, 220), url: `https://${lang}.wikipedia.org/?curid=${row.pageid}`,
-        excerpt: typeof row.extract === "string" ? row.extract.slice(0, 300) : undefined }];
+        coverage:"Vikipedi özeti", excerpt: typeof row.extract === "string" ? row.extract.slice(0, integrated?1000:300) : undefined }];
     });
   };
   const terms = topicTerms(query).map(normalize);
@@ -266,7 +267,7 @@ export async function searchChatWeb(query: string, requestSignal: AbortSignal, f
   }
   const tasks = [news()];
   if (topic === "general") tasks.push(wiki("tr"), wiki("en"));
-  const domains = TOPIC_DOMAINS[topic];
+  const domains = TOPIC_DOMAINS[topic] ?? (integrated ? [...OFFICIAL,...NEWS] : undefined);
   if (domains) {
     tasks.push((async () => {
       const scopedQuery = `${query} (${domains.map(domain => `site:${domain}`).join(" OR ")})`;
@@ -280,7 +281,7 @@ export async function searchChatWeb(query: string, requestSignal: AbortSignal, f
     })());
   }
   const key = process.env.BRAVE_SEARCH_API_KEY?.trim();
-  if (key) {
+  if (key && !integrated) {
     tasks.push((async () => {
       const scoped = domains ? `${query} (${domains.map(domain => `site:${domain}`).join(" OR ")})` : query;
       const params = new URLSearchParams({

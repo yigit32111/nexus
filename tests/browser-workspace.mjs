@@ -175,6 +175,25 @@ try {
   await page.getByText(/Mikrofon veya konuşma tanıma izni verilmedi/).waitFor();
   await page.getByTitle("Canlı sohbeti bitir").click();
   console.log("OK browser voice controls with simulated speech and permission failure");
+  // Verify that the chat toggle reaches the server and returned evidence renders as a clickable source.
+  await page.unroute(base+"/api/chat");
+  await page.route(base+"/api/chat",route=>{
+    const request=route.request().postDataJSON();
+    assert.equal(request.preferences.webSearch,true);
+    return route.fulfill({json:{model:"fixture/flash:free",reply:"Araştırma yanıtı [1]",webSources:[{title:"NASA örnek kaynağı",url:"https://www.nasa.gov/news",coverage:"Resmî kaynak"}]}});
+  });
+  const webToggle=page.getByRole("button",{name:"Web ara",exact:true});
+  if(await webToggle.getAttribute("aria-pressed")!=="true")await webToggle.click();
+  await page.locator(".composer-box textarea").fill("NASA hakkında araştır");
+  await page.getByTitle("Gönder",{exact:true}).click();
+  await page.getByText("Araştırma yanıtı [1]",{exact:true}).waitFor();
+  const sourceLink=page.getByRole("link",{name:/NASA örnek kaynağı/});
+  await sourceLink.waitFor();
+  assert.equal(await sourceLink.getAttribute("href"),"https://www.nasa.gov/news");
+  await webToggle.click();
+  assert.equal(await webToggle.getAttribute("aria-pressed"),"false");
+  console.log("OK integrated web toggle and source links");
+
   console.log("OK deleting the last visible chat opens a fresh conversation");
   await page.getByTitle("Ayarlar",{exact:true}).click();
   const settings = page.getByRole("dialog", {name:"Ayarlar"});

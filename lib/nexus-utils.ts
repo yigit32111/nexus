@@ -1,4 +1,5 @@
 import { Chat, MemoryCategory, Message, INTRO_MESSAGE } from "../types/nexus";
+import {sanitizeWebSources} from "./core/web-source";
 
 export const MAX_FILES = 4;
 export const ALLOWED_TYPES = [
@@ -63,6 +64,8 @@ export function safeMessageList(value: unknown): Message[] {
       reasoning: typeof m.reasoning === "string" ? m.reasoning.slice(0, 40000) : undefined,
       imageUrl: typeof m.imageUrl === "string" ? m.imageUrl : undefined,
       ragSources: Array.isArray(m.ragSources) ? m.ragSources.slice(0, 6) : undefined,
+      webSources: sanitizeWebSources(m.webSources),
+      modelId: typeof m.modelId === "string" ? m.modelId.slice(0,180) : undefined,
       createdAt: Number(m.createdAt) || Date.now(),
       attachments: Array.isArray(m.attachments)
         ? m.attachments.slice(0, MAX_FILES).map((a: any) => ({

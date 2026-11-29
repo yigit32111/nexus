@@ -21,7 +21,7 @@ Hesabınla giriş yapıp **Yeni sohbet** aç. Model menüsünden **NEXUS Auto**�
 | Agent Mode | Yazı konusu için önce bir plan hazırlar. Planı inceledikten sonra ikinci aşamayı sen başlatırsın. Çıktı düzenlenebilir bir yazı taslağıdır. |
 | Yanıt araçları | Akış hâlinde yanıt, Markdown ve kod blokları, kopyalama, mesaj düzenleme, yeniden üretme, daha kısa veya ayrıntılı yanıt isteme ve sesli okuma. Sağlayıcı desteklediğinde düşünme içeriği ayrı açılabilir. |
 | Dosya ve görsel | PDF ve TXT içeriğini sohbete ekleyebilir, PNG, JPG veya WebP görsellerini yükleyebilir ya da yapıştırabilirsin. Görsel analizi uyumlu model gerektirir. Eski görsel mesajlarına sohbet geçmişinden erişebilirsin. |
-| Web araması | Ücretsiz kaynaklı araştırmayı çalışma alanından açabilirsin. |
+| Web araması | Sohbette **Web ara** düğmesini aç veya açıkça araştırma iste; güncel soru algılandığında otomatik arama da yapılır. Bulunan kaynakların özeti seçtiğin modele gönderilir ve numaralı bağlantılar yanıtla birlikte saklanır. OpenRouter'ın ücretli web eklentisi kullanılmaz. |
 
 ## Projeler, Gems ve Memory 4.0
 
@@ -80,7 +80,7 @@ Tarayıcıda `http://localhost:3000` adresini aç. Üretim için önce `npm run 
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Tarayıcı için yayımlanabilir anahtar. Eski projelerde `NEXT_PUBLIC_SUPABASE_ANON_KEY` kullanılabilir. |
 | `SUPABASE_SECRET_KEY` | Sunucuda kota, kullanım ve yetkili veri işlemleri. Eski anahtar için `SUPABASE_SERVICE_ROLE_KEY` desteklenir. |
 | `OPENROUTER_API_KEY` | OpenRouter sunucu anahtarı. Mevcut kurulumlar `AI_API_KEY` ile çalışmaya devam eder. |
-| `BRAVE_SEARCH_API_KEY` | İsteğe bağlı Brave LLM Context anahtarı. Maç, kadro, transfer ve haber istekleri anahtarsız da konuya göre Google Haberler ve GDELT dizinlerinden sonuç arar. Brave yapılandırılırsa sayfa alıntıları eklenir. |
+| `BRAVE_SEARCH_API_KEY` | İsteğe bağlı sunucu tarafı Brave LLM Context anahtarı. Anahtarsız arama Google Haberler, GDELT, Wikipedia ve uygun resmî arşivlerle sınırlıdır. Brave yapılandırılırsa daha geniş web alıntıları eklenir; Brave sağlayıcı maliyeti ayrı olabilir. |
 | `AI_BASE_URL`, `AI_MODEL` | İsteğe bağlı sağlayıcı adresi ve varsayılan model. Auto doğrulanmış ücretsiz modelleri, ücretli sohbet doğrulanmış Pro listesini kullanır. AI_MODEL, Auto için ikincil öncelik ipucudur. Varsayılan adres `https://openrouter.ai/api/v1` değeridir. |
 | `NEXUS_ADMIN_USER_ID` | Yönetim paneline erişecek Supabase kullanıcısının UUID değeri |
 | `NEXUS_ADDITIONAL_ADMIN_USER_IDS` | İsteğe bağlı, virgülle ayrılmış ek yönetici Supabase kullanıcı UUID’leri. Sunucu tarafında tanımlanır. |
@@ -99,3 +99,10 @@ npm audit --omit=dev --audit-level=moderate
 
 GitHub Actions ayrıca çalışan üretim sunucusunda genel ve korumalı yolları, Chromium masaüstünü, WebKit mobil görünümlerini ve çalışma alanı akışlarını kontrol eder. Testler model karşılaştırması, belgeye aktarım, Agent onayı, Code Lab, son sohbetin silinmesi ve ses denetimlerini kapsar. Ses testinde tanıma olayları benzetilir. Fiziksel iPhone mikrofonu, hoparlörü ve gerçek sağlayıcıyla uçtan uca sesli konuşma ayrıca doğrulanmalıdır. [Test komutları ve ortamı](.github/workflows/alpha-ci.yml) · [GitHub Actions sonuçları](https://github.com/yigit32111/nexus/actions)
 
+
+### Entegre web araması
+
+- Arama için yalnızca kısa, herkese açık konu sorgusu dış servislere gönderilir; dosyalar, hafıza ve sistem talimatları arama sağlayıcısına aktarılmaz. Kişisel veri kontrolleri sezgiseldir; gizli bilgileri arama sorularına yazmayın.
+- Kaynaklar güvenilmeyen referans verisidir. Model güncel iddiaları kanıtla sınırlamalı, kaynak numaraları vermeli, çelişkileri belirtmeli; haber başlığını tam makale okuması olarak sunmamalıdır. Kaynak bulunamazsa güncel yanıt uydurulmaz.
+- Her araştırma bir günlük istek hakkı kullanır. Ücretsiz model analizi aynı rezervasyonu kullanır; ücretli model analizi ayrıca normal maliyet/istek rezervasyonunu kullanır. Diğer güvenlik sınırları ve sağlayıcı limitleri korunur. Auto ücretli modele geçmez.
+- Arama sonucu URL'leri sunucu tarafından doğrudan gezilmez (SSRF koruması); mevcut sabit resmî arşiv sorguları hariç, içerik güvenilir indeks/API üzerinden alınır. HTTPS kaynak bağlantıları yanıtla saklanır.
