@@ -16,7 +16,7 @@ import { routeModel, getFreeCatalog, noteFreeRateLimit } from "../../../lib/core
 import {balance,billingAvailability} from "../../../lib/billing/server";
 import {isCoreAdminId} from "../../../lib/core/permissions";
 import {createAdminClient} from "../../../utils/supabase/admin";
-import { reserveRequest, reportedCost } from "../../../lib/core/budget";
+import { reserveRequest, reportedCost, hasOwnerChatAccess, reserveOwnerChat } from "../../../lib/core/budget";
 import {relevantMemory,summarizeHistory,recallChats} from "../../../lib/workspace/intelligence";
 
 export const runtime = "nodejs";
@@ -97,6 +97,7 @@ export async function POST(req: NextRequest) {
     } = await supabase.auth.getUser();
     if (authError || !user) return fail("Devam etmek için hesabına giriş yap.", 401);
 
+    const ownerChat=await hasOwnerChatAccess(user.id);
     if (!checkRateLimit(user.id)) {
       return fail("Çok fazla istek gönderildi. Lütfen bir dakika bekleyip tekrar dene.", 429);
     }
@@ -141,7 +142,7 @@ export async function POST(req: NextRequest) {
       const research = chatResearchRequest(messages);
       if (research) {
         if (!research.query) return localChatResponse("Webde aramam için kişisel bilgi içermeyen kısa bir konu yaz.", body.stream !== false);
-        if (!await reserveRequest(user.id, "chat", 0)) return fail("Günlük araştırma kotası doldu.", 429);
+        if (!(await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0)))) return fail("Günlük araştırma kotası doldu.", 429);
         if (research.topic === "squad") {
           const roster = await discoverUefaSquad(research.query, req.signal);
           if (roster) return localChatResponse(roster, body.stream !== false);
@@ -340,7 +341,7 @@ export async function POST(req: NextRequest) {
     const paidChoice = manualChoice && !verifiedFree?.some(m=>m.id===model);
     const adminPro = isCoreAdminId(user.id);
     const wallet = paidChoice || (!adminPro && pdfs.length) ? await balance(user.id).catch(() => null) : null;
-    const complimentary = adminPro && !wallet?.pro;
+    const complimentary = ownerChat || (adminPro && !wallet?.pro);
     let paidBudget: number | undefined;
     if (paidChoice) {
       if (!adminPro && !wallet) return fail("Üyelik şu anda doğrulanamıyor. Auto ile devam edebilirsin.", 503);
@@ -349,7 +350,7 @@ export async function POST(req: NextRequest) {
       if (!budget || !premiumModels.some(candidate => candidate.id === model)) {
         return fail("Bu ücretli model şu anda kullanılamıyor. Auto ile devam edebilirsin.", 503);
       }
-      const {data:remaining,error:remainingError} = await createAdminClient().rpc("nexus_core_chat_remaining",{p_user:user.id});
+      const {data:remaining,error:remainingError} = await createAdminClient().rpc(ownerChat?"nexus_core_owner_chat_remaining":"nexus_core_chat_remaining",{p_user:user.id});
       if (remainingError || remaining == null || !Number.isSafeInteger(Number(remaining))) {
         return fail("Günlük bütçe doğrulanamıyor. Lütfen tekrar dene.",503);
       }
@@ -420,7 +421,9 @@ export async function POST(req: NextRequest) {
     };
     const signal = AbortSignal.any([req.signal, AbortSignal.timeout(120000)]);
     async function complete(route: Awaited<ReturnType<typeof routeModel>>) {
-      if (paidChoice && !complimentary) {
+      if(ownerChat){
+        if(!await reserveOwnerChat(user!.id,paidChoice?requestId:null,paidChoice?route.reserve:0))return null;
+      } else if (paidChoice && !complimentary) {
         const {data,error}=await createAdminClient().rpc("nexus_billing_reserve_tracked",{
           p_user:user!.id,p_request:requestId,p_model:route.model.id,p_amount:route.reserve,p_extra:body.useExtra===true,
         });
