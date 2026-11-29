@@ -125,6 +125,7 @@ export type Prefs = {
   multiStepResearch?: boolean;
   compressWebContext?: boolean;
   searchCache?: boolean;
+  responseCache?: boolean;
   promptVersions?: {id:string;text:string;createdAt:number}[];
   codeExecution: boolean;
   gems: Gem[];
