@@ -19,6 +19,7 @@ export function isArticle(row:SearchResult){
  if(/(?:^|\.)youtube\.com$|(?:^|\.)youtu\.be$/i.test(u.hostname))return false;
  if(!path||/\/(?:news|haberler?|teknoloji|technology|bilim-teknoloji|science|next|gundem|category|kategori|tag|etiket|latest|index(?:\.html)?)$/i.test(path))return false;
  const title=norm(row.title);
+ if(/\/(?:opinion|columns?|columnists?|kose-yazilari|yazarlar|editorial)(?:\/|$)/i.test(path)||/^(?:opinion|editorial|yorum|kose yazisi)\s*[:|–-]/u.test(title))return false;
  if(/^(?:teknoloji haberleri|bilim ve teknoloji haberleri|son dakika haberleri|technology news|latest news)(?:\s*(?:20\d{2}|[|–-]).*|\s*)$/u.test(title))return false;
  return true;
  }catch{return false}
@@ -27,4 +28,17 @@ export function filterDatedNews(rows:readonly SearchResult[],window:"day"|"week"
  const today=dayKey(now);
  const start=window==="day"?today:dayKey(new Date(now.getTime()-6*86400000));
  return rows.filter(row=>row.publishedAt&&/^\d{4}-\d{2}-\d{2}$/.test(row.publishedAt)&&row.publishedAt>=start&&row.publishedAt<=today&&isArticle(row)&&!/\bdizin(?:i)?\s+tarihi\b/u.test(norm(row.coverage??"")));
+}
+
+/** Only rewrite broad technology news requests; preserve named entities and narrower constraints. */
+export function broadTechNews(query:string){
+ const q=norm(query).replace(/[^\p{L}\p{N}\s]/gu," ").trim();
+ const terms=q.split(/\s+/);
+ if(!terms.some(t=>/^(?:teknoloji|technology|tech)$/.test(t)))return false;
+ if(!terms.some(t=>/^(?:haber\w*|gundem\w*|gelisme\w*|news|headlines)$/.test(t)))return false;
+ return terms.every(t=>/^(?:\d+|bugun\w*|dunya\w*|global|worldwide|world|today|this|week|last|en|onemli|onemli\w*|top|major|latest|teknoloji|technology|tech|haber\w*|gundem\w*|gelisme\w*|news|headlines|nedir|neler\w*|nelerdir|listele|soyle|ver|bana|bu|hafta|son|gun|saat|ve|the|in|of|what|are|is)$/.test(t));
+}
+export function newsSearchQuery(query:string,window:"day"|"week",now=new Date()){
+ if(!broadTechNews(query))return query.trim();
+ return "Major global technology news, AI, semiconductors, consumer technology and technology companies — individual news articles published "+(window==="day"?dayKey(now):"in the last seven days");
 }
