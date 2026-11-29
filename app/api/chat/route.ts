@@ -12,9 +12,10 @@ import { discoverUefaSquad } from "../../../lib/core/uefa-squad";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "../../../utils/supabase/server";
 import { writeUsageLog } from "../../../utils/supabase/admin";
+import {compressEvidence,followupQuery,mergeEvidence,searchEvidenceCache} from "../../../lib/core/research-intelligence";
 import { responseMetrics } from "../../../lib/core/response-metrics";
 import { estimateTokens } from "../../../lib/nexus-utils";
-import { thinkingProfile, retryAfterSeconds, completionTokenLimit, providerRateScope, completionNotice } from "../../../lib/core/chat-profiles";
+import { canRetryFreeModel, thinkingProfile, retryAfterSeconds, completionTokenLimit, providerRateScope, completionNotice } from "../../../lib/core/chat-profiles";
 import { routeModel, getFreeCatalog, noteFreeRateLimit } from "../../../lib/core/model-router";
 import {balance,billingAvailability} from "../../../lib/billing/server";
 import {isCoreAdminId} from "../../../lib/core/permissions";
@@ -361,7 +362,18 @@ export async function POST(req: NextRequest) {
       // Search uses existing authenticated quota; paid model usage is still separately reserved.
       if (!(await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0)))) return fail("Günlük araştırma kotası doldu.",429);
       freeSearchReserved = !paidChoice;
-      webSources = await integratedSearch(research,req.signal);
+      const cacheKey=JSON.stringify([research.query,research.topic,research.fresh,research.manual,research.newsWindow,preferences.multiStepResearch===true]);
+      const useCache=preferences.searchCache===true && research.manual===true && !research.fresh;
+      const cached=useCache?searchEvidenceCache.get(user.id,cacheKey):undefined;
+      webSources = cached ?? await integratedSearch(research,req.signal);
+      if(!cached && research.manual && preferences.multiStepResearch===true && !req.signal.aborted){
+        const next=followupQuery(research.query,webSources);
+        if(next && await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0))){
+          const second=await integratedSearch({...research,query:next},req.signal);
+          webSources=mergeEvidence(webSources,second);
+        }
+      }
+      if(useCache&&!cached&&!req.signal.aborted)searchEvidenceCache.put(user.id,cacheKey,webSources);
       if (research.topic === "squad") {
         const roster = await discoverUefaSquad(research.query,req.signal).catch(()=>null);
         if(roster) {
@@ -372,6 +384,7 @@ export async function POST(req: NextRequest) {
       if (req.signal.aborted) return fail("Araştırma iptal edildi.",499);
       if(!webSources.length&&research.newsWindow&&!research.manual) return localChatResponse("İstenen tarih aralığında yayın tarihi doğrulanabilen haber bulamadım. Eski haberleri güncel diye sunmayacağım. Daha geniş bir tarih aralığıyla tekrar deneyebilirsin.",body.stream!==false);
       if(!webSources.length) return localChatResponse("Web aramasında soruyu destekleyen kullanılabilir kaynak bulamadım. Güncel bilgiyi doğrulamadan kesin bir yanıt vermeyeceğim. Daha belirgin bir konu veya tarih ile tekrar dene.",body.stream!==false);
+      if(preferences.compressWebContext===true)webSources=compressEvidence(webSources,research.query);
       if(research.manual){
         completionSystem += "\n"+MANUAL_WEB_INSTRUCTION;
         messages[lastUserIndex].content = String(messages[lastUserIndex].content)+manualWebEvidence(webSources);
@@ -434,8 +447,8 @@ export async function POST(req: NextRequest) {
       "X-Title": "NEXUS",
     };
     const signal = AbortSignal.any([req.signal, AbortSignal.timeout(120000)]);
-    async function complete(route: Awaited<ReturnType<typeof routeModel>>) {
-      if(freeSearchReserved){ /* search already reserved this free request */ }
+    async function complete(route: Awaited<ReturnType<typeof routeModel>>,retry=false) {
+      if(freeSearchReserved&&!retry){ /* search already reserved this free request */ }
       else if(ownerChat){
         if(!await reserveOwnerChat(user!.id,paidChoice?requestId:null,paidChoice?route.reserve:0))return null;
       } else if (paidChoice && !complimentary) {
@@ -470,7 +483,15 @@ export async function POST(req: NextRequest) {
       }), paidChoice ? AbortSignal.timeout(120000) : signal);
     }
 
-    const response = await complete(first);
+    let response = await complete(first);
+    // Retry only an eligible zero-priced Auto model, before any response is streamed.
+    if(response && !response.ok && !paidChoice && automatic && !comparison && !req.signal.aborted && canRetryFreeModel(response.status)){
+      const alternative=await routeModel({...routing,exclude:first.model.id}).catch(()=>null);
+      if(alternative){
+        const retry=await complete(alternative,true).catch(()=>null);
+        if(retry){await response.body?.cancel().catch(()=>{});response=retry;}
+      }
+    }
     if (!response && paidChoice && !complimentary) return fail("Bu istek için Pro bakiyesi yetersiz veya kullanım limitine ulaşıldı. Auto ile devam edebilirsin.",402);
     if (!response) return fail(paidChoice
       ? "Günlük istek veya API bütçesi sınırına ulaşıldı. Daha kısa bir yanıt, Auto veya daha ekonomik bir model dene."
@@ -486,7 +507,7 @@ export async function POST(req: NextRequest) {
         const raw=await boundedText(new Response(response.body,{status:200}),32768).catch(()=>"");
         let scope:"account"|"model"|"unknown"="unknown";
         try{scope=providerRateScope(JSON.parse(raw))}catch{}
-        if(!paidChoice)noteFreeRateLimit(first.model.id,wait,scope);
+        if(!paidChoice)noteFreeRateLimit(effectiveModel,wait,scope);
         const detail=scope==="account"?"OpenRouter hesabının ortak kullanım kotasına ulaşıldı.":scope==="model"?"Seçili model sağlayıcısı geçici olarak yoğun.":"AI sağlayıcısının kullanım sınırına ulaşıldı; sınırın kapsamı doğrulanamadı.";
         return NextResponse.json(
           {error:detail+(wait?" "+wait+" saniye sonra tekrar dene.":" Daha sonra tekrar dene.")+(!paidChoice?" Auto ücretli modele geçmez.":"")},
