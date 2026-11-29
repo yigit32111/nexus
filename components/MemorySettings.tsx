@@ -38,8 +38,8 @@ export function MemorySettings({prefs, onUpdate, onAdd}: MemorySettingsProps) {
 
   return <div className="memory-settings">
     <section className="memory-panel" aria-labelledby="memory-mode-title">
-      <h3 id="memory-mode-title">Sohbet hafızası</h3>
-      <p>Onayladığın kayıtlar, ilgili sorularda yanıtları kişiselleştirmek için kullanılır.</p>
+      <h3 id="memory-mode-title">Memory 4.0 — Sohbet hafızası</h3>
+      <p>Onayladığın kayıtlar, ilgili sorularda yanıtları kişiselleştirmek için kullanılır. Türkçe yaş, isim, spor ve benzeri profil ifadeleri farklı çekimleriyle eşleştirilir. Birden fazla bilgiyi ayrı kayıtlar olarak eklemek eşleştirmeyi kolaylaştırır.</p>
       <div className="memory-mode-group" role="group" aria-label="Hafıza modu">
         {modes.map(mode => <button key={mode.id} type="button" aria-pressed={prefs.memoryMode === mode.id}
           onClick={() => onUpdate(p => ({...p, memoryMode: mode.id}))}>
