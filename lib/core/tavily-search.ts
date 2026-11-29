@@ -1,6 +1,6 @@
 import {boundedText,generalSearchTerms,generalSourceDomains,type SearchResult,type ResearchTopic} from "./chat-web-research.ts";
 import {safeResearchUrl} from "./web-source.ts";
-import {researchWindow,filterDatedNews,dayKey} from "./news-freshness.ts";
+import {researchWindow,filterDatedNews,dayKey,newsSearchQuery} from "./news-freshness.ts";
 
 type ResearchRequest={query:string;topic:ResearchTopic;fresh:boolean;newsWindow?:"day"|"week"};
 const normalize=(s:string)=>s.toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"");
@@ -18,12 +18,12 @@ export function searchPlan(request:ResearchRequest,now=new Date()){
  const years=request.query.match(historical)||[];
  const recent=request.fresh&&!years.some(y=>y!==String(now.getUTCFullYear()));
  return {
-  query:request.query.trim(),
-  search_depth:"basic",max_results:window?12:8,chunks_per_source:3,
+  query:window?newsSearchQuery(request.query,window,now):request.query.trim(),
+  search_depth:"basic",max_results:window?20:8,chunks_per_source:3,
   topic:window||request.topic==="news"?"news":"general",
-  auto_parameters:false,include_answer:false,include_images:false,include_raw_content:"text",
+  auto_parameters:false,include_answer:false,include_images:false,include_raw_content:window?false:"text",
   include_published_date:true,include_usage:true,safe_search:true,filter_by_language:false,
-  ...(recent?{max_age_hours:24}:{}),
+  ...(recent&&!window?{max_age_hours:24}:{}),
   ...(window?{time_range:window,filter_by_published_date:true}:{}),
   ...(domains.length?{include_domains:domains,include_domains_mode:"prefer"}:{})
  };
@@ -31,7 +31,7 @@ export function searchPlan(request:ResearchRequest,now=new Date()){
 export function relevantPassages(raw:string,summary:string,query:string):string{
  const text=clean(raw.slice(0,80000)),snippet=clean(summary).slice(0,350);
  const terms=words(generalSearchTerms(query).join(" ")+" "+snippet);
- if(!text)return snippet;
+ if(!text)return clean(summary).slice(0,1000);
  const chunks:Array<{text:string;score:number;pos:number}>=[];
  for(let i=0;i<text.length;i+=330){
   const end=Math.min(i+440,text.length);
@@ -45,7 +45,7 @@ export function parseTavilyResults(data:unknown,query:string,now=new Date()):Sea
  const rows=(data as {results?:unknown}|null)?.results;
  if(!Array.isArray(rows))return [];
  const seen=new Set<string>();
- return rows.slice(0,12).flatMap(row=>{
+ return rows.slice(0,20).flatMap(row=>{
   const url=safeResearchUrl(row?.url);
   if(!url||seen.has(url)||typeof row?.title!=="string"||!row.title.trim())return [];
   if(typeof row.score==="number"&&(!Number.isFinite(row.score)||row.score<0.2))return [];
