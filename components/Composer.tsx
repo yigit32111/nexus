@@ -45,6 +45,7 @@ type ComposerProps = {
   isGroqProvider: boolean;
   onEnhancePrompt: () => void;
   modelLabel: string;
+  extraCredit?: {checked:boolean;onChange:(checked:boolean)=>void};
 };
 
 export function Composer({
@@ -73,6 +74,7 @@ export function Composer({
   isGroqProvider,
   onEnhancePrompt,
   modelLabel,
+  extraCredit,
 }: ComposerProps) {
   function handlePaste(e: React.ClipboardEvent<HTMLTextAreaElement>) {
     const items = e.clipboardData?.items;
@@ -130,6 +132,12 @@ export function Composer({
       )}
 
       <div className="composer-box">
+        {extraCredit && (
+          <label className="composer-extra-credit">
+            <input type="checkbox" checked={extraCredit.checked} disabled={busy} onChange={e=>extraCredit.onChange(e.target.checked)} />
+            <span>Aylık hakkım yetmezse satın aldığım ek krediyi kullan</span>
+          </label>
+        )}
         <textarea
           ref={textareaRef}
           value={input}
