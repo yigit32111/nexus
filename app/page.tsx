@@ -154,7 +154,7 @@ export default function Home() {
   );
   const desiredModelId = prefs.model;
   const [extraAccount,setExtraAccount]=useState("");
-  const effectiveModelId = models.some(m=>m.id===desiredModelId&&(m.free===true || (planStatus?.accountId===userId && planStatus?.plan==="pro"))) ? desiredModelId : "auto";
+  const effectiveModelId = models.some(m=>m.id===desiredModelId&&m.available!==false&&(m.free===true || (planStatus?.accountId===userId && planStatus?.plan==="pro"))) ? desiredModelId : "auto";
   const selectedModel = models.find((m) => m.id === effectiveModelId);
   const canUseExtra = Boolean(userId && planStatus?.accountId===userId && planStatus.hasExtraCredits && selectedModel && !selectedModel.free);
   const isGroqProvider = provider === "GROQ";
