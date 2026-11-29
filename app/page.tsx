@@ -993,6 +993,8 @@ export default function Home() {
             }}
             modelsError={modelsError}
             hasPro={planStatus?.accountId === userId && planStatus?.plan === "pro"}
+            favoriteModelIds={Array.isArray(prefs.favoriteModelIds)?prefs.favoriteModelIds.filter(id=>typeof id==="string").slice(0,100):[]}
+            onToggleFavorite={(id)=>setPrefs(p=>{const ids=Array.isArray(p.favoriteModelIds)?p.favoriteModelIds.filter(x=>typeof x==="string"):[];return {...p,favoriteModelIds:ids.includes(id)?ids.filter(x=>x!==id):[id,...ids].slice(0,100)}})}
             onSelectModel={(modelId) => setPrefs((p) => ({ ...p, model: modelId }))}
             theme={prefs.theme}
             onToggleTheme={() =>
@@ -1014,7 +1016,7 @@ export default function Home() {
             onExportChat={() => {
               if (!activeChat) return;
               const md = activeChat.messages
-                .map((m) => `## ${m.role === "user" ? "Sen" : "NEXUS"}\n\n${m.content}`)
+                .map((m) => `## ${m.role === "user" ? "Sen" : "NEXUS"}\n\n${m.content}${m.webSources?.length?"\n\n### Web kaynakları\n"+sanitizeWebSources(m.webSources).map((s,i)=>`[${i+1}] ${s.title} — ${s.url}`).join("\n"):""}`)
                 .join("\n\n---\n\n");
               const blob = new Blob([md], { type: "text/plain;charset=utf-8" });
               const url = URL.createObjectURL(blob);
