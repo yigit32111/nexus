@@ -31,6 +31,7 @@ import {
   uid,
 } from "../lib/nexus-utils";
 import { speechError, speechText } from "../lib/core/speech";
+import {sanitizeMetrics,type ResponseMetrics} from "../lib/core/response-metrics";
 import {sanitizeWebSources,type WebSource} from "../lib/core/web-source";
 import { Sidebar } from "../components/Sidebar";
 import { TopBar } from "../components/TopBar";
@@ -622,6 +623,7 @@ export default function Home() {
     let accumulatedReasoning = "";
     let receivedSources: RagSource[] = [];
     let receivedWebSources: WebSource[] = [];
+    let metrics: ResponseMetrics | undefined;
     let routedModel: string | undefined;
 
     try {
@@ -709,6 +711,7 @@ export default function Home() {
               } else if (evt.type === "content" && evt.text) {
                 accumulatedContent += evt.text;
               } else if (evt.type === "usage" && evt.usage) {
+                metrics = sanitizeMetrics(evt.usage);
                 routedModel = typeof evt.usage.model === "string" && evt.usage.model.length <= 180 ? evt.usage.model : undefined;
                 recordUsage(
                   routedModel || effectiveModelId || "default",
@@ -732,6 +735,7 @@ export default function Home() {
                             ragSources: receivedSources.length ? receivedSources : undefined,
                             webSources: receivedWebSources.length ? receivedWebSources : undefined,
                             modelId: routedModel,
+                            metrics,
                           }
                         : m
                     ),
@@ -752,6 +756,8 @@ export default function Home() {
         routedModel=answer.model;
         receivedSources=answer.ragSources || [];
         receivedWebSources=sanitizeWebSources(answer.webSources);
+        metrics=sanitizeMetrics(answer.usage);
+        if(metrics)recordUsage(routedModel || effectiveModelId || "default",metrics.promptTokens,metrics.completionTokens);
         if(typeof answer.completionNotice==="string")setNotice(answer.completionNotice.slice(0,300));
       }
       if (!accumulatedContent.trim()) {
@@ -771,6 +777,7 @@ export default function Home() {
                 ragSources: receivedSources.length ? receivedSources : undefined,
                             webSources: receivedWebSources.length ? receivedWebSources : undefined,
                             modelId: routedModel,
+                            metrics,
               }
             : m
         ),
@@ -986,6 +993,8 @@ export default function Home() {
             }}
             modelsError={modelsError}
             hasPro={planStatus?.accountId === userId && planStatus?.plan === "pro"}
+            favoriteModelIds={Array.isArray(prefs.favoriteModelIds)?prefs.favoriteModelIds.filter(id=>typeof id==="string").slice(0,100):[]}
+            onToggleFavorite={(id)=>setPrefs(p=>{const ids=Array.isArray(p.favoriteModelIds)?p.favoriteModelIds.filter(x=>typeof x==="string"):[];return {...p,favoriteModelIds:ids.includes(id)?ids.filter(x=>x!==id):[id,...ids].slice(0,100)}})}
             onSelectModel={(modelId) => setPrefs((p) => ({ ...p, model: modelId }))}
             theme={prefs.theme}
             onToggleTheme={() =>
@@ -1007,7 +1016,7 @@ export default function Home() {
             onExportChat={() => {
               if (!activeChat) return;
               const md = activeChat.messages
-                .map((m) => `## ${m.role === "user" ? "Sen" : "NEXUS"}\n\n${m.content}`)
+                .map((m) => `## ${m.role === "user" ? "Sen" : "NEXUS"}\n\n${m.content}${m.webSources?.length?"\n\n### Web kaynakları\n"+sanitizeWebSources(m.webSources).map((s,i)=>`[${i+1}] ${s.title} — ${s.url}`).join("\n"):""}`)
                 .join("\n\n---\n\n");
               const blob = new Blob([md], { type: "text/plain;charset=utf-8" });
               const url = URL.createObjectURL(blob);
@@ -1064,6 +1073,17 @@ export default function Home() {
               if (idx >= 0) void send(undefined, { regenerateFrom: activeChat.messages.slice(0, idx + 1) });
             }}
             onQuickRefine={(inst) => void send(inst)}
+            onForkMessage={(message) => {
+              if(!activeChat || busy)return;
+              const index=activeChat.messages.findIndex(m=>m.id===message.id);
+              if(index<0)return;
+              const fork:Chat={...newChat(activeChat.gemId),title:titleFrom("Dal: "+activeChat.title),projectId:activeChat.projectId,messages:activeChat.messages.slice(0,index+1).map(m=>({...m,id:uid()})),updatedAt:Date.now()};
+              markDirty(fork.id);setChats(prev=>[fork,...prev]);setActiveId(fork.id);setInput("");setFiles([]);setEditingMessageId(null);setArchiveView(false);setNotice("Sohbetin bağımsız bir dalı oluşturuldu.");
+            }}
+            onFeedback={(message,vote)=>{
+              if(!activeChat||busy)return;
+              updateChat(activeChat.id,c=>({...c,updatedAt:Date.now(),messages:c.messages.map(m=>m.id===message.id?{...m,feedback:m.feedback===vote?undefined:vote}:m)}));
+            }}
             onOpenCanvas={(doc) =>
               setCanvasDoc({
                 ...doc,

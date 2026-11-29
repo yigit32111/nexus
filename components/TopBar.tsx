@@ -15,6 +15,7 @@ import {
   RefreshCw,
   SlidersHorizontal,
   Sun,
+  Star,
 } from "lucide-react";
 import { Gem, ModelInfo } from "../types/nexus";
 import { renderGemIcon } from "./Sidebar";
@@ -49,6 +50,8 @@ type TopBarProps = {
   modelsError:string;
   onRefreshModels:()=>Promise<void>;
   hasPro: boolean;
+  favoriteModelIds: string[];
+  onToggleFavorite: (id: string) => void;
   onSelectModel: (modelId: string) => void;
   theme: "dark" | "light";
   onToggleTheme: () => void;
@@ -68,6 +71,8 @@ export function TopBar({
   modelsError,
   onRefreshModels,
   hasPro,
+  favoriteModelIds,
+  onToggleFavorite,
   onSelectModel,
   theme,
   onToggleTheme,
@@ -78,7 +83,7 @@ export function TopBar({
   onMenuToggle,
 }: TopBarProps) {
   const [dropdownOpen, setDropdownOpen] = useState(false);
-  const [filter, setFilter] = useState<"all" | "free" | "pro" | "vision">("all");
+  const [filter, setFilter] = useState<"all" | "free" | "pro" | "vision" | "favorites">("all");
   const [query, setQuery] = useState("");
   const [refreshing,setRefreshing]=useState(false);
   const popRef = useRef<HTMLDivElement>(null);
@@ -105,10 +110,12 @@ export function TopBar({
   const currentModel = models.find((m) => m.id === selectedModelId);
   const displayModelName = selectedModelId==="auto"?"NEXUS Auto":currentModel?.name || selectedModelId || `${provider} Varsayılan`;
 
-  const catalog = [...models].sort((a,b)=>Number(Boolean(b.free))-Number(Boolean(a.free))||a.name.localeCompare(b.name,"tr"));
+  const favorites = new Set(favoriteModelIds);
+  const catalog = [...models].sort((a,b)=>Number(favorites.has(b.id))-Number(favorites.has(a.id))||Number(Boolean(b.free))-Number(Boolean(a.free))||a.name.localeCompare(b.name,"tr"));
   const freeCount=catalog.filter(m=>m.free).length;
   const proCount=catalog.length-freeCount;
   const filteredModels = catalog.filter((m) => {
+    if (filter === "favorites" && !favorites.has(m.id)) return false;
     if (filter === "free" && !m.free) return false;
     if (filter === "pro" && m.free) return false;
     if (filter === "vision" && !m.vision) return false;
@@ -176,6 +183,7 @@ export function TopBar({
                 <button type="button" className="icon-button" disabled={refreshing} title="Kataloğu yenile" aria-label="Kataloğu yenile" onClick={async()=>{setRefreshing(true);try{await onRefreshModels()}finally{setRefreshing(false)}}}><RefreshCw size={15}/></button>
               </div>
 
+              {currentModel && <button type="button" className="model-option" aria-pressed={favorites.has(currentModel.id)} onClick={()=>onToggleFavorite(currentModel.id)}><Star size={15} fill={favorites.has(currentModel.id)?"currentColor":"none"}/><span>{favorites.has(currentModel.id)?"Seçili modeli favorilerden çıkar":"Seçili modeli favorile"}</span></button>}
               <div className="model-popover-filters">
                 <button
                   type="button"
@@ -199,6 +207,7 @@ export function TopBar({
                 <button type="button" className={filter === "vision" ? "active" : ""} aria-pressed={filter === "vision"} onClick={() => setFilter("vision")}>
                   Görsel
                 </button>
+                <button type="button" className={filter==="favorites"?"active":""} aria-pressed={filter==="favorites"} onClick={()=>setFilter("favorites")}>Favoriler ({catalog.filter(m=>favorites.has(m.id)).length})</button>
               </div>
 
               {modelsError && <div role="status" className="model-popover-empty">{modelsError}</div>}
@@ -222,7 +231,7 @@ export function TopBar({
                   >
                     <ModelLogo id={m.id} />
                     <div className="model-option-text">
-                      <b>{m.name}</b>
+                      <b>{favorites.has(m.id)?"★ ":""}{m.name}</b>
                       <small>
                         {m.description && !m.contextLength
                           ? m.description

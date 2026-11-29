@@ -12,6 +12,7 @@ import { discoverUefaSquad } from "../../../lib/core/uefa-squad";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "../../../utils/supabase/server";
 import { writeUsageLog } from "../../../utils/supabase/admin";
+import { responseMetrics } from "../../../lib/core/response-metrics";
 import { estimateTokens } from "../../../lib/nexus-utils";
 import { thinkingProfile, retryAfterSeconds, completionTokenLimit, providerRateScope, completionNotice } from "../../../lib/core/chat-profiles";
 import { routeModel, getFreeCatalog, noteFreeRateLimit } from "../../../lib/core/model-router";
@@ -91,6 +92,7 @@ function scoreChunk(query: string, chunk: string): number {
 }
 
 export async function POST(req: NextRequest) {
+  const requestStarted=Date.now();
   try {
     const supabase = await createClient();
     const {
@@ -512,6 +514,7 @@ export async function POST(req: NextRequest) {
           let providerUsage:any;
           let finishReason:unknown;
           let receivedDone=false;
+          let firstTokenMs:number|undefined;
 
           if(webSources.length) controller.enqueue(encoder.encode(`data: ${JSON.stringify({type:"web_sources",sources:webSources})}\n\n`));
           if (ragSources.length > 0) {
@@ -563,6 +566,7 @@ export async function POST(req: NextRequest) {
                     );
                   }
                   if (contentPiece) {
+                    if(firstTokenMs===undefined)firstTokenMs=Date.now()-requestStarted;
                     fullReply += contentPiece;
                     controller.enqueue(
                       encoder.encode(
@@ -586,8 +590,7 @@ export async function POST(req: NextRequest) {
                   type: "usage",
                   usage: {
                     model: effectiveModel,
-                    promptTokens: Number.isSafeInteger(providerUsage?.prompt_tokens)&&providerUsage.prompt_tokens>=0?providerUsage.prompt_tokens:promptTokensEst,
-                    completionTokens: Number.isSafeInteger(providerUsage?.completion_tokens)&&providerUsage.completion_tokens>=0?providerUsage.completion_tokens:completionTokensEst,
+                    ...responseMetrics(providerUsage,promptTokensEst,completionTokensEst,{costMicrousd:reportedCost(providerUsage),latencyMs:Date.now()-requestStarted,firstTokenMs,webSourceCount:webSources.length}),
                   },
                 })}\n\n`
               )
@@ -641,6 +644,7 @@ export async function POST(req: NextRequest) {
       completionNotice: completionNotice(choice?.finish_reason)||(payload?.error?"Model yanıtı tamamlanamadı.":undefined),
       reasoning: choice?.message?.reasoning || "",
       model: effectiveModel,
+      usage:responseMetrics(payload?.usage,promptTokensEst,estimateTokens(reply),{costMicrousd:reportedCost(payload?.usage),latencyMs:Date.now()-requestStarted,webSourceCount:webSources.length}),
       ragSources,
       webSources,
     }, { headers: responseHeaders });

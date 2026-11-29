@@ -1,3 +1,4 @@
+import type {ResponseMetrics} from "../lib/core/response-metrics";
 import type {WebSource} from "../lib/core/web-source";
 export type AttachmentMeta = {
   name: string;
@@ -23,6 +24,8 @@ export type Message = {
   imageUrl?: string;
   ragSources?: RagSource[];
   webSources?: WebSource[];
+  metrics?: ResponseMetrics;
+  feedback?: "up" | "down";
   createdAt: number;
   attachments?: AttachmentMeta[];
 };
@@ -114,6 +117,7 @@ export type Prefs = {
   thinkingMode: "fast" | "balanced" | "deep";
   temperature: number;
   model: string;
+  favoriteModelIds?: string[];
   theme: "dark" | "light";
   voiceResponses: boolean;
   systemPrompt: string;

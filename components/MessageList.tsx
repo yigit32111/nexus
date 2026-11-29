@@ -13,6 +13,10 @@ import {
   PanelRightOpen,
   Pencil,
   RefreshCw,
+  GitBranch,
+  ThumbsUp,
+  ThumbsDown,
+  BarChart3,
   ShieldCheck,
   Sparkles,
   Volume2,
@@ -39,6 +43,8 @@ type MessageListProps = {
   onSpeakText: (text: string) => void;
   onRegenerate: () => void;
   onQuickRefine: (instruction: string) => void;
+  onForkMessage: (message: Message) => void;
+  onFeedback: (message: Message, vote: "up" | "down") => void;
   onOpenCanvas: (doc: CanvasDoc) => void;
 };
 
@@ -56,6 +62,8 @@ export function MessageList({
   onSpeakText,
   onRegenerate,
   onQuickRefine,
+  onForkMessage,
+  onFeedback,
   onOpenCanvas,
 }: MessageListProps) {
   const visibleMessages =
@@ -283,9 +291,24 @@ export function MessageList({
                             <small>{new URL(src.url).hostname}{src.publisherHost && src.publisherHost!==new URL(src.url).hostname ? " · "+src.publisherHost : ""}{src.publishedAt ? " · "+src.publishedAt : ""}{src.coverage ? " · "+src.coverage : ""}</small>
                           </li>
                         ))}</ol>
+                        <button type="button" className="web-source-copy" onClick={()=>onCopyText(sanitizeWebSources(message.webSources).map((s,i)=>`[${i+1}] ${s.title}\n${s.url}`).join("\n\n"))}>Kaynakları kopyala</button>
                       </details>
                     )}
 
+                    {!isStreaming && message.metrics && (
+                      <details className="web-source-panel">
+                        <summary><BarChart3 size={13}/><span>Yanıt istatistikleri</span><ChevronDown size={13}/></summary>
+                        <div style={{padding:"8px 12px",fontSize:12,lineHeight:1.8,overflowWrap:"anywhere"}}>
+                          <div>{message.metrics.estimated?"Tahmini tokenler":"Sağlayıcı tokenleri"}: {message.metrics.promptTokens.toLocaleString("tr-TR")} giriş · {message.metrics.completionTokens.toLocaleString("tr-TR")} çıkış</div>
+                          {message.metrics.costMicrousd!==undefined && <div>Model maliyeti: ${(message.metrics.costMicrousd/1e6).toFixed(6)} (harici arama ücreti hariç)</div>}
+                          {message.metrics.cachedTokens!==undefined && <div>Önbellekten okunan giriş: {message.metrics.cachedTokens.toLocaleString("tr-TR")} token</div>}
+                          {message.metrics.reasoningTokens!==undefined && <div>Akıl yürütme: {message.metrics.reasoningTokens.toLocaleString("tr-TR")} token</div>}
+                          {message.metrics.latencyMs!==undefined && <div>Toplam sunucu süresi: {(message.metrics.latencyMs/1000).toFixed(2)} sn</div>}
+                          {message.metrics.firstTokenMs!==undefined && <div>İlk görünür yanıt: {(message.metrics.firstTokenMs/1000).toFixed(2)} sn</div>}
+                          {message.metrics.webSourceCount!==undefined && <div>Web kaynağı: {message.metrics.webSourceCount}</div>}
+                        </div>
+                      </details>
+                    )}
                     {!isStreaming && (cleanContent || message.imageUrl) && (
                       <>
                         <div className="message-toolbar">
@@ -309,6 +332,9 @@ export function MessageList({
                               <PanelRightOpen size={13} /> Canvas'ta aç
                             </button>
                           )}
+                          <button type="button" disabled={busy} onClick={()=>onForkMessage(message)}><GitBranch size={13}/> Yeni dal</button>
+                          <button type="button" title="Yararlı" aria-label="Yararlı" aria-pressed={message.feedback==="up"} disabled={busy} onClick={()=>onFeedback(message,"up")}><ThumbsUp size={13}/>{message.feedback==="up"?" Seçildi":""}</button>
+                          <button type="button" title="Yararlı değil" aria-label="Yararlı değil" aria-pressed={message.feedback==="down"} disabled={busy} onClick={()=>onFeedback(message,"down")}><ThumbsDown size={13}/>{message.feedback==="down"?" Seçildi":""}</button>
                           {isLastAssistant && (
                             <button type="button" onClick={onRegenerate}>
                               <RefreshCw size={13} /> Yeniden üret

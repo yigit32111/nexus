@@ -1,0 +1,26 @@
+/** Provider usage is distinct from estimates and from the external search bill. */
+export type ResponseMetrics={
+ promptTokens:number;completionTokens:number;estimated:boolean;
+ costMicrousd?:number;cachedTokens?:number;reasoningTokens?:number;
+ latencyMs?:number;firstTokenMs?:number;webSourceCount?:number;
+};
+const count=(v:unknown):number|undefined=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=0&&v<=1_000_000_000?v:undefined;
+export function sanitizeMetrics(value:unknown):ResponseMetrics|undefined{
+ if(!value||typeof value!=="object")return undefined;
+ const v=value as Partial<ResponseMetrics>;
+ const promptTokens=count(v.promptTokens),completionTokens=count(v.completionTokens);
+ if(promptTokens===undefined||completionTokens===undefined)return undefined;
+ const cached=count(v.cachedTokens),reasoning=count(v.reasoningTokens);
+ return {promptTokens,completionTokens,estimated:v.estimated!==false,
+  costMicrousd:count(v.costMicrousd),
+  cachedTokens:cached!==undefined&&cached<=promptTokens?cached:undefined,
+  reasoningTokens:reasoning!==undefined&&reasoning<=completionTokens?reasoning:undefined,
+  latencyMs:count(v.latencyMs),firstTokenMs:count(v.firstTokenMs),
+  webSourceCount:count(v.webSourceCount)};
+}
+export function responseMetrics(usage:unknown,estPrompt:number,estCompletion:number,details:{costMicrousd?:number;latencyMs:number;firstTokenMs?:number;webSourceCount:number}):ResponseMetrics{
+ const u=(usage&&typeof usage==="object"?usage:{}) as {prompt_tokens?:unknown;completion_tokens?:unknown;prompt_tokens_details?:{cached_tokens?:unknown};completion_tokens_details?:{reasoning_tokens?:unknown}};
+ const p=count(u.prompt_tokens),c=count(u.completion_tokens);
+ return sanitizeMetrics({promptTokens:p??estPrompt,completionTokens:c??estCompletion,estimated:p===undefined||c===undefined,
+  cachedTokens:u.prompt_tokens_details?.cached_tokens,reasoningTokens:u.completion_tokens_details?.reasoning_tokens,...details})??{promptTokens:0,completionTokens:0,estimated:true};
+}
