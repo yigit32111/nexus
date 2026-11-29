@@ -122,6 +122,11 @@ export type Prefs = {
   voiceResponses: boolean;
   systemPrompt: string;
   webSearch: boolean;
+  multiStepResearch?: boolean;
+  compressWebContext?: boolean;
+  searchCache?: boolean;
+  responseCache?: boolean;
+  promptVersions?: {id:string;text:string;createdAt:number}[];
   codeExecution: boolean;
   gems: Gem[];
   usageStats: UsageStats;

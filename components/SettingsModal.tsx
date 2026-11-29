@@ -76,6 +76,7 @@ export function SettingsModal({
     closeButton.current?.focus();
     return () => { if (previousFocus instanceof HTMLElement) previousFocus.focus(); };
   }, []);
+  const promptVersions=(Array.isArray(prefs.promptVersions)?prefs.promptVersions:[]).filter(v=>v&&typeof v.id==="string"&&typeof v.text==="string"&&typeof v.createdAt==="number").slice(0,12);
   const approvedMemory = prefs.memoryItems.filter((m) => m.approved);
   const stats = prefs.usageStats || EMPTY_USAGE_STATS;
   const totalTokens = stats.totalPromptTokens + stats.totalCompletionTokens;
@@ -291,6 +292,13 @@ export function SettingsModal({
                   }
                   placeholder="NEXUS'un yanıtlarında uymasını istediğin ek tercihleri yaz…"
                 />
+                <button type="button" disabled={!prefs.systemPrompt.trim()} onClick={()=>onUpdatePrefs(p=>({...p,promptVersions:[{id:crypto.randomUUID(),text:p.systemPrompt.slice(0,1800),createdAt:Date.now()},...promptVersions].slice(0,12)}))}>Talimat sürümünü kaydet</button>
+                {promptVersions.length>0&&<details><summary>Talimat geçmişi ({promptVersions.length})</summary>{promptVersions.map(v=><div key={v.id} style={{padding:"8px 0"}}><small>{new Date(v.createdAt).toLocaleString("tr-TR")} · {v.text.slice(0,90)}</small><div><button type="button" onClick={()=>onUpdatePrefs(p=>({...p,systemPrompt:v.text.slice(0,1800)}))}>Geri yükle</button> <button type="button" onClick={()=>onUpdatePrefs(p=>({...p,promptVersions:promptVersions.filter(x=>x.id!==v.id)}))}>Sürümü sil</button></div></div>)}</details>}
+                <div className="settings-section-title">ARAŞTIRMA ALTYAPISI</div>
+                <label className="setting-label"><span>Çok aşamalı araştırma (en fazla 2 arama, ek kota ve sağlayıcı kredisi kullanabilir)</span><input type="checkbox" checked={prefs.multiStepResearch===true} onChange={e=>onUpdatePrefs(p=>({...p,multiStepResearch:e.target.checked}))}/></label>
+                <label className="setting-label"><span>Kaynak bağlamını sıkıştır (daha az giriş tokeni)</span><input type="checkbox" checked={prefs.compressWebContext===true} onChange={e=>onUpdatePrefs(p=>({...p,compressWebContext:e.target.checked}))}/></label>
+                <label className="setting-label"><span>Arama önbelleği (aynı hesap, güncel olmayan sorgular, 2 dakika)</span><input type="checkbox" checked={prefs.searchCache===true} onChange={e=>onUpdatePrefs(p=>({...p,searchCache:e.target.checked}))}/></label>
+                <label className="setting-label"><span>Yanıt önbelleği (hafıza kapalı, yeni ücretsiz metin sohbeti, 2 dakika)</span><input type="checkbox" checked={prefs.responseCache===true} onChange={e=>onUpdatePrefs(p=>({...p,responseCache:e.target.checked}))}/></label>
               </>
             )}
 

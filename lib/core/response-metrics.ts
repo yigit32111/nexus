@@ -1,7 +1,7 @@
 /** Provider usage is distinct from estimates and from the external search bill. */
 export type ResponseMetrics={
  promptTokens:number;completionTokens:number;estimated:boolean;
- costMicrousd?:number;cachedTokens?:number;reasoningTokens?:number;
+ cacheHit?:boolean;costMicrousd?:number;cachedTokens?:number;reasoningTokens?:number;
  latencyMs?:number;firstTokenMs?:number;webSourceCount?:number;
 };
 const count=(v:unknown):number|undefined=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=0&&v<=1_000_000_000?v:undefined;
@@ -11,7 +11,7 @@ export function sanitizeMetrics(value:unknown):ResponseMetrics|undefined{
  const promptTokens=count(v.promptTokens),completionTokens=count(v.completionTokens);
  if(promptTokens===undefined||completionTokens===undefined)return undefined;
  const cached=count(v.cachedTokens),reasoning=count(v.reasoningTokens);
- return {promptTokens,completionTokens,estimated:v.estimated!==false,
+ return {promptTokens,completionTokens,estimated:v.estimated!==false,...(v.cacheHit===true?{cacheHit:true}:{}),
   costMicrousd:count(v.costMicrousd),
   cachedTokens:cached!==undefined&&cached<=promptTokens?cached:undefined,
   reasoningTokens:reasoning!==undefined&&reasoning<=completionTokens?reasoning:undefined,
