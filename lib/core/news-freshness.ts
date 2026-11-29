@@ -5,7 +5,7 @@ export function newsWindow(query:string):"day"|"week"|undefined{
  const q=norm(query);
  if(!/\b(?:haber\w*|gundem\w*|gelisme\w*|news|headlines)\b/u.test(q))return undefined;
  if(/\b(?:bugun\w*|today|son dakika|son 24 saat)\b/u.test(q))return "day";
- if(/\b(?:bu hafta|son 7 gun|this week|last week)\b/u.test(q))return "week";
+ if(/\b(?:bu hafta|son 7 gun|this week|last 7 days)\b/u.test(q))return "week";
  return undefined;
 }
 export function researchWindow(request:Request){return request.newsWindow??newsWindow(request.query);}
