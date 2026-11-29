@@ -12,6 +12,7 @@ import {
   Moon,
   PanelRight,
   Search,
+  RefreshCw,
   SlidersHorizontal,
   Sun,
 } from "lucide-react";
@@ -45,6 +46,8 @@ type TopBarProps = {
   provider: string;
   selectedModelId: string;
   models: ModelInfo[];
+  modelsError:string;
+  onRefreshModels:()=>Promise<void>;
   hasPro: boolean;
   onSelectModel: (modelId: string) => void;
   theme: "dark" | "light";
@@ -62,6 +65,8 @@ export function TopBar({
   provider,
   selectedModelId,
   models,
+  modelsError,
+  onRefreshModels,
   hasPro,
   onSelectModel,
   theme,
@@ -75,6 +80,7 @@ export function TopBar({
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [filter, setFilter] = useState<"all" | "free" | "pro" | "vision">("all");
   const [query, setQuery] = useState("");
+  const [refreshing,setRefreshing]=useState(false);
   const popRef = useRef<HTMLDivElement>(null);
   const modelButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -168,6 +174,7 @@ export function TopBar({
                   placeholder="Model ara (ör. gemini, qwen, llama)…"
                   autoFocus
                 />
+                <button type="button" className="icon-button" disabled={refreshing} title="Kataloğu yenile" aria-label="Kataloğu yenile" onClick={async()=>{setRefreshing(true);try{await onRefreshModels()}finally{setRefreshing(false)}}}><RefreshCw size={15}/></button>
               </div>
 
               <div className="model-popover-filters">
@@ -195,6 +202,7 @@ export function TopBar({
                 </button>
               </div>
 
+              {modelsError && <div role="status" className="model-popover-empty">{modelsError}</div>}
               <div className="model-popover-list">
                 <button type="button" className={`model-option ${selectedModelId === "auto" ? "selected" : ""}`} onClick={() => chooseModel("auto")}>
                   <ModelLogo id="auto" />
