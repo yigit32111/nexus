@@ -299,6 +299,7 @@ export function MessageList({
                       <details className="web-source-panel">
                         <summary><BarChart3 size={13}/><span>Yanıt istatistikleri</span><ChevronDown size={13}/></summary>
                         <div style={{padding:"8px 12px",fontSize:12,lineHeight:1.8,overflowWrap:"anywhere"}}>
+                          {message.metrics.cacheHit&&<div>Önbellekten tekrar kullanıldı · yeni model çağrısı yok</div>}
                           <div>{message.metrics.estimated?"Tahmini tokenler":"Sağlayıcı tokenleri"}: {message.metrics.promptTokens.toLocaleString("tr-TR")} giriş · {message.metrics.completionTokens.toLocaleString("tr-TR")} çıkış</div>
                           {message.metrics.costMicrousd!==undefined && <div>Model maliyeti: ${(message.metrics.costMicrousd/1e6).toFixed(6)} (harici arama ücreti hariç)</div>}
                           {message.metrics.cachedTokens!==undefined && <div>Önbellekten okunan giriş: {message.metrics.cachedTokens.toLocaleString("tr-TR")} token</div>}
