@@ -8,7 +8,7 @@ const conceptGroups = [
   ["doğumgünü","birthday"],["tatil","vacation"],["araba","otomobil","car"],
   ["yaş","yaşım","yaşında","yaşındayım","yaşındasın","yaşımı","yaşındaki","yaşındaydım","yaşındaydı","age","aged"],
   ["isim","ismim","ismimi","adım","adımı","adın","adı","name"],
-  ["spor","sporum","sporu","sporla","branşım","branş","tekvando","taekwondo","sport","sports"],
+  ["spor","sporum","sporu","sporunu","sporla","branşım","branş","tekvando","taekwondo","tenis","futbol","basketbol","yüzme","voleybol","jimnastik","atletizm","sport","sports"],
   ["meslek","mesleğim","işim","öğrenci","öğrenciyim","öğrencisi","student","occupation"],
   ["hedef","hedefim","hedeflerim","amaç","amacım","goal","goals"],
   ["proje","projem","projemin","projelerim","project","projects"],
