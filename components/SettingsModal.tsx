@@ -298,6 +298,7 @@ export function SettingsModal({
                 <label className="setting-label"><span>Çok aşamalı araştırma (en fazla 2 arama, ek kota ve sağlayıcı kredisi kullanabilir)</span><input type="checkbox" checked={prefs.multiStepResearch===true} onChange={e=>onUpdatePrefs(p=>({...p,multiStepResearch:e.target.checked}))}/></label>
                 <label className="setting-label"><span>Kaynak bağlamını sıkıştır (daha az giriş tokeni)</span><input type="checkbox" checked={prefs.compressWebContext===true} onChange={e=>onUpdatePrefs(p=>({...p,compressWebContext:e.target.checked}))}/></label>
                 <label className="setting-label"><span>Arama önbelleği (aynı hesap, güncel olmayan sorgular, 2 dakika)</span><input type="checkbox" checked={prefs.searchCache===true} onChange={e=>onUpdatePrefs(p=>({...p,searchCache:e.target.checked}))}/></label>
+                <label className="setting-label"><span>Yanıt önbelleği (hafıza kapalı, yeni ücretsiz metin sohbeti, 2 dakika)</span><input type="checkbox" checked={prefs.responseCache===true} onChange={e=>onUpdatePrefs(p=>({...p,responseCache:e.target.checked}))}/></label>
               </>
             )}
 
