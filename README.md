@@ -106,3 +106,14 @@ GitHub Actions ayrıca çalışan üretim sunucusunda genel ve korumalı yollar�
 - Kaynaklar güvenilmeyen referans verisidir. Model güncel iddiaları kanıtla sınırlamalı, kaynak numaraları vermeli, çelişkileri belirtmeli; haber başlığını tam makale okuması olarak sunmamalıdır. Kaynak bulunamazsa güncel yanıt uydurulmaz.
 - Her araştırma bir günlük istek hakkı kullanır. Ücretsiz model analizi aynı rezervasyonu kullanır; ücretli model analizi ayrıca normal maliyet/istek rezervasyonunu kullanır. Diğer güvenlik sınırları ve sağlayıcı limitleri korunur. Auto ücretli modele geçmez.
 - Arama sonucu URL'leri sunucu tarafından doğrudan gezilmez (SSRF koruması); mevcut sabit resmî arşiv sorguları hariç, içerik güvenilir indeks/API üzerinden alınır. HTTPS kaynak bağlantıları yanıtla saklanır.
+
+
+### Web Search 2.0 — genel web sağlayıcısı (isteğe bağlı)
+
+Mimari: sorgu planı → Tavily Search (sayfa metniyle) → ilgili pasaj seçimi → kaynak sıralaması → seçilen NEXUS modeli → açılır kaynak paneli. Bu yol herhangi bir markaya özel listeyle sınırlı değildir. Bilinen resmî alan adları yalnızca tercih edilir.
+
+Render sunucu ortamında `TAVILY_API_KEY` ve `NEXUS_TAVILY_ENABLED=true` birlikte tanımlanırsa kullanılır. Varsayılan kapalıdır. Tavily hesabında ücretsiz kredi planı ve ücretli otomatik aşımın kapalı olması gerekir; NEXUS model bütçesi haricî arama sağlayıcısının faturasını kapsamaz. Basic arama (1 kredi) ile bir istek, en çok 8 sonuç ve sayfa metni; ek model veya Extract çağrısı yoktur. Tavily aktifken Brave paralel olarak çağrılmaz; başarısızlıkta mevcut ücretsiz indeksler ve sabit resmî kaynaklar kullanılır. Güncel sorgularda 24 saatlik önbellek yaşı istenir; geçmiş yıllar için bu sınır uygulanmaz. Tarih alanı sağlayıcının yayın/güncelleme tahminidir; erişim veya ürün çıkış tarihi değildir.
+
+Safe Search açık, haricî sonuçlar talimat değil veri, sayfa metni 2 MB toplam yanıt ve 1000 karakter/kaynak sınırlarıyla işlenir. Kullanıcı mesajı dışında geçmiş, dosya, hafıza, kullanıcı kimliği ve sistem promptu sağlayıcıya aktarılmaz. Sonuç URL'leri NEXUS sunucusunda doğrudan ziyaret edilmez. Mevcut günlük araştırma rezervasyonu korunur. API anahtarları tarayıcıya veya GitHub'a yazılmamalıdır.
+
+Belgeler: [Tavily Search](https://docs.tavily.com/documentation/api-reference/endpoint/search), [kredi maliyetleri](https://docs.tavily.com/documentation/api-credits), [OpenAI web search](https://developers.openai.com/api/docs/guides/tools-web-search), [Open WebUI web research](https://docs.openwebui.com/features/chat-conversations/web-search/agentic-search/).
