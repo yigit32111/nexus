@@ -19,10 +19,10 @@ function tierOutsideContext(tier: unknown): boolean {
     && Object.entries(p).every(([key, value]) => tierPrices.has(key) && parsePrice(value) !== null);
 }
 
-export function premiumCatalog(entries:unknown, allow?: readonly string[]): (CatalogModel & {name:string})[] {
+export function premiumCatalog(entries:unknown, allow?: readonly string[], expanded=false): (CatalogModel & {name:string})[] {
   if(!Array.isArray(entries)) return [];
   return entries.flatMap(m=>{
-    if(!m || typeof m.id !== "string" || !(allow ? allow.includes(m.id) : isProChatModel(m.id)) || m.active===false ||
+    if(!m || typeof m.id !== "string" || !(allow ? allow.includes(m.id) : expanded || isProChatModel(m.id)) || m.id.startsWith("openrouter/") || m.id.endsWith(":free") || !/^[a-z0-9._-]+\/[a-z0-9._-]+(?::[a-z0-9._-]+)?$/i.test(m.id) || m.active===false ||
        !m.architecture?.input_modalities?.includes("text") || !m.architecture?.output_modalities?.includes("text") ||
        (Array.isArray(m.endpoints) && !m.endpoints.includes("/api/v1/chat/completions")) ||
        !Number.isSafeInteger(m.context_length) || m.context_length<4096) return [];
@@ -34,6 +34,6 @@ export function premiumCatalog(entries:unknown, allow?: readonly string[]): (Cat
     if (p.overrides != null && (!Array.isArray(p.overrides) || !p.overrides.every(tierOutsideContext))) return [];
     const cachedInputCeiling = inputCeiling(p, prompt);
     if (cachedInputCeiling === null || (m.expiration_date != null && !(Date.parse(m.expiration_date) > Date.now()))) return [];
-    return [{id:m.id,name:String(m.name||m.id),context:m.context_length,vision:false,prompt,completion,request:0,image:0,cachedInputCeiling,supported:Array.isArray(m.supported_parameters)?m.supported_parameters:[]}];
+    return [{created:typeof m.created==="number"&&Number.isFinite(m.created)?m.created:0,description:typeof m.description==="string"?m.description.slice(0,600):"",id:m.id,name:String(m.name||m.id),context:m.context_length,vision:false,prompt,completion,request:0,image:0,cachedInputCeiling,supported:Array.isArray(m.supported_parameters)?m.supported_parameters:[]}];
   });
 }
