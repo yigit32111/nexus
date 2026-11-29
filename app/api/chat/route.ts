@@ -12,6 +12,7 @@ import { discoverUefaSquad } from "../../../lib/core/uefa-squad";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "../../../utils/supabase/server";
 import { writeUsageLog } from "../../../utils/supabase/admin";
+import {rankKnowledge} from "../../../lib/core/knowledge-ranker";
 import {compressEvidence,followupQuery,mergeEvidence,searchEvidenceCache} from "../../../lib/core/research-intelligence";
 import { responseMetrics } from "../../../lib/core/response-metrics";
 import { estimateTokens } from "../../../lib/nexus-utils";
@@ -76,20 +77,6 @@ function validImage(type: string, buffer: Buffer) {
       buffer.toString("ascii", 8, 12) === "WEBP"
     );
   return false;
-}
-
-function scoreChunk(query: string, chunk: string): number {
-  const words = query
-    .toLocaleLowerCase("tr-TR")
-    .split(/[^a-zçğıöşü0-9]+/i)
-    .filter((w) => w.length >= 3);
-  if (!words.length) return 1;
-  const target = chunk.toLocaleLowerCase("tr-TR");
-  let score = 0;
-  for (const w of words) {
-    if (target.includes(w)) score += 1;
-  }
-  return score;
 }
 
 export async function POST(req: NextRequest) {
@@ -219,21 +206,14 @@ export async function POST(req: NextRequest) {
         .limit(120);
 
       if (Array.isArray(docRows) && docRows.length > 0) {
-        const ranked = docRows
-          .map((row) => ({
-            fileName: String(row.file_name),
-            content: String(row.content),
-            score: scoreChunk(latestUserQuery, String(row.content)),
-          }))
-          .sort((a, b) => b.score - a.score)
-          .slice(0, 4);
+        const ranked=rankKnowledge(latestUserQuery,docRows.map(row=>({fileName:String(row.file_name),content:String(row.content)})));
 
         ragSources = ranked.map((r) => ({
           fileName: r.fileName,
           snippet: r.content.slice(0, 140) + "…",
         }));
 
-        ragContext = `\n\nGEM BİLGİ BANKASI (REFERANS DOKÜMANLAR):\n${ranked
+        if(ranked.length)ragContext = `\n\nGEM BİLGİ BANKASI (REFERANS DOKÜMANLAR):\n${ranked
           .map((r, idx) => `[Kaynak ${idx + 1}: ${r.fileName}]\n${r.content}`)
           .join("\n\n")}`;
       }
