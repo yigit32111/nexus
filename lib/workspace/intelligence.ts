@@ -28,7 +28,7 @@ function memoryScore(query: string[], text: string) {
   let score = 0;
   for (const word of query) {
     if (tokens.includes(word)) score += 3;
-    else if (concepts.has(word) && meanings.has(concepts.get(word))) score += 3;
+    else if (concepts.has(word) && meanings.has(concepts.get(word))) score += 2;
     else if (tokens.some(token => Math.min(token.length, word.length) >= 5 &&
       (token.startsWith(word) || word.startsWith(token)))) score++;
   }
