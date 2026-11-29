@@ -7,6 +7,9 @@ export function isCoreAdminId(id: string): boolean {
   const additional = (process.env.NEXUS_ADDITIONAL_ADMIN_USER_IDS || "").split(",");
   return [primary, ...additional].some((value) => value.trim().toLowerCase() === normalizedId);
 }
+export function isCoreOwnerId(id:string):boolean {
+  return isCoreAdminId(id) && (process.env.NEXUS_ADMIN_USER_ID || "").trim().toLowerCase()===id.toLowerCase();
+}
 export async function getCoreAdmin(){
   const client=await createClient();
   const {data:{user},error}=await client.auth.getUser();
