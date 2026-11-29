@@ -117,3 +117,8 @@ Render sunucu ortamında `TAVILY_API_KEY` ve `NEXUS_TAVILY_ENABLED=true` birlikt
 Safe Search açık, haricî sonuçlar talimat değil veri, sayfa metni 2 MB toplam yanıt ve 1000 karakter/kaynak sınırlarıyla işlenir. Kullanıcı mesajı dışında geçmiş, dosya, hafıza, kullanıcı kimliği ve sistem promptu sağlayıcıya aktarılmaz. Sonuç URL'leri NEXUS sunucusunda doğrudan ziyaret edilmez. Mevcut günlük araştırma rezervasyonu korunur. API anahtarları tarayıcıya veya GitHub'a yazılmamalıdır.
 
 Belgeler: [Tavily Search](https://docs.tavily.com/documentation/api-reference/endpoint/search), [kredi maliyetleri](https://docs.tavily.com/documentation/api-credits), [OpenAI web search](https://developers.openai.com/api/docs/guides/tools-web-search), [Open WebUI web research](https://docs.openwebui.com/features/chat-conversations/web-search/agentic-search/).
+
+
+### Elle seçilen Web Araması
+
+Web Araması düğmesi açıkken son kullanıcının sorusu, kişisel veri ve uzunluk kontrollerinden sonra, ortak arama motoruna gönderilir. Tavily temel araması marka alan adı ve önbellek yaşı kısıtına bağlı değildir. Tarih uyumlu haberler tercih edilir; yeterli değilse diğer ilgili sonuçlar modelin değerlendirmesine bırakılır. Tek arama çağrısı ve mevcut araştırma/model bütçeleri korunur. Kaynaklar numaralı veri olarak son kullanıcı mesajına yalnız sunucuda eklenir; ortak sistem talimatı seçilen modelin bu veriyi kullanarak doğrudan cevaplamasını ister. Modelin kendi web aracına ihtiyaç yoktur. Sonuç bulunamazsa arama başarısızlığı açıkça belirtilir. Kaynaklar kesin doğrulama veya her modelin kusursuz yanıt garantisi değildir. Otomatik arama davranışı değişmez.
