@@ -1,9 +1,11 @@
 import {chatResearchRequest,searchChatWeb,boundedText,type SearchResult,type ResearchTopic} from "./chat-web-research.ts";
 
+import {safeResearchUrl,sanitizeWebSources} from "./web-source.ts";
+
 const normalize=(s:string)=>s.toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"");
 const sensitive=/(?:[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b\d{10,}\b|\b(?:api[ _-]?key|access[ _-]?token|parola|sifre|password|iban|tc kimlik|telefon numarasi|ev adresi|secret key)\b|https?:\/\/|\bsk-[\w-]+)/iu;
 const privateQuestion=/\b(?:adim|yasim|adresim|sifrem|telefonum|beni hatirla|benim hakkimda|hafizam|arkadasim|annem|babam)\b/u;
-const current=/\b(?:guncel\w*|en son|son dakika|latest|current|today|bugunku|su anda|su anki|son surum|ne zaman|fiyati|fiyatlari|kuru|kur\s+ne kadar|hava durumu|nufusu|baskan[ıi]?|ceo|secim sonucu|yayin tarihi|cikis tarihi)\b/u;
+const current=/\b(?:guncel\w*|en son|son dakika|latest|current|today|bugun|bugunku|su anda|su anki|son surum|ne zaman|fiyati|fiyatlari|kuru|kur\s+ne kadar|hava durumu|nufusu|baskan[ıi]?|ceo|secim sonucu|yayin tarihi|cikis tarihi)\b/u;
 const ask=/\?|\b(?:nedir|kim|kac|ne kadar|nasil|nelerdir|bul|arastir|ara|kontrol et|dogrula|soyle|bilgi ver|listele)\b/u;
 type Turn={role:string;content:unknown};
 export function integratedResearchRequest(turns:readonly Turn[],forced=false):{query:string;topic:ResearchTopic;fresh:boolean}|null {
@@ -21,14 +23,7 @@ export function integratedResearchRequest(turns:readonly Turn[],forced=false):{q
  return {query:q,topic:old?.topic||"general",fresh};
 }
 function clean(s:string,n:number){return s.replace(/<[^>]{0,300}>/g," ").replace(/[\u0000-\u001f\u007f]/g," ").replace(/\s+/g," ").trim().slice(0,n);}
-export function safeResearchUrl(raw:unknown):string|null{
- if(typeof raw!=="string"||raw.length>600)return null;
- try{
-  const u=new URL(raw);
-  if(u.protocol!=="https:"||u.username||u.password||u.port||!/^([a-z0-9-]+\.)+[a-z]{2,}$/i.test(u.hostname)||/\.(?:local|internal|localhost|test|invalid|onion)$/i.test(u.hostname))return null;
-  u.hash="";return u.href;
- }catch{return null}
-}
+export {safeResearchUrl} from "./web-source.ts";
 const trustedHosts=["reuters.com","apnews.com","aa.com.tr","bbc.com","bbc.co.uk","trthaber.com","who.int","un.org","europa.eu","uefa.com","fifa.com","tff.org","nasa.gov","tcmb.gov.tr","tuik.gov.tr","openai.com","anthropic.com","support.google.com","learn.microsoft.com","docs.python.org","developer.mozilla.org","github.com","nature.com","science.org","pubmed.ncbi.nlm.nih.gov"];
 export function trustedResearchHost(host:string){return /\.(?:gov|edu|gov\.tr|edu\.tr|ac\.uk)$/i.test(host)||trustedHosts.some(h=>host===h||host.endsWith("."+h));}
 export function prepareWebSources(rows:readonly SearchResult[],fresh:boolean):SearchResult[]{
@@ -44,9 +39,10 @@ export function prepareWebSources(rows:readonly SearchResult[],fresh:boolean):Se
   result.push({title,url,excerpt,publisherHost:host,publishedAt:row.publishedAt,coverage:row.coverage||"Arama dizini / özet"});
   if(result.length>=6)break;
  }
- return result;
+ return sanitizeWebSources(result);
 }
 export async function integratedSearch(request:{query:string;topic:ResearchTopic;fresh:boolean},signal:AbortSignal,fetcher=fetch,key=process.env.BRAVE_SEARCH_API_KEY?.trim()){
+ if(!request.query||request.query.length>250||sensitive.test(request.query)||sensitive.test(normalize(request.query))||privateQuestion.test(normalize(request.query)))return [];
  const base=searchChatWeb(request.query,signal,fetcher,request.topic,true);
  const additional=key?(async():Promise<SearchResult[]>=>{
   const params=new URLSearchParams({q:request.query,maximum_number_of_tokens:"2048",safesearch:"strict",context_threshold_mode:"balanced"});
