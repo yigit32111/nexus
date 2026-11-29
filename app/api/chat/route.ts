@@ -3,7 +3,7 @@ import {compactHistory} from "../../../lib/core/smart-context";
 import { extractPdfText, PDF_PAGE_LIMIT } from "../../../lib/core/pdf-text";
 import { asksForDeveloper, DEVELOPER_CREDIT, developerCreditResponse } from "../../../lib/core/developer-credit";
 import { selectPdfContext, type PdfText } from "../../../lib/core/pdf-context";
-import { fetchUntilHeaders, retryCompletion } from "../../../lib/core/provider-timeout";
+import { fetchUntilHeaders } from "../../../lib/core/provider-timeout";
 import { chatResearchRequest, formatChatResearch, searchChatWeb } from "../../../lib/core/chat-web-research";
 import { localChatResponse } from "../../../lib/core/local-chat-response";
 import { discoverUefaSquad } from "../../../lib/core/uefa-squad";
@@ -12,7 +12,7 @@ import { createClient } from "../../../utils/supabase/server";
 import { writeUsageLog } from "../../../utils/supabase/admin";
 import { estimateTokens } from "../../../lib/nexus-utils";
 import { thinkingProfile, retryAfterSeconds } from "../../../lib/core/chat-profiles";
-import { routeModel } from "../../../lib/core/model-router";
+import { routeModel, getFreeCatalog, noteFreeRateLimit } from "../../../lib/core/model-router";
 import {balance,billingAvailability} from "../../../lib/billing/server";
 import {isCoreAdminId} from "../../../lib/core/permissions";
 import {createAdminClient} from "../../../utils/supabase/admin";
@@ -334,7 +334,10 @@ export async function POST(req: NextRequest) {
 
     // Core routing uses server-verified provider metadata.
 
-    const paidChoice = !comparison && model !== "auto" && !model.endsWith(":free");
+    const manualChoice = !comparison && model !== "auto";
+    const verifiedFree = manualChoice ? await getFreeCatalog(base,key).catch(()=>null) : [];
+    if (manualChoice && !verifiedFree) return fail("Model kataloğu doğrulanamadı.",503);
+    const paidChoice = manualChoice && !verifiedFree?.some(m=>m.id===model);
     const adminPro = isCoreAdminId(user.id);
     const wallet = paidChoice || (!adminPro && pdfs.length) ? await balance(user.id).catch(() => null) : null;
     const complimentary = adminPro && !wallet?.pro;
@@ -403,7 +406,8 @@ export async function POST(req: NextRequest) {
       exclude: excludedModel,
     };
     const first = await routeModel(routing).catch((error: unknown) =>
-      error instanceof Error && error.message === "CORE_BUDGET" ? "budget" : null);
+      error instanceof Error && error.message === "CORE_BUDGET" ? "budget" : error instanceof Error && error.message==="CORE_COOLDOWN" ? "cooldown" : null);
+    if(first==="cooldown")return fail("Ücretsiz model sağlayıcısı geçici olarak sınırlandırıldı. Biraz sonra tekrar dene; ücretli modele otomatik geçilmez.",429);
     if (first === "budget") return fail("Bu mesaj seçilen modelin kullanım bütçesini aşıyor. Daha kısa bir mesaj veya daha ekonomik bir model dene.", 429);
     if (!first) return fail("Uygun model bulunamadı.", 503);
     if (useCodeExecution) return fail("Kod çalıştırmak için çalışma alanındaki Code Lab'i aç.", 400);
@@ -448,18 +452,11 @@ export async function POST(req: NextRequest) {
       }), paidChoice ? AbortSignal.timeout(120000) : signal);
     }
 
-    let response = await complete(first);
+    const response = await complete(first);
     if (!response && paidChoice && !complimentary) return fail("Bu istek için Pro bakiyesi yetersiz veya kullanım limitine ulaşıldı. Auto ile devam edebilirsin.",402);
     if (!response) return fail(paidChoice
       ? "Günlük istek veya API bütçesi sınırına ulaşıldı. Daha kısa bir yanıt, Auto veya daha ekonomik bir model dene."
       : "Günlük istek kotası doldu. UTC 00:00'da yenilenir.",429);
-    if (automatic && !comparison && !useWebSearch) {
-      response = await retryCompletion(response, signal, async () => {
-        const fallback = await routeModel({ ...routing, exclude: first.model.id }).catch(() => null);
-        return fallback && !signal.aborted ? complete(fallback) : null;
-      });
-    }
-
     if (!response.ok) {
       if(paidChoice && !complimentary && [400,401,402,403,404,422,429].includes(response.status)) await settle(0);
       if(paidChoice && complimentary && [400,401,402,403,404,422,429].includes(response.status)){
@@ -469,6 +466,7 @@ export async function POST(req: NextRequest) {
       await response.body?.cancel().catch(() => {});
       if (response.status === 429) {
         const wait = retryAfterSeconds(response.headers.get("retry-after"));
+        if(!paidChoice)noteFreeRateLimit(first.model.id,wait);
         return NextResponse.json(
           {error:"AI sağlayıcısının kullanım sınırına ulaşıldı. Daha sonra tekrar dene."},
           {status:429,headers:{"Cache-Control":"no-store",...(wait ? {"Retry-After":wait} : {})}}
