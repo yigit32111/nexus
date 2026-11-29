@@ -40,7 +40,7 @@ export function relevantMemory(memory: string, query: string) {
   const profileOverview = /^(?:beni hatırlıyor musun|benim hakkımda ne biliyorsun|hakkımda ne biliyorsun|what do you know about me)[?.!\s]*$/iu.test(query.trim());
   if (!terms.length && !profileOverview) return "";
   const lines = new Set(memory.slice(0, 24000).split("\n").map(line => line.trim()).filter(Boolean));
-  return Array.from(lines, text => ({ text, score: memoryScore(terms, text) + (profileOverview && /^\s*•?\s*\[(?:Profil|Tercih|Hedef|Proje)\]/u.test(text) ? 4 : 0) }))
+  return Array.from(lines, text => ({ text, score: memoryScore(terms, text) + (profileOverview && (/^\s*•?\s*\[(?:Profil|Tercih|Hedef|Proje)\]/u.test(text) || words(text).some(w=>["yaş","isim","spor","meslek","hedef","proje","tercih"].includes(concepts.get(w) || ""))) ? 4 : 0) }))
     .filter(item => item.score > 0).sort((a, b) => b.score - a.score)
     .slice(0, 8).map(item => item.text).join("\n").slice(0, 3000);
 }
