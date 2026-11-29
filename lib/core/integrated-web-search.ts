@@ -1,6 +1,7 @@
 import {chatResearchRequest,searchChatWeb,boundedText,type SearchResult,type ResearchTopic} from "./chat-web-research.ts";
 
 import {safeResearchUrl,sanitizeWebSources} from "./web-source.ts";
+import {officialReleaseSearch} from "./official-release-search.ts";
 
 const normalize=(s:string)=>s.toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"");
 const sensitive=/(?:[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b\d{10,}\b|\b(?:api[ _-]?key|access[ _-]?token|parola|sifre|password|iban|tc kimlik|telefon numarasi|ev adresi|secret key)\b|https?:\/\/|\bsk-[\w-]+)/iu;
@@ -56,7 +57,8 @@ export async function integratedSearch(request:{query:string;topic:ResearchTopic
    return [{title:row.title,url:row.url,excerpt:snippets.join(" ").slice(0,1000),coverage:"Brave sayfa alıntıları"}];
   }):[];
  })().catch(()=>[]):Promise.resolve([]);
- const outcomes=await Promise.allSettled([base,additional]);
+ const official=officialReleaseSearch(request.query,signal,fetcher);
+ const outcomes=await Promise.allSettled([official,base,additional]);
  return prepareWebSources(outcomes.flatMap(o=>o.status==="fulfilled"?o.value:[]),request.fresh);
 }
 export function researchContext(sources:readonly SearchResult[],now=new Date()){
