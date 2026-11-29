@@ -12,6 +12,7 @@ import { discoverUefaSquad } from "../../../lib/core/uefa-squad";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "../../../utils/supabase/server";
 import { writeUsageLog } from "../../../utils/supabase/admin";
+import {privateResponseCache,responseCacheEligible,cachedChatResponse} from "../../../lib/core/private-response-cache";
 import {rankKnowledge} from "../../../lib/core/knowledge-ranker";
 import {compressEvidence,followupQuery,mergeEvidence,searchEvidenceCache} from "../../../lib/core/research-intelligence";
 import { responseMetrics } from "../../../lib/core/response-metrics";
@@ -463,6 +464,15 @@ export async function POST(req: NextRequest) {
       }), paidChoice ? AbortSignal.timeout(120000) : signal);
     }
 
+    const cacheEligible=responseCacheEligible({optIn:preferences.responseCache===true,paid:paidChoice,research:Boolean(research),attachments:attachments.length>0,project:Boolean(projectId),gem:Boolean(gemId||gemInstruction),live:isLiveVoice,comparison,memoryOff:memoryMode==="off",singleQuestion:body.messages.filter((m:any)=>m?.role==="user").length===1,customPrompt:Boolean(systemPrompt)});
+    const responseCacheKey=cacheEligible?privateResponseCache.key(user.id,JSON.stringify([first.model.id,textOnly,temperature,first.maxCompletionTokens])):undefined;
+    if(responseCacheKey){
+      const hit=privateResponseCache.get(responseCacheKey);
+      if(hit!==undefined){
+        if(!(await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0))))return fail("Günlük istek kotası doldu.",429);
+        return cachedChatResponse(hit,first.model.id,wantStream,Date.now()-requestStarted);
+      }
+    }
     let response = await complete(first);
     // Retry only an eligible zero-priced Auto model, before any response is streamed.
     if(response && !response.ok && !paidChoice && automatic && !comparison && !req.signal.aborted && canRetryFreeModel(response.status)){
@@ -581,6 +591,7 @@ export async function POST(req: NextRequest) {
               }
             }
           } finally {
+            if(responseCacheKey&&effectiveModel===first.model.id&&!req.signal.aborted&&finishReason==="stop")privateResponseCache.put(responseCacheKey,fullReply);
             const completionTokensEst = estimateTokens(fullReply);
             const notice=completionNotice(finishReason)||(!finishReason&&!receivedDone?"Model bağlantısı yanıt tamamlanmadan kapandı.":undefined);
             try {
@@ -631,6 +642,7 @@ export async function POST(req: NextRequest) {
     }
     const choice = payload?.choices?.[0];
     const reply = String(choice?.message?.content || "").trim();
+    if(responseCacheKey&&effectiveModel===first.model.id&&!req.signal.aborted&&choice?.finish_reason==="stop")privateResponseCache.put(responseCacheKey,reply);
     await writeUsageLog({
       user_id: user.id,
       model: effectiveModel,
