@@ -152,9 +152,9 @@ export default function Home() {
     () => prefs.memoryItems.filter((m) => m.approved),
     [prefs.memoryItems]
   );
-  const desiredModelId = activeGem?.model || prefs.model;
+  const desiredModelId = prefs.model;
   const [extraAccount,setExtraAccount]=useState("");
-  const effectiveModelId = models.some(m=>m.id===desiredModelId&&(m.free===true || (planStatus?.accountId===userId && planStatus?.plan==="pro"))) ? desiredModelId : "auto";
+  const effectiveModelId = models.some(m=>m.id===desiredModelId&&m.available!==false&&(m.free===true || (planStatus?.accountId===userId && planStatus?.plan==="pro"))) ? desiredModelId : "auto";
   const selectedModel = models.find((m) => m.id === effectiveModelId);
   const canUseExtra = Boolean(userId && planStatus?.accountId===userId && planStatus.hasExtraCredits && selectedModel && !selectedModel.free);
   const isGroqProvider = provider === "GROQ";
@@ -963,6 +963,18 @@ export default function Home() {
             provider={provider}
             selectedModelId={effectiveModelId}
             models={models}
+            onRefreshModels={async () => {
+              try {
+                const response = await fetch("/api/models", {cache: "no-store"});
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.error || "Model listesi alınamadı.");
+                setModels(Array.isArray(data.models) ? data.models : []);
+                setModelsError(data.note || "");
+              } catch (error) {
+                setModelsError(error instanceof Error ? error.message : "Model listesi alınamadı.");
+              }
+            }}
+            modelsError={modelsError}
             hasPro={planStatus?.accountId === userId && planStatus?.plan === "pro"}
             onSelectModel={(modelId) => setPrefs((p) => ({ ...p, model: modelId }))}
             theme={prefs.theme}
@@ -1109,7 +1121,6 @@ export default function Home() {
       {gemModalState.open && (
         <GemModal
           gem={gemModalState.gem}
-          models={models}
           onSave={(gem) => {
             setPrefs((p) => {
               const exists = p.gems.some((g) => g.id === gem.id);
@@ -1139,17 +1150,6 @@ export default function Home() {
           onUpdatePrefs={setPrefs}
           models={models}
           modelsError={modelsError}
-          onRefreshModels={async () => {
-            try {
-              const response = await fetch("/api/models", {cache: "no-store"});
-              const data = await response.json();
-              if (!response.ok) throw new Error(data.error || "Model listesi alınamadı.");
-              setModels(Array.isArray(data.models) ? data.models : []);
-              setModelsError(data.note || "");
-            } catch (error) {
-              setModelsError(error instanceof Error ? error.message : "Model listesi alınamadı.");
-            }
-          }}
           provider={provider}
           configured={configured}
           isGroqProvider={isGroqProvider}

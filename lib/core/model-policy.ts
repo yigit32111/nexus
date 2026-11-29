@@ -1,5 +1,5 @@
 import {modelPriority} from "./plans.ts";
-export type CatalogModel = {id:string; context:number; vision:boolean; prompt:number; completion:number; request:number; image:number; supported:string[]; cachedInputCeiling?:number};
+export type CatalogModel = {id:string; context:number; vision:boolean; prompt:number; completion:number; request:number; image:number; supported:string[]; cachedInputCeiling?:number; created?:number; description?:string};
 export function isFreeModel(m: CatalogModel) {
   return m.prompt === 0 && m.completion === 0 && m.request === 0 && m.image === 0;
 }
@@ -11,12 +11,25 @@ export function chooseModel(models:CatalogModel[],requested:string,defaultId:str
     if(exact) return exact;
     if(requested) return undefined;
   }
-  const preferred=modelPriority(query,images);
   const free=eligible.filter(isFreeModel);
-  for(const id of preferred){const candidate=free.find(m=>m.id===id);if(candidate)return candidate;}
-  const code=/\b(code|kod|python|typescript|javascript|programla|debug)\b/i.test(query);
-  const reason=/\b(matematik|ispat|denklem|analiz|reasoning|math)\b/i.test(query);
-  const score=(m:CatalogModel)=> (images&&m.vision?5:0)+(code&&/coder|code/i.test(m.id)?4:0)+(reason&&/reason|think|deepseek|qwen/i.test(m.id)?3:0)+(m.id===defaultId?1:0)+Math.min(m.context,128000)/128000;
+  const preferred=modelPriority(query,images);
+  const normalized=query.toLocaleLowerCase("tr-TR");
+  const code=/(?:kod|code|python|typescript|javascript|programla|debug|yazılım|algoritma)/u.test(normalized);
+  const reason=/(?:matematik|ispat|denklem|analiz|reasoning|math|karşılaştır|mantık|hesapla)/u.test(normalized);
+  const complex=reason||code||query.length>800||inputTokens>12000;
+  const long=inputTokens>12000||query.length>1200;
+  const score=(m:CatalogModel)=>{
+    const meta=(m.id+" "+(m.description||"")).toLowerCase();
+    const rank=preferred.indexOf(m.id);
+    const priority=rank<0?0:Math.max(0,1.5-rank*.25);
+    const currentYearPreference=/\b2026\b/u.test(normalized)&&rank===0?4:0;
+    const recency=Math.max(0,1-Math.max(0,Date.now()/1000-(m.created||0))/(180*86400));
+    return priority+currentYearPreference+recency+(code&&/coder|coding|code|programming/.test(meta)?5:0)
+      +(complex&&/reason|think|math|analysis/.test(meta)?4:0)
+      +(!complex&&/mini|flash|lite|small|fast|haiku/.test(meta)?3:0)
+      +(long?Math.min(m.context/Math.max(inputTokens*4,1),4):0)
+      +(m.id===defaultId?.trim()?0.15:0)+Math.min(m.context,128000)/128000;
+  };
   return free.sort((a,b)=>score(b)-score(a)||a.id.localeCompare(b.id))[0];
 }
 export function estimateReservation(m:CatalogModel,inputTokens:number,images:number,web:boolean,outputTokens=4096){

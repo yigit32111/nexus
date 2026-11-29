@@ -1,6 +1,6 @@
 "use client";
 
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef } from "react";
 import {
   Activity,
   BarChart3,
@@ -12,7 +12,6 @@ import {
   Globe,
   LogOut,
   Moon,
-  RefreshCw,
   ShieldCheck,
   SlidersHorizontal,
   Sun,
@@ -35,7 +34,6 @@ type SettingsModalProps = {
   onUpdatePrefs: (updater: (prev: Prefs) => Prefs) => void;
   models: ModelInfo[];
   modelsError: string;
-  onRefreshModels: () => Promise<void>;
   provider: string;
   configured: boolean;
   isGroqProvider: boolean;
@@ -59,7 +57,6 @@ export function SettingsModal({
   onUpdatePrefs,
   models,
   modelsError,
-  onRefreshModels,
   provider,
   configured,
   isGroqProvider,
@@ -72,7 +69,6 @@ export function SettingsModal({
   onLogout,
   onAddMemory,
 }: SettingsModalProps) {
-  const [refreshing, setRefreshing] = useState(false);
   const dialog = useRef<HTMLElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -239,7 +235,7 @@ export function SettingsModal({
                 </div>
 
                 <div className="setting-divider" />
-                <div className="settings-section-title">MODEL SEÇİMİ</div>
+                <div className="settings-section-title">YANIT VE DÜŞÜNME</div>
                 <label className="setting-label">
                   Düşünme profili
                   <select value={prefs.thinkingMode} onChange={e => {
@@ -252,45 +248,7 @@ export function SettingsModal({
                     <option value="deep">Derin analiz</option>
                   </select>
                 </label>
-                <label className="setting-label">Aktif model</label>
-                <select
-                  className="settings-select"
-                  aria-label="Varsayılan sohbet modeli"
-                  value={models.some(model => model.id === prefs.model) ? prefs.model : "auto"}
-                  onChange={(e) => onUpdatePrefs((p) => ({ ...p, model: e.target.value }))}
-                >
-                  <option value="auto">NEXUS Auto</option>
-                  {[["Ücretsiz modeller", true], ["Pro modeller", false]].map(([label, free]) => {
-                    const options = models.filter(model => model.free === free);
-                    return options.length ? <optgroup key={String(label)} label={String(label)}>
-                      {options.map(model => <option key={model.id} value={model.id}>
-                        {model.name}{model.vision ? " · Görsel" : ""}
-                      </option>)}
-                    </optgroup> : null;
-                  })}
-                </select>
-                <div className="model-health">
-                  <span className={`health-dot ${configured ? "" : "offline"}`} />
-                  <div>
-                    <b>{provider}</b>
-                    <small role="status">
-                      {modelsError || (models.length
-                        ? `${models.length} model bulundu`
-                        : "Model kataloğu bekleniyor")}
-                    </small>
-                  </div>
-                  <button type="button" disabled={refreshing} onClick={async () => {
-                    setRefreshing(true);
-                    try { await onRefreshModels(); } finally { setRefreshing(false); }
-                  }}>
-                    <RefreshCw size={14}/> {refreshing ? "Yenileniyor…" : "Model listesini yenile"}
-                  </button>
-                </div>
-                {accountPlan === "pro" && <p className="settings-model-summary">
-                  {models.some(model => model.free === false)
-                    ? `${models.filter(model => model.free === false).length} ücretli model seçilebilir.`
-                    : "Hesabın Pro. Ücretli modeller şu anda kullanılamıyor."}
-                </p>}
+                <p className="settings-model-summary">Model seçimini sohbetin üstündeki menüden yapabilirsin.</p>
 
                 <label className="setting-label spaced">
                   Yaratıcılık seviyesi{" "}

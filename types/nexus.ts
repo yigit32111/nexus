@@ -70,6 +70,7 @@ export type ModelInfo = {
   description?: string;
   contextLength?: number;
   free?: boolean;
+  available?: boolean;
   vision?: boolean;
   supportedParameters?: string[];
   costPerMillion?: {input: number; output: number};

@@ -15,7 +15,7 @@ Hesabınla giriş yapıp **Yeni sohbet** aç. Model menüsünden **NEXUS Auto**�
 
 | Özellik | Nasıl çalışır? |
 | --- | --- |
-| Auto 3.0 | OpenRouter kataloğunda fiyatı ve yetenekleri kontrol edilen ücretsiz modeller arasından soruya, görsele ve bağlam uzunluğuna göre seçim yapar. Uygun geçici sağlayıcı hatalarında bir farklı model daha dener. Her deneme kotaya dahildir. |
+| Auto 4.0 | OpenRouter kataloğunda fiyatı ve yetenekleri kontrol edilen ücretsiz modeller arasından soruya, görsele ve bağlam uzunluğuna göre seçim yapar. Her istekte bir ücretsiz model seçer. Sağlayıcının 429 yanıtından sonra geçici bekleme uygular; ücretli modele otomatik geçmez. |
 | Thinking Mode | Ayarlarda **Hızlı**, **Dengeli** veya **Derin analiz** seçilir. Hızlı profil çıktı uzunluğunu sınırlar. Derin analiz, model seçimini ve cevabın varsayım, belirsizlik ve gerekçeleri açıklamasını etkiler. |
 | Multi-AI | Aynı soruya iki farklı ücretsiz modelden sırayla yanıt alırsın. İstersen üçüncü çağrıyla ortak noktaları ve farklılıkları özetletir, sonucu düzenlemek için dosya alanına aktarırsın. İki uygun modelin kullanılabilir olması gerekir. |
 | Agent Mode | Yazı konusu için önce bir plan hazırlar. Planı inceledikten sonra ikinci aşamayı sen başlatırsın. Çıktı düzenlenebilir bir yazı taslağıdır. |
@@ -30,7 +30,7 @@ Hesabınla giriş yapıp **Yeni sohbet** aç. Model menüsünden **NEXUS Auto**�
 - **Gems** belirli bir görev için talimatları olan asistanlardır. Hazır asistanları kullanabilir veya kendi Gem’ini oluşturabilirsin. Bilgi bankasına eklediğin belgelerden soruyla ilgili parçalar seçilir ve kaynak dosyalar yanıtta gösterilebilir.
 - **Memory 4.0** elle eklenen notları ve onayladığın hafıza önerilerini kullanır. Kayıtları kategorilere ayırabilir, düzenleyebilir ve silebilirsin. Yerel eşleştirme Türkçe profil kavramlarını (yaş, isim, spor, hedef, proje) ve yaygın çekimlerini tanır; ilgili onaylı kayıtları sınırlandırılmış bağlam olarak gönderir. Yeni açık profil ifadeleri ayrı onay önerileri üretebilir. İsteğe bağlı geçmiş hatırlama, aynı proje kapsamındaki önceki kullanıcı mesajlarını tarar.
 - **Smart Context** uzun sohbetlerde en yeni mesajları korur ve önceki ilgili mesajlardan kısa alıntılar seçer. Ayarlardan kapatılabilir.
-- **Hesap ve tercihler** e-posta/parola ile giriş, parola sıfırlama, kullanıcıya özel bulut eşitlemesi ve yerel yedek içerir. Ayarlardan tema, üslup, ton, model ve yaratıcılık düzeyi değiştirilebilir. Sohbet ve ayarlar JSON olarak yedeklenip geri alınabilir. Açık sohbet Markdown olarak indirilebilir.
+- **Hesap ve tercihler** e-posta/parola ile giriş, parola sıfırlama, kullanıcıya özel bulut eşitlemesi ve yerel yedek içerir. Ayarlardan tema, üslup, ton ve yaratıcılık düzeyi değiştirilebilir. Model seçimi sohbetin üst menüsündedir; katalog gerçek kullanılabilir sayıları gösterir (en fazla 100 ücretsiz ve 100 ücretli model). Sohbet ve ayarlar JSON olarak yedeklenip geri alınabilir. Açık sohbet Markdown olarak indirilebilir.
 
 ## Araştırma, kod ve dosyalar
 

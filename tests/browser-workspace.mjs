@@ -73,6 +73,13 @@ try {
     json: route.request().method() === "GET" ? chats : [],
   }));
   await page.route(base + "/api/status", route => route.fulfill({json:{model:"auto",provider:"OPENROUTER",configured:true,accountId:user.id,plan:"free",premiumEnabled:false}}));
+  // Model picker now renders the verified API catalog, not hard-coded featured entries.
+  await page.route(base + "/api/models", route => route.fulfill({json:{models:[
+    {id:"fixture/flash:free",name:"Fixture Flash",free:true,available:true},
+    {id:"openai/gpt-6.2-astra",name:"GPT-6.2 Astra",free:false,available:false},
+    {id:"anthropic/claude-haiku-5.5",name:"Claude Haiku 5.5",free:false,available:false},
+    {id:"anthropic/claude-opus-5.5",name:"Claude Opus 5.5",free:false,available:false}
+  ],total:4}}));
   let releaseStatus;
   const statusGate=new Promise(resolve=>{releaseStatus=resolve});
   await page.unroute(base + "/api/status");
@@ -121,7 +128,10 @@ try {
     assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width);
     const options = page.locator(".model-option");
     assert.match(await options.nth(0).innerText(), /NEXUS Auto/);
-    assert.match(await options.nth(1).innerText(), /GPT-6.2 Astra/);
+    assert.match(await options.nth(1).innerText(), /Fixture Flash/);
+    assert.equal(await page.getByRole("button", {name:/GPT-6.2 Astra/}).isDisabled(), true);
+    assert.equal(await page.getByRole("button", {name:/Fixture Flash/}).isEnabled(), true);
+    assert.equal(await options.count(),5);
     const haiku = page.getByRole("button", {name:/Claude Haiku 5.5/});
     assert.equal(await haiku.isDisabled(), true);
     assert.equal(await haiku.locator("img").getAttribute("src"), "/model-brands/claude-color.svg");
