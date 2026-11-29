@@ -23,12 +23,12 @@ Hesabınla giriş yapıp **Yeni sohbet** aç. Model menüsünden **NEXUS Auto**�
 | Dosya ve görsel | PDF ve TXT içeriğini sohbete ekleyebilir, PNG, JPG veya WebP görsellerini yükleyebilir ya da yapıştırabilirsin. Görsel analizi uyumlu model gerektirir. Eski görsel mesajlarına sohbet geçmişinden erişebilirsin. |
 | Web araması | Ücretsiz kaynaklı araştırmayı çalışma alanından açabilirsin. |
 
-## Projeler, Gems ve Memory 3.0
+## Projeler, Gems ve Memory 4.0
 
 - **Sohbet geçmişi** otomatik başlık, arama, sabitleme, yeniden adlandırma, arşivleme ve silmeyi destekler. Son görünür sohbet silindiğinde temiz bir sohbet açılır.
 - **Projeler** konuşmaları konuya göre gruplar. Bir projeye talimat, referans notu ve metin dosyası ekleyebilir, sohbeti projeye bağlayabilir ve geçmişi projeye göre filtreleyebilirsin.
 - **Gems** belirli bir görev için talimatları olan asistanlardır. Hazır asistanları kullanabilir veya kendi Gem’ini oluşturabilirsin. Bilgi bankasına eklediğin belgelerden soruyla ilgili parçalar seçilir ve kaynak dosyalar yanıtta gösterilebilir.
-- **Memory 3.0** elle eklenen notları ve onayladığın hafıza önerilerini kullanır. Kayıtları kategorilere ayırabilir, düzenleyebilir ve silebilirsin. Arama sözcükleri, sözcük biçimlerini ve sınırlı bir Türkçe–İngilizce kavram listesini eşleştirir. İsteğe bağlı geçmiş hatırlama, aynı proje kapsamındaki önceki kullanıcı mesajlarını tarar.
+- **Memory 4.0** elle eklenen notları ve onayladığın hafıza önerilerini kullanır. Kayıtları kategorilere ayırabilir, düzenleyebilir ve silebilirsin. Yerel eşleştirme Türkçe profil kavramlarını (yaş, isim, spor, hedef, proje) ve yaygın çekimlerini tanır; ilgili onaylı kayıtları sınırlandırılmış bağlam olarak gönderir. Yeni açık profil ifadeleri ayrı onay önerileri üretebilir. İsteğe bağlı geçmiş hatırlama, aynı proje kapsamındaki önceki kullanıcı mesajlarını tarar.
 - **Smart Context** uzun sohbetlerde en yeni mesajları korur ve önceki ilgili mesajlardan kısa alıntılar seçer. Ayarlardan kapatılabilir.
 - **Hesap ve tercihler** e-posta/parola ile giriş, parola sıfırlama, kullanıcıya özel bulut eşitlemesi ve yerel yedek içerir. Ayarlardan tema, üslup, ton, model ve yaratıcılık düzeyi değiştirilebilir. Sohbet ve ayarlar JSON olarak yedeklenip geri alınabilir. Açık sohbet Markdown olarak indirilebilir.
 
