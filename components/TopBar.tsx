@@ -16,7 +16,6 @@ import {
   Sun,
 } from "lucide-react";
 import { Gem, ModelInfo } from "../types/nexus";
-import { FEATURED_PRO_MODELS } from "../lib/core/plans";
 import { renderGemIcon } from "./Sidebar";
 
 const brandFiles = new Map([
@@ -35,7 +34,7 @@ function ModelLogo({ id }: { id: string }) {
   const logo = id === "auto" ? "/icon.svg" : file ? `/model-brands/${file}` : null;
   return (
     <span className="model-brand" aria-hidden="true">
-      {logo ? <Image src={logo} alt="" width={16} height={16} unoptimized /> : publisher[0]?.toUpperCase()}
+      {logo ? <Image src={logo} alt="" width={16} height={16} unoptimized /> : publisher.slice(0,2).toUpperCase()}
     </span>
   );
 }
@@ -101,12 +100,9 @@ export function TopBar({
   const displayModelName = selectedModelId==="auto"?"NEXUS Auto":currentModel?.name || selectedModelId || `${provider} Varsayılan`;
 
   const availableIds = new Set(models.map(model => model.id));
-  const featuredIds = new Set<string>(FEATURED_PRO_MODELS.map(model => model.id));
-  const catalog: ModelInfo[] = [
-    ...FEATURED_PRO_MODELS.map(model => ({ ...models.find(entry => entry.id === model.id), ...model, free: false })),
-    ...models.filter(model => !featuredIds.has(model.id)).sort((a, b) =>
-      Number(Boolean(b.free)) - Number(Boolean(a.free)) || a.name.localeCompare(b.name, "tr")),
-  ];
+  const catalog = [...models].sort((a,b)=>Number(Boolean(b.free))-Number(Boolean(a.free))||a.name.localeCompare(b.name,"tr"));
+  const freeCount=catalog.filter(m=>m.free).length;
+  const proCount=catalog.length-freeCount;
   const filteredModels = catalog.filter((m) => {
     if (filter === "free" && !m.free) return false;
     if (filter === "pro" && m.free) return false;
@@ -181,7 +177,7 @@ export function TopBar({
                   aria-pressed={filter === "all"}
                   onClick={() => setFilter("all")}
                 >
-                  Tümü
+                  Tümü ({catalog.length})
                 </button>
                 <button
                   type="button"
@@ -189,10 +185,10 @@ export function TopBar({
                   aria-pressed={filter === "free"}
                   onClick={() => setFilter("free")}
                 >
-                  Ücretsiz
+                  Ücretsiz ({freeCount})
                 </button>
                 <button type="button" className={filter === "pro" ? "active" : ""} aria-pressed={filter === "pro"} onClick={() => setFilter("pro")}>
-                  Pro
+                  Pro ({proCount})
                 </button>
                 <button type="button" className={filter === "vision" ? "active" : ""} aria-pressed={filter === "vision"} onClick={() => setFilter("vision")}>
                   Görsel
@@ -202,7 +198,7 @@ export function TopBar({
               <div className="model-popover-list">
                 <button type="button" className={`model-option ${selectedModelId === "auto" ? "selected" : ""}`} onClick={() => chooseModel("auto")}>
                   <ModelLogo id="auto" />
-                  <div className="model-option-text"><b>NEXUS Auto</b><small>Uygun ücretsiz modeli seçer</small></div>
+                  <div className="model-option-text"><b>NEXUS Auto</b><small>Bağlama ve zorluğa göre bir ücretsiz model seçer</small></div>
                   {selectedModelId === "auto" && <Check size={14} />}
                 </button>
 
@@ -221,7 +217,7 @@ export function TopBar({
                     <div className="model-option-text">
                       <b>{m.name}</b>
                       <small>
-                        {m.description && featuredIds.has(m.id)
+                        {m.description && !m.contextLength
                           ? m.description
                           : m.contextLength ? `${Math.round(m.contextLength / 1000)}K bağlam` : m.id}
                         {m.free ? " · Ücretsiz" : hasPro && !available ? " · Şu anda kapalı" : ""}
