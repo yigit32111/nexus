@@ -4,7 +4,8 @@ import { extractPdfText, PDF_PAGE_LIMIT } from "../../../lib/core/pdf-text";
 import { asksForDeveloper, DEVELOPER_CREDIT, developerCreditResponse } from "../../../lib/core/developer-credit";
 import { selectPdfContext, type PdfText } from "../../../lib/core/pdf-context";
 import { fetchUntilHeaders } from "../../../lib/core/provider-timeout";
-import { chatResearchRequest, formatChatResearch, searchChatWeb } from "../../../lib/core/chat-web-research";
+import { integratedResearchRequest, integratedSearch, researchContext } from "../../../lib/core/integrated-web-search";
+import { safeResearchUrl, type WebSource } from "../../../lib/core/web-source";
 import { localChatResponse } from "../../../lib/core/local-chat-response";
 import { discoverUefaSquad } from "../../../lib/core/uefa-squad";
 import { NextRequest, NextResponse } from "next/server";
@@ -138,19 +139,14 @@ export async function POST(req: NextRequest) {
         lastUserIndex === messages.length - 1 && asksForDeveloper(latestUserQuery)) {
       return developerCreditResponse(body.stream !== false);
     }
-    if (!attachments.length && body.comparison !== true) {
-      const research = chatResearchRequest(messages);
-      if (research) {
-        if (!research.query) return localChatResponse("Webde aramam için kişisel bilgi içermeyen kısa bir konu yaz.", body.stream !== false);
-        if (!(await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0)))) return fail("Günlük araştırma kotası doldu.", 429);
-        if (research.topic === "squad") {
-          const roster = await discoverUefaSquad(research.query, req.signal);
-          if (roster) return localChatResponse(roster, body.stream !== false);
-        }
-        const sources = await searchChatWeb(research.query, req.signal, fetch, research.topic);
-        return localChatResponse(formatChatResearch(sources), body.stream !== false);
-      }
-    }
+    const preferences =
+      body.preferences && typeof body.preferences === "object" ? body.preferences : {};
+    const research = body.comparison === true ? null : integratedResearchRequest(
+      messages.slice(0,lastUserIndex+1), preferences.webSearch === true
+    );
+    if (research && !research.query) return localChatResponse("Webde aramak için kişisel veya gizli bilgi içermeyen kısa ve açık bir konu yaz. Kişisel sohbet bilgileri arama sağlayıcısına gönderilmez.", body.stream !== false);
+    let webSources: WebSource[] = [];
+    let freeSearchReserved = false;
 
     const key = process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY;
     if (!key) return fail("Yapay zekâ sağlayıcısı sunucuda yapılandırılmamış.", 503);
@@ -204,9 +200,6 @@ export async function POST(req: NextRequest) {
         return fail(`Desteklenmeyen dosya türü: ${file.name}`);
       }
     }
-
-    const preferences =
-      body.preferences && typeof body.preferences === "object" ? body.preferences : {};
 
     // RAG Retrieval for Active Gem Knowledge Base
     const gemId = typeof preferences.gemId === "string" ? preferences.gemId.trim() : "";
@@ -325,10 +318,8 @@ export async function POST(req: NextRequest) {
 
     const comparison = body.comparison === true;
     const excludedModel = comparison && typeof body.excludeModel === "string" ? body.excludeModel.slice(0, 200) : undefined;
-    const useWebSearch = !comparison && preferences.webSearch === true;
-    if(useWebSearch)return fail("Ücretli sağlayıcı web araması bu önizlemede kapalı. Ücretsiz araştırma için çalışma alanını kullan.",403);
     const profile = thinkingProfile(preferences.thinkingMode);
-    const completionSystem = system + "\nGeliştirici bilgisi: " + DEVELOPER_CREDIT +
+    let completionSystem = system + "\nGeliştirici bilgisi: " + DEVELOPER_CREDIT +
       "\nGüncel kadro, skor, fikstür ve transfer iddialarını doğrulanmış kaynak olmadan kesinleştirme. Elindeki bağlam yetmiyorsa doğrulama eksikliğini belirt." +
       profile.instruction;
     const useCodeExecution = preferences.codeExecution === true;
@@ -362,6 +353,22 @@ export async function POST(req: NextRequest) {
     async function settle(cost:number){
       const {error}=await createAdminClient().rpc("nexus_billing_settle_tracked",{p_request:requestId,p_actual:cost});
       if(error) throw error;
+    }
+    if (research) {
+      // Search uses existing authenticated quota; paid model usage is still separately reserved.
+      if (!(await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0)))) return fail("Günlük araştırma kotası doldu.",429);
+      freeSearchReserved = !paidChoice;
+      webSources = await integratedSearch(research,req.signal);
+      if (research.topic === "squad") {
+        const roster = await discoverUefaSquad(research.query,req.signal).catch(()=>null);
+        if(roster) {
+          const url=safeResearchUrl(roster.match(/https:\/\/[^\s)]+/)?.[0]);
+          if(url) webSources=[{title:"UEFA resmî kadro kaydı",url,excerpt:roster.slice(0,1000),coverage:"UEFA kadro kaydı",publisherHost:new URL(url).hostname},...webSources.filter(s=>s.url!==url)].slice(0,6);
+        }
+      }
+      if (req.signal.aborted) return fail("Araştırma iptal edildi.",499);
+      if(!webSources.length) return localChatResponse("Web aramasında soruyu destekleyen kullanılabilir kaynak bulamadım. Güncel bilgiyi doğrulamadan kesin bir yanıt vermeyeceğim. Daha belirgin bir konu veya tarih ile tekrar dene.",body.stream!==false);
+      completionSystem += researchContext(webSources);
     }
     const systemMessage = { role: "system", content: completionSystem };
     const serializedText = () => JSON.stringify([systemMessage, ...messages.map(m => ({
@@ -402,7 +409,7 @@ export async function POST(req: NextRequest) {
       inputTokens: Buffer.byteLength(textOnly) + imageAllowance,
       maxCompletionTokens: preferences.thinkingMode !== "deep" && preferences.style === "concise" ? Math.min(profile.maxTokens,512) : profile.maxTokens,
       budget: paidBudget,
-      web: useWebSearch,
+      web: false, // external source retrieval, not paid provider-native search
       freeOnly: !paidChoice,
       exclude: excludedModel,
     };
@@ -421,7 +428,8 @@ export async function POST(req: NextRequest) {
     };
     const signal = AbortSignal.any([req.signal, AbortSignal.timeout(120000)]);
     async function complete(route: Awaited<ReturnType<typeof routeModel>>) {
-      if(ownerChat){
+      if(freeSearchReserved){ /* search already reserved this free request */ }
+      else if(ownerChat){
         if(!await reserveOwnerChat(user!.id,paidChoice?requestId:null,paidChoice?route.reserve:0))return null;
       } else if (paidChoice && !complimentary) {
         const {data,error}=await createAdminClient().rpc("nexus_billing_reserve_tracked",{
@@ -494,6 +502,7 @@ export async function POST(req: NextRequest) {
           let fullReply = "";
           let providerUsage:any;
 
+          if(webSources.length) controller.enqueue(encoder.encode(`data: ${JSON.stringify({type:"web_sources",sources:webSources})}\n\n`));
           if (ragSources.length > 0) {
             const uniqueSources = Array.from(
               new Map(ragSources.map((s) => [s.fileName, s])).values()
@@ -616,6 +625,7 @@ export async function POST(req: NextRequest) {
       reasoning: choice?.message?.reasoning || "",
       model: effectiveModel,
       ragSources,
+      webSources,
     }, { headers: responseHeaders });
   } catch (error: any) {
     console.error("NEXUS CHAT ERROR");
