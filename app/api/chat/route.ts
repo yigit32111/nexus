@@ -5,7 +5,7 @@ import { asksForDeveloper, DEVELOPER_CREDIT, developerCreditResponse } from "../
 import { selectPdfContext, type PdfText } from "../../../lib/core/pdf-context";
 import { fetchUntilHeaders } from "../../../lib/core/provider-timeout";
 import { boundedText } from "../../../lib/core/chat-web-research";
-import { integratedResearchRequest, integratedSearch, researchContext } from "../../../lib/core/integrated-web-search";
+import { integratedResearchRequest, integratedSearch, researchContext, MANUAL_WEB_INSTRUCTION, manualWebEvidence } from "../../../lib/core/integrated-web-search";
 import { safeResearchUrl, type WebSource } from "../../../lib/core/web-source";
 import { localChatResponse } from "../../../lib/core/local-chat-response";
 import { discoverUefaSquad } from "../../../lib/core/uefa-squad";
@@ -136,13 +136,13 @@ export async function POST(req: NextRequest) {
     if (attachments.length > MAX_ATTACHMENTS) {
       return fail(`Bir mesajda en fazla ${MAX_ATTACHMENTS} dosya ekleyebilirsin.`);
     }
-    if (!attachments.length && body.comparison !== true &&
+    if (body.preferences?.webSearch !== true && !attachments.length && body.comparison !== true &&
         lastUserIndex === messages.length - 1 && asksForDeveloper(latestUserQuery)) {
       return developerCreditResponse(body.stream !== false);
     }
     const preferences =
       body.preferences && typeof body.preferences === "object" ? body.preferences : {};
-    const research = body.comparison === true ? null : integratedResearchRequest(
+    const research = body.comparison === true && preferences.webSearch !== true ? null : integratedResearchRequest(
       messages.slice(0,lastUserIndex+1), preferences.webSearch === true
     );
     if (research && !research.query) return localChatResponse("Webde aramak için kişisel veya gizli bilgi içermeyen kısa ve açık bir konu yaz. Kişisel sohbet bilgileri arama sağlayıcısına gönderilmez.", body.stream !== false);
@@ -368,9 +368,12 @@ export async function POST(req: NextRequest) {
         }
       }
       if (req.signal.aborted) return fail("Araştırma iptal edildi.",499);
-      if(!webSources.length&&research.newsWindow) return localChatResponse("İstenen tarih aralığında yayın tarihi doğrulanabilen haber bulamadım. Eski haberleri güncel diye sunmayacağım. Daha geniş bir tarih aralığıyla tekrar deneyebilirsin.",body.stream!==false);
+      if(!webSources.length&&research.newsWindow&&!research.manual) return localChatResponse("İstenen tarih aralığında yayın tarihi doğrulanabilen haber bulamadım. Eski haberleri güncel diye sunmayacağım. Daha geniş bir tarih aralığıyla tekrar deneyebilirsin.",body.stream!==false);
       if(!webSources.length) return localChatResponse("Web aramasında soruyu destekleyen kullanılabilir kaynak bulamadım. Güncel bilgiyi doğrulamadan kesin bir yanıt vermeyeceğim. Daha belirgin bir konu veya tarih ile tekrar dene.",body.stream!==false);
-      completionSystem += researchContext(webSources,new Date(),research.newsWindow);
+      if(research.manual){
+        completionSystem += "\n"+MANUAL_WEB_INSTRUCTION;
+        messages[lastUserIndex].content = String(messages[lastUserIndex].content)+manualWebEvidence(webSources);
+      }else completionSystem += researchContext(webSources,new Date(),research.newsWindow);
     }
     const systemMessage = { role: "system", content: completionSystem };
     const serializedText = () => JSON.stringify([systemMessage, ...messages.map(m => ({
