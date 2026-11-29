@@ -105,7 +105,6 @@ export function TopBar({
   const currentModel = models.find((m) => m.id === selectedModelId);
   const displayModelName = selectedModelId==="auto"?"NEXUS Auto":currentModel?.name || selectedModelId || `${provider} Varsayılan`;
 
-  const availableIds = new Set(models.map(model => model.id));
   const catalog = [...models].sort((a,b)=>Number(Boolean(b.free))-Number(Boolean(a.free))||a.name.localeCompare(b.name,"tr"));
   const freeCount=catalog.filter(m=>m.free).length;
   const proCount=catalog.length-freeCount;
@@ -211,7 +210,7 @@ export function TopBar({
                 </button>
 
                 {filteredModels.map((m) => {
-                  const available = availableIds.has(m.id) && (m.free || hasPro);
+                  const available = m.available !== false && (m.free || hasPro);
                   return (
                   <button
                     key={m.id}
