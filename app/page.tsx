@@ -31,6 +31,7 @@ import {
   uid,
 } from "../lib/nexus-utils";
 import { speechError, speechText } from "../lib/core/speech";
+import {sanitizeWebSources,type WebSource} from "../lib/core/web-source";
 import { Sidebar } from "../components/Sidebar";
 import { TopBar } from "../components/TopBar";
 import { MessageList } from "../components/MessageList";
@@ -620,6 +621,7 @@ export default function Home() {
     let accumulatedContent = "";
     let accumulatedReasoning = "";
     let receivedSources: RagSource[] = [];
+    let receivedWebSources: WebSource[] = [];
     let routedModel: string | undefined;
 
     try {
@@ -653,7 +655,7 @@ export default function Home() {
             systemPrompt: prefs.systemPrompt,
             gemId: activeGem?.id || "",
             gemInstruction: activeGem?.instruction || "",
-            webSearch: false,
+            webSearch: prefs.webSearch === true,
             codeExecution: false,
             liveVoice: opts?.liveVoice === true,
           },
@@ -698,6 +700,8 @@ export default function Home() {
               const evt = JSON.parse(payloadStr);
               if (evt.type === "sources" && Array.isArray(evt.sources)) {
                 receivedSources = evt.sources;
+              } else if(evt.type==="web_sources") {
+                receivedWebSources = sanitizeWebSources(evt.sources);
               } else if (evt.type === "reasoning" && evt.text) {
                 accumulatedReasoning += evt.text;
               } else if (evt.type === "content" && evt.text) {
@@ -724,6 +728,7 @@ export default function Home() {
                             content: accumulatedContent,
                             reasoning: accumulatedReasoning,
                             ragSources: receivedSources.length ? receivedSources : undefined,
+                            webSources: receivedWebSources.length ? receivedWebSources : undefined,
                             modelId: routedModel,
                           }
                         : m
@@ -744,6 +749,7 @@ export default function Home() {
         accumulatedReasoning=answer.reasoning || "";
         routedModel=answer.model;
         receivedSources=answer.ragSources || [];
+        receivedWebSources=sanitizeWebSources(answer.webSources);
       }
       if (!accumulatedContent.trim()) {
         accumulatedContent = "Yanıt alınamadı. Modeli değiştirip tekrar dene.";
@@ -760,6 +766,7 @@ export default function Home() {
                 content: accumulatedContent,
                 reasoning: accumulatedReasoning,
                 ragSources: receivedSources.length ? receivedSources : undefined,
+                            webSources: receivedWebSources.length ? receivedWebSources : undefined,
                             modelId: routedModel,
               }
             : m
@@ -1084,6 +1091,8 @@ export default function Home() {
             textareaRef={textareaRef}
             isRecording={isRecording}
             onToggleDictate={toggleDictate}
+            webSearch={prefs.webSearch === true}
+            onToggleWebSearch={() => setPrefs(p=>({...p,webSearch:p.webSearch!==true}))}
             deepThinking={prefs.thinkingMode === "deep"}
             onToggleDeepThinking={() => setPrefs((p) => ({
               ...p,
