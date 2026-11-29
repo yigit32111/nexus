@@ -12,7 +12,6 @@ import {
   Globe,
   LogOut,
   Moon,
-  RefreshCw,
   ShieldCheck,
   SlidersHorizontal,
   Sun,
@@ -35,7 +34,6 @@ type SettingsModalProps = {
   onUpdatePrefs: (updater: (prev: Prefs) => Prefs) => void;
   models: ModelInfo[];
   modelsError: string;
-  onRefreshModels: () => Promise<void>;
   provider: string;
   configured: boolean;
   isGroqProvider: boolean;
@@ -59,7 +57,6 @@ export function SettingsModal({
   onUpdatePrefs,
   models,
   modelsError,
-  onRefreshModels,
   provider,
   configured,
   isGroqProvider,
@@ -72,7 +69,6 @@ export function SettingsModal({
   onLogout,
   onAddMemory,
 }: SettingsModalProps) {
-  const [refreshing, setRefreshing] = useState(false);
   const dialog = useRef<HTMLElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -253,28 +249,6 @@ export function SettingsModal({
                   </select>
                 </label>
                 <p className="settings-model-summary">Model seçimini sohbetin üstündeki menüden yapabilirsin.</p>
-                <div className="model-health">
-                  <span className={`health-dot ${configured ? "" : "offline"}`} />
-                  <div>
-                    <b>{provider}</b>
-                    <small role="status">
-                      {modelsError || (models.length
-                        ? `${models.length} model bulundu`
-                        : "Model kataloğu bekleniyor")}
-                    </small>
-                  </div>
-                  <button type="button" disabled={refreshing} onClick={async () => {
-                    setRefreshing(true);
-                    try { await onRefreshModels(); } finally { setRefreshing(false); }
-                  }}>
-                    <RefreshCw size={14}/> {refreshing ? "Yenileniyor…" : "Model listesini yenile"}
-                  </button>
-                </div>
-                {accountPlan === "pro" && <p className="settings-model-summary">
-                  {models.some(model => model.free === false)
-                    ? `${models.filter(model => model.free === false).length} ücretli model seçilebilir.`
-                    : "Hesabın Pro. Ücretli modeller şu anda kullanılamıyor."}
-                </p>}
 
                 <label className="setting-label spaced">
                   Yaratıcılık seviyesi{" "}
