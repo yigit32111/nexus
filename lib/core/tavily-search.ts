@@ -1,7 +1,8 @@
 import {boundedText,generalSearchTerms,generalSourceDomains,type SearchResult,type ResearchTopic} from "./chat-web-research.ts";
 import {safeResearchUrl} from "./web-source.ts";
+import {researchWindow,filterDatedNews,dayKey} from "./news-freshness.ts";
 
-type ResearchRequest={query:string;topic:ResearchTopic;fresh:boolean};
+type ResearchRequest={query:string;topic:ResearchTopic;fresh:boolean;newsWindow?:"day"|"week"};
 const normalize=(s:string)=>s.toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"");
 const clean=(s:string)=>s.replace(/<[^>]{0,300}>/g," ").replace(/[\u0000-\u001f\u007f]/g," ").replace(/\s+/g," ").trim();
 const words=(s:string)=>new Set(normalize(s).match(/[\p{L}\p{N}]{3,}/gu)||[]);
@@ -12,16 +13,18 @@ function scoreText(text:string,terms:Set<string>){
 // Provider retrieval is model-neutral. No conversation history, memory or files.
 export function searchPlan(request:ResearchRequest,now=new Date()){
  const domains=generalSourceDomains(request.query);
+ const window=researchWindow(request);
  const historical=/\b(?:19|20)\d{2}\b/g;
  const years=request.query.match(historical)||[];
  const recent=request.fresh&&!years.some(y=>y!==String(now.getUTCFullYear()));
  return {
   query:request.query.trim(),
-  search_depth:"basic",max_results:8,chunks_per_source:3,
-  topic:request.topic==="news"?"news":"general",
+  search_depth:"basic",max_results:window?12:8,chunks_per_source:3,
+  topic:window||request.topic==="news"?"news":"general",
   auto_parameters:false,include_answer:false,include_images:false,include_raw_content:"text",
   include_published_date:true,include_usage:true,safe_search:true,filter_by_language:false,
   ...(recent?{max_age_hours:24}:{}),
+  ...(window?{time_range:window,filter_by_published_date:true}:{}),
   ...(domains.length?{include_domains:domains,include_domains_mode:"prefer"}:{})
  };
 }
@@ -52,7 +55,7 @@ export function parseTavilyResults(data:unknown,query:string,now=new Date()):Sea
   if(!excerpt)return [];
   seen.add(url);
   const timestamp=typeof row.published_date==="string"?Date.parse(row.published_date):NaN;
-  const publishedAt=Number.isFinite(timestamp)&&timestamp<=now.getTime()?new Date(timestamp).toISOString().slice(0,10):undefined;
+  const publishedAt=Number.isFinite(timestamp)&&timestamp<=now.getTime()?dayKey(new Date(timestamp)):undefined;
   return [{title:clean(row.title).slice(0,180),url,excerpt,publisherHost:new URL(url).hostname,publishedAt,
     coverage:raw.trim()?"Tavily sayfa içeriğinden ilgili alıntılar":"Tavily arama alıntısı"}];
  });
@@ -65,5 +68,7 @@ export async function tavilySearch(request:ResearchRequest,signal:AbortSignal,fe
   signal:AbortSignal.any([signal,AbortSignal.timeout(12000)])
  });
  const raw=await boundedText(response,2_000_000);
- return raw?parseTavilyResults(JSON.parse(raw),request.query):[];
+ const rows=raw?parseTavilyResults(JSON.parse(raw),request.query):[];
+ const window=researchWindow(request);
+ return window?filterDatedNews(rows,window):rows;
 }
