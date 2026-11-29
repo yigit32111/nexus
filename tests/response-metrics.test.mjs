@@ -1,0 +1,18 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {responseMetrics,sanitizeMetrics} from "../lib/core/response-metrics.ts";
+test("provider metrics preserve actual and cached token counts and costs",()=>{
+ const value=responseMetrics({prompt_tokens:4678,completion_tokens:3017,prompt_tokens_details:{cached_tokens:100},completion_tokens_details:{reasoning_tokens:1500}},1,1,{costMicrousd:15600,latencyMs:27000,firstTokenMs:250,webSourceCount:6});
+ assert.deepEqual(value,{promptTokens:4678,completionTokens:3017,estimated:false,costMicrousd:15600,cachedTokens:100,reasoningTokens:1500,latencyMs:27000,firstTokenMs:250,webSourceCount:6});
+});
+test("unreported usage remains an estimate and cost remains unknown",()=>{
+ const value=responseMetrics(undefined,42,21,{latencyMs:1000,webSourceCount:0});
+ assert.equal(value.estimated,true);
+ assert.equal(value.promptTokens,42);
+ assert.equal(value.costMicrousd,undefined);
+});
+test("invalid imported metrics cannot masquerade as provider counts",()=>{
+ assert.equal(sanitizeMetrics({promptTokens:-1,completionTokens:1}),undefined);
+ const value=sanitizeMetrics({promptTokens:10,completionTokens:20,costMicrousd:-5,cachedTokens:40,reasoningTokens:30});
+ assert.equal(value.cachedTokens,undefined);assert.equal(value.reasoningTokens,undefined);assert.equal(value.costMicrousd,undefined);assert.equal(value.estimated,true);
+});
