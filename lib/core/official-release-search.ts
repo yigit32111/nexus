@@ -1,6 +1,7 @@
 import {boundedText,type SearchResult} from "./chat-web-research.ts";
 
 const sources=[
+ {match:/\b(?:openai|chatgpt|gpt)[\s'’\d-]/i,topic:/\b(?:model\w*|gpt|surum\w*|release|chatgpt)\b/i,url:"https://developers.openai.com/api/docs/models",title:"OpenAI API — Models",catalog:true},
  {match:/\b(?:openai|chatgpt|gpt)[\s'’\d-]/i,topic:/\b(?:model\w*|gpt|surum\w*|release|chatgpt)\b/i,url:"https://help.openai.com/en/articles/6825453-chatgpt-release-notes",title:"OpenAI — ChatGPT release notes"},
  {match:/\b(?:openai|chatgpt|gpt)[\s'’\d-]/i,topic:/\b(?:model\w*|gpt|surum\w*|release)\b/i,url:"https://help.openai.com/en/articles/9624314-model-release-notes",title:"OpenAI — Model release notes"},
 ];
@@ -17,14 +18,23 @@ export function releaseEvidence(html:string):string{
  if(start<0)return "";
  return text.slice(start,start+1000);
 }
+export function modelDocEvidence(html:string):string {
+ const region=html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1]||html.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i)?.[1]||"";
+ const text=plain(region);
+ const index=text.search(/(?:latest models|flagship model|where to start|en yeni modeller|latest openai models)/i);
+ if(index<0)return "";
+ const excerpt=text.slice(Math.max(0,index-160),index+840);
+ return /\bGPT[-‐‑– ]?\d/i.test(excerpt)?excerpt:"";
+}
 export async function officialReleaseSearch(query:string,signal:AbortSignal,fetcher=fetch):Promise<SearchResult[]>{
  const q=normalized(query)+" ";
  const selected=sources.filter(s=>s.match.test(q)&&s.topic.test(q));
  if(!selected.length)return [];
  const tasks=selected.map(async s=>{
   const response=await fetcher(s.url,{headers:{"User-Agent":"NEXUS research (https://nexus-ifn5.onrender.com)","Accept":"text/html"},cache:"no-store",redirect:"error",signal:AbortSignal.any([signal,AbortSignal.timeout(8000)])});
-  const evidence=releaseEvidence(await boundedText(response,1_500_000));
-  return evidence?[{title:s.title,url:s.url,excerpt:evidence,publisherHost:new URL(s.url).hostname,coverage:"Resmî sürüm notlarından alıntı"}]:[];
+  const raw=await boundedText(response,4_000_000);
+  const evidence=s.catalog?modelDocEvidence(raw):releaseEvidence(raw);
+  return evidence?[{title:s.title,url:s.url,excerpt:evidence,publisherHost:new URL(s.url).hostname,coverage:s.catalog?"Resmî model belgelerinden alıntı":"Resmî sürüm notlarından alıntı"}]:[];
  });
  // Provider catalog is a supplementary source, not evidence of the newest official release.
  tasks.push((async()=>{

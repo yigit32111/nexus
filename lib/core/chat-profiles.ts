@@ -24,3 +24,19 @@ export function retryAfterSeconds(value: unknown): string | undefined {
   const n = Number(value);
   return n >= 1 && n <= 3600 ? String(n) : undefined;
 }
+
+export function completionTokenLimit(mode:unknown,style:unknown,web:boolean){
+ const profile=thinkingProfile(mode);
+ return web?Math.max(2048,profile.maxTokens):mode!=="deep"&&style==="concise"?Math.min(profile.maxTokens,512):profile.maxTokens;
+}
+export function providerRateScope(payload:unknown):"account"|"model"|"unknown"{
+ const metadata=(payload as {error?:{metadata?:{limit_source?:unknown}}}|null)?.error?.metadata;
+ const source=metadata?.limit_source;
+ if(typeof source!=="string")return "unknown";
+ if(source.startsWith("openrouter_free_tier")||source==="openrouter_key_limit"||source==="openrouter_credits")return "account";
+ if(source==="upstream_provider_shared_pool"||source==="upstream_provider_model_limit")return "model";
+ return "unknown";
+}
+export function completionNotice(reason:unknown){
+ return reason==="length"?"Yanıt modelin çıktı sınırında kesildi. Devam etmesini isteyebilir veya daha kısa bir soru sorabilirsin.":reason==="content_filter"?"Yanıt sağlayıcı tarafından sınırlandırıldı.":reason==="error"?"Model yanıtı tamamlanamadı.":undefined;
+}

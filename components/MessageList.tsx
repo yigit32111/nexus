@@ -4,6 +4,7 @@ import { RefObject } from "react";
 import {
   BookOpen,
   Globe,
+  ChevronDown,
   Code2,
   Copy,
   Download,
@@ -227,17 +228,6 @@ export function MessageList({
                       </time>
                     </div>
 
-                    {message.webSources && message.webSources.length > 0 && (
-                      <details className="web-source-panel" open>
-                        <summary><Globe size={14} aria-hidden="true" /> Web kaynakları ({sanitizeWebSources(message.webSources).length})</summary>
-                        <ol>{sanitizeWebSources(message.webSources).map((src,index)=>(
-                          <li key={src.url}>
-                            <a href={src.url} target="_blank" rel="noopener noreferrer">[{index+1}] {src.title}</a>
-                            <small>{new URL(src.url).hostname}{src.publisherHost && src.publisherHost!==new URL(src.url).hostname ? " · "+src.publisherHost : ""}{src.publishedAt ? " · "+src.publishedAt : ""}{src.coverage ? " · "+src.coverage : ""}</small>
-                          </li>
-                        ))}</ol>
-                      </details>
-                    )}
                     {/* RAG Citations from Gem Knowledge Base */}
                     {message.ragSources && message.ragSources.length > 0 && (
                       <div className="rag-sources-bar">
@@ -282,6 +272,18 @@ export function MessageList({
                         <RichText text={cleanContent} onOpenCanvas={onOpenCanvas} />
                         {isStreaming && !isThinkingOpen && <span className="typing-caret" />}
                       </div>
+                    )}
+
+                    {message.webSources && message.webSources.length > 0 && (
+                      <details className="web-source-panel">
+                        <summary><Globe size={13} aria-hidden="true" /><span>Web kaynakları ({sanitizeWebSources(message.webSources).length})</span><ChevronDown size={13} className="web-source-chevron" aria-hidden="true" /></summary>
+                        <ol>{sanitizeWebSources(message.webSources).map((src,index)=>(
+                          <li key={src.url}>
+                            <a href={src.url} target="_blank" rel="noopener noreferrer">[{index+1}] {src.title}</a>
+                            <small>{new URL(src.url).hostname}{src.publisherHost && src.publisherHost!==new URL(src.url).hostname ? " · "+src.publisherHost : ""}{src.publishedAt ? " · "+src.publishedAt : ""}{src.coverage ? " · "+src.coverage : ""}</small>
+                          </li>
+                        ))}</ol>
+                      </details>
                     )}
 
                     {!isStreaming && (cleanContent || message.imageUrl) && (
