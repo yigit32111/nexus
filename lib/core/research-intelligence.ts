@@ -39,7 +39,9 @@ export function mergeEvidence(first:readonly SearchResult[],second:readonly Sear
 type Entry={until:number;rows:SearchResult[]};
 export class SearchEvidenceCache{
  private entries=new Map<string,Entry>();
- constructor(private ttl=120000,private capacity=100){}
+ private ttl:number;
+ private capacity:number;
+ constructor(ttl=120000,capacity=100){this.ttl=ttl;this.capacity=Math.max(1,capacity);}
  private key(account:string,query:string){return JSON.stringify([account,query]);}
  get(account:string,query:string,now=Date.now()){
   const k=this.key(account,query),v=this.entries.get(k);
