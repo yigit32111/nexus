@@ -963,6 +963,18 @@ export default function Home() {
             provider={provider}
             selectedModelId={effectiveModelId}
             models={models}
+            onRefreshModels={async () => {
+              try {
+                const response = await fetch("/api/models", {cache: "no-store"});
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.error || "Model listesi alınamadı.");
+                setModels(Array.isArray(data.models) ? data.models : []);
+                setModelsError(data.note || "");
+              } catch (error) {
+                setModelsError(error instanceof Error ? error.message : "Model listesi alınamadı.");
+              }
+            }}
+            modelsError={modelsError}
             hasPro={planStatus?.accountId === userId && planStatus?.plan === "pro"}
             onSelectModel={(modelId) => setPrefs((p) => ({ ...p, model: modelId }))}
             theme={prefs.theme}
@@ -1138,17 +1150,6 @@ export default function Home() {
           onUpdatePrefs={setPrefs}
           models={models}
           modelsError={modelsError}
-          onRefreshModels={async () => {
-            try {
-              const response = await fetch("/api/models", {cache: "no-store"});
-              const data = await response.json();
-              if (!response.ok) throw new Error(data.error || "Model listesi alınamadı.");
-              setModels(Array.isArray(data.models) ? data.models : []);
-              setModelsError(data.note || "");
-            } catch (error) {
-              setModelsError(error instanceof Error ? error.message : "Model listesi alınamadı.");
-            }
-          }}
           provider={provider}
           configured={configured}
           isGroqProvider={isGroqProvider}
