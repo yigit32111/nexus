@@ -356,7 +356,7 @@ export async function POST(req: NextRequest) {
     const wantStream = body.stream !== false && !paidChoice;
     const requestId = crypto.randomUUID();
     async function settle(cost:number){
-      const {error}=await createAdminClient().rpc("nexus_billing_settle",{p_request:requestId,p_actual:cost});
+      const {error}=await createAdminClient().rpc("nexus_billing_settle_tracked",{p_request:requestId,p_actual:cost});
       if(error) throw error;
     }
     const systemMessage = { role: "system", content: completionSystem };
@@ -417,7 +417,7 @@ export async function POST(req: NextRequest) {
     const signal = AbortSignal.any([req.signal, AbortSignal.timeout(120000)]);
     async function complete(route: Awaited<ReturnType<typeof routeModel>>) {
       if (paidChoice && !complimentary) {
-        const {data,error}=await createAdminClient().rpc("nexus_billing_reserve",{
+        const {data,error}=await createAdminClient().rpc("nexus_billing_reserve_tracked",{
           p_user:user!.id,p_request:requestId,p_model:route.model.id,p_amount:route.reserve,p_extra:body.useExtra===true,
         });
         if(error) throw error;
@@ -461,7 +461,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (!response.ok) {
-      if(paidChoice && !complimentary && response.status>=400 && response.status<500) await settle(0);
+      if(paidChoice && !complimentary && [400,401,402,403,404,422,429].includes(response.status)) await settle(0);
       if(paidChoice && complimentary && [400,401,402,403,404,422,429].includes(response.status)){
         const {error}=await createAdminClient().rpc("nexus_core_chat_settle",{p_request:requestId,p_actual:0});
         if(error) console.error("NEXUS CORE SETTLEMENT FAILED");
