@@ -1,3 +1,4 @@
+import type {WebSource} from "../lib/core/web-source";
 export type AttachmentMeta = {
   name: string;
   type: string;
@@ -21,6 +22,7 @@ export type Message = {
   modelId?: string;
   imageUrl?: string;
   ragSources?: RagSource[];
+  webSources?: WebSource[];
   createdAt: number;
   attachments?: AttachmentMeta[];
 };
