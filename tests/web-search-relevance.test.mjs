@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {generalSearchTerms,generalSourceDomains,rankResearchResults} from "../lib/core/chat-web-research.ts";
 import {integratedSearch,integratedResearchRequest} from "../lib/core/integrated-web-search.ts";
-import {releaseEvidence} from "../lib/core/official-release-search.ts";
+import {releaseEvidence,modelDocEvidence} from "../lib/core/official-release-search.ts";
 const question="OpenAI'ın en güncel modeli hangisi?";
 test("Turkish question words and possessives do not suppress relevant search results",()=>{
  assert.deepEqual(generalSearchTerms(question),["OpenAI","modeli"]);
@@ -21,12 +21,19 @@ test("screenshot regression uses official sources when indexes are unavailable",
  const req=integratedResearchRequest([{role:"user",content:question}],true);
  const results=await integratedSearch(req,new AbortController().signal,async input=>{
   const url=new URL(input);requests.push(url);
+  if(url.hostname==="developers.openai.com")return new Response("<main><h1>Models</h1><p>GPT-8 Example is our flagship model for reasoning.</p></main>");
   if(url.hostname==="help.openai.com")return new Response("<article><h2>November 23, 2026</h2><p>Example GPT release.</p></article>");
   if(url.hostname==="openrouter.ai")return Response.json({data:[{id:"openai/example",created:1700000000}]});
   return new Response("",{status:503});
  },"");
  assert.ok(results.some(s=>s.url.startsWith("https://help.openai.com/")));
+ assert.equal(results[0].url,"https://developers.openai.com/api/docs/models");
  assert.ok(results.some(s=>s.coverage==="Canlı sağlayıcı kataloğu"));
  assert.ok(requests.some(u=>u.hostname==="news.google.com"&&u.searchParams.get("q").includes("site:openai.com")));
- assert.ok(requests.every(u=>["help.openai.com","openrouter.ai","api.gdeltproject.org","news.google.com","tr.wikipedia.org","en.wikipedia.org"].includes(u.hostname)));
+ assert.ok(requests.every(u=>["developers.openai.com","help.openai.com","openrouter.ai","api.gdeltproject.org","news.google.com","tr.wikipedia.org","en.wikipedia.org"].includes(u.hostname)));
+});
+
+test("official model docs require relevant model text",()=>{
+ assert.match(modelDocEvidence("<main>GPT-8 Example is our flagship model.</main>"),/GPT-8/);
+ assert.equal(modelDocEvidence("<main>Latest models unavailable</main>"),"");
 });
