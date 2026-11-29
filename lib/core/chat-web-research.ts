@@ -132,7 +132,7 @@ function readIndexRows(value: unknown, max: number): SearchResult[] {
     if (typeof row?.title !== "string" || typeof row?.url !== "string") return [];
     const snippet = Array.isArray(row.snippets) ? row.snippets.find(value => typeof value === "string") : undefined;
     const publishedAt = typeof row.seendate==="string" && /^\d{8}T\d{6}Z$/.test(row.seendate) ? row.seendate.slice(0,4)+"-"+row.seendate.slice(4,6)+"-"+row.seendate.slice(6,8) : undefined;
-    return [{ title: row.title.slice(0, 220), url: row.url, publishedAt, coverage:"Haber dizini (tam metin değil)",
+    return [{ title: row.title.slice(0, 220), url: row.url, publishedAt, coverage:"Haber dizini tarihi (yayın tarihi değil)",
       excerpt: typeof snippet === "string" ? snippet.slice(0, 500)
         : typeof row.description === "string" ? row.description.slice(0, 300) : undefined }];
   });
