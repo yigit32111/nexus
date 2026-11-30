@@ -523,7 +523,7 @@ export async function POST(req: NextRequest) {
       const hit=privateResponseCache.get(responseCacheKey);
       if(hit!==undefined){
         if(!(await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0))))return fail("Günlük istek kotası doldu.",429);
-        return cachedChatResponse(hit,first.model.id,wantStream,Date.now()-requestStarted);
+        return cachedChatResponse(hit,first.model.id,wantStream,Date.now()-requestStarted,{plannerMode,plannerMs,plannerModel});
       }
     }
     let attemptStarted=Date.now();
