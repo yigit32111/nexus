@@ -7,6 +7,7 @@ export type KnowledgeMetrics={
  reason?:KnowledgeReason;indexIssue?:KnowledgeReason;
  scanned:number;selected:number;lexicalMatches?:number;vectorMatches?:number;selectedVectors?:number;
  indexedBefore?:number;indexWritten?:number;bestSimilarity?:number;
+ rpcRows?:number;rejectedScope?:number;rejectedVersion?:number;rejectedInvalid?:number;rejectedLowScore?:number;rawBestSimilarity?:number;vectorThreshold?:number;
  queryEmbeddingDimensions?:number;documentEmbeddingDimensions?:number;embeddingTruncated?:boolean;
  lexicalMs?:number;catalogMs?:number;indexReadMs?:number;embeddingMs?:number;vectorQueryMs?:number;indexWriteMs?:number;totalMs?:number;
 };
@@ -45,6 +46,17 @@ export function sanitizeKnowledgeMetrics(raw:unknown):KnowledgeMetrics|undefined
  if(typeof v.bestSimilarity==="number"&&Number.isFinite(v.bestSimilarity)&&v.bestSimilarity>=0.45&&v.bestSimilarity<=1.00001&&m.vectorMatches)m.bestSimilarity=Math.min(1,v.bestSimilarity);
  for(const k of ["queryEmbeddingDimensions","documentEmbeddingDimensions"] as const){const n=bounded(v[k],4096);if(n!==undefined)m[k]=n;}
  if(v.embeddingTruncated===true&&(m.queryEmbeddingDimensions===2048||m.documentEmbeddingDimensions===2048))m.embeddingTruncated=true;
+ const rpcRows=bounded(v.rpcRows,12);
+ if(rpcRows!==undefined){
+  m.rpcRows=rpcRows;
+  const reasons=["rejectedScope","rejectedVersion","rejectedInvalid","rejectedLowScore"] as const;
+  const counts=reasons.map(k=>bounded(v[k],rpcRows));
+  if(counts.every(n=>n!==undefined)&&counts.reduce<number>((sum,n)=>sum+(n??0),0)+(m.vectorMatches??0)===rpcRows){
+   reasons.forEach((k,i)=>{m[k]=counts[i];});
+   if((m.vectorMatches??0)+(m.rejectedLowScore??0)>0&&typeof v.rawBestSimilarity==="number"&&Number.isFinite(v.rawBestSimilarity)&&v.rawBestSimilarity>=-1&&v.rawBestSimilarity<=1)m.rawBestSimilarity=v.rawBestSimilarity;
+  }
+  if(v.vectorThreshold===0.45)m.vectorThreshold=v.vectorThreshold;
+ }
  // Reject contradictory modes instead of displaying false evidence of vector usage.
  if((m.mode==="vector"||m.mode==="hybrid")&&(m.vectorStatus!=="used"||!m.selectedVectors||!m.vectorMatches||m.selectedVectors>m.vectorMatches))return undefined;
  if(m.vectorStatus==="used"&&m.mode!=="vector"&&m.mode!=="hybrid")return undefined;
