@@ -14,6 +14,7 @@ import { createClient } from "../../../utils/supabase/server";
 import { writeUsageLog } from "../../../utils/supabase/admin";
 import {privateResponseCache,responseCacheEligible,cachedChatResponse} from "../../../lib/core/private-response-cache";
 import {rankKnowledge} from "../../../lib/core/knowledge-ranker";
+import {automaticIntelligence,shouldCompressEvidence} from "../../../lib/core/automatic-intelligence";
 import {compressEvidence,followupQuery,mergeEvidence,searchEvidenceCache} from "../../../lib/core/research-intelligence";
 import { responseMetrics } from "../../../lib/core/response-metrics";
 import { estimateTokens } from "../../../lib/nexus-utils";
@@ -133,9 +134,11 @@ export async function POST(req: NextRequest) {
     }
     const preferences =
       body.preferences && typeof body.preferences === "object" ? body.preferences : {};
-    const research = body.comparison === true && preferences.webSearch !== true ? null : integratedResearchRequest(
-      messages.slice(0,lastUserIndex+1), preferences.webSearch === true
-    );
+    const intelligence=automaticIntelligence(latestUserQuery,preferences,{attachments:attachments.length>0,comparison:body.comparison===true,live:preferences.liveVoice===true});
+    const canResearch=intelligence.webAllowed&&(intelligence.forceWeb||(!attachments.length&&body.comparison!==true&&preferences.liveVoice!==true&&(!intelligence.enabled||intelligence.publicShort)));
+    const research=canResearch?integratedResearchRequest(messages.slice(0,lastUserIndex+1),intelligence.forceWeb||intelligence.expandResearch):null;
+    // A system-selected research request keeps automatic date/source rules.
+    if(research&&intelligence.expandResearch&&!intelligence.forceWeb)research.manual=false;
     if (research && !research.query) return localChatResponse("Webde aramak için kişisel veya gizli bilgi içermeyen kısa ve açık bir konu yaz. Kişisel sohbet bilgileri arama sağlayıcısına gönderilmez.", body.stream !== false);
     let webSources: WebSource[] = [];
     let freeSearchReserved = false;
@@ -303,10 +306,10 @@ export async function POST(req: NextRequest) {
 
     const comparison = body.comparison === true;
     const excludedModel = comparison && typeof body.excludeModel === "string" ? body.excludeModel.slice(0, 200) : undefined;
-    const profile = thinkingProfile(preferences.thinkingMode);
+    const profile = thinkingProfile(intelligence.thinking);
     let completionSystem = system + "\nGeliştirici bilgisi: " + DEVELOPER_CREDIT +
       "\nGüncel kadro, skor, fikstür ve transfer iddialarını doğrulanmış kaynak olmadan kesinleştirme. Elindeki bağlam yetmiyorsa doğrulama eksikliğini belirt." +
-      profile.instruction;
+      profile.instruction+(intelligence.workflowHint?"\nKarmaşık isteği kendi içinde uygun aşamalara ayır, ara sonuçları kontrol et ve tek bir bütünlüklü yanıt üret. Yapılmamış araç çağrısı veya harici eylem iddia etme.":"");
     const useCodeExecution = preferences.codeExecution === true;
 
     // Core routing uses server-verified provider metadata.
@@ -339,17 +342,21 @@ export async function POST(req: NextRequest) {
       const {error}=await createAdminClient().rpc("nexus_billing_settle_tracked",{p_request:requestId,p_actual:cost});
       if(error) throw error;
     }
+    let researchPasses=0,sourceCacheHit=false,compressedChars=0;
     if (research) {
       // Search uses existing authenticated quota; paid model usage is still separately reserved.
       if (!(await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0)))) return fail("Günlük araştırma kotası doldu.",429);
       freeSearchReserved = !paidChoice;
-      const cacheKey=JSON.stringify([research.query,research.topic,research.fresh,research.manual,research.newsWindow,preferences.multiStepResearch===true]);
-      const useCache=preferences.searchCache===true && research.manual===true && !research.fresh;
+      const cacheKey=JSON.stringify([research.query,research.topic,research.fresh,research.manual,research.newsWindow,intelligence.multiStep]);
+      const useCache=intelligence.searchCache && intelligence.publicShort && !research.fresh && !research.newsWindow;
       const cached=useCache?searchEvidenceCache.get(user.id,cacheKey):undefined;
+      sourceCacheHit=Boolean(cached);
+      if(!cached)researchPasses++;
       webSources = cached ?? await integratedSearch(research,req.signal);
-      if(!cached && research.manual && preferences.multiStepResearch===true && !req.signal.aborted){
-        const next=followupQuery(research.query,webSources);
+      if(!cached && intelligence.multiStep && (intelligence.enabled||research.manual) && intelligence.publicShort && !req.signal.aborted){
+        const next=research.newsWindow?null:followupQuery(research.query,webSources);
         if(next && await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0))){
+          researchPasses++;
           const second=await integratedSearch({...research,query:next},req.signal);
           webSources=mergeEvidence(webSources,second);
         }
@@ -365,7 +372,11 @@ export async function POST(req: NextRequest) {
       if (req.signal.aborted) return fail("Araştırma iptal edildi.",499);
       if(!webSources.length&&research.newsWindow&&!research.manual) return localChatResponse("İstenen tarih aralığında yayın tarihi doğrulanabilen haber bulamadım. Eski haberleri güncel diye sunmayacağım. Daha geniş bir tarih aralığıyla tekrar deneyebilirsin.",body.stream!==false);
       if(!webSources.length) return localChatResponse("Web aramasında soruyu destekleyen kullanılabilir kaynak bulamadım. Güncel bilgiyi doğrulamadan kesin bir yanıt vermeyeceğim. Daha belirgin bir konu veya tarih ile tekrar dene.",body.stream!==false);
-      if(preferences.compressWebContext===true)webSources=compressEvidence(webSources,research.query);
+      const evidenceChars=webSources.reduce((sum,s)=>sum+(s.excerpt?.length||0),0);
+      if(shouldCompressEvidence(evidenceChars,webSources.length,intelligence.enabled,preferences.compressWebContext===true,intelligence.thinking==="deep")){
+        webSources=compressEvidence(webSources,research.query);
+        compressedChars=Math.max(0,evidenceChars-webSources.reduce((sum,s)=>sum+(s.excerpt?.length||0),0));
+      }
       if(research.manual){
         completionSystem += "\n"+MANUAL_WEB_INSTRUCTION;
         messages[lastUserIndex].content = String(messages[lastUserIndex].content)+manualWebEvidence(webSources);
@@ -408,7 +419,7 @@ export async function POST(req: NextRequest) {
       query: latestUserQuery + profile.routingHint,
       images: imageParts.length,
       inputTokens: Buffer.byteLength(textOnly) + imageAllowance,
-      maxCompletionTokens: completionTokenLimit(preferences.thinkingMode,preferences.style,webSources.length>0),
+      maxCompletionTokens: completionTokenLimit(intelligence.thinking,preferences.style,webSources.length>0),
       budget: paidBudget,
       web: false, // external source retrieval, not paid provider-native search
       freeOnly: !paidChoice,
@@ -464,7 +475,7 @@ export async function POST(req: NextRequest) {
       }), paidChoice ? AbortSignal.timeout(120000) : signal);
     }
 
-    const cacheEligible=responseCacheEligible({optIn:preferences.responseCache===true,paid:paidChoice,research:Boolean(research),attachments:attachments.length>0,project:Boolean(projectId),gem:Boolean(gemId||gemInstruction),live:isLiveVoice,comparison,memoryOff:memoryMode==="off",singleQuestion:body.messages.filter((m:any)=>m?.role==="user").length===1,customPrompt:Boolean(systemPrompt)});
+    const cacheEligible=responseCacheEligible({optIn:intelligence.exactCache&&preferences.skipResponseCache!==true,paid:paidChoice,research:Boolean(research),attachments:attachments.length>0,project:Boolean(projectId),gem:Boolean(gemId||gemInstruction),live:isLiveVoice,comparison,memoryOff:memoryMode==="off",singleQuestion:body.messages.filter((m:any)=>m?.role==="user").length===1,customPrompt:Boolean(systemPrompt)});
     const responseCacheKey=cacheEligible?privateResponseCache.key(user.id,JSON.stringify([first.model.id,textOnly,temperature,first.maxCompletionTokens])):undefined;
     if(responseCacheKey){
       const hit=privateResponseCache.get(responseCacheKey);
@@ -602,7 +613,7 @@ export async function POST(req: NextRequest) {
                   type: "usage",
                   usage: {
                     model: effectiveModel,
-                    ...responseMetrics(providerUsage,promptTokensEst,completionTokensEst,{costMicrousd:reportedCost(providerUsage),latencyMs:Date.now()-requestStarted,firstTokenMs,webSourceCount:webSources.length}),
+                    ...responseMetrics(providerUsage,promptTokensEst,completionTokensEst,{costMicrousd:reportedCost(providerUsage),latencyMs:Date.now()-requestStarted,firstTokenMs,webSourceCount:webSources.length,researchPasses,sourceCacheHit,compressedChars,thinkingMode:intelligence.thinking}),
                   },
                 })}\n\n`
               )
@@ -657,7 +668,7 @@ export async function POST(req: NextRequest) {
       completionNotice: completionNotice(choice?.finish_reason)||(payload?.error?"Model yanıtı tamamlanamadı.":undefined),
       reasoning: choice?.message?.reasoning || "",
       model: effectiveModel,
-      usage:responseMetrics(payload?.usage,promptTokensEst,estimateTokens(reply),{costMicrousd:reportedCost(payload?.usage),latencyMs:Date.now()-requestStarted,webSourceCount:webSources.length}),
+      usage:responseMetrics(payload?.usage,promptTokensEst,estimateTokens(reply),{costMicrousd:reportedCost(payload?.usage),latencyMs:Date.now()-requestStarted,webSourceCount:webSources.length,researchPasses,sourceCacheHit,compressedChars,thinkingMode:intelligence.thinking}),
       ragSources,
       webSources,
     }, { headers: responseHeaders });

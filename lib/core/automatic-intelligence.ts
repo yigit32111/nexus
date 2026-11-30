@@ -1,0 +1,33 @@
+/** Deterministic, no extra model call. Preferences remain authoritative for privacy. */
+const norm=(s:string)=>s.toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"");
+const privateTerms=/\b(?:benim|bana ait|bizim|adim|adresim|sifrem|hesabim|arkadasim|annem|babam|ailem|telefonum|api[ _-]?key|password|parola|iban|secret|tc kimlik|ev adresi)\b/u;
+const transform=/\b(?:cevir|tercume|translate|duzenle|yeniden yaz|rewrite|ozetle|summarize|dilbilgisi|gramer|hikaye yaz|siir yaz|senaryo yaz|kod yaz|kodla|debug|hata ayikla)\b/u;
+const external=/\b(?:arastir\w*|research|dogrula\w*|kaynaklari bul|kaynak goster|kaynakli|kaynaklarla|internette|webde|webden|online|resmi belgeler|resmi dokuman|dokumantasyon)\b/u;
+const current=/\b(?:bugun|dun|guncel\w*|latest|current|en son|son dakika|fiyat\w*|kur\w*|hava durumu|saat kac|202[6-9]|203\d|secim|haber\w*|sonuc\w*|surum\w*|version|release|stok\w*)\b/u;
+const complex=/\b(?:kapsamli|detayli|ayrintili|derinlemesine|karsilastir\w*|analiz\w*|strateji|mimari|adim adim|ispat\w*|denklem\w*|algoritma\w*|matematik\w*|debug|research|compare|comprehensive|architecture|proof|tradeoffs)\b/u;
+export type IntelligencePrefs={intelligenceMode?:unknown;webSearch?:unknown;webAccess?:unknown;multiStepResearch?:unknown;compressWebContext?:unknown;searchCache?:unknown;responseCache?:unknown;thinkingMode?:unknown};
+export function automaticIntelligence(query:string,prefs:IntelligencePrefs,scope:{attachments:boolean;comparison:boolean;live:boolean}){
+ const q=norm(query.trim());
+ const enabled=prefs.intelligenceMode!=="manual"&&!scope.comparison&&!scope.live;
+ const noWeb=/\b(?:arama yapma|webde arama yapma|internette arama yapma|internete girme|interneti kullanma|web kullanma|web aramasi yapma|do not search|dont search|no web|without browsing)\b/u.test(q);
+ const webAllowed=prefs.webAccess!==false&&!noWeb;
+ const privateInput=privateTerms.test(q)||/[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b\d{10,}\b|https?:\/\/|\n|[\x00-\x1f]/iu.test(query);
+ const publicShort=!privateInput&&!scope.attachments&&query.trim().length>=3&&query.trim().length<=250;
+ const explicit=external.test(q);
+ const wantsResearch=enabled&&webAllowed&&publicShort&&explicit&&(!transform.test(q)||/\b(?:internette|webde|dogrula\w*)\b/u.test(q));
+ const deep=complex.test(q)||query.length>=900;
+ const thinking:"fast"|"balanced"|"deep"=prefs.thinkingMode==="deep"||prefs.thinkingMode==="fast"?prefs.thinkingMode:enabled&&deep?"deep":"balanced";
+ // No semantic cache, no fresh/creative/personal responses, no cross-account reuse.
+ const stableDefinition=/^(?:[a-z]+(?: [a-z]+){0,4}) (?:nedir|ne demek|ne anlama gelir)[?.! ]*$/u.test(q);
+ return {enabled,webAllowed,forceWeb:webAllowed&&prefs.webSearch===true,expandResearch:wantsResearch,
+  thinking,workflowHint:enabled&&deep&&!scope.attachments,
+  multiStep:webAllowed&&(prefs.multiStepResearch===true||enabled),
+  searchCache:webAllowed&&(prefs.searchCache===true||enabled),
+  compress:prefs.compressWebContext===true||enabled,
+  exactCache:prefs.responseCache===true||(enabled&&publicShort&&stableDefinition&&!current.test(q)&&!external.test(q)&&!transform.test(q)&&!deep),
+  publicShort};
+}
+export function shouldCompressEvidence(chars:number,count:number,automatic:boolean,explicit:boolean,deep:boolean){
+ // Keep rich evidence for complex requests; compress large simple-answer contexts only.
+ return explicit||(automatic&&!deep&&count>=3&&chars>4200);
+}

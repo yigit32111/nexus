@@ -71,6 +71,7 @@ export function SettingsModal({
 }: SettingsModalProps) {
   const dialog = useRef<HTMLElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
+  const promptBeforeEdit=useRef("");
   useEffect(() => {
     const previousFocus = document.activeElement;
     closeButton.current?.focus();
@@ -287,6 +288,8 @@ export function SettingsModal({
                 <textarea
                   className="memory-textarea"
                   value={prefs.systemPrompt}
+                  onFocus={()=>{promptBeforeEdit.current=prefs.systemPrompt}}
+                  onBlur={e=>{const previous=promptBeforeEdit.current;const next=e.currentTarget.value.slice(0,1800);if(prefs.intelligenceMode!=="manual"&&previous!==next&&next.trim())onUpdatePrefs(p=>{const versions=Array.isArray(p.promptVersions)?p.promptVersions:[];if(versions[0]?.text===next)return p;const entries=[{id:crypto.randomUUID(),text:next,createdAt:Date.now()},...(previous.trim()&&versions[0]?.text!==previous?[{id:crypto.randomUUID(),text:previous.slice(0,1800),createdAt:Date.now()}]:[]),...versions];return {...p,promptVersions:entries.slice(0,12)}})}}
                   onChange={(e) =>
                     onUpdatePrefs((p) => ({ ...p, systemPrompt: e.target.value.slice(0, 1800) }))
                   }
@@ -294,7 +297,12 @@ export function SettingsModal({
                 />
                 <button type="button" disabled={!prefs.systemPrompt.trim()} onClick={()=>onUpdatePrefs(p=>({...p,promptVersions:[{id:crypto.randomUUID(),text:p.systemPrompt.slice(0,1800),createdAt:Date.now()},...promptVersions].slice(0,12)}))}>Talimat sürümünü kaydet</button>
                 {promptVersions.length>0&&<details><summary>Talimat geçmişi ({promptVersions.length})</summary>{promptVersions.map(v=><div key={v.id} style={{padding:"8px 0"}}><small>{new Date(v.createdAt).toLocaleString("tr-TR")} · {v.text.slice(0,90)}</small><div><button type="button" onClick={()=>onUpdatePrefs(p=>({...p,systemPrompt:v.text.slice(0,1800)}))}>Geri yükle</button> <button type="button" onClick={()=>onUpdatePrefs(p=>({...p,promptVersions:promptVersions.filter(x=>x.id!==v.id)}))}>Sürümü sil</button></div></div>)}</details>}
+                <div className="settings-section-title">AKILLI OTOMASYON</div>
+                <label className="setting-label"><span>Karar motoru</span><select value={prefs.intelligenceMode==="manual"?"manual":"auto"} onChange={e=>onUpdatePrefs(p=>({...p,intelligenceMode:e.target.value==="manual"?"manual":"auto"}))}><option value="auto">Otomatik (önerilen)</option><option value="manual">Manuel gelişmiş araçlar</option></select></label>
+                <p className="settings-description">Otomatik mod araştırma derinliği, bağlam sıkıştırma ve uygun önbellek kullanımını ihtiyaca göre belirler. İkinci araştırma ek günlük kota ve arama sağlayıcısı kredisi kullanabilir; ücretli modele kendiliğinden geçmez.</p>
+                <label className="setting-label"><span>Web erişimine izin ver</span><input type="checkbox" checked={prefs.webAccess!==false} onChange={e=>onUpdatePrefs(p=>({...p,webAccess:e.target.checked,webSearch:e.target.checked?p.webSearch:false}))}/></label>
                 <div className="settings-section-title">ARAŞTIRMA ALTYAPISI</div>
+                {prefs.intelligenceMode!=="manual"&&<p className="settings-description">Aşağıdaki seçenekleri açman gerekmez; sistem uygun durumlarda otomatik kullanır. Açık olan seçenekler manuel tercihi belirtir.</p>}
                 <label className="setting-label"><span>Çok aşamalı araştırma (en fazla 2 arama, ek kota ve sağlayıcı kredisi kullanabilir)</span><input type="checkbox" checked={prefs.multiStepResearch===true} onChange={e=>onUpdatePrefs(p=>({...p,multiStepResearch:e.target.checked}))}/></label>
                 <label className="setting-label"><span>Kaynak bağlamını sıkıştır (daha az giriş tokeni)</span><input type="checkbox" checked={prefs.compressWebContext===true} onChange={e=>onUpdatePrefs(p=>({...p,compressWebContext:e.target.checked}))}/></label>
                 <label className="setting-label"><span>Arama önbelleği (aynı hesap, güncel olmayan sorgular, 2 dakika)</span><input type="checkbox" checked={prefs.searchCache===true} onChange={e=>onUpdatePrefs(p=>({...p,searchCache:e.target.checked}))}/></label>
