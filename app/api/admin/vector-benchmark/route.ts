@@ -2,7 +2,7 @@ import {getCoreAdmin,isCoreOwnerId} from "../../../../lib/core/permissions";
 import {reserveRequest} from "../../../../lib/core/budget";
 import {readJsonLimited} from "../../../../lib/core/request-guard";
 import {runLiveVectorBenchmark} from "../../../../lib/core/live-vector-benchmark";
-import {publishBenchmark,clearBenchmark} from "../../../../lib/core/developer-report";
+import {publishBenchmark,clearBenchmark,publicationEpoch} from "../../../../lib/core/developer-report";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const headers={"Cache-Control":"private, no-store"};
@@ -21,10 +21,10 @@ export async function POST(req:Request){
  if(running||Date.now()-lastRun<60000)return reply({error:"rate_limit"},429);
  running=true;lastRun=Date.now();
  try{
-  if(!body.publish)clearBenchmark();
+  clearBenchmark();const epoch=publicationEpoch();
   const result=await runLiveVectorBenchmark({key:process.env.NEXUS_EMBEDDING_KEY,signal:req.signal,reserve:()=>reserveRequest(user.id,"chat",0)});
   if(!result.ok)return reply({error:result.reason},502);
-  if(body.publish)publishBenchmark(result.report);
-  return reply({report:result.report,published:body.publish});
+  const published=body.publish&&publishBenchmark(result.report,epoch);
+  return reply({report:result.report,published});
  }finally{running=false;}
 }
