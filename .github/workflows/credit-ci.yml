@@ -50,3 +50,14 @@ jobs:
             echo "update public.nexus_core_limits set paid_enabled=true; set role service_role;"
             cat tests/billing-ledger.sql
           } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
+
+      - name: Gift Pro isolated reservation, revoke and tenant isolation
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          {
+            echo "reset role;"
+            cat supabase/migrations/20261129000100_core_chat_reservations.sql
+            cat supabase/setup/gift-pro-v1.sql
+            cat tests/gift-pro.sql
+          } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
