@@ -5,6 +5,15 @@ export async function updateSession(request: NextRequest) {
   // The exact public MCP endpoint has no account data or authenticated actions.
   if(["/api/mcp","/api/developer-mcp","/.well-known/oauth-protected-resource/api/developer-mcp","/.well-known/oauth-authorization-server"].includes(request.nextUrl.pathname))return NextResponse.next({request});
   let response = NextResponse.next({ request });
+  const pathname = request.nextUrl.pathname;
+  function welcome() {
+    const url = request.nextUrl.clone();
+    url.pathname = "/welcome";
+    const rewritten = NextResponse.rewrite(url,{request});
+    response.cookies.getAll().forEach(cookie=>rewritten.cookies.set(cookie));
+    rewritten.headers.set("Cache-Control","private, no-store");
+    return rewritten;
+  }
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseKey =
@@ -12,7 +21,7 @@ export async function updateSession(request: NextRequest) {
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   if (!supabaseUrl || !supabaseKey) {
-    return response;
+    return pathname === "/" ? welcome() : response;
   }
 
   const supabase = createServerClient(supabaseUrl, supabaseKey, {
@@ -34,9 +43,11 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const pathname = request.nextUrl.pathname;
+  if (!user && pathname === "/") return welcome();
+  if (pathname === "/") response.headers.set("Cache-Control","private, no-store");
   const isPublicPage =
     pathname === "/login" ||
+    pathname === "/welcome" ||
     pathname === "/plans" ||
     pathname === "/reset-password" ||
     pathname.startsWith("/auth/callback") ||

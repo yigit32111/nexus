@@ -6,7 +6,15 @@ for(const mode of modes){
  const browser=await mode.engine.launch({headless:true});
  try{
   const context=await browser.newContext(mode.options);const page=await context.newPage();const errors=[];page.on("pageerror",e=>errors.push(e.message));
-  await page.goto(base+"/login",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"/",{waitUntil:"domcontentloaded"});
+  await page.getByRole("heading",{name:/Fikirlerinden fazlasını/}).waitFor();
+  assert.equal(new URL(page.url()).pathname,"/");
+  const landingSize=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,width:window.innerWidth}));
+  assert.ok(landingSize.scroll<=landingSize.width+2,mode.name+" landing overflow");
+  await page.getByText("Örnek arayüz önizlemesi. Gerçek kullanıcı verisi içermez.",{exact:true}).waitFor();
+  await page.getByRole("link",{name:"NEXUS\u0027u kullanmaya başla",exact:true}).click();
+  await page.waitForURL(base+"/login");
+  console.log("OK public landing and sign-in navigation",mode.name);
   const email=page.locator('input[type="email"]');const pass=page.locator('input[type="password"]');
   await email.waitFor({state:"visible"});await pass.waitFor({state:"visible"});
   const logo=page.getByRole("img",{name:"NEXUS logosu",exact:true});
