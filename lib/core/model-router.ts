@@ -5,6 +5,13 @@ import {premiumCatalog} from "../billing/premium";
 import {FEATURED_PRO_MODELS} from "./plans";
 const unavailableUntil=new Map<string,number>();
 let freePoolUntil=0;
+const unexpectedCostUntil=new Map<string,number>();
+export function noteUnexpectedFreeCost(id:string){
+ const now=Date.now();
+ for(const [k,v] of unexpectedCostUntil)if(v<=now)unexpectedCostUntil.delete(k);
+ unexpectedCostUntil.set(id,now+3600000);
+}
+function costSafe(id:string){return (unexpectedCostUntil.get(id)||0)<=Date.now();}
 export function noteFreeRateLimit(id:string,seconds?:string,scope:"account"|"model"|"unknown"="unknown"){
  const now=Date.now();
  const delay=Math.min(3600000,Math.max(30000,Number(seconds||60)*1000||60000));
@@ -42,7 +49,7 @@ export async function routeModel(args:{base:string;key:string;requested:string;d
  if(args.web)throw new Error("CORE_PAID_DISABLED");
  const free=await getFreeCatalog(args.base,args.key);
  const catalog=args.freeOnly===false && args.requested!=="auto" ? [...free,...await getPremiumCatalog(args.base,args.key)] : free;
- const model=chooseModel(catalog.filter(m=>m.id!==args.exclude&&(args.requested!=="auto"||availableFree(m.id))),args.requested,args.defaultId,args.query,args.images,args.inputTokens);
+ const model=chooseModel(catalog.filter(m=>m.id!==args.exclude&&(args.freeOnly===false||costSafe(m.id))&&(args.requested!=="auto"||availableFree(m.id))),args.requested,args.defaultId,args.query,args.images,args.inputTokens);
  if(!model)throw new Error(args.requested==="auto"&&free.some(m=>!availableFree(m.id))?"CORE_COOLDOWN":"CORE_MODEL");
  const maxCompletionTokens = args.budget === undefined ? args.maxCompletionTokens
    : affordableOutput(model, args.inputTokens, args.maxCompletionTokens, args.budget);
