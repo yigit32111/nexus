@@ -22,7 +22,7 @@ export function applyModelDecision(fallback:Plan,d:ModelDecision,prefs:Intellige
   searchCache:fallback.searchCache&&research,
   compress:d.compress,exactCache:fallback.exactCache&&d.cache};
 }
-export type PlannerFailure="ineligible"|"timeout"|"aborted"|"network"|"rate_limit"|"provider_error"|"invalid_response"|"model_mismatch"|"unexpected_cost"|"incomplete"|"invalid_decision"|"quota"|"routing";
+export type PlannerFailure="ineligible"|"timeout"|"aborted"|"network"|"rate_limit"|"provider_error"|"invalid_response"|"model_mismatch"|"unexpected_cost"|"incomplete"|"invalid_decision"|"quota"|"routing"|"routing_catalog"|"routing_cooldown"|"routing_no_model";
 export type PlannerRoute={model:{id:string;supported:string[]};maxPrice:{prompt:number;completion:number;request:number;image:number}};
 export async function requestModelDecision(args:{query:string;key:string;route:PlannerRoute;signal:AbortSignal;fetcher?:typeof fetch}){
  if(args.signal.aborted||!args.query.trim()||args.query.length>6000||Object.values(args.route.maxPrice).some(v=>v!==0))return {decision:null,status:0,usage:undefined as any,latencyMs:0,reason:"ineligible" as PlannerFailure};
