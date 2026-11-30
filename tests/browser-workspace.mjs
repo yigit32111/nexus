@@ -243,7 +243,7 @@ try {
       {type:"content",text:"İstanbul "},
       {type:"content",text:"akış testi başarılı."},
       {type:"web_sources",sources:[{title:"Akış kaynak örneği",url:"https://example.com/test"}]},
-      {type:"usage",usage:{model:"fixture/flash:free",promptTokens:22,completionTokens:8,estimated:false,costMicrousd:0,stageMs:{research:450,providerFirstContent:800},knowledge:{mode:"hybrid",vectorStatus:"used",scanned:4,selected:2,lexicalMatches:2,vectorMatches:1,selectedVectors:1,indexedBefore:3,indexWritten:1,bestSimilarity:0.87,lexicalMs:4,embeddingMs:320,vectorQueryMs:85}}}
+      {type:"usage",usage:{model:"fixture/flash:free",promptTokens:22,completionTokens:8,estimated:false,costMicrousd:0,stageMs:{research:450,providerFirstContent:800},knowledge:{mode:"hybrid",vectorStatus:"used",scanned:4,selected:2,lexicalMatches:2,vectorMatches:1,selectedVectors:1,rpcRows:2,rejectedScope:0,rejectedVersion:0,rejectedInvalid:0,rejectedLowScore:1,rawBestSimilarity:0.87,vectorThreshold:0.45,indexedBefore:3,indexWritten:1,bestSimilarity:0.87,lexicalMs:4,embeddingMs:320,vectorQueryMs:85}}}
     ];
     return route.fulfill({contentType:"text/event-stream; charset=utf-8",body:frames.map(f=>"data: "+JSON.stringify(f)+"\r\n\r\n").join("")+"data: [DONE]"});
   });
@@ -261,6 +261,9 @@ try {
   await metricsPanel.getByText("Arama modu: Hybrid (kelime + vektör)",{exact:true}).waitFor();
   await metricsPanel.getByText("Vektör motoru: Yanıt bağlamında kullanıldı",{exact:true}).waitFor();
   await metricsPanel.getByText("Embedding: 320 ms",{exact:true}).waitFor();
+  await metricsPanel.getByText("Ham RPC sonucu: 2",{exact:true}).waitFor();
+  await metricsPanel.getByText("Filtre öncesi en yüksek benzerlik: 0.8700",{exact:true}).waitFor();
+  await metricsPanel.getByText("Düşük benzerlik nedeniyle elenen: 1",{exact:true}).waitFor();
   await metricsPanel.getByText("Önceden indekslenmiş güncel parça: 3",{exact:true}).waitFor();
   const streamSources=streamRow.locator("details").filter({has:page.locator("summary",{hasText:"Web kaynakları"})});
   await streamSources.locator("summary").click();
