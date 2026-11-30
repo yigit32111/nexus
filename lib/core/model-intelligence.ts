@@ -14,7 +14,7 @@ export function parseModelDecision(raw:unknown):ModelDecision|null{
  }catch{return null;}
 }
 export function applyModelDecision(fallback:Plan,d:ModelDecision,prefs:IntelligencePrefs,attachments:boolean):Plan{
- const research=fallback.webAllowed&&fallback.publicShort&&!attachments&&(fallback.forceWeb||d.research!=="none");
+ const research=fallback.webAllowed&&fallback.publicShort&&!attachments&&(fallback.forceWeb||fallback.expandResearch||d.research!=="none");
  const thinking=prefs.thinkingMode==="fast"||prefs.thinkingMode==="deep"?prefs.thinkingMode:d.thinking;
  return {...fallback,expandResearch:research,avoidAutomaticWeb:!research,
   thinking,workflowHint:d.workflow&&!attachments,
