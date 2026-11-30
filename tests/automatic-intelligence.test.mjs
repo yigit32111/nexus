@@ -33,3 +33,22 @@ test("automatic cache is conservative and compression is size-aware",()=>{
  assert.equal(shouldCompressEvidence(1000,2,true,false,false),false);
  assert.equal(shouldCompressEvidence(1000,2,false,true,true),true);
 });
+
+test("product comparisons are researched without an explicit research verb",()=>{
+ for(const q of ["GPT Claude ve Gemini modellerini karşılaştır","OpenRouter ve LLMGateway API fiyat farkları","DeepSeek ve Qwen model özellikleri hangisi"]){
+  assert.equal(plan(q).expandResearch,true,q);
+ }
+ assert.equal(plan("Fotosentez ve solunumu karşılaştır").expandResearch,false);
+ assert.equal(plan("Benim hesabımdaki OpenRouter modellerini karşılaştır").expandResearch,false);
+});
+test("local transformations avoid unnecessary web access; explicit verification still works",()=>{
+ assert.equal(plan("Bugünkü haberler metnini özetle").avoidAutomaticWeb,true);
+ assert.equal(plan("Bu metni webde doğrula").avoidAutomaticWeb,false);
+ assert.equal(plan("Bu metni internette araştır").expandResearch,true);
+});
+test("additional Turkish and English no-browsing instructions override forced search",()=>{
+ for(const q of ["İnternete bakmadan cevapla","Web kullanmadan açıkla","İnternette araştırma yapma","Don't search the web","Without searching, answer"]){
+  assert.equal(plan(q,{webSearch:true}).webAllowed,false,q);
+  assert.equal(plan(q,{webSearch:true}).forceWeb,false,q);
+ }
+});
