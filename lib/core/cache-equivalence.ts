@@ -1,7 +1,7 @@
 /** Conservative semantic equivalence for isolated, timeless definition requests.
  * No external embeddings or fuzzy reuse of arbitrary answers. */
 const norm=(s:string)=>s.toLocaleLowerCase("tr-TR").normalize("NFC").trim().replace(/[?.!]+$/u,"").replace(/\s+/g," ");
-const unsafe=/\b(?:bugun|dun|yarin|guncel\w*|son|fiyat\w*|kur|benim|bizim|adim|yasim|adresim|sifrem|hesabim|kendi|degil|olmayan|en|nasil|neden|fark|ornek|detayli|kisa|uzun|kac|hangi)\b/u;
+const unsafe=/\b(?:bugun\w*|dun\w*|yarin\w*|guncel\w*|simdi|su an\w*|bu hafta|bu ay|bu yil|son|yeni\w*|fiyat\w*|kur\w*|doviz\w*|stok\w*|haber\w*|surum\w*|benim|bizim|adim|yasim|adresim|sifrem|hesabim|kendi|degil|olmayan|en|nasil|neden|fark|ornek|detayli|kisa|uzun|kac|hangi)\b/u;
 export function definitionIntent(query:string):string|null{
  if(query.length>180||/[\n\r@:/\\\d]/u.test(query))return null;
  const q=norm(query);
