@@ -1,10 +1,17 @@
-# NEXUS AI 6.1
+# NEXUS AI 6.2
 
-![Version](https://img.shields.io/badge/version-6.1.3-6366f1) ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Supabase](https://img.shields.io/badge/database-Supabase-3ecf8e) ![OpenRouter](https://img.shields.io/badge/AI-OpenRouter-purple) [![Release CI](https://github.com/yigit32111/nexus/actions/workflows/alpha-ci.yml/badge.svg)](https://github.com/yigit32111/nexus/actions)
+![Version](https://img.shields.io/badge/version-6.2.0-6366f1) ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Supabase](https://img.shields.io/badge/database-Supabase-3ecf8e) ![OpenRouter](https://img.shields.io/badge/AI-OpenRouter-purple) [![Release CI](https://github.com/yigit32111/nexus/actions/workflows/alpha-ci.yml/badge.svg)](https://github.com/yigit32111/nexus/actions)
 
 NEXUS, Türkçe sohbet, kaynaklı araştırma, kişisel hafıza, belge üretimi ve sesli konuşmayı aynı hesapta birleştiren AI çalışma alanıdır.
 
 **[NEXUS'u aç](https://nexus-ifn5.onrender.com/)** · [Değişiklikler ve testler](https://github.com/yigit32111/nexus/actions) · [Üyelik ve bütçe](docs/billing.md)
+
+## 6.2 — Developer Control Engine
+
+- MCP endpoint: `https://nexus-ifn5.onrender.com/api/mcp`. Stateless JSON-RPC tools for public, fixed synthetic diagnostics only. No arbitrary commands, model calls, accounts, database reads, or credentials. Disable with `NEXUS_MCP_ENABLED=false`.
+- Site owner: Admin Center → Geliştirici tanısı runs a fixed 4-document/6-query real free embedding benchmark, with at most two quota reservations and two embedding calls. No user documents, DB writes, raw vectors or API keys in results. Tests local ranking, not the database RPC.
+- Optional explicit publication: synthetic benchmark scores may be shared publicly for ten minutes through the read-only `get_latest_live_benchmark` tool. Reports are process-local and may disappear after a restart; no cross-replica guarantee. The owner may revoke publication.
+- Connect via ChatGPT web Plugins → Add custom MCP server, if supported by the account, use the HTTPS endpoint and No authentication for these public tools. This does not grant owner rights. Direct authenticated live calls require a separate OAuth integration and consent; not enabled in this release.
 
 ## 6.1.3 — Knowledge Engine Passage Retrieval
 
@@ -145,6 +152,7 @@ GitHub Actions birim testleri, derleme, bağımlılık denetimi, anonim üretim 
 
 ## Sürüm geçmişi
 
+- **6.2.0** — Sınırlı MCP tanı araçları ve site sahibine özel gerçek embedding benchmark.
 - **6.1.3** — Pasaj bazlı V4 kalıcı vektörler ve çok katmanlı eşleşme kuralları.
 - **6.1.2** — Filtre öncesi vektör teşhisi ve elenme nedenleri.
 - **6.1.1** — Embedding boyut uyumluluğu ve ayrıntılı hata teşhisi.

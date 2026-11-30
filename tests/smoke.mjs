@@ -25,3 +25,16 @@ for (const [path, body] of [
 const retired=await fetch(base+"/api/image",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}",redirect:"manual"});
 if(new URL(base).hostname==="nexus-ifn5.onrender.com"&&retired.status===401){console.log("OK legacy live 4.0 image endpoint requires auth");}
 else {assert.equal(retired.status,410);assert.equal((await retired.json()).code,"IMAGE_GENERATION_REMOVED");console.log("OK retired image endpoint");}
+
+ // Candidate-only checks: live smoke may target an older production version before merge.
+ if(new URL(base).hostname!=="nexus-ifn5.onrender.com"){
+  const post=(path,body,headers={})=>fetch(base+path,{method:"POST",headers:{"Content-Type":"application/json",...headers},body:JSON.stringify(body),redirect:"manual"});
+  assert.equal((await post("/api/admin/vector-benchmark",{action:"run_fixed_benchmark",publish:true})).status,401);
+  const call=await post("/api/mcp",{jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"run_diagnostics",arguments:{}}});
+  assert.equal(call.status,200);
+  const report=JSON.parse((await call.json()).result.content[0].text);
+  assert.equal(report.mode,"synthetic_fixture");assert.equal(report.passed,report.total);assert.equal(report.liveProviderTested,false);
+  assert.equal((await post("/api/mcp",{jsonrpc:"2.0",id:1,method:"tools/list"},{Origin:"https://untrusted.invalid"})).status,403);
+  assert.equal((await fetch(base+"/api/mcp")).status,405);
+  console.log("OK public read-only MCP and owner-only live benchmark");
+ }
