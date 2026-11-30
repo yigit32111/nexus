@@ -37,6 +37,7 @@ import {sanitizeWebSources,type WebSource} from "../lib/core/web-source";
 import { Sidebar } from "../components/Sidebar";
 import { TopBar } from "../components/TopBar";
 import { MessageList } from "../components/MessageList";
+import {createStreamBatcher} from "../lib/core/stream-batcher";
 import { Composer } from "../components/Composer";
 import { CanvasPanel } from "../components/CanvasPanel";
 import { GemModal } from "../components/GemModal";
@@ -626,6 +627,14 @@ export default function Home() {
     let receivedWebSources: WebSource[] = [];
     let metrics: ResponseMetrics | undefined;
     let routedModel: string | undefined;
+    const batcher=createStreamBatcher(()=>{
+      // Snapshot before enqueueing React state; never read mutable stream variables inside an updater.
+      const patch={content:accumulatedContent,reasoning:accumulatedReasoning,
+        ragSources:receivedSources.length?receivedSources:undefined,
+        webSources:receivedWebSources.length?receivedWebSources:undefined,modelId:routedModel,metrics};
+      const updatedAt=Date.now();
+      setChats(prev=>prev.map(c=>c.id!==targetChatId?c:{...c,updatedAt,messages:c.messages.map(m=>m.id===assistantId?{...m,...patch}:m)}));
+    });
 
     try {
       const supportsTemp =
@@ -724,28 +733,7 @@ export default function Home() {
                 );
               }
 
-              setChats((prev) =>
-                prev.map((c) => {
-                  if (c.id !== targetChatId) return c;
-                  return {
-                    ...c,
-                    updatedAt: Date.now(),
-                    messages: c.messages.map((m) =>
-                      m.id === assistantId
-                        ? {
-                            ...m,
-                            content: accumulatedContent,
-                            reasoning: accumulatedReasoning,
-                            ragSources: receivedSources.length ? receivedSources : undefined,
-                            webSources: receivedWebSources.length ? receivedWebSources : undefined,
-                            modelId: routedModel,
-                            metrics,
-                          }
-                        : m
-                    ),
-                  };
-                })
-              );
+              batcher.push();
             } catch {
               /* ignore */
             }
@@ -764,6 +752,7 @@ export default function Home() {
         if(metrics)recordUsage(routedModel || effectiveModelId || "default",metrics.promptTokens,metrics.completionTokens);
         if(typeof answer.completionNotice==="string")setNotice(answer.completionNotice.slice(0,300));
       }
+      batcher.cancel(); // final update carries every received chunk and metadata
       if (!accumulatedContent.trim()) {
         accumulatedContent = "Yanıt alınamadı. Modeli değiştirip tekrar dene.";
       }
@@ -797,8 +786,11 @@ export default function Home() {
       return accumulatedContent;
     } catch (error: any) {
       if (error?.name === "AbortError") {
+        batcher.flush();
+        batcher.cancel();
         setNotice("Yanıt oluşturma durduruldu.");
       } else {
+        batcher.cancel();
         const message = error instanceof Error ? error.message : "Bilinmeyen hata";
         updateChat(targetChatId, (c) => ({
           ...c,
@@ -815,12 +807,17 @@ export default function Home() {
       }
       return "";
     } finally {
+      batcher.cancel();
       abortRef.current = null;
       setBusy(false);
       setStreamingMessageId(null);
       markDirty(targetChatId);
     }
   }
+
+  const openMessageCanvas=useCallback((doc:CanvasDoc)=>setCanvasDoc({
+    ...doc,versions:[{id:uid(),label:"v1",content:doc.content,createdAt:Date.now()}],activeVersionIndex:0,
+  }),[]);
 
   function submitComposer() {
     if (editingMessageId && activeChat) {
@@ -1088,13 +1085,7 @@ export default function Home() {
               if(!activeChat||busy)return;
               updateChat(activeChat.id,c=>({...c,updatedAt:Date.now(),messages:c.messages.map(m=>m.id===message.id?{...m,feedback:m.feedback===vote?undefined:vote}:m)}));
             }}
-            onOpenCanvas={(doc) =>
-              setCanvasDoc({
-                ...doc,
-                versions: [{ id: uid(), label: "v1", content: doc.content, createdAt: Date.now() }],
-                activeVersionIndex: 0,
-              })
-            }
+            onOpenCanvas={openMessageCanvas}
           />
 
           <Composer

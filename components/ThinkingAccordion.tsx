@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useState } from "react";
 import { Brain, ChevronDown, ChevronRight } from "lucide-react";
 
 type ThinkingAccordionProps = {
@@ -8,7 +8,7 @@ type ThinkingAccordionProps = {
   isStreaming?: boolean;
 };
 
-export function ThinkingAccordion({ thinking, isStreaming = false }: ThinkingAccordionProps) {
+export const ThinkingAccordion = memo(function ThinkingAccordion({ thinking, isStreaming = false }: ThinkingAccordionProps) {
   const [open, setOpen] = useState(isStreaming);
 
   if (!thinking.trim()) return null;
@@ -27,4 +27,4 @@ export function ThinkingAccordion({ thinking, isStreaming = false }: ThinkingAcc
       {open && <div className="thinking-accordion-body">{thinking}</div>}
     </div>
   );
-}
+});
