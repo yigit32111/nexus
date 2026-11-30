@@ -6,7 +6,8 @@ export type KnowledgeMetrics={
  vectorStatus:"not_requested"|"disabled"|"fallback"|"no_matches"|"used";
  reason?:KnowledgeReason;indexIssue?:KnowledgeReason;
  scanned:number;selected:number;lexicalMatches?:number;vectorMatches?:number;selectedVectors?:number;
- indexedBefore?:number;indexWritten?:number;bestSimilarity?:number;
+ indexedBefore?:number;indexWritten?:number;bestSimilarity?:number;passagesScanned?:number;
+ weakThreshold?:number;lexicalThreshold?:number;weakAccepted?:number;lexicalSupported?:number;
  rpcRows?:number;rejectedScope?:number;rejectedVersion?:number;rejectedInvalid?:number;rejectedLowScore?:number;rawBestSimilarity?:number;vectorThreshold?:number;
  queryEmbeddingDimensions?:number;documentEmbeddingDimensions?:number;embeddingTruncated?:boolean;
  lexicalMs?:number;catalogMs?:number;indexReadMs?:number;embeddingMs?:number;vectorQueryMs?:number;indexWriteMs?:number;totalMs?:number;
@@ -38,12 +39,14 @@ export function sanitizeKnowledgeMetrics(raw:unknown):KnowledgeMetrics|undefined
  if(scanned===undefined||selected===undefined)return undefined;
  const m:KnowledgeMetrics={mode:v.mode as KnowledgeMetrics["mode"],vectorStatus:v.vectorStatus as KnowledgeMetrics["vectorStatus"],scanned,selected};
  for(const k of ["reason","indexIssue"] as const)if(knowledgeReasons.includes(v[k] as KnowledgeReason))m[k]=v[k] as KnowledgeReason;
+ const passagesScanned=bounded(v.passagesScanned,120);if(passagesScanned!==undefined)m.passagesScanned=passagesScanned;
+ const indexedScope=passagesScanned??scanned;
  for(const k of ["lexicalMatches","vectorMatches","selectedVectors","indexedBefore","indexWritten"] as const){
-  const cap=k==="selectedVectors"?selected:k==="lexicalMatches"?Math.min(scanned,6):k==="vectorMatches"?Math.min(scanned,12):k==="indexWritten"?Math.min(scanned,8):scanned;
+  const cap=k==="selectedVectors"?selected:k==="lexicalMatches"?Math.min(scanned,6):k==="vectorMatches"?Math.min(indexedScope,12):k==="indexWritten"?Math.min(indexedScope,8):indexedScope;
   const n=bounded(v[k],cap);if(n!==undefined)m[k]=n;
  }
  for(const k of ["lexicalMs","catalogMs","indexReadMs","embeddingMs","vectorQueryMs","indexWriteMs","totalMs"] as const){const n=bounded(v[k],600000);if(n!==undefined)m[k]=n;}
- if(typeof v.bestSimilarity==="number"&&Number.isFinite(v.bestSimilarity)&&v.bestSimilarity>=0.45&&v.bestSimilarity<=1.00001&&m.vectorMatches)m.bestSimilarity=Math.min(1,v.bestSimilarity);
+ if(typeof v.bestSimilarity==="number"&&Number.isFinite(v.bestSimilarity)&&v.bestSimilarity>=(v.weakThreshold===0.22?0.22:0.45)&&v.bestSimilarity<=1.00001&&m.vectorMatches)m.bestSimilarity=Math.min(1,v.bestSimilarity);
  for(const k of ["queryEmbeddingDimensions","documentEmbeddingDimensions"] as const){const n=bounded(v[k],4096);if(n!==undefined)m[k]=n;}
  if(v.embeddingTruncated===true&&(m.queryEmbeddingDimensions===2048||m.documentEmbeddingDimensions===2048))m.embeddingTruncated=true;
  const rpcRows=bounded(v.rpcRows,12);
@@ -56,6 +59,11 @@ export function sanitizeKnowledgeMetrics(raw:unknown):KnowledgeMetrics|undefined
    if((m.vectorMatches??0)+(m.rejectedLowScore??0)>0&&typeof v.rawBestSimilarity==="number"&&Number.isFinite(v.rawBestSimilarity)&&v.rawBestSimilarity>=-1&&v.rawBestSimilarity<=1)m.rawBestSimilarity=v.rawBestSimilarity;
   }
   if(v.vectorThreshold===0.45)m.vectorThreshold=v.vectorThreshold;
+  if(v.weakThreshold===0.22&&v.lexicalThreshold===0.30){
+   m.weakThreshold=0.22;m.lexicalThreshold=0.30;
+   const weak=bounded(v.weakAccepted,1),supported=bounded(v.lexicalSupported,m.vectorMatches??0);
+   if(weak!==undefined&&supported!==undefined&&weak+supported<=(m.vectorMatches??0)){m.weakAccepted=weak;m.lexicalSupported=supported;}
+  }
  }
  // Reject contradictory modes instead of displaying false evidence of vector usage.
  if((m.mode==="vector"||m.mode==="hybrid")&&(m.vectorStatus!=="used"||!m.selectedVectors||!m.vectorMatches||m.selectedVectors>m.vectorMatches))return undefined;
