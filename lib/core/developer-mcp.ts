@@ -1,4 +1,5 @@
 import {DIAGNOSTIC_VERSION,diagnosticFixtureReport,embeddingFixture,retrievalFixture} from "./diagnostic-fixtures.ts";
+import {readBenchmark} from "./developer-report.ts";
 const versions=["2025-03-26","2025-06-18","2025-11-25"];
 const schema={type:"object",properties:{},additionalProperties:false};
 const annotations={readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false};
@@ -6,6 +7,7 @@ export const developerTools=[
  {name:"get_system_health",description:"Check that NEXUS's public MCP transport is responding. No database, account or provider health is exposed.",inputSchema:schema,annotations},
  {name:"test_embedding_fixture",description:"Run a local synthetic embedding-parser regression suite. Does NOT call the live embedding provider.",inputSchema:schema,annotations},
  {name:"test_retrieval_fixture",description:"Run local retrieval regressions with recorded synthetic scores. Does NOT search private documents or call the provider.",inputSchema:schema,annotations},
+ {name:"get_latest_live_benchmark",description:"Read the optional, owner-published fixed fictional embedding benchmark, available for 10 minutes in this process. Does not trigger inference or expose account data.",inputSchema:schema,annotations},
  {name:"run_diagnostics",description:"Run all fixed local synthetic developer diagnostics. No account data, external API calls, or production writes.",inputSchema:schema,annotations}
 ];
 const isRecord=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v);
@@ -35,6 +37,7 @@ export function handleDeveloperRpc(input:unknown):RpcResult{
   case "get_system_health":result={version:DIAGNOSTIC_VERSION,mcp:"responding",mode:"public_read_only",liveProviderTested:false,liveDatabaseTested:false};break;
   case "test_embedding_fixture":result=embeddingFixture();break;
   case "test_retrieval_fixture":result=retrievalFixture();break;
+  case "get_latest_live_benchmark":result=readBenchmark()??{available:false,reason:"no_published_report"};break;
   case "run_diagnostics":result=diagnosticFixtureReport();break;
   default:return error(id,-32602,"Unknown tool");
  }
