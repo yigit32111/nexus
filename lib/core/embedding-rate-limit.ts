@@ -18,7 +18,7 @@ export async function readEmbeddingLimit(response:Response,now=Date.now()):Promi
  const rawReset=response.headers.get("x-ratelimit-reset");
  const reset=rawReset&&/^\d{13}$/.test(rawReset)?secondsUntil(new Date(Number(rawReset)).toUTCString(),now):null;
  try{
-  const data=JSON.parse(await boundedText(response,16384));
+  const data=JSON.parse(await boundedText(response,16384,response.status===429));
   const value=data?.error?.metadata?.limit_source;
   if(knownSources.some(s=>s===value))limitSource=value;
  }catch{/* Never expose provider body or arbitrary messages. */}
