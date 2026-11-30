@@ -1,9 +1,10 @@
+import {sanitizeKnowledgeMetrics,type KnowledgeMetrics} from "./knowledge-metrics.ts";
 /** Provider usage is distinct from estimates and from the external search bill. */
 export const STAGE_KEYS=["plannerRouting","context","catalog","health","research","evidence","routing","providerHeaders","providerFirstContent","providerBody"] as const;
 export type StageKey=typeof STAGE_KEYS[number];
 export type StageMs=Partial<Record<StageKey,number>>;
 export type ResponseMetrics={
- stageMs?:StageMs;
+ stageMs?:StageMs;knowledge?:KnowledgeMetrics;
  promptTokens:number;completionTokens:number;estimated:boolean;
  cacheHit?:boolean;costMicrousd?:number;cachedTokens?:number;reasoningTokens?:number;
  latencyMs?:number;firstTokenMs?:number;webSourceCount?:number;
@@ -24,14 +25,15 @@ export function sanitizeMetrics(value:unknown):ResponseMetrics|undefined{
  if(promptTokens===undefined||completionTokens===undefined)return undefined;
  const cached=count(v.cachedTokens),reasoning=count(v.reasoningTokens);
  const stageMs=sanitizeStageMs(v.stageMs);
- return {...(stageMs?{stageMs}:{}),promptTokens,completionTokens,estimated:v.estimated!==false,...(v.cacheHit===true?{cacheHit:true}:{}),
+ const knowledge=sanitizeKnowledgeMetrics(v.knowledge);
+ return {...(knowledge?{knowledge}:{}),...(stageMs?{stageMs}:{}),promptTokens,completionTokens,estimated:v.estimated!==false,...(v.cacheHit===true?{cacheHit:true}:{}),
   costMicrousd:count(v.costMicrousd),
   cachedTokens:cached!==undefined&&cached<=promptTokens?cached:undefined,
   reasoningTokens:reasoning!==undefined&&reasoning<=completionTokens?reasoning:undefined,
   latencyMs:count(v.latencyMs),firstTokenMs:count(v.firstTokenMs),
   webSourceCount:count(v.webSourceCount),...(count(v.plannerMs)!==undefined?{plannerMs:count(v.plannerMs)}:{}),...(["model","fallback","skipped","cached"].includes(v.plannerMode??"")?{plannerMode:v.plannerMode}:{}),...(typeof v.plannerModel==="string"&&/^[a-z0-9._-]+\/[a-z0-9._:-]+$/i.test(v.plannerModel)&&v.plannerModel.length<=180?{plannerModel:v.plannerModel}:{}),...(["ineligible","timeout","aborted","network","rate_limit","provider_error","invalid_response","model_mismatch","unexpected_cost","incomplete","invalid_decision","quota","routing","routing_catalog","routing_cooldown","routing_no_model"].includes(v.plannerFailure??"")?{plannerFailure:v.plannerFailure}:{}),...(v.searchMode==="manual"||v.searchMode==="auto"?{searchMode:v.searchMode}:{}),...(v.costAnomaly===true?{costAnomaly:true}:{}),...(count(v.researchPasses)!==undefined?{researchPasses:count(v.researchPasses)}:{}),...(v.sourceCacheHit===true?{sourceCacheHit:true}:{}),...(count(v.compressedChars)!==undefined?{compressedChars:count(v.compressedChars)}:{}),...(count(v.historySavedBytes)!==undefined?{historySavedBytes:count(v.historySavedBytes)}:{}),...(["fast","balanced","deep"].includes(v.thinkingMode??"")?{thinkingMode:v.thinkingMode}:{})};
 }
-export function responseMetrics(usage:unknown,estPrompt:number,estCompletion:number,details:{stageMs?:StageMs;costMicrousd?:number;latencyMs:number;firstTokenMs?:number;webSourceCount:number;searchMode?:"manual"|"auto";costAnomaly?:boolean;researchPasses?:number;sourceCacheHit?:boolean;compressedChars?:number;historySavedBytes?:number;thinkingMode?:"fast"|"balanced"|"deep";plannerMode?:"model"|"fallback"|"skipped"|"cached";plannerMs?:number;plannerModel?:string;plannerFailure?:string}):ResponseMetrics{
+export function responseMetrics(usage:unknown,estPrompt:number,estCompletion:number,details:{stageMs?:StageMs;knowledge?:KnowledgeMetrics;costMicrousd?:number;latencyMs:number;firstTokenMs?:number;webSourceCount:number;searchMode?:"manual"|"auto";costAnomaly?:boolean;researchPasses?:number;sourceCacheHit?:boolean;compressedChars?:number;historySavedBytes?:number;thinkingMode?:"fast"|"balanced"|"deep";plannerMode?:"model"|"fallback"|"skipped"|"cached";plannerMs?:number;plannerModel?:string;plannerFailure?:string}):ResponseMetrics{
  const u=(usage&&typeof usage==="object"?usage:{}) as {prompt_tokens?:unknown;completion_tokens?:unknown;prompt_tokens_details?:{cached_tokens?:unknown};completion_tokens_details?:{reasoning_tokens?:unknown}};
  const p=count(u.prompt_tokens),c=count(u.completion_tokens);
  return sanitizeMetrics({promptTokens:p??estPrompt,completionTokens:c??estCompletion,estimated:p===undefined||c===undefined,

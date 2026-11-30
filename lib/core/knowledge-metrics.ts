@@ -1,0 +1,50 @@
+/** Request-local, content-free retrieval diagnostics. No additional provider or DB calls. */
+export const knowledgeReasons=["consent_off","disabled","missing_key","no_documents","document_read","empty_query","aborted","catalog_unavailable","index_read","quota","embedding_provider","embedding_cost","embedding_invalid","index_write","vector_query","no_matches","timeout","unavailable"] as const;
+export type KnowledgeReason=typeof knowledgeReasons[number];
+export type KnowledgeMetrics={
+ mode:"none"|"lexical"|"vector"|"hybrid";
+ vectorStatus:"not_requested"|"disabled"|"fallback"|"no_matches"|"used";
+ reason?:KnowledgeReason;indexIssue?:KnowledgeReason;
+ scanned:number;selected:number;lexicalMatches?:number;vectorMatches?:number;selectedVectors?:number;
+ indexedBefore?:number;indexWritten?:number;bestSimilarity?:number;
+ lexicalMs?:number;catalogMs?:number;indexReadMs?:number;embeddingMs?:number;vectorQueryMs?:number;indexWriteMs?:number;totalMs?:number;
+};
+export const elapsed=(start:number)=>Math.max(0,Math.round(performance.now()-start));
+export function newKnowledgeMetrics(scanned:number):KnowledgeMetrics{
+ return {mode:"none",vectorStatus:"not_requested",scanned:Math.min(120,Math.max(0,Math.trunc(scanned))),selected:0};
+}
+export function noteLexical(m:KnowledgeMetrics,ranked:readonly unknown[],ms:number){
+ m.lexicalMs=ms;m.lexicalMatches=ranked.length;m.selected=ranked.length;m.mode=ranked.length?"lexical":"none";
+}
+type Passage={fileName:string;content:string};
+export function noteSelected(m:KnowledgeMetrics,selected:readonly Passage[],lexical:readonly Passage[],semantic:readonly Passage[]){
+ const key=(p:Passage)=>JSON.stringify([p.fileName,p.content]);
+ const l=new Set(lexical.map(key)),v=new Set(semantic.map(key));
+ const lexicalCount=selected.filter(p=>l.has(key(p))).length;
+ const vectorCount=selected.filter(p=>v.has(key(p))).length;
+ m.selected=selected.length;m.selectedVectors=vectorCount;
+ m.mode=vectorCount?(lexicalCount?"hybrid":"vector"):lexicalCount?"lexical":"none";
+ m.vectorStatus=vectorCount?"used":"no_matches";
+ if(!vectorCount)m.reason="no_matches";else delete m.reason;
+}
+export function sanitizeKnowledgeMetrics(raw:unknown):KnowledgeMetrics|undefined{
+ if(!raw||typeof raw!=="object"||Array.isArray(raw))return undefined;
+ const v=raw as Record<string,unknown>;
+ if(typeof v.mode!=="string"||typeof v.vectorStatus!=="string"||!["none","lexical","vector","hybrid"].includes(v.mode)||!["not_requested","disabled","fallback","no_matches","used"].includes(v.vectorStatus))return undefined;
+ const bounded=(value:unknown,max:number)=>typeof value==="number"&&Number.isSafeInteger(value)&&value>=0&&value<=max?value:undefined;
+ const scanned=bounded(v.scanned,120),selected=bounded(v.selected,6);
+ if(scanned===undefined||selected===undefined)return undefined;
+ const m:KnowledgeMetrics={mode:v.mode as KnowledgeMetrics["mode"],vectorStatus:v.vectorStatus as KnowledgeMetrics["vectorStatus"],scanned,selected};
+ for(const k of ["reason","indexIssue"] as const)if(knowledgeReasons.includes(v[k] as KnowledgeReason))m[k]=v[k] as KnowledgeReason;
+ for(const k of ["lexicalMatches","vectorMatches","selectedVectors","indexedBefore","indexWritten"] as const){
+  const cap=k==="selectedVectors"?selected:k==="lexicalMatches"?Math.min(scanned,6):k==="vectorMatches"?Math.min(scanned,12):k==="indexWritten"?Math.min(scanned,8):scanned;
+  const n=bounded(v[k],cap);if(n!==undefined)m[k]=n;
+ }
+ for(const k of ["lexicalMs","catalogMs","indexReadMs","embeddingMs","vectorQueryMs","indexWriteMs","totalMs"] as const){const n=bounded(v[k],600000);if(n!==undefined)m[k]=n;}
+ if(typeof v.bestSimilarity==="number"&&Number.isFinite(v.bestSimilarity)&&v.bestSimilarity>=0.45&&v.bestSimilarity<=1.00001&&m.vectorMatches)m.bestSimilarity=Math.min(1,v.bestSimilarity);
+ // Reject contradictory modes instead of displaying false evidence of vector usage.
+ if((m.mode==="vector"||m.mode==="hybrid")&&(m.vectorStatus!=="used"||!m.selectedVectors||!m.vectorMatches||m.selectedVectors>m.vectorMatches))return undefined;
+ if(m.vectorStatus==="used"&&m.mode!=="vector"&&m.mode!=="hybrid")return undefined;
+ if((m.mode==="none"&&m.selected!==0)||(m.mode!=="none"&&m.selected===0))return undefined;
+ return m;
+}

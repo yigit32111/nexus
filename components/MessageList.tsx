@@ -26,6 +26,7 @@ import {withoutInlineWebCitations} from "../lib/core/inline-web-citations";
 import { extractThinkingTags } from "../lib/nexus-utils";
 import {sanitizeWebSources} from "../lib/core/web-source";
 import { RichText } from "./RichText";
+import {KnowledgeStats} from "./KnowledgeStats";
 import { ThinkingAccordion } from "./ThinkingAccordion";
 import { NexusLogo } from "./NexusBrand";
 import { renderGemIcon } from "./Sidebar";
@@ -322,6 +323,7 @@ export function MessageList({
                             {Object.entries(message.metrics.stageMs).map(([key,ms])=><div key={key}>{({plannerRouting:"Planlayıcı model seçimi",context:"Bağlam hazırlama",catalog:"Model kataloğu",health:"Model sağlık ölçümleri",research:"Web araştırması (kota dahil)",evidence:"Kaynak hazırlama",routing:"Yanıt modeli yönlendirme",providerHeaders:"Sağlayıcı başlıkları",providerFirstContent:"Sağlayıcı ilk görünür metin",providerBody:"Sağlayıcı akışı / gövdesi"} as Record<string,string>)[key]}: {(ms/1000).toFixed(3)} sn</div>)}
                             <small>Alt aşamalar örtüşebilir; süreler toplanmamalıdır.</small>
                           </div>}
+                          {message.metrics.knowledge&&<KnowledgeStats metrics={message.metrics.knowledge}/>}
                           {message.metrics.webSourceCount!==undefined && <div>Web kaynağı: {message.metrics.webSourceCount}</div>}
                         </div>
                       </details>
