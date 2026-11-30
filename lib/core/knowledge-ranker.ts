@@ -1,36 +1,74 @@
-/** Local, lexical retrieval over already-authorized document chunks. No embedding service. */
+/** Bounded local passage retrieval over already-authorized documents. No embedding/API calls. */
 type Chunk={fileName:string;content:string};
 const terms=(s:string)=>s.toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"").match(/[\p{L}\p{N}]{3,}/gu)??[];
 const stop=new Set(["bir","ile","icin","olan","olarak","nedir","nasil","hangi","bana","hakkinda","the","and","for","what","this"]);
 function stem(t:string){return t.replace(/(?:larinin|lerinin|lardan|lerden|larda|lerde|lari|leri|lar|ler|nin|nun|inin|unun)$/u,"");}
+const tokens=(s:string)=>terms(s).filter(t=>!stop.has(t)).map(stem).filter(t=>t.length>=3);
+function grams(s:string){return new Set(Array.from({length:Math.max(0,s.length-2)},(_,i)=>s.slice(i,i+3)));}
+function similarity(a:Set<string>,b:Set<string>){let n=0;for(const g of a)if(b.has(g))n++;return 2*n/Math.max(1,a.size+b.size);}
+function windows(content:string){
+ const out:string[]=[];
+ for(let start=0;start<content.length;start+=1100){
+  const end=Math.min(start+1500,content.length);
+  out.push(content.slice(start,end));
+  if(end===content.length)break;
+ }
+ return out;
+}
 export function rankKnowledge(query:string,chunks:readonly Chunk[],limit=4){
- const q=[...new Set(terms(query).filter(t=>!stop.has(t)).map(stem))].slice(0,30);
- const docs=chunks.slice(0,120).map(c=>({fileName:c.fileName.slice(0,200),content:c.content.slice(0,12000),tokens:terms(c.content.slice(0,12000)).map(stem)}));
+ const q=[...new Set(tokens(query.slice(0,1024)))].slice(0,30);
+ if(!q.length)return [];
+ const seen=new Set<string>();
+ const docs=chunks.slice(0,120).flatMap(c=>{
+  const content=c.content.slice(0,12000);
+  if(!content.trim()||seen.has(content))return [];
+  seen.add(content);
+  return [{fileName:c.fileName.slice(0,200),content,tokens:tokens(content)}];
+ });
  const df=new Map(q.map(t=>[t,docs.filter(d=>d.tokens.includes(t)).length]));
- const avg=docs.reduce((s,d)=>s+d.tokens.length,0)/Math.max(1,docs.length);
+ const idf=(t:string)=>Math.log(1+(docs.length-(df.get(t)||0)+0.5)/((df.get(t)||0)+0.5));
+ const qgrams=new Map(q.filter(t=>t.length>=5&&t.length<=40).map(t=>[t,grams(t)]));
+ const phrase=q.join(" ");
  const ranked=docs.map((d,i)=>{
-  const freq=new Map<string,number>();
-  for(const t of d.tokens)freq.set(t,(freq.get(t)||0)+1);
-  const score=q.reduce((sum,t)=>{
-   const f=freq.get(t)||0;
-   const idf=Math.log(1+(docs.length-(df.get(t)||0)+0.5)/((df.get(t)||0)+0.5));
-   return sum+idf*(f*2.2)/(f+1.2*(0.25+0.75*d.tokens.length/Math.max(1,avg)));
-  },0)+q.filter(t=>terms(d.fileName).map(stem).includes(t)).length*0.35;
-  return {...d,i,score};
+  const name=new Set(tokens(d.fileName));
+  const best=windows(d.content).map((content,j)=>{
+   const words=tokens(content);
+   const freq=new Map<string,number>();
+   for(const t of words)freq.set(t,(freq.get(t)||0)+1);
+   let score=0,coverage=0;
+   for(const t of q){
+    const f=freq.get(t)||0;
+    if(f){
+     score+=idf(t)*(f*2.2)/(f+1.2*(0.25+0.75*words.length/220));
+     coverage++;
+    }else{
+     const g=qgrams.get(t);
+     if(g){
+      let max=0;
+      for(const w of freq.keys()){
+       if(w.length<5||w.length>40||Math.abs(w.length-t.length)>2||w.slice(0,2)!==t.slice(0,2))continue;
+       max=Math.max(max,similarity(g,grams(w)));
+      }
+      if(max>=0.75){score+=idf(t)*max*0.22;coverage+=0.25;}
+     }
+    }
+   }
+   if(coverage===0)return {content,j,score:0};
+   const exactPhrase=q.length>1&&words.join(" ").includes(phrase);
+   score*=0.6+0.4*coverage/q.length;
+   if(exactPhrase)score+=1.4;
+   score+=q.filter(t=>name.has(t)).length*0.2;
+   return {content,j,score};
+  }).sort((a,b)=>b.score-a.score||a.j-b.j)[0];
+  return {fileName:d.fileName,content:best?.content??"",score:best?.score??0,i};
  }).filter(d=>d.score>0).sort((a,b)=>b.score-a.score||a.i-b.i);
  const out:Array<{fileName:string;content:string;score:number}>=[];
- const seen=new Set<string>();
+ const cap=Math.min(6,Math.max(1,Number.isFinite(limit)?Math.trunc(limit):4));
  for(const d of ranked){
-  if(seen.has(d.content))continue;
-  seen.add(d.content);
   if(out.filter(x=>x.fileName===d.fileName).length>=2)continue;
-  const windows=Array.from({length:Math.max(1,Math.ceil(d.content.length/1100))},(_,i)=>{
-   const text=d.content.slice(i*1100,i*1100+1500);
-   const tokens=new Set(terms(text).map(stem));
-   return {text,i,score:q.filter(t=>tokens.has(t)).length};
-  }).sort((a,b)=>b.score-a.score||a.i-b.i);
-  out.push({fileName:d.fileName,content:windows[0].text,score:d.score});
-  if(out.length>=Math.min(6,Math.max(1,limit)))break;
+  if(out.some(x=>x.content===d.content))continue;
+  out.push({fileName:d.fileName,content:d.content,score:d.score});
+  if(out.length>=cap)break;
  }
  return out;
 }
