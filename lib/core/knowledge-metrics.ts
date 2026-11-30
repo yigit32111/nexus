@@ -1,5 +1,5 @@
 /** Request-local, content-free retrieval diagnostics. No additional provider or DB calls. */
-export const knowledgeReasons=["consent_off","disabled","missing_key","no_documents","document_read","empty_query","aborted","catalog_unavailable","index_read","quota","embedding_provider","embedding_cost","embedding_invalid","index_write","vector_query","no_matches","timeout","unavailable"] as const;
+export const knowledgeReasons=["consent_off","disabled","missing_key","no_documents","document_read","empty_query","aborted","catalog_unavailable","index_read","quota","embedding_provider","embedding_cost","embedding_invalid","embedding_model","embedding_shape","embedding_dimensions","embedding_values","index_write","vector_query","no_matches","timeout","unavailable"] as const;
 export type KnowledgeReason=typeof knowledgeReasons[number];
 export type KnowledgeMetrics={
  mode:"none"|"lexical"|"vector"|"hybrid";
@@ -7,6 +7,7 @@ export type KnowledgeMetrics={
  reason?:KnowledgeReason;indexIssue?:KnowledgeReason;
  scanned:number;selected:number;lexicalMatches?:number;vectorMatches?:number;selectedVectors?:number;
  indexedBefore?:number;indexWritten?:number;bestSimilarity?:number;
+ queryEmbeddingDimensions?:number;documentEmbeddingDimensions?:number;embeddingTruncated?:boolean;
  lexicalMs?:number;catalogMs?:number;indexReadMs?:number;embeddingMs?:number;vectorQueryMs?:number;indexWriteMs?:number;totalMs?:number;
 };
 export const elapsed=(start:number)=>Math.max(0,Math.round(performance.now()-start));
@@ -42,6 +43,8 @@ export function sanitizeKnowledgeMetrics(raw:unknown):KnowledgeMetrics|undefined
  }
  for(const k of ["lexicalMs","catalogMs","indexReadMs","embeddingMs","vectorQueryMs","indexWriteMs","totalMs"] as const){const n=bounded(v[k],600000);if(n!==undefined)m[k]=n;}
  if(typeof v.bestSimilarity==="number"&&Number.isFinite(v.bestSimilarity)&&v.bestSimilarity>=0.45&&v.bestSimilarity<=1.00001&&m.vectorMatches)m.bestSimilarity=Math.min(1,v.bestSimilarity);
+ for(const k of ["queryEmbeddingDimensions","documentEmbeddingDimensions"] as const){const n=bounded(v[k],4096);if(n!==undefined)m[k]=n;}
+ if(v.embeddingTruncated===true&&(m.queryEmbeddingDimensions===2048||m.documentEmbeddingDimensions===2048))m.embeddingTruncated=true;
  // Reject contradictory modes instead of displaying false evidence of vector usage.
  if((m.mode==="vector"||m.mode==="hybrid")&&(m.vectorStatus!=="used"||!m.selectedVectors||!m.vectorMatches||m.selectedVectors>m.vectorMatches))return undefined;
  if(m.vectorStatus==="used"&&m.mode!=="vector"&&m.mode!=="hybrid")return undefined;
