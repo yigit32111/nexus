@@ -16,7 +16,7 @@ export function automaticIntelligence(query:string,prefs:IntelligencePrefs,scope
  const explicit=external.test(q);
  const wantsResearch=enabled&&webAllowed&&publicShort&&explicit&&(!transform.test(q)||/\b(?:internette|webde|dogrula\w*)\b/u.test(q));
  const deep=complex.test(q)||query.length>=900;
- const thinking=prefs.thinkingMode==="deep"||prefs.thinkingMode==="fast"?prefs.thinkingMode:enabled&&deep?"deep":"balanced";
+ const thinking:"fast"|"balanced"|"deep"=prefs.thinkingMode==="deep"||prefs.thinkingMode==="fast"?prefs.thinkingMode:enabled&&deep?"deep":"balanced";
  // No semantic cache, no fresh/creative/personal responses, no cross-account reuse.
  const stableDefinition=/^(?:[a-z]+(?: [a-z]+){0,4}) (?:nedir|ne demek|ne anlama gelir)[?.! ]*$/u.test(q);
  return {enabled,webAllowed,forceWeb:webAllowed&&prefs.webSearch===true,expandResearch:wantsResearch,
