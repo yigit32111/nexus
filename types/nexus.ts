@@ -122,6 +122,8 @@ export type Prefs = {
   voiceResponses: boolean;
   systemPrompt: string;
   webSearch: boolean;
+  intelligenceMode?: "auto" | "manual";
+  webAccess?: boolean;
   multiStepResearch?: boolean;
   compressWebContext?: boolean;
   searchCache?: boolean;
@@ -195,6 +197,8 @@ export const DEFAULT_PREFS: Prefs = {
   voiceResponses: false,
   systemPrompt: "",
   webSearch: false,
+  intelligenceMode: "auto",
+  webAccess: true,
   codeExecution: false,
   gems: [],
   usageStats: EMPTY_USAGE_STATS,
