@@ -50,3 +50,14 @@ test("planner refuses a paid route, malformed output, different model or reporte
  const unavailable=await requestModelDecision({query:"Test",key:"test",route,signal,fetcher:async()=>new Response("",{status:429})});
  assert.equal(unavailable.status,429);assert.equal(unavailable.decision,null);
 });
+
+test("5.4 basic education fast path preserves explicit web and changing questions",()=>{
+ for(const q of ["Güneş sistemi nedir?","Güneş sistemi hakkında bilgi ver","Fotosentez açıkla"]){
+  const p=make(q);assert.equal(p.plannerAllowed,false);assert.equal(p.avoidAutomaticWeb,true);assert.equal(p.expandResearch,false);
+ }
+ assert.equal(make("Güneş sistemi nedir?",{webSearch:true}).forceWeb,true);
+ assert.equal(make("Güneş sistemi nedir?",{webSearch:true}).plannerAllowed,true);
+ assert.equal(make("Güneş sisteminin güncel uydu sayısı kaç?").plannerAllowed,true);
+ assert.equal(make("Güneş sistemini NASA kaynaklarından araştır").plannerAllowed,true);
+ assert.equal(make("Kuantum dolanıklığı nedir?").plannerAllowed,true);
+});

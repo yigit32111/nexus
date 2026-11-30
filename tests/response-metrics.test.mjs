@@ -25,3 +25,10 @@ test("unexpected cost is flagged only for a supposedly free route",()=>{
  const metrics=responseMetrics({prompt_tokens:1912,completion_tokens:111},0,0,{costMicrousd:40000,latencyMs:13450,webSourceCount:6,searchMode:"manual",costAnomaly:true});
  assert.equal(metrics.costMicrousd,40000);assert.equal(metrics.costAnomaly,true);assert.equal(metrics.searchMode,"manual");
 });
+
+test("5.4 phase metrics preserve allowed bounded values and drop unknown keys",()=>{
+ const m=responseMetrics(undefined,12,4,{latencyMs:2000,webSourceCount:2,stageMs:{research:300,catalog:20,providerFirstContent:800,providerBody:1000,health:-1,context:1.5,routing:700000,secret:123}});
+ assert.deepEqual(m.stageMs,{catalog:20,research:300,providerFirstContent:800,providerBody:1000});
+ assert.equal(sanitizeMetrics({promptTokens:1,completionTokens:1,stageMs:[]}).stageMs,undefined);
+ assert.equal(sanitizeMetrics({promptTokens:1,completionTokens:1,plannerFailure:"routing_cooldown"}).plannerFailure,"routing_cooldown");
+});

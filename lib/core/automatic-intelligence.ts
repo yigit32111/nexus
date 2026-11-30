@@ -22,6 +22,9 @@ export function automaticIntelligence(query:string,prefs:IntelligencePrefs,scope
  const freshQuestion=/\b(?:bugun(?:ku)?|dun(?:ku)?|bu hafta|son dakika|guncel\w*|en son|latest|current|today|yesterday|hava durumu|weather|canli skor|puan durumu|doviz kuru|exchange rate)\b/u.test(q)
   && /\b(?:nedir|ne kadar|kac|kim|hangi\w*|neler|ne oldu|ver|listele|haber\w*|fiyat\w*|durum\w*|skor\w*|model\w*|surum\w*|what|who|which|news|price|weather)\b|\?/u.test(q);
  const wantsResearch=enabled&&webAllowed&&publicShort&&(explicit||productComparison||freshQuestion)&&(!transform.test(q)||/\b(?:internette|webde|dogrula\w*)\b/u.test(q));
+ // Conservative local fast path for unambiguously stable school-level questions.
+ const basicEducation=/^(?:gunes sistemi|fotosentez|su dongusu|yer cekimi|pisagor teoremi|hucre|solar system|photosynthesis) (?:nedir|ne demek|ne anlama gelir|hakkinda bilgi ver|acikla|what is it)[?.! ]*$/u.test(q)
+  && !explicit&&!current.test(q)&&!prefs.webSearch;
  const deep=complex.test(q)||query.length>=900;
  const thinking:"fast"|"balanced"|"deep"=prefs.thinkingMode==="deep"||prefs.thinkingMode==="fast"?prefs.thinkingMode:enabled&&deep?"deep":"balanced";
  // No semantic cache, no fresh/creative/personal responses, no cross-account reuse.
@@ -32,7 +35,7 @@ export function automaticIntelligence(query:string,prefs:IntelligencePrefs,scope
   searchCache:webAllowed&&(prefs.searchCache===true||enabled),
   compress:prefs.compressWebContext===true||enabled,
   exactCache:prefs.responseCache===true||(enabled&&publicShort&&stableDefinition&&!current.test(q)&&!external.test(q)&&!transform.test(q)&&!deep),
-  publicShort,plannerAllowed:enabled&&!privateInput&&query.trim().length>0&&query.length<=6000,avoidAutomaticWeb:transform.test(q)&&!wantsResearch&&!/\b(?:internette|webde|dogrula\w*)\b/u.test(q)};
+  publicShort,plannerAllowed:enabled&&!basicEducation&&!privateInput&&query.trim().length>0&&query.length<=6000,avoidAutomaticWeb:basicEducation||transform.test(q)&&!wantsResearch&&!/\b(?:internette|webde|dogrula\w*)\b/u.test(q)};
 }
 export function shouldCompressEvidence(chars:number,count:number,automatic:boolean,explicit:boolean,deep:boolean){
  // Keep rich evidence for complex requests; compress large simple-answer contexts only.

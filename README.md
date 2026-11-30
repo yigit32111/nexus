@@ -1,10 +1,19 @@
-# NEXUS AI 5.3
+# NEXUS AI 5.4
 
-![Version](https://img.shields.io/badge/version-5.3.0-6366f1) ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Supabase](https://img.shields.io/badge/database-Supabase-3ecf8e) ![OpenRouter](https://img.shields.io/badge/AI-OpenRouter-purple) [![Release CI](https://github.com/yigit32111/nexus/actions/workflows/alpha-ci.yml/badge.svg)](https://github.com/yigit32111/nexus/actions)
+![Version](https://img.shields.io/badge/version-5.4.0-6366f1) ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Supabase](https://img.shields.io/badge/database-Supabase-3ecf8e) ![OpenRouter](https://img.shields.io/badge/AI-OpenRouter-purple) [![Release CI](https://github.com/yigit32111/nexus/actions/workflows/alpha-ci.yml/badge.svg)](https://github.com/yigit32111/nexus/actions)
 
 NEXUS, Türkçe sohbet, kaynaklı araştırma, kişisel hafıza, belge üretimi ve sesli konuşmayı aynı hesapta birleştiren AI çalışma alanıdır.
 
 **[NEXUS'u aç](https://nexus-ifn5.onrender.com/)** · [Değişiklikler ve testler](https://github.com/yigit32111/nexus/actions) · [Üyelik ve bütçe](docs/billing.md)
+
+## 5.4 — Intelligence & Answer Quality
+
+- Latency Intelligence: yanıt istatistiklerinde planlayıcı yönlendirmesi, bağlam, katalog, sağlık, araştırma, kaynak hazırlama, yanıt yönlendirmesi ve sağlayıcı başlık/ilk metin/gövde süreleri. Alt aşamalar örtüşebilir; toplanmaz. Önbellek yanıtında sağlayıcı süresi yoktur.
+- Planner Reliability: planlayıcının küçük çıktı bütçesine uygun bağlam payı; katalog, bekleme sınırı ve uygun model bulunamaması ayrımı. Ücretsiz model, kota ve fiyat güvenliği değişmez.
+- Adaptive Search: sınırlı temel eğitim tanımları için yerel karar yolu; açık araştırma, güncellik ve manuel web tercihleri korunur.
+- Source Quality: güncel olmayan genel aramalarda konu eşleşmesi sıralamaya eklenir, düşük kanıtlı ilgisiz başlıklar geri plana alınır. Kaynaklar otomatik olarak doğrulanmış sayılmaz.
+- Answer Quality: ilgisiz haberleri eklememe, çelişkili sayıları kapsam/tarih/kaynak ile değerlendirme talimatları.
+- Gerçek hız veya doğruluk artışı canlı karşılaştırmalı ölçüm olmadan garanti edilmez.
 
 ## 5.3 yenilikleri
 
@@ -101,6 +110,7 @@ GitHub Actions birim testleri, derleme, bağımlılık denetimi, anonim üretim 
 
 ## Sürüm geçmişi
 
+- **5.4.0** — aşama bazlı gecikme ölçümü, planlayıcı güvenilirliği, sınırlı eğitim hızlı yolu ve kaynak ilgisi.
 - **5.3.0** — PR #58–59: AI planlayıcı 2.0, güvenli eşdeğer önbellek, kalıcı vektör altyapısı ve performans iyileştirmeleri.
 - **5.1.2 ve sonraki ara geliştirmeler** — Auto, Memory 4.0, Smart Context, kredi motoru, araştırma, çalışma alanı ve model analitiği.
 

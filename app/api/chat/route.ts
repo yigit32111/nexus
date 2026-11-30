@@ -28,7 +28,7 @@ import {isLocalAnswerRefinement} from "../../../lib/core/answer-refinement";
 import {automaticIntelligence,shouldCompressEvidence} from "../../../lib/core/automatic-intelligence";
 import {requestModelDecision,applyModelDecision,plannerInstruction,parseModelDecision,type PlannerFailure} from "../../../lib/core/model-intelligence";
 import {compressEvidence,followupQuery,mergeEvidence,searchEvidenceCache} from "../../../lib/core/research-intelligence";
-import { responseMetrics, unexpectedFreeCost } from "../../../lib/core/response-metrics";
+import { responseMetrics, unexpectedFreeCost, type StageMs, type StageKey } from "../../../lib/core/response-metrics";
 import { estimateTokens } from "../../../lib/nexus-utils";
 import { canRetryFreeModel, thinkingProfile, retryAfterSeconds, completionTokenLimit, providerRateScope, completionNotice } from "../../../lib/core/chat-profiles";
 import { routeModel, getFreeCatalog, noteFreeRateLimit, noteUnexpectedFreeCost } from "../../../lib/core/model-router";
@@ -71,6 +71,9 @@ function fail(message: string, status = 400) {
 
 export async function POST(req: NextRequest) {
   const requestStarted=Date.now();
+  const stageMs:StageMs={};
+  const addStage=(stage:StageKey,ms:number)=>{stageMs[stage]=(stageMs[stage]??0)+Math.max(0,ms);};
+  async function timed<T>(stage:StageKey,work:()=>Promise<T>){const start=Date.now();try{return await work();}finally{addStage(stage,Date.now()-start);}}
   try {
     const supabase = await createClient();
     const {
@@ -137,7 +140,7 @@ export async function POST(req: NextRequest) {
       plannerMode="fallback";
       plannerFailure="routing";
       try{
-        const route=await routeModel({base:process.env.AI_BASE_URL||"https://openrouter.ai/api/v1",key,requested:"auto",defaultId:"",query:"Kısa sınıflandırma ve JSON",images:0,inputTokens:Buffer.byteLength(latestUserQuery)+1600,maxCompletionTokens:384,web:false,freeOnly:true,purpose:"planner"});
+        const route=await timed("plannerRouting",()=>routeModel({base:process.env.AI_BASE_URL||"https://openrouter.ai/api/v1",key,requested:"auto",defaultId:"",query:"Kısa sınıflandırma ve JSON",images:0,inputTokens:Buffer.byteLength(latestUserQuery)+1600,maxCompletionTokens:384,web:false,freeOnly:true,purpose:"planner"}));
         plannerFailure="quota";
         if(!req.signal.aborted&&await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0))){
           plannerModel=route.model.id;
@@ -150,7 +153,14 @@ export async function POST(req: NextRequest) {
           if(result.usage)await writeUsageLog({user_id:user.id,model:route.model.id,provider:"OPENROUTER",feature:"planner",prompt_tokens:Number.isSafeInteger(result.usage.prompt_tokens)&&result.usage.prompt_tokens>=0?result.usage.prompt_tokens:estimateTokens(latestUserQuery+plannerInstruction),completion_tokens:Number.isSafeInteger(result.usage.completion_tokens)&&result.usage.completion_tokens>=0?result.usage.completion_tokens:384,cost_microusd:cost});
           if(result.decision&&!req.signal.aborted){intelligence=applyModelDecision(fallback,result.decision,preferences,scope.attachments);plannerMode="model";if(plannerCacheKey&&result.decision.cache&&result.decision.research==="none")privatePlannerCache.put(plannerCacheKey,JSON.stringify(result.decision));}
         }
-      }catch{/* Keep deterministic fallback when planner or reservation is unavailable. */}
+      }catch(error){
+        if(plannerFailure==="routing"&&error instanceof Error){
+          if(error.message==="CORE_COOLDOWN")plannerFailure="routing_cooldown";
+          else if(error.message==="CORE_MODEL")plannerFailure="routing_no_model";
+          else if(error.message==="CORE_CATALOG"||error.name==="TimeoutError"||error.name==="AbortError")plannerFailure="routing_catalog";
+        }
+        /* Keep deterministic fallback when planner or reservation is unavailable. */
+      }
     }
     if(req.signal.aborted)return fail("İstek iptal edildi.",499);
     const canResearch=!refinement&&intelligence.webAllowed&&(intelligence.forceWeb||(!attachments.length&&body.comparison!==true&&preferences.liveVoice!==true&&(!intelligence.enabled||(intelligence.publicShort&&!intelligence.avoidAutomaticWeb))));
@@ -160,6 +170,7 @@ export async function POST(req: NextRequest) {
     let webSources: WebSource[] = [];
     let freeSearchReserved = false;
 
+    const contextStarted=Date.now();
     const preparedAttachments=await prepareChatAttachments(attachments,extractPdfText);
     if(!preparedAttachments.ok)return fail(preparedAttachments.error,preparedAttachments.status);
     const {imageParts,extractedTexts,pdfs}=preparedAttachments;
@@ -255,8 +266,9 @@ export async function POST(req: NextRequest) {
 
     // Core routing uses server-verified provider metadata.
 
+    addStage("context",Date.now()-contextStarted);
     const manualChoice = !comparison && model !== "auto";
-    const verifiedFree = manualChoice ? await getFreeCatalog(base,key).catch(()=>null) : [];
+    const verifiedFree = manualChoice ? await timed("catalog",()=>getFreeCatalog(base,key)).catch(()=>null) : [];
     if (manualChoice && !verifiedFree) return fail("Model kataloğu doğrulanamadı.",503);
     const paidChoice = manualChoice && !verifiedFree?.some(m=>m.id===model);
     const adminPro = isCoreAdminId(user.id);
@@ -297,6 +309,7 @@ export async function POST(req: NextRequest) {
     const costWarning="Ücretsiz model beklenmedik ücret bildirdi. Model geçici olarak devre dışı bırakıldı; sağlayıcı kullanım kaydı kontrol edilmeli.";
     if(refinement)completionSystem+="\nKullanıcı önceki asistan yanıtını düzenlemek istiyor. Önceki yanıtı ve asıl konuyu kullan; istenen biçimde yeniden anlat. Yeni web araştırması yapıldığını iddia etme.";
     if (research) {
+      const researchStarted=Date.now();
       // Search uses existing authenticated quota; paid model usage is still separately reserved.
       if (!(await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0)))) return fail("Günlük araştırma kotası doldu.",429);
       freeSearchReserved = !paidChoice;
@@ -331,6 +344,8 @@ export async function POST(req: NextRequest) {
       if (req.signal.aborted) return fail("Araştırma iptal edildi.",499);
       if(!webSources.length&&research.newsWindow&&!research.manual) return localChatResponse("İstenen tarih aralığında yayın tarihi doğrulanabilen haber bulamadım. Eski haberleri güncel diye sunmayacağım. Daha geniş bir tarih aralığıyla tekrar deneyebilirsin.",body.stream!==false);
       if(!webSources.length) return localChatResponse("Web aramasında soruyu destekleyen kullanılabilir kaynak bulamadım. Güncel bilgiyi doğrulamadan kesin bir yanıt vermeyeceğim. Daha belirgin bir konu veya tarih ile tekrar dene.",body.stream!==false);
+      addStage("research",Date.now()-researchStarted);
+      const evidenceStarted=Date.now();
       const evidenceChars=webSources.reduce((sum,s)=>sum+(s.excerpt?.length||0),0);
       if(shouldCompressEvidence(evidenceChars,webSources.length,intelligence.enabled&&intelligence.compress,false,intelligence.thinking==="deep")){
         webSources=compressEvidence(webSources,research.query,contextBudget(intelligence.thinking).evidenceChars);
@@ -340,6 +355,7 @@ export async function POST(req: NextRequest) {
         completionSystem += "\n"+MANUAL_WEB_INSTRUCTION;
         messages[lastUserIndex].content = String(messages[lastUserIndex].content)+manualWebEvidence(webSources);
       }else completionSystem += researchContext(webSources,new Date(),research.newsWindow);
+      addStage("evidence",Date.now()-evidenceStarted);
     }
     const systemMessage = { role: "system", content: completionSystem };
     const serializedText = () => JSON.stringify([systemMessage, ...messages.map(m => ({
@@ -383,8 +399,9 @@ export async function POST(req: NextRequest) {
       web: false, // external source retrieval, not paid provider-native search
       freeOnly: !paidChoice,
       exclude: excludedModel,
+      onTiming:(stage:"catalog"|"health",ms:number)=>addStage(stage,ms),
     };
-    const first = await routeModel(routing).catch((error: unknown) =>
+    const first = await timed("routing",()=>routeModel(routing)).catch((error: unknown) =>
       error instanceof Error && error.message === "CORE_BUDGET" ? "budget" : error instanceof Error && error.message==="CORE_COOLDOWN" ? "cooldown" : null);
     if(first==="cooldown")return fail("Ücretsiz model sağlayıcısı geçici olarak sınırlandırıldı. Biraz sonra tekrar dene; ücretli modele otomatik geçilmez.",429);
     if (first === "budget") return fail("Bu mesaj seçilen modelin kullanım bütçesini aşıyor. Daha kısa bir mesaj veya daha ekonomik bir model dene.", 429);
@@ -398,6 +415,7 @@ export async function POST(req: NextRequest) {
       "X-Title": "NEXUS",
     };
     const signal = AbortSignal.any([req.signal, AbortSignal.timeout(120000)]);
+    let providerStarted=0;
     async function complete(route: Awaited<ReturnType<typeof routeModel>>,retry=false) {
       if(freeSearchReserved&&!retry){ /* search already reserved this free request */ }
       else if(ownerChat){
@@ -416,7 +434,8 @@ export async function POST(req: NextRequest) {
         if(data!==true) return null;
       } else if (!(await reserveRequest(user!.id, "chat", 0))) return null;
       effectiveModel = route.model.id;
-      return fetchUntilHeaders(attemptSignal => fetch(`${base}/chat/completions`, {
+      providerStarted=Date.now();
+      const providerResponse=await fetchUntilHeaders(attemptSignal => fetch(`${base}/chat/completions`, {
         method: "POST",
         headers,
         signal: attemptSignal,
@@ -433,6 +452,8 @@ export async function POST(req: NextRequest) {
           ...(route.model.supported.includes("temperature") ? { temperature } : {}),
         }),
       }), paidChoice ? AbortSignal.timeout(120000) : signal);
+      stageMs.providerHeaders=Math.max(0,Date.now()-providerStarted);
+      return providerResponse;
     }
 
     const cacheEligible=responseCacheEligible({optIn:!!definition&&!refinement&&intelligence.exactCache&&preferences.skipResponseCache!==true,paid:paidChoice,research:Boolean(research),attachments:attachments.length>0,project:Boolean(projectId),gem:Boolean(gemId||gemInstruction),live:isLiveVoice,comparison,memoryOff:memoryMode==="off",singleQuestion:body.messages.filter((m:any)=>m?.role==="user").length===1,customPrompt:Boolean(systemPrompt)});
@@ -441,7 +462,7 @@ export async function POST(req: NextRequest) {
       const hit=privateResponseCache.get(responseCacheKey);
       if(hit!==undefined){
         if(!(await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0))))return fail("Günlük istek kotası doldu.",429);
-        return cachedChatResponse(hit,first.model.id,wantStream,Date.now()-requestStarted,{plannerMode,plannerMs,plannerModel});
+        return cachedChatResponse(hit,first.model.id,wantStream,Date.now()-requestStarted,{plannerMode,plannerMs,plannerModel,stageMs});
       }
     }
     let attemptStarted=Date.now();
@@ -449,7 +470,7 @@ export async function POST(req: NextRequest) {
     if(response&&!response.ok&&canRetryFreeModel(response.status)&&!req.signal.aborted)await observeModelHealth(first.model.id,false,Date.now()-attemptStarted);
     // Retry only an eligible zero-priced Auto model, before any response is streamed.
     if(response && !response.ok && !paidChoice && automatic && !comparison && !req.signal.aborted && canRetryFreeModel(response.status)){
-      const alternative=await routeModel({...routing,exclude:first.model.id}).catch(()=>null);
+      const alternative=await timed("routing",()=>routeModel({...routing,exclude:first.model.id})).catch(()=>null);
       if(alternative){
         const firstAttemptStarted=attemptStarted;
         const firstEffectiveModel=effectiveModel;
@@ -537,7 +558,7 @@ export async function POST(req: NextRequest) {
                     );
                   }
                   if (contentPiece) {
-                    if(firstTokenMs===undefined)firstTokenMs=Date.now()-requestStarted;
+                    if(firstTokenMs===undefined){firstTokenMs=Date.now()-requestStarted;stageMs.providerFirstContent=Math.max(0,Date.now()-providerStarted);}
                     fullReply += contentPiece;
                     controller.enqueue(
                       encoder.encode(
@@ -552,6 +573,7 @@ export async function POST(req: NextRequest) {
           } catch {
             finishReason="error";
           } finally {
+            stageMs.providerBody=Math.max(0,Date.now()-providerStarted);
             const costAnomaly=checkUnexpectedCost(providerUsage);
             if(!req.signal.aborted&&(finishReason==="stop"||finishReason==="length"||finishReason==="error"||!receivedDone))await observeModelHealth(effectiveModel,Boolean(fullReply.trim())&&!costAnomaly&&(finishReason==="stop"||finishReason==="length"),(firstTokenMs===undefined?Date.now()-attemptStarted:Math.max(0,requestStarted+firstTokenMs-attemptStarted)));
             if(!costAnomaly&&responseCacheKey&&effectiveModel===first.model.id&&!req.signal.aborted&&finishReason==="stop")privateResponseCache.put(responseCacheKey,fullReply);
@@ -565,7 +587,7 @@ export async function POST(req: NextRequest) {
                   type: "usage",
                   usage: {
                     model: effectiveModel,
-                    ...responseMetrics(providerUsage,promptTokensEst,completionTokensEst,{costMicrousd:reportedCost(providerUsage),latencyMs:Date.now()-requestStarted,firstTokenMs,webSourceCount:webSources.length,searchMode,costAnomaly,researchPasses,sourceCacheHit,compressedChars,historySavedBytes:compact.savedBytes,thinkingMode:intelligence.thinking,plannerMode,plannerMs,plannerModel,plannerFailure}),
+                    ...responseMetrics(providerUsage,promptTokensEst,completionTokensEst,{costMicrousd:reportedCost(providerUsage),latencyMs:Date.now()-requestStarted,firstTokenMs,webSourceCount:webSources.length,searchMode,costAnomaly,researchPasses,sourceCacheHit,compressedChars,historySavedBytes:compact.savedBytes,thinkingMode:intelligence.thinking,plannerMode,plannerMs,plannerModel,plannerFailure,stageMs}),
                   },
                 })}\n\n`
               )
@@ -592,6 +614,7 @@ export async function POST(req: NextRequest) {
     }
 
     const payload = await response.json().catch(() => ({}));
+    stageMs.providerBody=Math.max(0,Date.now()-providerStarted);
     const settlement=paidChoice?await settle(reportedCost(payload?.usage)):undefined;
     const costAnomaly=checkUnexpectedCost(payload?.usage);
     const choice = payload?.choices?.[0];
@@ -612,7 +635,7 @@ export async function POST(req: NextRequest) {
       completionNotice: (costAnomaly?costWarning:undefined)||(settlement&&settlement!=="settled"?"Bu isteğin maliyet mutabakatı henüz doğrulanamadı; rezervasyon beklemede olabilir.":undefined)||completionNotice(choice?.finish_reason)||(payload?.error?"Model yanıtı tamamlanamadı.":undefined),
       reasoning: choice?.message?.reasoning || "",
       model: effectiveModel,
-      usage:responseMetrics(payload?.usage,promptTokensEst,estimateTokens(reply),{costMicrousd:reportedCost(payload?.usage),latencyMs:Date.now()-requestStarted,webSourceCount:webSources.length,searchMode,costAnomaly,researchPasses,sourceCacheHit,compressedChars,historySavedBytes:compact.savedBytes,thinkingMode:intelligence.thinking,plannerMode,plannerMs,plannerModel,plannerFailure}),
+      usage:responseMetrics(payload?.usage,promptTokensEst,estimateTokens(reply),{costMicrousd:reportedCost(payload?.usage),latencyMs:Date.now()-requestStarted,webSourceCount:webSources.length,searchMode,costAnomaly,researchPasses,sourceCacheHit,compressedChars,historySavedBytes:compact.savedBytes,thinkingMode:intelligence.thinking,plannerMode,plannerMs,plannerModel,plannerFailure,stageMs}),
       ragSources,
       webSources,
     }, { headers: responseHeaders });
