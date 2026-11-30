@@ -555,7 +555,7 @@ export default function Home() {
 
   async function send(
     text?: string,
-    opts?: { regenerateFrom?: Message[]; editIndex?: number; liveVoice?: boolean }
+    opts?: { regenerateFrom?: Message[]; editIndex?: number; liveVoice?: boolean; quickRefine?: boolean }
   ): Promise<string> {
     const rawContent = (text ?? input).trim();
     if ((!rawContent && !files.length && !opts?.regenerateFrom) || busy || !activeChat) return "";
@@ -658,14 +658,14 @@ export default function Home() {
             systemPrompt: prefs.systemPrompt,
             gemId: activeGem?.id || "",
             gemInstruction: activeGem?.instruction || "",
-            webSearch: prefs.webSearch === true,
+            webSearch: !opts?.quickRefine && prefs.webSearch === true,
              intelligenceMode: prefs.intelligenceMode==="manual"?"manual":"auto",
              webAccess: prefs.webAccess!==false,
              multiStepResearch: prefs.multiStepResearch===true,
              compressWebContext: prefs.compressWebContext===true,
              searchCache: prefs.searchCache===true,
              responseCache: prefs.responseCache===true,
-             skipResponseCache: Boolean(opts?.regenerateFrom),
+             skipResponseCache: Boolean(opts?.regenerateFrom || opts?.quickRefine),
             codeExecution: false,
             liveVoice: opts?.liveVoice === true,
           },
@@ -1080,7 +1080,7 @@ export default function Home() {
               const idx = activeChat.messages.map((m) => m.role).lastIndexOf("user");
               if (idx >= 0) void send(undefined, { regenerateFrom: activeChat.messages.slice(0, idx + 1) });
             }}
-            onQuickRefine={(inst) => void send(inst)}
+            onQuickRefine={(inst) => void send(inst,{quickRefine:true})}
             onForkMessage={(message) => {
               if(!activeChat || busy)return;
               const index=activeChat.messages.findIndex(m=>m.id===message.id);
