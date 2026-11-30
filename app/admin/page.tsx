@@ -1,14 +1,16 @@
 import Link from "next/link";
 import {notFound} from "next/navigation";
 import {configured} from "../../lib/billing/server";
-import {getCoreAdmin} from "../../lib/core/permissions";
+import {DeveloperDiagnostics} from "../../components/DeveloperDiagnostics";
+import {getCoreAdmin,isCoreOwnerId} from "../../lib/core/permissions";
 import {createAdminClient} from "../../utils/supabase/admin";
 import {NexusLogo} from "../../components/NexusBrand";
 import {CostIntelligence} from "../../components/CostIntelligence";
 import {utcUsageWindow} from "../../lib/core/cost-intelligence";
 export const dynamic="force-dynamic";
 export default async function AdminPage(){
-  if(!await getCoreAdmin())notFound();
+  const admin=await getCoreAdmin();
+  if(!admin)notFound();
   const db=createAdminClient();
   const now=new Date(),day=now.toISOString().slice(0,10),window=utcUsageWindow(now);
   const [limits,rows,logs,counts,usage]=await Promise.all([
@@ -29,7 +31,7 @@ export default async function AdminPage(){
   return <main className="n51-admin">
     <aside className="n51-nav">
       <Link className="n51-brand" href="/"><NexusLogo size={42}/><div><strong>NEXUS</strong><small>6.1 / ADMIN CENTER</small></div></Link>
-      <nav aria-label="Yönetim bölümleri"><a href="#overview">Genel bakış</a><a href="#cost">Kullanım ve maliyet</a><a href="#limits">Kota ve üyelik</a></nav>
+      <nav aria-label="Yönetim bölümleri"><a href="#overview">Genel bakış</a><a href="#cost">Kullanım ve maliyet</a><a href="#limits">Kota ve üyelik</a>{isCoreOwnerId(admin.id)&&<a href="#diagnostics">Geliştirici tanısı</a>}</nav>
       <Link className="n51-back" href="/">← NEXUS sohbet</Link>
     </aside>
     <div className="n51-main">
@@ -52,6 +54,7 @@ export default async function AdminPage(){
         </div>
         <div className="n51-card"><h3>Üyelik ve ödeme</h3><p>Ödeme ortamı · {configured()?process.env.NEXUS_BILLING_MODE:"Kapalı"}</p><Link href="/plans">Planlar ve kullanım limitleri</Link></div>
       </section>
+      {isCoreOwnerId(admin.id)&&<DeveloperDiagnostics/>}
     </div>
   </main>;
 }
