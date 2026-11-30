@@ -9,7 +9,8 @@ export type IntelligencePrefs={intelligenceMode?:unknown;webSearch?:unknown;webA
 export function automaticIntelligence(query:string,prefs:IntelligencePrefs,scope:{attachments:boolean;comparison:boolean;live:boolean}){
  const q=norm(query.trim());
  const enabled=prefs.intelligenceMode!=="manual"&&!scope.comparison&&!scope.live;
- const webAllowed=prefs.webAccess!==false;
+ const noWeb=/\b(?:arama yapma|webde arama yapma|internette arama yapma|internete girme|interneti kullanma|web kullanma|web aramasi yapma|do not search|dont search|no web|without browsing)\b/u.test(q);
+ const webAllowed=prefs.webAccess!==false&&!noWeb;
  const privateInput=privateTerms.test(q)||/[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b\d{10,}\b|https?:\/\/|\n|[\x00-\x1f]/iu.test(query);
  const publicShort=!privateInput&&!scope.attachments&&query.trim().length>=3&&query.trim().length<=250;
  const explicit=external.test(q);
