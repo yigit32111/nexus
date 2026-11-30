@@ -21,6 +21,7 @@ import { writeUsageLog } from "../../../utils/supabase/admin";
 import {privateResponseCache,privatePlannerCache,responseCacheEligible,cachedChatResponse} from "../../../lib/core/private-response-cache";
 import {rankKnowledge} from "../../../lib/core/knowledge-ranker";
 import {persistentKnowledge} from "../../../lib/core/persistent-knowledge";
+import {newKnowledgeMetrics,noteLexical,elapsed,type KnowledgeMetrics} from "../../../lib/core/knowledge-metrics";
 import {definitionIntent,equivalentPayload} from "../../../lib/core/cache-equivalence";
 import {nativeResearch} from "../../../lib/core/native-research";
 import {observeModelHealth} from "../../../lib/core/persistent-model-health";
@@ -178,6 +179,7 @@ export async function POST(req: NextRequest) {
     // RAG Retrieval for Active Gem Knowledge Base
     const gemId = typeof preferences.gemId === "string" ? preferences.gemId.trim() : "";
     let ragContext = "";
+    let knowledge:KnowledgeMetrics|undefined;
     let ragSources: { fileName: string; snippet: string }[] = [];
     const projectId=typeof body.projectId==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.projectId)?body.projectId:null;
     if(body.projectId&&!projectId)return fail("Geçersiz proje kimliği.",400);
@@ -199,11 +201,16 @@ export async function POST(req: NextRequest) {
     if(projectId&&(projectResult?.error||!projectResult?.data))return fail("Proje bulunamadı veya erişim yok.",403);
     if(req.signal.aborted)return fail("İstek iptal edildi.",499);
     if (gemId) {
-      const docRows=docResult?.data;
+      const docRows=docResult?.error?undefined:docResult?.data;
+      knowledge=newKnowledgeMetrics(Array.isArray(docRows)?docRows.length:0);
+      if(docResult?.error){knowledge.vectorStatus="fallback";knowledge.reason="document_read";}
+      else if(!Array.isArray(docRows)||!docRows.length){knowledge.reason="no_documents";}
 
       if (Array.isArray(docRows) && docRows.length > 0) {
         const chunks=docRows.map(row=>({id:String(row.id),fileName:String(row.file_name),content:String(row.content)}));
-        const ranked=preferences.semanticEmbeddings===true?await persistentKnowledge({userId:user.id,gemId,query:latestUserQuery,docs:chunks,signal:req.signal,reserve:()=>ownerChat?reserveOwnerChat(user!.id,null,0):reserveRequest(user!.id,"chat",0)}):rankKnowledge(latestUserQuery,chunks);
+        const localStart=performance.now();
+        const ranked=preferences.semanticEmbeddings===true?await persistentKnowledge({userId:user.id,gemId,query:latestUserQuery,docs:chunks,signal:req.signal,reserve:()=>ownerChat?reserveOwnerChat(user!.id,null,0):reserveRequest(user!.id,"chat",0),metrics:knowledge}):rankKnowledge(latestUserQuery,chunks);
+        if(preferences.semanticEmbeddings!==true){noteLexical(knowledge,ranked,elapsed(localStart));knowledge.totalMs=elapsed(localStart);knowledge.reason="consent_off";}
 
         ragSources = ranked.map((r) => ({
           fileName: r.fileName,
@@ -590,7 +597,7 @@ export async function POST(req: NextRequest) {
                   type: "usage",
                   usage: {
                     model: effectiveModel,
-                    ...responseMetrics(providerUsage,promptTokensEst,completionTokensEst,{costMicrousd:reportedCost(providerUsage),latencyMs:Date.now()-requestStarted,firstTokenMs,webSourceCount:webSources.length,searchMode,costAnomaly,researchPasses,sourceCacheHit,compressedChars,historySavedBytes:compact.savedBytes,thinkingMode:intelligence.thinking,plannerMode,plannerMs,plannerModel,plannerFailure,stageMs}),
+                    ...responseMetrics(providerUsage,promptTokensEst,completionTokensEst,{costMicrousd:reportedCost(providerUsage),latencyMs:Date.now()-requestStarted,firstTokenMs,webSourceCount:webSources.length,searchMode,costAnomaly,researchPasses,sourceCacheHit,compressedChars,historySavedBytes:compact.savedBytes,thinkingMode:intelligence.thinking,plannerMode,plannerMs,plannerModel,plannerFailure,stageMs,knowledge}),
                   },
                 })}\n\n`
               )
@@ -640,7 +647,7 @@ export async function POST(req: NextRequest) {
       completionNotice: (costAnomaly?costWarning:undefined)||(settlement&&settlement!=="settled"?"Bu isteğin maliyet mutabakatı henüz doğrulanamadı; rezervasyon beklemede olabilir.":undefined)||completionNotice(choice?.finish_reason)||(payload?.error?"Model yanıtı tamamlanamadı.":undefined),
       reasoning: choice?.message?.reasoning || "",
       model: effectiveModel,
-      usage:responseMetrics(payload?.usage,promptTokensEst,estimateTokens(reply),{costMicrousd:reportedCost(payload?.usage),latencyMs:Date.now()-requestStarted,webSourceCount:webSources.length,searchMode,costAnomaly,researchPasses,sourceCacheHit,compressedChars,historySavedBytes:compact.savedBytes,thinkingMode:intelligence.thinking,plannerMode,plannerMs,plannerModel,plannerFailure,stageMs}),
+      usage:responseMetrics(payload?.usage,promptTokensEst,estimateTokens(reply),{costMicrousd:reportedCost(payload?.usage),latencyMs:Date.now()-requestStarted,webSourceCount:webSources.length,searchMode,costAnomaly,researchPasses,sourceCacheHit,compressedChars,historySavedBytes:compact.savedBytes,thinkingMode:intelligence.thinking,plannerMode,plannerMs,plannerModel,plannerFailure,stageMs,knowledge}),
       ragSources,
       webSources,
     }, { headers: responseHeaders });
