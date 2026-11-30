@@ -502,8 +502,11 @@ export async function POST(req: NextRequest) {
     if(response && !response.ok && !paidChoice && automatic && !comparison && !req.signal.aborted && canRetryFreeModel(response.status)){
       const alternative=await routeModel({...routing,exclude:first.model.id}).catch(()=>null);
       if(alternative){
+        const firstAttemptStarted=attemptStarted;
+        const firstEffectiveModel=effectiveModel;
         attemptStarted=Date.now();
         const retry=await complete(alternative,true).catch(()=>null);
+        if(!retry){effectiveModel=firstEffectiveModel;attemptStarted=firstAttemptStarted;}
         if(retry&&!retry.ok&&canRetryFreeModel(retry.status)&&!req.signal.aborted)modelHealth.observe(alternative.model.id,false,Date.now()-attemptStarted);
         if(retry){await response.body?.cancel().catch(()=>{});response=retry;}
       }
