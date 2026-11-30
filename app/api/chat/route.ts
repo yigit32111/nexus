@@ -371,7 +371,7 @@ export async function POST(req: NextRequest) {
       webSources = cached ?? await integratedSearch(research,req.signal);
       if(!cached && intelligence.multiStep && (intelligence.enabled||research.manual) && intelligence.publicShort && !req.signal.aborted){
         const next=research.newsWindow?null:followupQuery(research.query,webSources);
-        if(next && await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0))){
+        if(next && (webSources.length>0||!process.env.NEXUS_NATIVE_SEARCH_KEY||!process.env.NEXUS_NATIVE_SEARCH_MODEL) && await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0))){
           researchPasses++;
           const second=await integratedSearch({...research,query:next},req.signal).catch(()=>[]);
           webSources=mergeEvidence(webSources,second);
@@ -386,7 +386,7 @@ export async function POST(req: NextRequest) {
         }
       }
       // Native fallback only for an already privacy-checked public query, never chat history or strict date windows.
-      if(!webSources.length&&!research.newsWindow&&!req.signal.aborted&&process.env.NEXUS_NATIVE_SEARCH_KEY&&process.env.NEXUS_NATIVE_SEARCH_MODEL
+      if(!webSources.length&&researchPasses<2&&!research.newsWindow&&!req.signal.aborted&&process.env.NEXUS_NATIVE_SEARCH_KEY&&process.env.NEXUS_NATIVE_SEARCH_MODEL
         &&await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0)).catch(()=>false)){
         researchPasses++;
         webSources=await nativeResearch(research.query,req.signal);
