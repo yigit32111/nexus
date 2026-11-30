@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useState } from "react";
 import { Check, Copy, PanelRightOpen } from "lucide-react";
 import { CanvasDoc } from "../types/nexus";
 import {InteractiveChart} from "./InteractiveChart";
@@ -236,7 +236,7 @@ function renderTextSegment(segment: string, baseKey: string) {
   return elements;
 }
 
-export function RichText({ text, onOpenCanvas }: RichTextProps) {
+export const RichText = memo(function RichText({ text, onOpenCanvas }: RichTextProps) {
   // Handle unclosed trailing code blocks smoothly during live SSE streaming
   const fenceCount = (text.match(/```/g) || []).length;
   const normalized = fenceCount % 2 === 1 ? `${text}\n\`\`\`` : text;
@@ -257,4 +257,4 @@ export function RichText({ text, onOpenCanvas }: RichTextProps) {
       })}
     </div>
   );
-}
+});
