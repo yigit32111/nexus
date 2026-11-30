@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {generateKeyPairSync,sign} from "node:crypto";
-import {developerAuthConfig,validIntrospection,validAuth0Claims,verifyDeveloperBearer,DEVELOPER_RESOURCE,DEVELOPER_SCOPE} from "../lib/core/developer-auth.ts";
+import {developerAuthConfig,validIntrospection,validAuth0Claims,validWorkOSClaims,developerOAuthScope,WORKOS_CLIENT_ID,verifyDeveloperBearer,DEVELOPER_RESOURCE,DEVELOPER_SCOPE} from "../lib/core/developer-auth.ts";
 const env={NEXUS_DEVELOPER_MCP_ENABLED:"true",NEXUS_DEV_OAUTH_ISSUER:"https://auth.example.com",NEXUS_DEV_OAUTH_INTROSPECTION_URL:"https://auth.example.com/introspect",NEXUS_DEV_OAUTH_INTROSPECTION_ID:"resource-server",NEXUS_DEV_OAUTH_INTROSPECTION_SECRET:"fixture-secret",NEXUS_DEV_OAUTH_CLIENT_ID:"fixture-client",NEXUS_DEV_OAUTH_SUBJECT:"fixture-owner"};
 const cfg=developerAuthConfig(env);
 const now=Math.floor(Date.now()/1000);
@@ -68,4 +68,37 @@ test("Auth0 verifies a signed access token against only issuer-pinned JWKS",asyn
  assert.equal(await verifyDeveloperBearer("Bearer "+jwt(),auth0,signal,async()=>Response.json({keys:[jwk,jwk]})),false);
  assert.equal(await verifyDeveloperBearer("Bearer "+jwt(),auth0,signal,async()=>new Response("x".repeat(70000))),false);
  assert.equal(await verifyDeveloperBearer("Bearer "+jwt(),auth0,signal,async()=>{throw Error("network");}),false);
+});
+
+const workosEnv={NEXUS_DEVELOPER_MCP_ENABLED:"true",NEXUS_DEV_OAUTH_MODE:"workos",NEXUS_DEV_WORKOS_DOMAIN:"fixture-tenant.authkit.app",NEXUS_DEV_WORKOS_SUBJECT:"user_01FIXTUREOWNER000000000000"};
+const workos=developerAuthConfig(workosEnv);
+const workosClaims={iss:workos.issuer,sub:workos.subject,client_id:WORKOS_CLIENT_ID,aud:DEVELOPER_RESOURCE,scope:"openid",sid:"consent_fixture",jti:"fixture-id",iat:now,exp:now+900};
+test("WorkOS configuration pins managed issuer, owner, and stable ChatGPT CIMD identity",()=>{
+ assert.equal(developerAuthConfig({...workosEnv,NEXUS_DEV_WORKOS_SUBJECT:""}),null);
+ assert.equal(developerAuthConfig({...workosEnv,NEXUS_DEV_WORKOS_DOMAIN:"other.example.org"}),null);
+ assert.equal(developerAuthConfig({...workosEnv,NEXUS_DEV_WORKOS_DOMAIN:"fixture.authkit.app.evil.com"}),null);
+ assert.equal(developerAuthConfig({...workosEnv,NEXUS_DEVELOPER_MCP_ENABLED:"false"}),null);
+ assert.equal(workos.clientId,WORKOS_CLIENT_ID);
+ assert.equal(developerOAuthScope(workos),"openid");
+ assert.equal(developerOAuthScope(auth0),DEVELOPER_SCOPE);
+ assert.equal(validWorkOSClaims(workosClaims,workos,now),true);
+ for(const bad of [{iss:workos.issuer+"/"},{sub:"user_other"},{client_id:"https://other.example/client.json"},{aud:"client_environment"},{aud:[DEVELOPER_RESOURCE,"https://other-api"]},{scope:"profile"},{sid:undefined},{jti:undefined},{act:{sub:"another-client"}},{sub_profile:"ai_agent"},{gty:"client_credentials"},{exp:now},{exp:now+7200},{nbf:now+60}]){
+  assert.equal(validWorkOSClaims({...workosClaims,...bad},workos,now),false,JSON.stringify(bad));
+ }
+});
+test("WorkOS verifies real RSA signatures using the pinned AuthKit Connect JWKS endpoint",async()=>{
+ const {privateKey,publicKey}=generateKeyPairSync("rsa",{modulusLength:2048});
+ const jwk={...publicKey.export({format:"jwk"}),kid:"workos-key",alg:"RS256",use:"sig"};
+ const encode=x=>Buffer.from(JSON.stringify(x)).toString("base64url");
+ const data=encode({alg:"RS256",kid:"workos-key",typ:"JWT"})+"."+encode(workosClaims);
+ const jwt=data+"."+sign("RSA-SHA256",Buffer.from(data),privateKey).toString("base64url");
+ let called=0;
+ const fetcher=async(url,init)=>{called++;assert.equal(url,workos.issuer+"/oauth2/jwks");assert.equal(init.redirect,"error");assert.equal(init.headers.Authorization,undefined);return Response.json({keys:[jwk]});};
+ const signal=new AbortController().signal;
+ assert.equal(await verifyDeveloperBearer("Bearer "+jwt,workos,signal,fetcher),true);
+ assert.equal(called,1);
+ assert.equal(await verifyDeveloperBearer("Bearer "+jwt,auth0,signal,fetcher),false);
+ assert.equal(called,1);
+ const parts=jwt.split("."),signature=Buffer.from(parts[2],"base64url");signature[0]^=1;
+ assert.equal(await verifyDeveloperBearer("Bearer "+parts[0]+"."+parts[1]+"."+signature.toString("base64url"),workos,signal,fetcher),false);
 });
