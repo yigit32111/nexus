@@ -297,16 +297,24 @@ export function SettingsModal({
                 />
                 <button type="button" disabled={!prefs.systemPrompt.trim()} onClick={()=>onUpdatePrefs(p=>({...p,promptVersions:[{id:crypto.randomUUID(),text:p.systemPrompt.slice(0,1800),createdAt:Date.now()},...promptVersions].slice(0,12)}))}>Talimat sürümünü kaydet</button>
                 {promptVersions.length>0&&<details><summary>Talimat geçmişi ({promptVersions.length})</summary>{promptVersions.map(v=><div key={v.id} style={{padding:"8px 0"}}><small>{new Date(v.createdAt).toLocaleString("tr-TR")} · {v.text.slice(0,90)}</small><div><button type="button" onClick={()=>onUpdatePrefs(p=>({...p,systemPrompt:v.text.slice(0,1800)}))}>Geri yükle</button> <button type="button" onClick={()=>onUpdatePrefs(p=>({...p,promptVersions:promptVersions.filter(x=>x.id!==v.id)}))}>Sürümü sil</button></div></div>)}</details>}
-                <div className="settings-section-title">AKILLI OTOMASYON</div>
-                <label className="setting-label"><span>Karar motoru</span><select value={prefs.intelligenceMode==="manual"?"manual":"auto"} onChange={e=>onUpdatePrefs(p=>({...p,intelligenceMode:e.target.value==="manual"?"manual":"auto"}))}><option value="auto">Otomatik (önerilen)</option><option value="manual">Manuel gelişmiş araçlar</option></select></label>
-                <p className="settings-description">Otomatik mod araştırma derinliği, bağlam sıkıştırma ve uygun önbellek kullanımını ihtiyaca göre belirler. İkinci araştırma ek günlük kota ve arama sağlayıcısı kredisi kullanabilir; ücretli modele kendiliğinden geçmez.</p>
+                <div className="settings-section-title">AKILLI ALTYAPI</div>
+                <p className="settings-description">Sistem bu bileşenleri isteğe göre yönetir. Durum göstergeleri yapılandırmayı anlatır; canlı sağlayıcı sağlık testi değildir.</p>
+                <div aria-label="Altyapı durumları" style={{display:"grid",gap:10}}>
+                  {[
+                    ["Karar motoru","Niyet ve karmaşıklık analizi"],
+                    ["Model yönlendirme","Yetenek, bağlam, fiyat ve ölçülen performans"],
+                    ["Hata toleransı","Ücretsiz alternatif ve geçici bekleme"],
+                    ["Web araştırması","Kaynak çeşitliliği ve en fazla iki arama"],
+                    ["Bağlam optimizasyonu","İlgili kaynakları ve sohbet bağlamını seçer"],
+                    ["Arama önbelleği","Hesaba özel, kısa süreli"],
+                    ["Yanıt önbelleği","Yalnızca uygun, hafızasız ücretsiz istekler"],
+                    ["Bilgi bankası","İlgili belge parçalarının sıralanması"],
+                    ["Kredi koruması","Ücretli modele otomatik geçiş yok"],
+                    ["Yanıt analitiği","Token, maliyet, süre ve araştırma göstergeleri"],
+                  ].map(([name,detail])=><div key={name} style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,padding:"10px 0",borderBottom:"1px solid var(--border, #333)"}}><div style={{minWidth:0}}><b style={{fontSize:14}}>{name}</b><div className="settings-description" style={{margin:0,fontSize:12}}>{detail}</div></div><span style={{fontSize:12,whiteSpace:"nowrap",color:"inherit",opacity:.8}}>Otomatik</span></div>)}
+                </div>
+                <p className="settings-description">İkinci araştırma ek kota ve sağlayıcı kredisi kullanabilir. Web erişimi iznini ve hafıza gizlilik tercihlerini kontrol edebilirsin.</p>
                 <label className="setting-label"><span>Web erişimine izin ver</span><input type="checkbox" checked={prefs.webAccess!==false} onChange={e=>onUpdatePrefs(p=>({...p,webAccess:e.target.checked,webSearch:e.target.checked?p.webSearch:false}))}/></label>
-                <div className="settings-section-title">ARAŞTIRMA ALTYAPISI</div>
-                {prefs.intelligenceMode!=="manual"&&<p className="settings-description">Aşağıdaki seçenekleri açman gerekmez; sistem uygun durumlarda otomatik kullanır. Açık olan seçenekler manuel tercihi belirtir.</p>}
-                <label className="setting-label"><span>Çok aşamalı araştırma (en fazla 2 arama, ek kota ve sağlayıcı kredisi kullanabilir)</span><input type="checkbox" checked={prefs.multiStepResearch===true} onChange={e=>onUpdatePrefs(p=>({...p,multiStepResearch:e.target.checked}))}/></label>
-                <label className="setting-label"><span>Kaynak bağlamını sıkıştır (daha az giriş tokeni)</span><input type="checkbox" checked={prefs.compressWebContext===true} onChange={e=>onUpdatePrefs(p=>({...p,compressWebContext:e.target.checked}))}/></label>
-                <label className="setting-label"><span>Arama önbelleği (aynı hesap, güncel olmayan sorgular, 2 dakika)</span><input type="checkbox" checked={prefs.searchCache===true} onChange={e=>onUpdatePrefs(p=>({...p,searchCache:e.target.checked}))}/></label>
-                <label className="setting-label"><span>Yanıt önbelleği (hafıza kapalı, yeni ücretsiz metin sohbeti, 2 dakika)</span><input type="checkbox" checked={prefs.responseCache===true} onChange={e=>onUpdatePrefs(p=>({...p,responseCache:e.target.checked}))}/></label>
               </>
             )}
 

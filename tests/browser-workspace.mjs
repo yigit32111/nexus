@@ -227,6 +227,11 @@ try {
   console.log("OK deleting the last visible chat opens a fresh conversation");
   await page.getByTitle("Ayarlar",{exact:true}).click();
   const settings = page.getByRole("dialog", {name:"Ayarlar"});
+  const infrastructure=settings.getByLabel("Altyapı durumları");
+  await infrastructure.getByText("Karar motoru",{exact:true}).waitFor();
+  assert.equal(await infrastructure.locator("input, select, button").count(),0);
+  await infrastructure.getByText("Model yönlendirme",{exact:true}).waitFor();
+  await settings.getByLabel("Web erişimine izin ver").waitFor();
   await settings.getByRole("button", {name:/^Hafıza/}).click();
   await settings.getByRole("button", {name:/^Manuel/}).click();
   assert.equal(await settings.getByRole("button", {name:/^Manuel/}).getAttribute("aria-pressed"), "true");

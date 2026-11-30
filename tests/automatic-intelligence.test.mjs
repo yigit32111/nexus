@@ -58,3 +58,9 @@ test("plain photosynthesis question is not forced into research by auto mode",()
  assert.equal(p.forceWeb,false);assert.equal(p.expandResearch,false);
  assert.equal(plan("Fotosentez nedir?",{webSearch:true}).forceWeb,true);
 });
+
+test("fresh public queries are discovered without an explicit web instruction",()=>{
+ for(const q of ["Bugünkü teknoloji haberleri neler?","İstanbul hava durumu nedir?","En son GPT modeli hangisi?"])assert.equal(plan(q).expandResearch,true,q);
+ assert.equal(plan("Bugünkü metni özetle").expandResearch,false);
+ assert.equal(plan("İnternete bakmadan bugünkü haberleri açıkla").expandResearch,false);
+});

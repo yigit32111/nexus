@@ -4,7 +4,7 @@ export function isFreeModel(m: CatalogModel) {
   return m.prompt === 0 && m.completion === 0 && m.request === 0 && m.image === 0;
 }
 
-export function chooseModel(models:CatalogModel[],requested:string,defaultId:string,query:string,images:number,inputTokens:number) {
+export function chooseModel(models:CatalogModel[],requested:string,defaultId:string,query:string,images:number,inputTokens:number,healthScore:(id:string)=>number=()=>0) {
   const eligible=models.filter(m=>m.context>=inputTokens+4096&&(!images||m.vision));
   if(requested!=="auto"){
     const exact=eligible.find(m=>m.id===(requested||defaultId));
@@ -22,9 +22,9 @@ export function chooseModel(models:CatalogModel[],requested:string,defaultId:str
     const meta=(m.id+" "+(m.description||"")).toLowerCase();
     const rank=preferred.indexOf(m.id);
     const priority=rank<0?0:Math.max(0,1.5-rank*.25);
-    const currentYearPreference=/\b2026\b/u.test(normalized)&&rank===0?4:0;
+    const performance=healthScore(m.id);
     const recency=Math.max(0,1-Math.max(0,Date.now()/1000-(m.created||0))/(180*86400));
-    return priority+currentYearPreference+recency+(code&&/coder|coding|code|programming/.test(meta)?5:0)
+    return priority+performance+recency+(code&&/coder|coding|code|programming/.test(meta)?5:0)
       +(complex&&/reason|think|math|analysis/.test(meta)?4:0)
       +(!complex&&/mini|flash|lite|small|fast|haiku/.test(meta)?3:0)
       +(long?Math.min(m.context/Math.max(inputTokens*4,1),4):0)

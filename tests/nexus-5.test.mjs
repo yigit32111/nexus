@@ -11,12 +11,15 @@ test("Auto 3 priorities by task, with catalog capability checks",()=>{
 test("Auto never selects a priority model if it is paid",()=>{
  assert.equal(chooseModel([mk(FREE_MODELS.chat,{request:.1}),mk(FREE_MODELS.fallback)],"auto","","merhaba",0,100).id,FREE_MODELS.fallback);
 });
-test("Auto may prefer the 2026 model only when the free catalog lists it",()=>{
- const fresh = mk(FREE_MODELS.recentCode);
+test("Calendar years do not override task fit or free-only routing",()=>{
+ const code = mk(FREE_MODELS.recentCode);
  const standard = mk(FREE_MODELS.chat);
- assert.equal(chooseModel([fresh, standard],"auto","","2026 hakkında bilgi",0,100).id, fresh.id);
- assert.equal(chooseModel([standard],"auto","","2026 hakkında bilgi",0,100).id, standard.id);
- assert.equal(chooseModel([{...fresh,prompt:0.001},standard],"auto","","2026 hakkında bilgi",0,100).id, standard.id);
+ for(const year of ["2025","2026","2027"]){
+  const question=year+" hakkında bilgi";
+  assert.equal(chooseModel([code,standard],"auto","",question,0,100).id,standard.id);
+  assert.equal(chooseModel([code],"auto","",question,0,100).id,code.id);
+  assert.equal(chooseModel([{...code,prompt:0.001},standard],"auto","",question,0,100).id,standard.id);
+ }
 });
 test("plan metadata is fail closed for unexpected values",()=>{
  for(const v of [undefined,null,{}, {plan:"PRO"}, {plan:true}])assert.equal(accountPlan(v),"free");

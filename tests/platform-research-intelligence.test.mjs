@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {compressEvidence,followupQuery,mergeEvidence,SearchEvidenceCache} from "../lib/core/research-intelligence.ts";
+import {compressEvidence,followupQuery,mergeEvidence,SearchEvidenceCache,assessEvidence} from "../lib/core/research-intelligence.ts";
 import {PrivateResponseCache,responseCacheEligible,cachedChatResponse} from "../lib/core/private-response-cache.ts";
 import {rankKnowledge} from "../lib/core/knowledge-ranker.ts";
 const row={title:"Model documentation",url:"https://example.com/doc",excerpt:"Token pricing and model limits. ".repeat(25)};
@@ -13,7 +13,9 @@ test("compression preserves citation order and limits passage size",()=>{
 });
 test("second research only for insufficient evidence and merges safe unique sources",()=>{
  assert.ok(followupQuery("NVIDIA ekran kartı fiyatları",[]));
- assert.equal(followupQuery("model pricing",Array.from({length:3},(_,i)=>({...row,url:"https://example.com/"+i}))),null);
+ assert.equal(followupQuery("model pricing",Array.from({length:3},(_,i)=>({...row,url:(i===0?"https://example.org/":"https://example.com/")+i}))),null);
+ assert.ok(followupQuery("model pricing",Array.from({length:3},(_,i)=>({...row,url:"https://example.com/"+i}))));
+ assert.ok(assessEvidence("Gemini Claude",[{...row,excerpt:"Gemini model. ".repeat(20)}]).missing.includes("claude"));
  assert.equal(mergeEvidence([row],[row,{...row,url:"https://example.org/doc"},{...row,url:"https://127.0.0.1/"}]).length,2);
 });
 test("retrieval cache isolates accounts and expires",()=>{

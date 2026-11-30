@@ -19,7 +19,9 @@ export function automaticIntelligence(query:string,prefs:IntelligencePrefs,scope
  const publicShort=!privateInput&&!scope.attachments&&query.trim().length>=3&&query.trim().length<=250;
  const explicit=external.test(q);
  const productComparison=comparisonIntent.test(q)&&changingProduct.test(q)&&knownPlatform.test(q);
- const wantsResearch=enabled&&webAllowed&&publicShort&&(explicit||productComparison)&&(!transform.test(q)||/\b(?:internette|webde|dogrula\w*)\b/u.test(q));
+ const freshQuestion=/\b(?:bugun(?:ku)?|dun(?:ku)?|bu hafta|son dakika|guncel\w*|en son|latest|current|today|yesterday|hava durumu|weather|canli skor|puan durumu|doviz kuru|exchange rate)\b/u.test(q)
+  && /\b(?:nedir|ne kadar|kac|kim|hangi\w*|neler|ne oldu|ver|listele|haber\w*|fiyat\w*|durum\w*|skor\w*|model\w*|surum\w*|what|who|which|news|price|weather)\b|\?/u.test(q);
+ const wantsResearch=enabled&&webAllowed&&publicShort&&(explicit||productComparison||freshQuestion)&&(!transform.test(q)||/\b(?:internette|webde|dogrula\w*)\b/u.test(q));
  const deep=complex.test(q)||query.length>=900;
  const thinking:"fast"|"balanced"|"deep"=prefs.thinkingMode==="deep"||prefs.thinkingMode==="fast"?prefs.thinkingMode:enabled&&deep?"deep":"balanced";
  // No semantic cache, no fresh/creative/personal responses, no cross-account reuse.
