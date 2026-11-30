@@ -2,6 +2,7 @@ import "server-only";
 import {randomUUID} from "node:crypto";
 import {createAdminClient} from "../../utils/supabase/admin";
 import {isCoreOwnerId} from "./permissions";
+import {developerGrantDurations,type DeveloperGrantMinutes} from "./developer-admin-policy";
 const TABLE="nexus_developer_access_v1";
 export async function developerAccessStatus(owner:string){
  if(!isCoreOwnerId(owner))return null;
@@ -9,9 +10,9 @@ export async function developerAccessStatus(owner:string){
  if(error)throw Error("developer_access_unavailable");
  return {enabled:!!data&&Date.parse(data.enabled_until)>Date.now(),enabledUntil:data?.enabled_until??null,lastRunAt:data?.last_run_at??null,lastStatus:data?.last_status??null,lastCompletedAt:data?.last_completed_at??null};
 }
-export async function changeDeveloperAccess(owner:string,enabled:boolean){
- if(!isCoreOwnerId(owner))return false;
- const {error}=await createAdminClient().from(TABLE).upsert({owner_id:owner,enabled_until:new Date(enabled?Date.now()+900000:0).toISOString(),...(!enabled?{last_status:"revoked"}:{})},{onConflict:"owner_id"});
+export async function changeDeveloperAccess(owner:string,enabled:boolean,minutes:DeveloperGrantMinutes=15){
+ if(!isCoreOwnerId(owner)||!developerGrantDurations.includes(minutes))return false;
+ const {error}=await createAdminClient().from(TABLE).upsert({owner_id:owner,enabled_until:new Date(enabled?Date.now()+minutes*60000:0).toISOString(),...(!enabled?{last_status:"revoked",lease_id:null,lease_until:null}:{})},{onConflict:"owner_id"});
  return !error;
 }
 export async function claimDeveloperBenchmark(owner:string){
