@@ -357,7 +357,7 @@ export async function POST(req: NextRequest) {
         const next=research.newsWindow?null:followupQuery(research.query,webSources);
         if(next && await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0))){
           researchPasses++;
-          const second=await integratedSearch({...research,query:next},req.signal);
+          const second=await integratedSearch({...research,query:next},req.signal).catch(()=>[]);
           webSources=mergeEvidence(webSources,second);
         }
       }
