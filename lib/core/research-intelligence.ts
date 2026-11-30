@@ -26,7 +26,12 @@ const normalize=(s:string)=>s.toLocaleLowerCase("tr-TR").replaceAll("ı","i").no
 const topicWords=(q:string)=>generalSearchTerms(q).map(normalize).filter(t=>t.length>=3&&!/^(?:kaynak\w*|ayrinti\w*|karsilastir\w*|analiz\w*|model\w*|fiyat\w*|ozellik\w*|performans\w*)$/u.test(t));
 export function assessEvidence(query:string,rows:readonly SearchResult[]){
  const terms=topicWords(query);
- const usable=rows.filter(s=>s.excerpt&&s.excerpt.length>=80);
+ const usable=rows.filter(s=>{
+  if(!s.excerpt||s.excerpt.length<80||s.coverage==="Yayıncının RSS haber özeti")return false;
+  const text=normalize(s.title+" "+s.excerpt);
+  // Keyword overlap is a conservative quality signal, not fact verification.
+  return !terms.length||terms.some(t=>text.includes(t));
+ });
  const hosts=new Set(usable.map(s=>{try{return new URL(s.url).hostname.replace(/^www\./,"")}catch{return ""}}).filter(Boolean));
  const corpus=normalize(usable.map(s=>s.title+" "+s.excerpt).join(" "));
  const missing=terms.filter(t=>!corpus.includes(t));
@@ -41,10 +46,14 @@ export function followupQuery(query:string,rows:readonly SearchResult[]):string|
  return next===query?null:next;
 }
 export function mergeEvidence(first:readonly SearchResult[],second:readonly SearchResult[]){
- const seen=new Set<string>();
- return sanitizeWebSources([...first,...second].filter(s=>{
-  const u=safeResearchUrl(s.url);if(!u||seen.has(u))return false;seen.add(u);return true;
- }).sort((a,b)=>Number(Boolean(b.excerpt&&b.excerpt.length>=80))-Number(Boolean(a.excerpt&&a.excerpt.length>=80))).slice(0,6));
+ const best=new Map<string,SearchResult>();
+ const evidenceScore=(s:SearchResult)=>(s.coverage==="Yayıncının RSS haber özeti"?0:1000)+Math.min(s.excerpt?.length||0,1000);
+ for(const row of [...first,...second]){
+  const url=safeResearchUrl(row.url);if(!url)continue;
+  const old=best.get(url);
+  if(!old||evidenceScore(row)>evidenceScore(old))best.set(url,row);
+ }
+ return sanitizeWebSources([...best.values()].sort((a,b)=>evidenceScore(b)-evidenceScore(a)).slice(0,6));
 }
 /** Explicit opt-in, account-isolated, short-lived retrieval cache; never caches model responses. */
 type Entry={until:number;rows:SearchResult[]};

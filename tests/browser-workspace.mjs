@@ -38,6 +38,7 @@ try {
   assert.equal(prompts[0].messages[0].content, prompts[1].messages[0].content);
   assert.equal(prompts[1].excludeModel, "fixture/first");
   assert.equal(prompts[1].preferences.memoryMode, "off");
+  assert.equal(prompts[1].preferences.webAccess, false);
   await page.getByRole("button", { name: "Karşılaştırmalı özet oluştur" }).click();
   await page.getByRole("button", { name: "Özeti dosyaya aktar" }).click();
   assert.equal(await page.getByLabel("Dosya içeriği").inputValue(), "Örnek yanıt 3");
@@ -50,6 +51,14 @@ try {
   await page.getByRole("button", { name: "Planı onayla ve taslağı yaz" }).click();
   await page.getByRole("heading", { name: "Yazı taslağı" }).waitFor();
   assert.match(prompts[4].messages[0].content, /Örnek yanıt 4/);
+
+  // Incomplete model output must never become an approved agent plan.
+  await page.route(base + "/api/chat", route => route.fulfill({json:{model:"fixture/first",reply:"Eksik taslak",completionNotice:"Sınır"}}));
+  await page.getByLabel("Yazı konusu").fill("Eksik yanıt testi");
+  await page.getByRole("button", { name: "Plan oluştur" }).click();
+  await page.getByText("Model yanıtı tamamlanmadı. Tekrar deneyebilirsin.",{exact:true}).waitFor();
+  assert.equal(await page.getByRole("heading",{name:"Yazı planı"}).count(),0);
+  await page.unroute(base + "/api/chat");
 
   await page.getByRole("button", { name: "Code Lab" }).click();
   await page.getByLabel("Sayısal kod").fill("print(6*7)");
@@ -90,7 +99,7 @@ try {
   await page.goto(base + "/");
   try {
     await page.locator(".nexus-splash img").waitFor({state:"visible"});
-    await page.getByText("5.1.2",{exact:true}).waitFor();
+    await page.getByText("6.0.0",{exact:true}).waitFor();
     assert.equal(await page.locator(".nexus-splash img").getAttribute("src"),"/icon.svg");
     console.log("OK branded loading state");
   } finally { releaseStatus(); }

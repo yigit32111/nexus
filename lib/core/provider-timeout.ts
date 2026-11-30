@@ -23,6 +23,8 @@ export async function retryCompletion(
   next: () => Promise<Response | null>,
 ): Promise<Response> {
   if (signal.aborted || !canRetryFreeModel(response.status)) return response;
+  const replacement=await next();
+  if(!replacement)return response;
   await response.body?.cancel().catch(() => {});
-  return (await next()) ?? response;
+  return replacement;
 }

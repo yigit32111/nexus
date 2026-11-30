@@ -1,10 +1,25 @@
-# NEXUS AI 5.4
+# NEXUS AI 6.0
 
-![Version](https://img.shields.io/badge/version-5.4.0-6366f1) ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Supabase](https://img.shields.io/badge/database-Supabase-3ecf8e) ![OpenRouter](https://img.shields.io/badge/AI-OpenRouter-purple) [![Release CI](https://github.com/yigit32111/nexus/actions/workflows/alpha-ci.yml/badge.svg)](https://github.com/yigit32111/nexus/actions)
+![Version](https://img.shields.io/badge/version-6.0.0-6366f1) ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Supabase](https://img.shields.io/badge/database-Supabase-3ecf8e) ![OpenRouter](https://img.shields.io/badge/AI-OpenRouter-purple) [![Release CI](https://github.com/yigit32111/nexus/actions/workflows/alpha-ci.yml/badge.svg)](https://github.com/yigit32111/nexus/actions)
 
 NEXUS, Türkçe sohbet, kaynaklı araştırma, kişisel hafıza, belge üretimi ve sesli konuşmayı aynı hesapta birleştiren AI çalışma alanıdır.
 
 **[NEXUS'u aç](https://nexus-ifn5.onrender.com/)** · [Değişiklikler ve testler](https://github.com/yigit32111/nexus/actions) · [Üyelik ve bütçe](docs/billing.md)
+
+## 6.0 — Unified Intelligence
+
+Road to 6.0 development checkpoints (not separately deployed releases): [5.5](https://github.com/yigit32111/nexus/tree/milestone/5.5), [5.6](https://github.com/yigit32111/nexus/tree/milestone/5.6), [5.7](https://github.com/yigit32111/nexus/tree/milestone/5.7), [5.8](https://github.com/yigit32111/nexus/tree/milestone/5.8), [5.9](https://github.com/yigit32111/nexus/tree/milestone/5.9).
+
+| Checkpoint | Changes |
+| --- | --- |
+| 5.5 Performance & Reliability | Planner catalog/health timings, restore original attempt timings on failed retry, stream final metrics before persistent health I/O, preserve original response when retry cannot run. |
+| 5.6 Research Intelligence | Explicit/fresh research intent cannot be vetoed by a planner; relevant passage coverage and better duplicate evidence across search passes. |
+| 5.7 Memory & Knowledge | Preserve source filenames in local retrieval, deduplicate repeated history content within project boundaries, reject invalid embeddings. |
+| 5.8 Advanced Workspace | Cancel comparison/agent requests, refuse incomplete output, explicit artifact format limits, public Canvas sharing confirmation. |
+| 5.9 Production Reliability | Bounded JSON body read time, request cancellation, declared length validation. |
+| 6.0 Unified Intelligence | Integrate changes, synchronize version labels and run final release gates. |
+
+No new dependencies, model providers, paid inference permissions, database migrations or quota exemptions. Timings and evidence coverage are diagnostic, not proof of speed or factual accuracy. External embedding and payment integrations still require configuration and real-provider testing.
 
 ## 5.4 — Intelligence & Answer Quality
 
@@ -110,6 +125,7 @@ GitHub Actions birim testleri, derleme, bağımlılık denetimi, anonim üretim 
 
 ## Sürüm geçmişi
 
+- **6.0.0** — Road to 6.0 integrated milestones 5.5–5.9; performance, research, knowledge, workspace and request reliability.
 - **5.4.0** — aşama bazlı gecikme ölçümü, planlayıcı güvenilirliği, sınırlı eğitim hızlı yolu ve kaynak ilgisi.
 - **5.3.0** — PR #58–59: AI planlayıcı 2.0, güvenli eşdeğer önbellek, kalıcı vektör altyapısı ve performans iyileştirmeleri.
 - **5.1.2 ve sonraki ara geliştirmeler** — Auto, Memory 4.0, Smart Context, kredi motoru, araştırma, çalışma alanı ve model analitiği.

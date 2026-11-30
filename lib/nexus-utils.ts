@@ -51,7 +51,7 @@ export function fileToDataUrl(file: File): Promise<string> {
 }
 
 export function safeMessageList(value: unknown): Message[] {
-  if (!Array.isArray(value)) return [{ ...INTRO_MESSAGE, id: uid() }];
+  if (!Array.isArray(value)) return [{ ...INTRO_MESSAGE, id: "intro" }];
   const parsed = value
     .filter(
       (m: any) =>
@@ -78,7 +78,7 @@ export function safeMessageList(value: unknown): Message[] {
           }))
         : [],
     }));
-  return parsed.length ? parsed : [{ ...INTRO_MESSAGE, id: uid() }];
+  return parsed.length ? parsed : [{ ...INTRO_MESSAGE, id: "intro" }];
 }
 
 export function extractThinkingTags(

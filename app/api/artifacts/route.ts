@@ -1,3 +1,4 @@
+import {artifactLimitError} from "../../../lib/workspace/cards";
 import {readJsonLimited} from "../../../lib/core/request-guard";
 import {NextRequest,NextResponse} from "next/server";
 import {createClient} from "../../../utils/supabase/server";
@@ -11,6 +12,8 @@ export async function POST(req:NextRequest){
     if(!parsedBody.ok)return NextResponse.json({error:parsedBody.error},{status:parsedBody.status});
     const body=parsedBody.value;const text: string=typeof body?.text==="string"?body.text:""; const format: string=typeof body?.format==="string"?body.format:"";
   if(!text.trim()||text.length>24000||!["pdf","docx","xlsx","pptx","zip","csv","md","txt"].includes(format))return NextResponse.json({error:"Geçersiz içerik veya biçim."},{status:400});
+  const limitError=artifactLimitError(text,format);
+  if(limitError)return NextResponse.json({error:limitError},{status:400});
   if(!await reserveRequest(user.id,"chat",0))return NextResponse.json({error:"Günlük kota doldu."},{status:429});
   let bytes:Uint8Array;let mime="application/octet-stream";
   const lines=text.split("\n").slice(0,500);

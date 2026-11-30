@@ -90,15 +90,17 @@ export function parseChart(raw:string):{title:string;bars:Bar[]}|null {
 export function recallChats(rows:unknown,query:string,currentId:string,projectId:string|null){
  if(!Array.isArray(rows))return "";
  const q=memoryTerms(query);if(!q.length)return "";
- const candidates:{text:string;score:number}[]=[];
+ const candidates:{text:string;score:number;content:string}[]=[];
  for(const row of rows.slice(0,12)){
   if(!row||typeof row.id!=="string"||row.id===currentId||(row.project_id??null)!==projectId||!Array.isArray(row.messages))continue;
   for(const m of row.messages.slice(-24)){
    if(!m||m.role!=="user"||typeof m.content!=="string")continue;
    const content=m.content.slice(0,4000).replace(/\s+/g," ").trim();
    const score=memoryScore(q,content);
-   if(score>0)candidates.push({text:String(row.title||"Sohbet").slice(0,100)+": "+content.slice(0,500),score});
+   if(score>0)candidates.push({text:String(row.title||"Sohbet").slice(0,100)+": "+content.slice(0,500),score,content});
   }
  }
- return Array.from(new Set(candidates.sort((a,b)=>b.score-a.score).map(x=>x.text))).slice(0,4).join("\n").slice(0,2200);
+ const unique=new Map<string,string>();
+ for(const hit of candidates.sort((a,b)=>b.score-a.score)){if(!unique.has(hit.content))unique.set(hit.content,hit.text);if(unique.size>=4)break;}
+ return [...unique.values()].join("\n").slice(0,2200);
 }

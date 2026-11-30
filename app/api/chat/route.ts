@@ -140,7 +140,7 @@ export async function POST(req: NextRequest) {
       plannerMode="fallback";
       plannerFailure="routing";
       try{
-        const route=await timed("plannerRouting",()=>routeModel({base:process.env.AI_BASE_URL||"https://openrouter.ai/api/v1",key,requested:"auto",defaultId:"",query:"Kısa sınıflandırma ve JSON",images:0,inputTokens:Buffer.byteLength(latestUserQuery)+1600,maxCompletionTokens:384,web:false,freeOnly:true,purpose:"planner"}));
+        const route=await timed("plannerRouting",()=>routeModel({base:process.env.AI_BASE_URL||"https://openrouter.ai/api/v1",key,requested:"auto",defaultId:"",query:"Kısa sınıflandırma ve JSON",images:0,inputTokens:Buffer.byteLength(latestUserQuery)+1600,maxCompletionTokens:384,web:false,freeOnly:true,purpose:"planner",onTiming:(stage,ms)=>addStage(stage,ms)}));
         plannerFailure="quota";
         if(!req.signal.aborted&&await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0))){
           plannerModel=route.model.id;
@@ -474,9 +474,11 @@ export async function POST(req: NextRequest) {
       if(alternative){
         const firstAttemptStarted=attemptStarted;
         const firstEffectiveModel=effectiveModel;
+        const firstProviderStarted=providerStarted;
+        const firstProviderHeaders=stageMs.providerHeaders;
         attemptStarted=Date.now();
         const retry=await complete(alternative,true).catch(()=>null);
-        if(!retry){effectiveModel=firstEffectiveModel;attemptStarted=firstAttemptStarted;}
+        if(!retry){effectiveModel=firstEffectiveModel;attemptStarted=firstAttemptStarted;providerStarted=firstProviderStarted;stageMs.providerHeaders=firstProviderHeaders;}
         if(retry&&!retry.ok&&canRetryFreeModel(retry.status)&&!req.signal.aborted)await observeModelHealth(alternative.model.id,false,Date.now()-attemptStarted);
         if(retry){await response.body?.cancel().catch(()=>{});response=retry;}
       }
@@ -575,7 +577,8 @@ export async function POST(req: NextRequest) {
           } finally {
             stageMs.providerBody=Math.max(0,Date.now()-providerStarted);
             const costAnomaly=checkUnexpectedCost(providerUsage);
-            if(!req.signal.aborted&&(finishReason==="stop"||finishReason==="length"||finishReason==="error"||!receivedDone))await observeModelHealth(effectiveModel,Boolean(fullReply.trim())&&!costAnomaly&&(finishReason==="stop"||finishReason==="length"),(firstTokenMs===undefined?Date.now()-attemptStarted:Math.max(0,requestStarted+firstTokenMs-attemptStarted)));
+            const recordHealth=!req.signal.aborted&&(finishReason==="stop"||finishReason==="length"||finishReason==="error"||!receivedDone);
+            const observedLatency=firstTokenMs===undefined?stageMs.providerBody:Math.max(0,requestStarted+firstTokenMs-providerStarted);
             if(!costAnomaly&&responseCacheKey&&effectiveModel===first.model.id&&!req.signal.aborted&&finishReason==="stop")privateResponseCache.put(responseCacheKey,fullReply);
             const completionTokensEst = estimateTokens(fullReply);
             const notice=(costAnomaly?costWarning:undefined)||completionNotice(finishReason)||(!finishReason&&!receivedDone?"Model bağlantısı yanıt tamamlanmadan kapandı.":undefined);
@@ -594,6 +597,8 @@ export async function POST(req: NextRequest) {
             );
             controller.enqueue(encoder.encode("data: [DONE]\n\n"));
             } catch { /* client disconnected */ }
+            // Emit final metrics before bounded telemetry I/O; still await persistence before closing.
+            if(recordHealth)await observeModelHealth(effectiveModel,Boolean(fullReply.trim())&&!costAnomaly&&(finishReason==="stop"||finishReason==="length"),observedLatency);
             await writeUsageLog({
               user_id: user.id,
               model: effectiveModel,

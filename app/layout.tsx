@@ -3,10 +3,10 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "NEXUS AI 5.4",
+  title: "NEXUS AI 6.0",
   description: "Your private AI workspace with Gems, Canvas and Real-Time Streaming",
-  applicationName: "NEXUS AI 5.4",
-  appleWebApp: { capable: true, title: "NEXUS 5.4", statusBarStyle: "black-translucent" },
+  applicationName: "NEXUS AI 6.0",
+  appleWebApp: { capable: true, title: "NEXUS 6.0", statusBarStyle: "black-translucent" },
   manifest: "/manifest.webmanifest",
   icons: { icon: "/icon.svg" },
 };

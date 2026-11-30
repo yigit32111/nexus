@@ -69,7 +69,7 @@ export function MessageList({
 }: MessageListProps) {
   const visibleMessages =
     activeChat?.messages.filter(
-      (m, i) => !(i === 0 && m.role === "assistant" && m.content === INTRO_MESSAGE.content)
+      (m, i) => !(i === 0 && m.role === "assistant" && (m.id === "intro" || m.content === INTRO_MESSAGE.content))
     ) || [];
 
   return (

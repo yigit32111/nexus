@@ -129,6 +129,7 @@ export function CanvasPanel({
 
   async function handleShare() {
     if (sharing) return;
+    if (!window.confirm("Canvas içeriği bağlantıyı bilen herkes tarafından görüntülenebilir. Herkese açık paylaşım oluşturulsun mu?")) return;
     setSharing(true);
     try {
       const res = await fetch("/api/share", {
@@ -143,9 +144,13 @@ export function CanvasPanel({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Paylaşım oluşturulamadı.");
-      await navigator.clipboard.writeText(data.url);
       onChange({ ...doc, shareId: data.shareId });
-      onNotify(`Herkese açık bağlantı kopyalandı: ${data.url}`);
+      try {
+        await navigator.clipboard.writeText(data.url);
+        onNotify(`Herkese açık bağlantı kopyalandı: ${data.url}`);
+      } catch {
+        onNotify(`Paylaşım oluşturuldu; bağlantı kopyalanamadı: ${data.url}`);
+      }
     } catch (err: any) {
       onNotify(err?.message || "Paylaşım linki oluşturulamadı.");
     } finally {
