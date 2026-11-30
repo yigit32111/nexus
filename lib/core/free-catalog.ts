@@ -1,3 +1,4 @@
+import {supportsTextChat} from "./chat-capability.ts";
 import {parsePrice,type CatalogModel} from "./model-policy.ts";
 export const OPENROUTER_BASE="https://openrouter.ai/api/v1";
 export function validProviderBase(value:unknown):boolean{
@@ -12,7 +13,7 @@ export function parseFreeCatalog(payload:unknown,now=Date.now(),includeZeroPrice
  const seen=new Set<string>();
  for(const m of payload.data.slice(0,10000)){
   if(!record(m)||typeof m.id!=="string"||m.id.length>180||(!includeZeroPriced&&!m.id.endsWith(":free"))||m.id.startsWith("openrouter/")||m.active===false||seen.has(m.id)||! /^[a-z0-9._-]+\/[a-z0-9._-]+(?::[a-z0-9._-]+)?$/i.test(m.id))continue;
-  if(!record(m.architecture)||!strings(m.architecture.input_modalities).includes("text")||!strings(m.architecture.output_modalities).includes("text"))continue;
+  if(!record(m.architecture)||!supportsTextChat(m.id,m.architecture))continue;
   if(!record(m.pricing)||parsePrice(m.pricing.prompt)!==0||parsePrice(m.pricing.completion)!==0)continue;
   // Fail closed for nonzero or unknown additional pricing fields (including tools/reasoning).
   if(Object.values(m.pricing).some(v=>parsePrice(v)!==0))continue;
