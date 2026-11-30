@@ -99,7 +99,7 @@ try {
   await page.goto(base + "/");
   try {
     await page.locator(".nexus-splash img").waitFor({state:"visible"});
-    await page.getByText("6.3.0",{exact:true}).waitFor();
+    await page.getByText("6.3.1",{exact:true}).waitFor();
     assert.equal(await page.locator(".nexus-splash img").getAttribute("src"),"/icon.svg");
     console.log("OK branded loading state");
   } finally { releaseStatus(); }
