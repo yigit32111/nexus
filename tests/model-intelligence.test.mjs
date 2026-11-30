@@ -12,7 +12,9 @@ test("strict decision parser rejects invalid and extra keys",()=>{
  for(const bad of ["not json",JSON.stringify({...decision,model:"paid"}),JSON.stringify({...decision,thinking:"unlimited"}),JSON.stringify({...decision,cache:"true"}),JSON.stringify({...decision,research:"visit URL"})])assert.equal(parseModelDecision(bad),null);
 });
 test("model decisions can override heuristic intent in both directions",()=>{
- assert.equal(applyModelDecision(make("Biyolojideki sıra dışı yeni araştırma konusu"),decision,{},false).expandResearch,true);
+ const unusual=make("Kopenhag belediyesindeki yeni uygulamalar hakkında bilgi ver");
+ assert.equal(unusual.expandResearch,false);
+ assert.equal(applyModelDecision(unusual,decision,{},false).expandResearch,true);
  const off=applyModelDecision(make("Bugünkü teknoloji haberleri neler?"),{...decision,research:"none",thinking:"fast"},{},false);
  assert.equal(off.expandResearch,false);assert.equal(off.avoidAutomaticWeb,true);assert.equal(off.thinking,"fast");
 });
