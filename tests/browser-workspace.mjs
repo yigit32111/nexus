@@ -186,15 +186,16 @@ try {
   if(await webToggle.getAttribute("aria-pressed")!=="true")await webToggle.click();
   await page.locator(".composer-box textarea").fill("NASA hakkında araştır");
   await page.getByTitle("Gönder",{exact:true}).click();
-  await page.getByText("Araştırma yanıtı [1]",{exact:true}).waitFor();
+  await page.getByText("Araştırma yanıtı",{exact:true}).waitFor();
   const sourceLink=page.getByRole("link",{name:/NASA örnek kaynağı/});
   const sourcePanel=page.locator(".web-source-panel").last();
   const sourceSummary=sourcePanel.locator("summary");
-  const answer=page.getByText("Araştırma yanıtı [1]",{exact:true});
+  const answer=page.getByText("Araştırma yanıtı",{exact:true});
   await sourceSummary.waitFor();
   assert.equal(await sourcePanel.getAttribute("open"),null);
   assert.equal(await sourcePanel.locator("a").first().isVisible(),false);
   assert.equal(await answer.isVisible(),true);
+  assert.equal(await page.getByText("Araştırma yanıtı [1]",{exact:true}).count(),0);
   const answerBounds=await answer.boundingBox(), sourceBounds=await sourceSummary.boundingBox();
   assert.ok(answerBounds && sourceBounds && answerBounds.y+answerBounds.height<=sourceBounds.y+1);
   for(const width of [1280,320]){
