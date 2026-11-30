@@ -7,8 +7,8 @@ import {freeEmbeddingAvailable} from "./semantic-retrieval";
 import {EMBEDDING_MODEL as MODEL,EMBEDDING_DIMENSIONS,parsePersistentEmbeddings} from "./embedding-compat";
 import {OPENROUTER_BASE} from "./free-catalog";
 import {boundedText} from "./chat-web-research";
+import {filterVectorHits} from "./vector-filter";
 type Doc={id:string;fileName:string;content:string};
-type Hit={doc_id:string;content_hash:string;similarity:number};
 const hash=(s:string)=>createHash("sha256").update(s).digest("hex");
 const vector=(v:number[])=>JSON.stringify(v);
 export async function persistentKnowledge(args:{userId:string;gemId:string;query:string;docs:Doc[];signal:AbortSignal;reserve:()=>Promise<boolean>;metrics:KnowledgeMetrics}){
@@ -77,11 +77,10 @@ export async function persistentKnowledge(args:{userId:string;gemId:string;query
   const {data,error}=await measure("vectorQueryMs",()=>admin.rpc("nexus_match_gem_vectors_v3",{p_user:userId,p_gem:gemId,p_query:vector(q[0]),p_limit:12}).abortSignal(signal));
   if(error||!Array.isArray(data))return finish(args.signal.aborted?"aborted":deadline.aborted?"timeout":"vector_query");
   // Only passages present in the authenticated read, with matching content version.
-  const allowed=new Map(scope.map(d=>[d.id,d]));
-  const matches=(data as Hit[]).flatMap(h=>{
-   const d=allowed.get(h.doc_id);
-   if(!d||d.hash!==h.content_hash||!Number.isFinite(h.similarity)||h.similarity<0.45||h.similarity>1.00001)return [];
-   metrics.bestSimilarity=Math.max(metrics.bestSimilarity??0,Math.min(1,h.similarity));
+  const {accepted,diagnostics}=filterVectorHits(data,scope);
+  Object.assign(metrics,diagnostics);
+  const matches=accepted.flatMap(({doc:d,similarity})=>{
+   metrics.bestSimilarity=Math.max(metrics.bestSimilarity??0,similarity);
    const best=rankKnowledge(query,[d],1)[0];
    return [{fileName:d.fileName,content:best?.content??d.content.slice(0,1500)}];
   });

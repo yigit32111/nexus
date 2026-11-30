@@ -17,6 +17,16 @@ export function KnowledgeStats({metrics:m}:{metrics:KnowledgeMetrics}){
   {m.selectedVectors!==undefined&&<div>Yanıta katkı sağlayan vektör eşleşmesi: {m.selectedVectors}</div>}
   {m.indexedBefore!==undefined&&<div>Önceden indekslenmiş güncel parça: {m.indexedBefore}</div>}
   {m.indexWritten!==undefined&&<div>Yeni/güncellenen indeks kaydı: {m.indexWritten}</div>}
+  {m.rpcRows!==undefined&&<div style={{marginTop:6}}>
+   <strong>Semantic Retrieval Diagnostics</strong>
+   <div>Ham RPC sonucu: {m.rpcRows}</div>
+   {m.rawBestSimilarity!==undefined&&<div>Filtre öncesi en yüksek benzerlik: {m.rawBestSimilarity.toFixed(4)}</div>}
+   {m.vectorThreshold!==undefined&&<div>Kabul eşiği: {m.vectorThreshold.toFixed(3)}</div>}
+   {m.rejectedScope!==undefined&&<div>Kapsam dışı elenen: {m.rejectedScope}</div>}
+   {m.rejectedVersion!==undefined&&<div>İçerik sürümü uyuşmayan: {m.rejectedVersion}</div>}
+   {m.rejectedInvalid!==undefined&&<div>Geçersiz sonuç: {m.rejectedInvalid}</div>}
+   {m.rejectedLowScore!==undefined&&<div>Düşük benzerlik nedeniyle elenen: {m.rejectedLowScore}</div>}
+  </div>}
   {m.bestSimilarity!==undefined&&<div>En yüksek kosinüs benzerliği: {m.bestSimilarity.toFixed(3)} <small>(doğruluk oranı değildir)</small></div>}
   {m.queryEmbeddingDimensions!==undefined&&<div>Sorgu embedding boyutu: {m.queryEmbeddingDimensions}</div>}
   {m.documentEmbeddingDimensions!==undefined&&<div>Belge embedding boyutu: {m.documentEmbeddingDimensions}</div>}
