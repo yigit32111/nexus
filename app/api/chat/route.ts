@@ -12,14 +12,15 @@ import { discoverUefaSquad } from "../../../lib/core/uefa-squad";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "../../../utils/supabase/server";
 import { writeUsageLog } from "../../../utils/supabase/admin";
-import {privateResponseCache,responseCacheEligible,cachedChatResponse} from "../../../lib/core/private-response-cache";
+import {privateResponseCache,privatePlannerCache,responseCacheEligible,cachedChatResponse} from "../../../lib/core/private-response-cache";
 import {rankKnowledge} from "../../../lib/core/knowledge-ranker";
-import {semanticKnowledge} from "../../../lib/core/semantic-retrieval";
+import {persistentKnowledge} from "../../../lib/core/persistent-knowledge";
+import {definitionIntent,equivalentPayload} from "../../../lib/core/cache-equivalence";
 import {nativeResearch} from "../../../lib/core/native-research";
 import {observeModelHealth} from "../../../lib/core/persistent-model-health";
 import {isLocalAnswerRefinement} from "../../../lib/core/answer-refinement";
 import {automaticIntelligence,shouldCompressEvidence} from "../../../lib/core/automatic-intelligence";
-import {requestModelDecision,applyModelDecision,plannerInstruction} from "../../../lib/core/model-intelligence";
+import {requestModelDecision,applyModelDecision,plannerInstruction,parseModelDecision} from "../../../lib/core/model-intelligence";
 import {compressEvidence,followupQuery,mergeEvidence,searchEvidenceCache} from "../../../lib/core/research-intelligence";
 import { responseMetrics, unexpectedFreeCost } from "../../../lib/core/response-metrics";
 import { estimateTokens } from "../../../lib/nexus-utils";
@@ -145,8 +146,12 @@ export async function POST(req: NextRequest) {
     let intelligence=fallback;
     const key = process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY;
     if (!key) return fail("Yapay zekâ sağlayıcısı sunucuda yapılandırılmamış.", 503);
-    let plannerMode:"model"|"fallback"|"skipped"="skipped",plannerMs=0,plannerModel:string|undefined;
-    if(fallback.plannerAllowed&&!refinement&&!scope.attachments&&!req.signal.aborted){
+    let plannerMode:"model"|"fallback"|"skipped"|"cached"="skipped",plannerMs=0,plannerModel:string|undefined;
+    const definition=definitionIntent(latestUserQuery);
+    const plannerCacheKey=definition&&fallback.exactCache&&!refinement&&!scope.attachments&&!scope.comparison&&!scope.live&&preferences.memoryMode==="off"&&!preferences.systemPrompt&&!preferences.gemId&&!preferences.gemInstruction&&!body.projectId&&!preferences.webSearch&&!preferences.skipResponseCache&&messages.filter(m=>m.role==="user").length===1&&lastUserIndex===messages.length-1?privatePlannerCache.key(user.id,JSON.stringify([definition,preferences.thinkingMode,preferences.webAccess])):undefined;
+    const cachedDecision=plannerCacheKey?parseModelDecision(privatePlannerCache.get(plannerCacheKey)):null;
+    if(cachedDecision){intelligence=applyModelDecision(fallback,cachedDecision,preferences,scope.attachments);plannerMode="cached";}
+    if(!cachedDecision&&fallback.plannerAllowed&&!refinement&&!scope.attachments&&!req.signal.aborted){
       plannerMode="fallback";
       try{
         const route=await routeModel({base:process.env.AI_BASE_URL||"https://openrouter.ai/api/v1",key,requested:"auto",defaultId:"",query:"Kısa sınıflandırma ve JSON",images:0,inputTokens:Buffer.byteLength(latestUserQuery)+1600,maxCompletionTokens:384,web:false,freeOnly:true});
@@ -158,7 +163,7 @@ export async function POST(req: NextRequest) {
           if(cost!==undefined&&cost>0)noteUnexpectedFreeCost(route.model.id);
           if(result.status===429)noteFreeRateLimit(route.model.id);
           if(result.usage)await writeUsageLog({user_id:user.id,model:route.model.id,provider:"OPENROUTER",feature:"planner",prompt_tokens:Number.isSafeInteger(result.usage.prompt_tokens)&&result.usage.prompt_tokens>=0?result.usage.prompt_tokens:estimateTokens(latestUserQuery+plannerInstruction),completion_tokens:Number.isSafeInteger(result.usage.completion_tokens)&&result.usage.completion_tokens>=0?result.usage.completion_tokens:384,cost_microusd:cost});
-          if(result.decision&&!req.signal.aborted){intelligence=applyModelDecision(fallback,result.decision,preferences,scope.attachments);plannerMode="model";}
+          if(result.decision&&!req.signal.aborted){intelligence=applyModelDecision(fallback,result.decision,preferences,scope.attachments);plannerMode="model";if(plannerCacheKey&&result.decision.cache&&result.decision.research==="none")privatePlannerCache.put(plannerCacheKey,JSON.stringify(result.decision));}
         }
       }catch{/* Keep deterministic fallback when planner or reservation is unavailable. */}
     }
@@ -228,16 +233,14 @@ export async function POST(req: NextRequest) {
     if (gemId) {
       const { data: docRows } = await supabase
         .from("nexus_gem_docs")
-        .select("file_name, content")
+        .select("id, file_name, content")
         .eq("user_id", user.id)
         .eq("gem_id", gemId)
         .limit(120);
 
       if (Array.isArray(docRows) && docRows.length > 0) {
-        const chunks=docRows.map(row=>({fileName:String(row.file_name),content:String(row.content)}));
-        const semanticEnabled=process.env.NEXUS_SEMANTIC_EMBEDDINGS==="true";
-        const reserved=semanticEnabled && await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0)).catch(()=>false);
-        const ranked=reserved?await semanticKnowledge(latestUserQuery,chunks,key,req.signal):rankKnowledge(latestUserQuery,chunks);
+        const chunks=docRows.map(row=>({id:String(row.id),fileName:String(row.file_name),content:String(row.content)}));
+        const ranked=preferences.semanticEmbeddings===true?await persistentKnowledge({userId:user.id,gemId,query:latestUserQuery,docs:chunks,signal:req.signal,reserve:()=>ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0)}):rankKnowledge(latestUserQuery,chunks);
 
         ragSources = ranked.map((r) => ({
           fileName: r.fileName,
@@ -405,7 +408,7 @@ export async function POST(req: NextRequest) {
         }
       }
       // Native fallback only for an already privacy-checked public query, never chat history or strict date windows.
-      if(!webSources.length&&researchPasses<2&&!research.newsWindow&&!req.signal.aborted&&process.env.NEXUS_NATIVE_SEARCH_KEY&&process.env.NEXUS_NATIVE_SEARCH_MODEL
+      if(!webSources.length&&intelligence.publicShort&&!gemId&&!projectId&&!systemPrompt&&!gemInstruction&&researchPasses<2&&!research.newsWindow&&!req.signal.aborted&&process.env.NEXUS_NATIVE_SEARCH_KEY&&process.env.NEXUS_NATIVE_SEARCH_MODEL
         &&await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0)).catch(()=>false)){
         researchPasses++;
         webSources=await nativeResearch(research.query,req.signal);
@@ -518,7 +521,7 @@ export async function POST(req: NextRequest) {
     }
 
     const cacheEligible=responseCacheEligible({optIn:!refinement&&intelligence.exactCache&&preferences.skipResponseCache!==true,paid:paidChoice,research:Boolean(research),attachments:attachments.length>0,project:Boolean(projectId),gem:Boolean(gemId||gemInstruction),live:isLiveVoice,comparison,memoryOff:memoryMode==="off",singleQuestion:body.messages.filter((m:any)=>m?.role==="user").length===1,customPrompt:Boolean(systemPrompt)});
-    const responseCacheKey=cacheEligible?privateResponseCache.key(user.id,JSON.stringify([first.model.id,textOnly,temperature,first.maxCompletionTokens])):undefined;
+    const responseCacheKey=cacheEligible?privateResponseCache.key(user.id,JSON.stringify([first.model.id,equivalentPayload(textOnly,latestUserQuery),temperature,first.maxCompletionTokens])):undefined;
     if(responseCacheKey){
       const hit=privateResponseCache.get(responseCacheKey);
       if(hit!==undefined){
