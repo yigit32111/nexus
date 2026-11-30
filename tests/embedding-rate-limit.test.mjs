@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {EmbeddingRateGate,readEmbeddingLimit,embeddingRouting} from "../lib/core/embedding-rate-limit.ts";
 import {runLiveVectorBenchmark} from "../lib/core/live-vector-benchmark.ts";
 import {EMBEDDING_MODEL} from "../lib/core/embedding-compat.ts";
+import {boundedText} from "../lib/core/chat-web-research.ts";
 test("429 respects Retry-After and sanitized known reason",async()=>{
  const now=1700000000000;
  const make=(metadata,headers={})=>Response.json({error:{message:"private upstream data",metadata}},{status:429,headers});
@@ -35,4 +36,11 @@ test("a 429 immediately stops benchmark and subsequent calls consume no provider
  assert.equal(second.reason,"rate_limit");assert.equal(second.attempts,0);assert.equal(second.phase,"catalog");assert.ok(second.retryAfter>0&&second.retryAfter<=3600);
  assert.equal(calls,2);assert.equal(reserves,1);
  assert.ok(!JSON.stringify(first).includes("private provider response"));
+});
+
+test("error-body reading is opt-in and stays bounded",async()=>{
+ assert.equal(await boundedText(new Response("private",{status:429}),100),"");
+ assert.equal(await boundedText(new Response("limited",{status:429}),100,true),"limited");
+ const oversize=Response.json({error:{metadata:{limit_source:"openrouter_free_tier_per_day"},message:"x".repeat(17000)}},{status:429});
+ assert.deepEqual(await readEmbeddingLimit(oversize),{limitSource:"unknown",retryAfter:60});
 });
