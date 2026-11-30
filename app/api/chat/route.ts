@@ -235,7 +235,7 @@ export async function POST(req: NextRequest) {
     const recallEnabled=preferences.memoryMode==="hybrid"&&preferences.historyRecall===true;
     const loadHistory=async()=>{
       if(!recallEnabled)return null;
-      let q=supabase.from("nexus_chats").select("id,title,messages,project_id").eq("user_id",user.id).eq("archived",false).order("updated_at",{ascending:false}).limit(12);
+      let q=supabase.from("nexus_chats").select("id,title,messages,project_id").eq("user_id",user!.id).eq("archived",false).order("updated_at",{ascending:false}).limit(12);
       q=projectId?q.eq("project_id",projectId):q.is("project_id",null);
       if(chatId)q=q.neq("id",chatId);
       return q;
@@ -253,7 +253,7 @@ export async function POST(req: NextRequest) {
 
       if (Array.isArray(docRows) && docRows.length > 0) {
         const chunks=docRows.map(row=>({id:String(row.id),fileName:String(row.file_name),content:String(row.content)}));
-        const ranked=preferences.semanticEmbeddings===true?await persistentKnowledge({userId:user.id,gemId,query:latestUserQuery,docs:chunks,signal:req.signal,reserve:()=>ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0)}):rankKnowledge(latestUserQuery,chunks);
+        const ranked=preferences.semanticEmbeddings===true?await persistentKnowledge({userId:user.id,gemId,query:latestUserQuery,docs:chunks,signal:req.signal,reserve:()=>ownerChat?reserveOwnerChat(user!.id,null,0):reserveRequest(user!.id,"chat",0)}):rankKnowledge(latestUserQuery,chunks);
 
         ragSources = ranked.map((r) => ({
           fileName: r.fileName,
