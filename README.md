@@ -1,10 +1,24 @@
-# NEXUS AI 6.2
+# NEXUS AI 6.3
 
-![Version](https://img.shields.io/badge/version-6.2.1-6366f1) ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Supabase](https://img.shields.io/badge/database-Supabase-3ecf8e) ![OpenRouter](https://img.shields.io/badge/AI-OpenRouter-purple) [![Release CI](https://github.com/yigit32111/nexus/actions/workflows/alpha-ci.yml/badge.svg)](https://github.com/yigit32111/nexus/actions)
+![Version](https://img.shields.io/badge/version-6.3.0-6366f1) ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Supabase](https://img.shields.io/badge/database-Supabase-3ecf8e) ![OpenRouter](https://img.shields.io/badge/AI-OpenRouter-purple) [![Release CI](https://github.com/yigit32111/nexus/actions/workflows/alpha-ci.yml/badge.svg)](https://github.com/yigit32111/nexus/actions)
 
 NEXUS, Türkçe sohbet, kaynaklı araştırma, kişisel hafıza, belge üretimi ve sesli konuşmayı aynı hesapta birleştiren AI çalışma alanıdır.
 
 **[NEXUS'u aç](https://nexus-ifn5.onrender.com/)** · [Değişiklikler ve testler](https://github.com/yigit32111/nexus/actions) · [Üyelik ve bütçe](docs/billing.md)
+
+## 6.3 — Developer Access Engine
+
+The separate protected MCP resource `https://nexus-ifn5.onrender.com/api/developer-mcp` is disabled by default. The existing public MCP endpoint remains synthetic/read-only. The protected endpoint supports only two fixed tools: grant status and the fictional live embedding benchmark; no terminal, user data, arbitrary SQL, payment or deployment actions. An existing OAuth 2.1 provider must implement discovery, PKCE and authenticated RFC 7662 introspection; configure a dedicated resource/audience matching the protected URL, scope `nexus:diagnostics`, a pinned OAuth client and a dedicated owner subject. Do not issue or share Supabase service credentials or use ordinary Supabase login tokens for this resource. Configure these server-only Render variables through the dashboard (never commit secrets):
+
+- NEXUS_DEV_OAUTH_ISSUER
+- NEXUS_DEV_OAUTH_INTROSPECTION_URL (same HTTPS origin)
+- NEXUS_DEV_OAUTH_INTROSPECTION_ID
+- NEXUS_DEV_OAUTH_INTROSPECTION_SECRET
+- NEXUS_DEV_OAUTH_CLIENT_ID
+- NEXUS_DEV_OAUTH_SUBJECT
+- NEXUS_DEVELOPER_MCP_ENABLED=true (only after the provider is configured and tested)
+
+Introspection must return active, issuer, exclusive audience, client_id, sub, scope and exp; maximum remaining lifetime one hour. No OAuth authorization server is implemented here; provider setup and actual client authorization still need to be completed. Use a separate provider/resource, not existing Supabase user access tokens. Admin Center → Developer Access Engine grants a 15-minute window, revocable for subsequent provider reservations. A durable database lease limits concurrent starts and enforces a 60-second cooldown; an already dispatched request cannot be undone. [SQL setup](supabase/setup/developer-access-v1.sql). Fixed zero-cost checks and quota reservations remain mandatory.
 
 ## 6.2.1 — Benchmark recovery
 
@@ -156,6 +170,7 @@ GitHub Actions birim testleri, derleme, bağımlılık denetimi, anonim üretim 
 
 ## Sürüm geçmişi
 
+- **6.3.0** — Ayrı OAuth kaynak sunucusu, süreli ve iptal edilebilir test yetkisi.
 - **6.2.1** — Sağlayıcı hata teşhisi, kontrollü tekli embedding kurtarma ve sayaç.
 - **6.2.0** — Sınırlı MCP tanı araçları ve site sahibine özel gerçek embedding benchmark.
 - **6.1.3** — Pasaj bazlı V4 kalıcı vektörler ve çok katmanlı eşleşme kuralları.
