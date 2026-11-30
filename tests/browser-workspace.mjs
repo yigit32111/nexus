@@ -243,7 +243,7 @@ try {
       {type:"content",text:"İstanbul "},
       {type:"content",text:"akış testi başarılı."},
       {type:"web_sources",sources:[{title:"Akış kaynak örneği",url:"https://example.com/test"}]},
-      {type:"usage",usage:{model:"fixture/flash:free",promptTokens:22,completionTokens:8,estimated:false,costMicrousd:0,stageMs:{research:450,providerFirstContent:800}}}
+      {type:"usage",usage:{model:"fixture/flash:free",promptTokens:22,completionTokens:8,estimated:false,costMicrousd:0,stageMs:{research:450,providerFirstContent:800},knowledge:{mode:"hybrid",vectorStatus:"used",scanned:4,selected:2,lexicalMatches:2,vectorMatches:1,selectedVectors:1,indexedBefore:3,indexWritten:1,bestSimilarity:0.87,lexicalMs:4,embeddingMs:320,vectorQueryMs:85}}}
     ];
     return route.fulfill({contentType:"text/event-stream; charset=utf-8",body:frames.map(f=>"data: "+JSON.stringify(f)+"\r\n\r\n").join("")+"data: [DONE]"});
   });
@@ -257,6 +257,11 @@ try {
   await streamRow.getByText("fixture/flash:free",{exact:true}).waitFor();
   await metricsPanel.getByText("Web araştırması (kota dahil): 0.450 sn",{exact:true}).waitFor();
   await metricsPanel.getByText("Sağlayıcı ilk görünür metin: 0.800 sn",{exact:true}).waitFor();
+  await metricsPanel.getByText("Knowledge Engine 4.0",{exact:true}).waitFor();
+  await metricsPanel.getByText("Arama modu: Hybrid (kelime + vektör)",{exact:true}).waitFor();
+  await metricsPanel.getByText("Vektör motoru: Yanıtta kullanıldı",{exact:true}).waitFor();
+  await metricsPanel.getByText("Embedding: 320 ms",{exact:true}).waitFor();
+  await metricsPanel.getByText("Önceden indekslenmiş güncel parça: 3",{exact:true}).waitFor();
   const streamSources=streamRow.locator("details").filter({has:page.locator("summary",{hasText:"Web kaynakları"})});
   await streamSources.locator("summary").click();
   assert.equal(await streamRow.getByRole("link",{name:/Akış kaynak örneği/}).getAttribute("href"),"https://example.com/test");
