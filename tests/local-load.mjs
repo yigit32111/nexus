@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import {performance} from "node:perf_hooks";
 const base="http://127.0.0.1:3001";
 const scenarios=[
- ...["/login","/manifest.webmanifest","/icon.svg"].map(path=>({path,method:"GET",allowed:[200]})),
- ...["/","/workspace","/admin"].map(path=>({path,method:"GET",allowed:[302,303,307,308,401,404]})),
+ ...["/","/login","/manifest.webmanifest","/icon.svg"].map(path=>({path,method:"GET",allowed:[200]})),
+ ...["/workspace","/admin"].map(path=>({path,method:"GET",allowed:[302,303,307,308,401,404]})),
  ...["/api/chat","/api/artifacts","/api/research","/api/share","/api/gems/docs"].map(path=>({path,method:"POST",allowed:[401]})),
  {path:"/api/image",method:"POST",allowed:[410]},
   ...["/api/status","/api/models"].map(path=>({path,method:"GET",allowed:[401]})),
@@ -17,7 +17,8 @@ const start=performance.now();
 await Promise.all(Array.from({length:8},async()=>{while(next<jobs.length){
  const job=jobs[next++],t=performance.now();
  const res=await fetch(base+job.path,{method:job.method,redirect:"manual",signal:AbortSignal.timeout(10000),...(job.method==="POST"?{headers:{"Content-Type":"application/json"},body:JSON.stringify(job.body||{})}:{})});
- await res.arrayBuffer();assert.ok(job.allowed.includes(res.status),job.path+" "+res.status);
+ assert.ok(job.allowed.includes(res.status),job.path+" "+res.status);
+ if(job.path==="/")assert.match(await res.text(),/Fikirlerinden fazlasını/,"Concurrent root must serve public landing");else await res.arrayBuffer();
  durations.push(performance.now()-t);
 }}));
 durations.sort((a,b)=>a-b);
