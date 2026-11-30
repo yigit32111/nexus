@@ -441,7 +441,7 @@ export function SettingsModal({
                 </div>
 
                 {[
-                  ["Uygulama sürümü", "NEXUS AI 6.4"],
+                  ["Uygulama sürümü", "NEXUS AI 6.5"],
                   ["Hesap oturumu", "Aktif"],
                   ["Hafıza kayıtları", String(prefs.memoryItems.length)],
                   ["Özel Gem sayısı", String(prefs.gems.length)],

@@ -1024,6 +1024,7 @@ export default function Home() {
 
           <div className="project-tools">
             <button type="button" onClick={()=>router.push("/workspace")}><PanelsTopLeft size={16}/> Çalışma alanı</button>
+            <button type="button" onClick={()=>router.push("/dashboard")}><PanelsTopLeft size={16}/> Kontrol paneli</button>
             {projects.length > 0 && <select aria-label="Sohbet proje filtresi" value={projectFilter} onChange={e=>setProjectFilter(e.target.value)}><option value="">Tüm sohbetler</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>}
             {projects.length > 0 && activeChat&&<select aria-label="Aktif sohbetin projesi" disabled={busy} value={activeChat.projectId||""} onChange={e=>{const projectId=e.target.value;updateChat(activeChat.id,c=>({...c,projectId:projectId||undefined,updatedAt:Date.now()}))}}><option value="">Projeye bağla</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>}
           </div>
@@ -1169,7 +1170,7 @@ export default function Home() {
           email={email}
           importRef={importRef}
           onExportAll={() => {
-            const backup = { app: "NEXUS AI", version: "6.4.0", accountId: userId, chats, prefs };
+            const backup = { app: "NEXUS AI", version: "6.5.0", accountId: userId, chats, prefs };
             const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
             const url = URL.createObjectURL(blob);
             const a = document.createElement("a");

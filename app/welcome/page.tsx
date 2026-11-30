@@ -21,11 +21,11 @@ export default function Welcome(){
  return <main className={s.landing}>
   <header className={s.nav}>
    <Link className={s.brand} href="/welcome"><NexusLogo size={32} decorative/><span>NEXUS <b>AI</b></span></Link>
-   <nav aria-label="Ana menü" className={s.links}><a href="#ozellikler">Özellikler</a><a href="#demo">Çalışma alanı</a><Link href="/plans">Planlar</Link></nav>
+   <nav aria-label="Ana menü" className={s.links}><a href="#ozellikler">Özellikler</a><a href="#demo">Çalışma alanı</a><Link href="/plans">Planlar</Link><Link href="/dashboard">Kontrol paneli</Link></nav>
    <Link href="/login" className={s.navCta}>Giriş yap <ArrowUpRight size={15}/></Link>
   </header>
   <section className={s.hero}>
-   <span className={s.eyebrow}><span/> NEXUS AI 6.4</span>
+   <span className={s.eyebrow}><span/> NEXUS AI 6.5</span>
    <h1>Fikirlerinden fazlasını<br className={s.desktopBreak}/> <span>ortaya çıkar.</span></h1>
    <p>Yapay zekâ sohbeti, kaynaklı araştırma ve kişisel çalışma alanı. Düşün, öğren ve üret — tek bir yerde.</p>
    <div className={s.actions}><Link href="/login" className={s.primary}>NEXUS&apos;u kullanmaya başla <ArrowRight size={20}/></Link><a href="#demo" className={s.secondary}>Çalışma alanını keşfet</a></div>

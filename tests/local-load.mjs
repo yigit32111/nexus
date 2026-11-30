@@ -3,7 +3,7 @@ import {performance} from "node:perf_hooks";
 const base="http://127.0.0.1:3001";
 const scenarios=[
  ...["/","/login","/manifest.webmanifest","/icon.svg"].map(path=>({path,method:"GET",allowed:[200]})),
- ...["/workspace","/admin"].map(path=>({path,method:"GET",allowed:[302,303,307,308,401,404]})),
+ ...["/workspace","/admin","/dashboard"].map(path=>({path,method:"GET",allowed:[302,303,307,308,401,404]})),
  ...["/api/chat","/api/artifacts","/api/research","/api/share","/api/gems/docs"].map(path=>({path,method:"POST",allowed:[401]})),
  {path:"/api/image",method:"POST",allowed:[410]},
   ...["/api/status","/api/models"].map(path=>({path,method:"GET",allowed:[401]})),

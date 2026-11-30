@@ -1,10 +1,14 @@
-# NEXUS AI 6.4
+# NEXUS AI 6.5
 
-![Version](https://img.shields.io/badge/version-6.4.0-6366f1) ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Supabase](https://img.shields.io/badge/database-Supabase-3ecf8e) ![OpenRouter](https://img.shields.io/badge/AI-OpenRouter-purple) [![Release CI](https://github.com/yigit32111/nexus/actions/workflows/alpha-ci.yml/badge.svg)](https://github.com/yigit32111/nexus/actions)
+![Version](https://img.shields.io/badge/version-6.5.0-6366f1) ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Supabase](https://img.shields.io/badge/database-Supabase-3ecf8e) ![OpenRouter](https://img.shields.io/badge/AI-OpenRouter-purple) [![Release CI](https://github.com/yigit32111/nexus/actions/workflows/alpha-ci.yml/badge.svg)](https://github.com/yigit32111/nexus/actions)
 
 NEXUS, Türkçe sohbet, kaynaklı araştırma, kişisel hafıza, belge üretimi ve sesli konuşmayı aynı hesapta birleştiren AI çalışma alanıdır.
 
 **[NEXUS'u aç](https://nexus-ifn5.onrender.com/)** · [Değişiklikler ve testler](https://github.com/yigit32111/nexus/actions) · [Üyelik ve bütçe](docs/billing.md)
+
+## 6.5.0 — Personal Control Panel
+
+Authenticated `/dashboard` provides account usage, activity records, model filters, usage charts, analytics and credit balance where configured. Records are bounded to the newest 1,000 from the past 30 days; incomplete data and unknown costs are marked. Usage records are not all requests or a billing ledger. API key issuance, BYOK, organizations, project tenancy, saved prompts, payment execution and agent management remain future work. Existing workspace and Gems remain available. No new schema or paid permissions.
 
 ## 6.4.0 — Scoped Developer Admin (preview)
 

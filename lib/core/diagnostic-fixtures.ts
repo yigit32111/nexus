@@ -2,7 +2,7 @@ import {EMBEDDING_MODEL,EMBEDDING_DIMENSIONS,parsePersistentEmbeddings} from "./
 import {passageScope,rankPassageHits} from "./passage-retrieval.ts";
 import {cosine} from "./semantic-retrieval.ts";
 
-export const DIAGNOSTIC_VERSION="6.4.0";
+export const DIAGNOSTIC_VERSION="6.5.0";
 /** Fixed, fictional examples. Never read user documents or accept externally supplied test prompts. */
 export const diagnosticDocs=[
  {id:"budget",fileName:"budget-fixture.txt",content:"LUMEN şirketinin yıllık araştırma bütçesi 17 milyon TL'dir."},
