@@ -36,4 +36,5 @@ export class EmbeddingRateGate{
   if(until>=this.until){this.until=until;this.source=limit.limitSource;}
  }
 }
-export const sharedEmbeddingRateGate=new EmbeddingRateGate();
+const runtime=globalThis as typeof globalThis&{__nexusEmbeddingRateGateV1?:EmbeddingRateGate};
+export const sharedEmbeddingRateGate=runtime.__nexusEmbeddingRateGateV1??=new EmbeddingRateGate();
