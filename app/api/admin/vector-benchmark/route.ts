@@ -18,12 +18,17 @@ export async function POST(req:Request){
  if(body.action==="clear_public_report"&&Object.keys(body).length===1){clearBenchmark();return reply({ok:true});}
  if(body.action!=="run_fixed_benchmark"||typeof body.publish!=="boolean"||Object.keys(body).length!==2)return reply({error:"invalid_request"},400);
  if(process.env.NEXUS_SEMANTIC_EMBEDDINGS!=="true"||!process.env.NEXUS_EMBEDDING_KEY)return reply({error:"disabled"},503);
- if(running||Date.now()-lastRun<60000)return reply({error:"rate_limit"},429);
+ const retryAfter=Math.max(1,Math.ceil((60000-(Date.now()-lastRun))/1000));
+ if(running||Date.now()-lastRun<60000)return Response.json({error:"rate_limit",retryAfter:running?Math.max(5,retryAfter):retryAfter},{status:429,headers:{...headers,"Retry-After":String(running?Math.max(5,retryAfter):retryAfter)}});
  running=true;lastRun=Date.now();
  try{
   clearBenchmark();const epoch=publicationEpoch();
   const result=await runLiveVectorBenchmark({key:process.env.NEXUS_EMBEDDING_KEY,signal:req.signal,reserve:()=>reserveRequest(user.id,"chat",0)});
-  if(!result.ok)return reply({error:result.reason},502);
+  if(!result.ok){
+   const diagnostic={error:result.reason,phase:result.phase,httpStatus:result.httpStatus,attempts:result.attempts};
+   console.warn("NEXUS VECTOR BENCHMARK",JSON.stringify(diagnostic));
+   return reply(diagnostic,502);
+  }
   const published=body.publish&&publishBenchmark(result.report,epoch);
   return reply({report:result.report,published});
  }finally{running=false;}
