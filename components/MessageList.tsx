@@ -308,6 +308,7 @@ export function MessageList({
                           {message.metrics.searchMode&&<div>Web araması: {message.metrics.searchMode==="manual"?"Kullanıcı tarafından etkinleştirildi":"Sistem tarafından seçildi"}</div>}
                           {message.metrics.costAnomaly&&<div role="alert">Ücretsiz model beklenmedik ücret bildirdi. Geçici olarak devre dışı bırakıldı.</div>}
                           {message.metrics.sourceCacheHit&&<div>Kaynaklar kısa süreli önbellekten alındı</div>}
+                          {message.metrics.historySavedBytes!==undefined&&message.metrics.historySavedBytes>0&&<div>Sohbet bağlamı: {message.metrics.historySavedBytes.toLocaleString("tr-TR")} bayt azaltıldı</div>}
                           {message.metrics.compressedChars!==undefined&&message.metrics.compressedChars>0&&<div>Kaynak bağlamı: {message.metrics.compressedChars.toLocaleString("tr-TR")} karakter azaltıldı</div>}
                           {message.metrics.cacheHit&&<div>Önbellekten tekrar kullanıldı · yeni yanıt modeli çağrısı yok</div>}
                           <div>{message.metrics.estimated?"Tahmini tokenler":"Sağlayıcı tokenleri"}: {message.metrics.promptTokens.toLocaleString("tr-TR")} giriş · {message.metrics.completionTokens.toLocaleString("tr-TR")} çıkış</div>
