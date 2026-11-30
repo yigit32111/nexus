@@ -1,3 +1,4 @@
+import {readSseData} from "../../../lib/core/sse-data";
 import {contextBudget} from "../../../lib/core/context-budget";
 import {prepareChatAttachments,MAX_ATTACHMENTS,MAX_TEXT_LENGTH,type Attachment} from "../../../lib/core/chat-attachments";
 import {resolveChatPreferences,buildChatSystem} from "../../../lib/core/chat-system-prompt";
@@ -488,12 +489,9 @@ export async function POST(req: NextRequest) {
 
     if (wantStream && response.body) {
       const encoder = new TextEncoder();
-      const decoder = new TextDecoder();
 
       const stream = new ReadableStream({
         async start(controller) {
-          const reader = response.body!.getReader();
-          let buffer = "";
           let fullReply = "";
           let providerUsage:any;
           let finishReason:unknown;
@@ -513,18 +511,7 @@ export async function POST(req: NextRequest) {
           }
 
           try {
-            while (true) {
-              const { done, value } = await reader.read();
-              if (done) break;
-
-              buffer += decoder.decode(value, { stream: true });
-              const lines = buffer.split("\n");
-              buffer = lines.pop() || "";
-
-              for (const rawLine of lines) {
-                const line = rawLine.trim();
-                if (!line || !line.startsWith("data:")) continue;
-                const dataStr = line.slice(5).trim();
+            for await (const dataStr of readSseData(response.body!)) {
                 if (dataStr === "[DONE]") {receivedDone=true;continue;}
 
                 try {
@@ -559,10 +546,11 @@ export async function POST(req: NextRequest) {
                     );
                   }
                 } catch {
-                  /* ignore partial frame */
+                  /* ignore malformed frame */
                 }
-              }
             }
+          } catch {
+            finishReason="error";
           } finally {
             const costAnomaly=checkUnexpectedCost(providerUsage);
             if(!req.signal.aborted&&(finishReason==="stop"||finishReason==="length"||finishReason==="error"||!receivedDone))await observeModelHealth(effectiveModel,Boolean(fullReply.trim())&&!costAnomaly&&(finishReason==="stop"||finishReason==="length"),(firstTokenMs===undefined?Date.now()-attemptStarted:Math.max(0,requestStarted+firstTokenMs-attemptStarted)));
@@ -584,7 +572,6 @@ export async function POST(req: NextRequest) {
             );
             controller.enqueue(encoder.encode("data: [DONE]\n\n"));
             } catch { /* client disconnected */ }
-            await reader.cancel().catch(()=>{});
             await writeUsageLog({
               user_id: user.id,
               model: effectiveModel,
