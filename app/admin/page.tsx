@@ -1,6 +1,7 @@
 import Link from "next/link";
 import {notFound} from "next/navigation";
 import {configured} from "../../lib/billing/server";
+import {DeveloperAccess} from "../../components/DeveloperAccess";
 import {DeveloperDiagnostics} from "../../components/DeveloperDiagnostics";
 import {getCoreAdmin,isCoreOwnerId} from "../../lib/core/permissions";
 import {createAdminClient} from "../../utils/supabase/admin";
@@ -54,7 +55,7 @@ export default async function AdminPage(){
         </div>
         <div className="n51-card"><h3>Üyelik ve ödeme</h3><p>Ödeme ortamı · {configured()?process.env.NEXUS_BILLING_MODE:"Kapalı"}</p><Link href="/plans">Planlar ve kullanım limitleri</Link></div>
       </section>
-      {isCoreOwnerId(admin.id)&&<DeveloperDiagnostics/>}
+      {isCoreOwnerId(admin.id)&&<><DeveloperDiagnostics/><DeveloperAccess/></>}
     </div>
   </main>;
 }
