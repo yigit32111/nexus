@@ -36,8 +36,11 @@ begin
  if p_owner is null or p_user is null or p_owner=p_user or p_days is null or p_days not in (7,30) or p_amount is null or p_amount not in (500000,1000000,2000000) then return false; end if;
  perform 1 from public.nexus_core_limits where id=true for update;
  if not found then return false; end if;
- if not exists(select 1 from auth.users where id=p_user and deleted_at is null) or exists(select 1 from public.nexus_gift_pro where user_id=p_user and revoked_at is null and expires_at>now()) then return false; end if;
- insert into public.nexus_gift_pro(user_id,granted_by,expires_at,allowance) values(p_user,p_owner,now()+make_interval(days=>p_days),p_amount);
+ if exists(select 1 from public.nexus_gift_pro where user_id=p_user and revoked_at is null and expires_at>now()) then return false; end if;
+ begin
+  insert into public.nexus_gift_pro(user_id,granted_by,expires_at,allowance) values(p_user,p_owner,now()+make_interval(days=>p_days),p_amount);
+ exception when foreign_key_violation then return false;
+ end;
  return true;
 end $$;
 create function public.nexus_gift_pro_revoke(p_owner uuid,p_user uuid) returns boolean language plpgsql set search_path='' as $$
