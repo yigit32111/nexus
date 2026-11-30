@@ -60,8 +60,31 @@ test("live benchmark uses fixed bounded batches, verifies zero cost and reserves
 test("live benchmark fails closed on quota or nonzero cost",async()=>{
  const denied=mockProvider();
  const a=await runLiveVectorBenchmark({key:"fixture",signal:new AbortController().signal,reserve:async()=>false,fetcher:denied.fetcher});
- assert.deepEqual(a,{ok:false,reason:"quota"});assert.equal(denied.calls.length,1);
+ assert.deepEqual(a,{ok:false,reason:"quota",phase:"query",attempts:0});assert.equal(denied.calls.length,1);
  const paid=mockProvider(0.1);
  const b=await runLiveVectorBenchmark({key:"fixture",signal:new AbortController().signal,reserve:async()=>true,fetcher:paid.fetcher});
- assert.deepEqual(b,{ok:false,reason:"embedding_cost"});assert.equal(paid.calls.length,2);
+ assert.deepEqual(b,{ok:false,reason:"embedding_cost",phase:"query",attempts:1});assert.equal(paid.calls.length,2);
+});
+
+test("explicit batch format rejection recovers with bounded separately reserved singleton calls",async()=>{
+ const mock=mockProvider();let reserves=0,calls=0;
+ const fetcher=async(url,init)=>{
+  if(url.endsWith("/models"))return mock.fetcher(url,init);
+  calls++;
+  const b=JSON.parse(init.body);
+  if(b.input.length>1)return new Response("rejected",{status:400});
+  const text=b.input[0];
+  const i=b.input_type==="search_query"?(text.includes("LUMEN")||text.includes("Bilimsel")?0:text.includes("Fotovoltaik")?1:text.includes("Ödünç")?3:text.includes("Jüpiter")?4:5):(text.includes("LUMEN")?0:text.includes("Güneş")?1:text.includes("Ankara")?2:3);
+  return Response.json({model:EMBEDDING_MODEL,usage:{cost:0},data:[{index:0,embedding:vec(i)}]});
+ };
+ const result=await runLiveVectorBenchmark({key:"fixture",signal:new AbortController().signal,reserve:async()=>{reserves++;return true},fetcher});
+ assert.equal(result.ok,true);assert.equal(result.report.passed,6);assert.equal(result.report.singletonFallback,true);assert.equal(result.report.embeddingCalls,12);assert.equal(calls,12);assert.equal(reserves,12);
+});
+test("provider status and stage are retained; auth, rate limit and server failures never retry",async()=>{
+ for(const status of [401,402,403,404,429,500,502,503]){
+  const mock=mockProvider();let calls=0;
+  const result=await runLiveVectorBenchmark({key:"fixture",signal:new AbortController().signal,reserve:async()=>true,fetcher:async(url,init)=>{if(url.endsWith("/models"))return mock.fetcher(url,init);calls++;return new Response("secret error details",{status});}});
+  assert.deepEqual(result,{ok:false,reason:"provider_http",phase:"query",attempts:1,httpStatus:status});
+  assert.equal(calls,1);assert.ok(!JSON.stringify(result).includes("secret error details"));
+ }
 });
