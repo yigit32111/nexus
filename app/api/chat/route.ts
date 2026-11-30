@@ -135,7 +135,7 @@ export async function POST(req: NextRequest) {
     const preferences =
       body.preferences && typeof body.preferences === "object" ? body.preferences : {};
     const intelligence=automaticIntelligence(latestUserQuery,preferences,{attachments:attachments.length>0,comparison:body.comparison===true,live:preferences.liveVoice===true});
-    const canResearch=intelligence.webAllowed&&(intelligence.forceWeb||(!attachments.length&&body.comparison!==true&&preferences.liveVoice!==true&&(!intelligence.enabled||intelligence.publicShort)));
+    const canResearch=intelligence.webAllowed&&(intelligence.forceWeb||(!attachments.length&&body.comparison!==true&&preferences.liveVoice!==true&&(!intelligence.enabled||(intelligence.publicShort&&!intelligence.avoidAutomaticWeb))));
     const research=canResearch?integratedResearchRequest(messages.slice(0,lastUserIndex+1),intelligence.forceWeb||intelligence.expandResearch):null;
     // A system-selected research request keeps automatic date/source rules.
     if(research&&intelligence.expandResearch&&!intelligence.forceWeb)research.manual=false;
