@@ -20,7 +20,7 @@ import {compressEvidence,followupQuery,mergeEvidence,searchEvidenceCache} from "
 import { responseMetrics, unexpectedFreeCost } from "../../../lib/core/response-metrics";
 import { estimateTokens } from "../../../lib/nexus-utils";
 import { canRetryFreeModel, thinkingProfile, retryAfterSeconds, completionTokenLimit, providerRateScope, completionNotice } from "../../../lib/core/chat-profiles";
-import { routeModel, getFreeCatalog, noteFreeRateLimit, noteUnexpectedFreeCost } from "../../../lib/core/model-router";
+import { routeModel, getFreeCatalog, noteFreeRateLimit, noteUnexpectedFreeCost, modelHealth } from "../../../lib/core/model-router";
 import {balance,billingAvailability} from "../../../lib/billing/server";
 import {isCoreAdminId} from "../../../lib/core/permissions";
 import {createAdminClient} from "../../../utils/supabase/admin";
@@ -136,7 +136,7 @@ export async function POST(req: NextRequest) {
     const preferences =
       body.preferences && typeof body.preferences === "object" ? body.preferences : {};
     const refinement=isLocalAnswerRefinement(messages.slice(0,lastUserIndex+1));
-    const intelligence=automaticIntelligence(latestUserQuery,preferences,{attachments:attachments.length>0,comparison:body.comparison===true,live:preferences.liveVoice===true});
+    const intelligence=automaticIntelligence(latestUserQuery,{...preferences,intelligenceMode:"auto",multiStepResearch:false,compressWebContext:false,searchCache:false,responseCache:false},{attachments:attachments.length>0,comparison:body.comparison===true,live:preferences.liveVoice===true});
     const canResearch=!refinement&&intelligence.webAllowed&&(intelligence.forceWeb||(!attachments.length&&body.comparison!==true&&preferences.liveVoice!==true&&(!intelligence.enabled||(intelligence.publicShort&&!intelligence.avoidAutomaticWeb))));
     const research=canResearch?integratedResearchRequest(messages.slice(0,lastUserIndex+1),intelligence.forceWeb||intelligence.expandResearch):null;
     // A system-selected research request keeps automatic date/source rules.
@@ -383,7 +383,7 @@ export async function POST(req: NextRequest) {
       if(!webSources.length&&research.newsWindow&&!research.manual) return localChatResponse("İstenen tarih aralığında yayın tarihi doğrulanabilen haber bulamadım. Eski haberleri güncel diye sunmayacağım. Daha geniş bir tarih aralığıyla tekrar deneyebilirsin.",body.stream!==false);
       if(!webSources.length) return localChatResponse("Web aramasında soruyu destekleyen kullanılabilir kaynak bulamadım. Güncel bilgiyi doğrulamadan kesin bir yanıt vermeyeceğim. Daha belirgin bir konu veya tarih ile tekrar dene.",body.stream!==false);
       const evidenceChars=webSources.reduce((sum,s)=>sum+(s.excerpt?.length||0),0);
-      if(shouldCompressEvidence(evidenceChars,webSources.length,intelligence.enabled,preferences.compressWebContext===true,intelligence.thinking==="deep")){
+      if(shouldCompressEvidence(evidenceChars,webSources.length,intelligence.enabled,false,intelligence.thinking==="deep")){
         webSources=compressEvidence(webSources,research.query);
         compressedChars=Math.max(0,evidenceChars-webSources.reduce((sum,s)=>sum+(s.excerpt?.length||0),0));
       }
@@ -495,12 +495,16 @@ export async function POST(req: NextRequest) {
         return cachedChatResponse(hit,first.model.id,wantStream,Date.now()-requestStarted);
       }
     }
+    let attemptStarted=Date.now();
     let response = await complete(first);
+    if(response&&!response.ok&&canRetryFreeModel(response.status)&&!req.signal.aborted)modelHealth.observe(first.model.id,false,Date.now()-attemptStarted);
     // Retry only an eligible zero-priced Auto model, before any response is streamed.
     if(response && !response.ok && !paidChoice && automatic && !comparison && !req.signal.aborted && canRetryFreeModel(response.status)){
       const alternative=await routeModel({...routing,exclude:first.model.id}).catch(()=>null);
       if(alternative){
+        attemptStarted=Date.now();
         const retry=await complete(alternative,true).catch(()=>null);
+        if(retry&&!retry.ok&&canRetryFreeModel(retry.status)&&!req.signal.aborted)modelHealth.observe(alternative.model.id,false,Date.now()-attemptStarted);
         if(retry){await response.body?.cancel().catch(()=>{});response=retry;}
       }
     }
@@ -614,6 +618,7 @@ export async function POST(req: NextRequest) {
             }
           } finally {
             const costAnomaly=checkUnexpectedCost(providerUsage);
+            if(!req.signal.aborted&&(finishReason==="stop"||finishReason==="length"||finishReason==="error"||!receivedDone))modelHealth.observe(effectiveModel,Boolean(fullReply.trim())&&!costAnomaly&&(finishReason==="stop"||finishReason==="length"),(firstTokenMs===undefined?Date.now()-attemptStarted:Math.max(0,requestStarted+firstTokenMs-attemptStarted)));
             if(!costAnomaly&&responseCacheKey&&effectiveModel===first.model.id&&!req.signal.aborted&&finishReason==="stop")privateResponseCache.put(responseCacheKey,fullReply);
             const completionTokensEst = estimateTokens(fullReply);
             const notice=(costAnomaly?costWarning:undefined)||completionNotice(finishReason)||(!finishReason&&!receivedDone?"Model bağlantısı yanıt tamamlanmadan kapandı.":undefined);
@@ -666,6 +671,7 @@ export async function POST(req: NextRequest) {
     const costAnomaly=checkUnexpectedCost(payload?.usage);
     const choice = payload?.choices?.[0];
     const reply = String(choice?.message?.content || "").trim();
+    if(!req.signal.aborted)modelHealth.observe(effectiveModel,Boolean(reply)&&!costAnomaly&&(choice?.finish_reason==="stop"||choice?.finish_reason==="length"),Date.now()-attemptStarted);
     if(!costAnomaly&&responseCacheKey&&effectiveModel===first.model.id&&!req.signal.aborted&&choice?.finish_reason==="stop")privateResponseCache.put(responseCacheKey,reply);
     await writeUsageLog({
       user_id: user.id,
