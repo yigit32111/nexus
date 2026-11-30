@@ -224,6 +224,34 @@ try {
   assert.equal(await webToggle.getAttribute("aria-pressed"),"false");
   console.log("OK integrated web toggle and source links");
 
+  // Serve real NEXUS SSE wire frames rather than a JSON-only completion fixture.
+  await page.unroute(base+"/api/chat");
+  await page.route(base+"/api/chat",route=>{
+    const request=route.request().postDataJSON();
+    assert.equal(request.stream,true);
+    const frames=[
+      {type:"reasoning",text:"Örnek düşünme"},
+      {type:"content",text:"İstanbul "},
+      {type:"content",text:"akış testi başarılı."},
+      {type:"web_sources",sources:[{title:"Akış kaynak örneği",url:"https://example.com/test"}]},
+      {type:"usage",usage:{model:"fixture/flash:free",promptTokens:22,completionTokens:8,estimated:false,costMicrousd:0}}
+    ];
+    return route.fulfill({contentType:"text/event-stream; charset=utf-8",body:frames.map(f=>"data: "+JSON.stringify(f)+"\r\n\r\n").join("")+"data: [DONE]"});
+  });
+  await page.locator(".composer-box textarea").fill("Akış denetimi");
+  await page.getByTitle("Gönder",{exact:true}).click();
+  await page.getByText("İstanbul akış testi başarılı.",{exact:true}).waitFor();
+  const streamRow=page.locator(".message-row.assistant").last();
+  const metricsPanel=streamRow.locator("details").filter({has:page.locator("summary",{hasText:"Yanıt istatistikleri"})});
+  await metricsPanel.locator("summary").click();
+  await streamRow.getByText("Sağlayıcı tokenleri: 22 giriş · 8 çıkış",{exact:true}).waitFor();
+  await streamRow.getByText("fixture/flash:free",{exact:true}).waitFor();
+  const streamSources=streamRow.locator("details").filter({has:page.locator("summary",{hasText:"Web kaynakları"})});
+  await streamSources.locator("summary").click();
+  assert.equal(await streamRow.getByRole("link",{name:/Akış kaynak örneği/}).getAttribute("href"),"https://example.com/test");
+  console.log("OK browser SSE completion, UTF-8 content, sources and usage metrics");
+
+
   console.log("OK deleting the last visible chat opens a fresh conversation");
   await page.getByTitle("Ayarlar",{exact:true}).click();
   const settings = page.getByRole("dialog", {name:"Ayarlar"});
