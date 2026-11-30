@@ -229,7 +229,6 @@ export function MessageList({
                   <>
                     <div className="message-heading">
                       <b>{activeGem ? activeGem.name : "NEXUS"}</b>
-                      {message.modelId && <small title="Sunucunun yönlendirdiği model" style={{overflowWrap:"anywhere"}}>{message.modelId}</small>}
                       <time>
                         {new Date(message.createdAt).toLocaleTimeString("tr-TR", {
                           hour: "2-digit",
@@ -301,6 +300,7 @@ export function MessageList({
                       <details className="web-source-panel">
                         <summary><BarChart3 size={13}/><span>Yanıt istatistikleri</span><ChevronDown size={13}/></summary>
                         <div style={{padding:"8px 12px",fontSize:12,lineHeight:1.8,overflowWrap:"anywhere"}}>
+                          {message.modelId && <div>Yanıt modeli: <span title="Sunucunun yönlendirdiği model">{message.modelId}</span></div>}
                           {message.metrics.plannerFailure&&<div>Yedek karar nedeni: {({ineligible:"Uygun olmayan istek",timeout:"Zaman aşımı",aborted:"İptal",network:"Ağ hatası",rate_limit:"Sağlayıcı limiti",provider_error:"Sağlayıcı hatası",invalid_response:"Geçersiz yanıt",model_mismatch:"Model uyuşmazlığı",unexpected_cost:"Beklenmedik maliyet",incomplete:"Eksik çıktı",invalid_decision:"Geçersiz karar JSON",quota:"Kota",routing:"Model seçimi"} as Record<string,string>)[message.metrics.plannerFailure]||"Bilinmeyen hata"}</div>}
                           {message.metrics.plannerMode&&<div>Karar motoru: {message.metrics.plannerMode==="model"?"AI planlayıcı":message.metrics.plannerMode==="fallback"?"Yedek karar motoru":message.metrics.plannerMode==="cached"?"Önbellekteki AI kararı":"Doğrudan işlem"}{message.metrics.plannerModel?" · "+message.metrics.plannerModel:""}{message.metrics.plannerMs!==undefined&&message.metrics.plannerMs>0?" · "+message.metrics.plannerMs+" ms":""}</div>}
                           {message.metrics.thinkingMode&&<div>Yanıt profili: {message.metrics.thinkingMode==="deep"?"Derin analiz":message.metrics.thinkingMode==="fast"?"Hızlı":"Dengeli"}</div>}

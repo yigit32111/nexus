@@ -38,6 +38,7 @@ import { Sidebar } from "../components/Sidebar";
 import { TopBar } from "../components/TopBar";
 import { MessageList } from "../components/MessageList";
 import {createStreamBatcher} from "../lib/core/stream-batcher";
+import {readSseData} from "../lib/core/sse-data";
 import { Composer } from "../components/Composer";
 import { CanvasPanel } from "../components/CanvasPanel";
 import { GemModal } from "../components/GemModal";
@@ -693,22 +694,7 @@ export default function Home() {
       }
       const contentType = res.headers.get("content-type") || "";
       if (contentType.includes("text/event-stream") && res.body) {
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let sseBuffer = "";
-
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-
-          sseBuffer += decoder.decode(value, { stream: true });
-          const lines = sseBuffer.split("\n");
-          sseBuffer = lines.pop() || "";
-
-          for (const rawLine of lines) {
-            const line = rawLine.trim();
-            if (!line.startsWith("data:")) continue;
-            const payloadStr = line.slice(5).trim();
+        for await (const payloadStr of readSseData(res.body)) {
             if (payloadStr === "[DONE]") continue;
 
             try {
@@ -719,9 +705,9 @@ export default function Home() {
                 receivedWebSources = sanitizeWebSources(evt.sources);
               } else if(evt.type==="completion_notice" && typeof evt.text==="string") {
                 setNotice(evt.text.slice(0,300));
-              } else if (evt.type === "reasoning" && evt.text) {
+              } else if (evt.type === "reasoning" && typeof evt.text==="string") {
                 accumulatedReasoning += evt.text;
-              } else if (evt.type === "content" && evt.text) {
+              } else if (evt.type === "content" && typeof evt.text==="string") {
                 accumulatedContent += evt.text;
               } else if (evt.type === "usage" && evt.usage) {
                 metrics = sanitizeMetrics(evt.usage);
@@ -735,9 +721,8 @@ export default function Home() {
 
               batcher.push();
             } catch {
-              /* ignore */
+              /* ignore malformed data frame */
             }
-          }
         }
       }
 
