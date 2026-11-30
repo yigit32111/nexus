@@ -1169,7 +1169,7 @@ export default function Home() {
           email={email}
           importRef={importRef}
           onExportAll={() => {
-            const backup = { app: "NEXUS AI", version: "6.3.0", accountId: userId, chats, prefs };
+            const backup = { app: "NEXUS AI", version: "6.3.1", accountId: userId, chats, prefs };
             const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
             const url = URL.createObjectURL(blob);
             const a = document.createElement("a");

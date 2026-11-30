@@ -13,7 +13,7 @@ export function NexusSplash() {
         <h1>Hoş geldin.</h1>
         <p>Çalışma alanın hazırlanıyor…</p>
         <div className="nexus-progress" aria-hidden="true"><span/></div>
-        <small className="nexus-splash-version">6.3.0</small>
+        <small className="nexus-splash-version">6.3.1</small>
       </div>
     </main>
   );
