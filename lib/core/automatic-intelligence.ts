@@ -1,3 +1,4 @@
+import {privacyIntentText} from "./answer-refinement.ts";
 /** Deterministic, no extra model call. Preferences remain authoritative for privacy. */
 const norm=(s:string)=>s.toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"");
 const privateTerms=/\b(?:benim|bana ait|bizim|adim|adresim|sifrem|hesabim|arkadasim|annem|babam|ailem|telefonum|api[ _-]?key|password|parola|iban|secret|tc kimlik|ev adresi)\b/u;
@@ -14,7 +15,7 @@ export function automaticIntelligence(query:string,prefs:IntelligencePrefs,scope
  const enabled=prefs.intelligenceMode!=="manual"&&!scope.comparison&&!scope.live;
  const noWeb=/\b(?:arama yapma|arastirma yapma|internete girme|internete bakma|interneti kullanma|web kullanma|web aramasi yapma|internetsiz|interneti kullanmadan|internete bakmadan|internetten arastirmadan|web kullanmadan|do not search|don.t search|do not browse|no web|without browsing|without searching)\b/u.test(q);
  const webAllowed=prefs.webAccess!==false&&!noWeb;
- const privateInput=privateTerms.test(q)||/[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b\d{10,}\b|https?:\/\/|\n|[\x00-\x1f]/iu.test(query);
+ const privateInput=privateTerms.test(privacyIntentText(q))||/[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b\d{10,}\b|https?:\/\/|\n|[\x00-\x1f]/iu.test(query);
  const publicShort=!privateInput&&!scope.attachments&&query.trim().length>=3&&query.trim().length<=250;
  const explicit=external.test(q);
  const productComparison=comparisonIntent.test(q)&&changingProduct.test(q)&&knownPlatform.test(q);

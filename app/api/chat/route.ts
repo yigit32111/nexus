@@ -14,6 +14,7 @@ import { createClient } from "../../../utils/supabase/server";
 import { writeUsageLog } from "../../../utils/supabase/admin";
 import {privateResponseCache,responseCacheEligible,cachedChatResponse} from "../../../lib/core/private-response-cache";
 import {rankKnowledge} from "../../../lib/core/knowledge-ranker";
+import {isLocalAnswerRefinement} from "../../../lib/core/answer-refinement";
 import {automaticIntelligence,shouldCompressEvidence} from "../../../lib/core/automatic-intelligence";
 import {compressEvidence,followupQuery,mergeEvidence,searchEvidenceCache} from "../../../lib/core/research-intelligence";
 import { responseMetrics, unexpectedFreeCost } from "../../../lib/core/response-metrics";
@@ -134,8 +135,9 @@ export async function POST(req: NextRequest) {
     }
     const preferences =
       body.preferences && typeof body.preferences === "object" ? body.preferences : {};
+    const refinement=isLocalAnswerRefinement(messages.slice(0,lastUserIndex+1));
     const intelligence=automaticIntelligence(latestUserQuery,preferences,{attachments:attachments.length>0,comparison:body.comparison===true,live:preferences.liveVoice===true});
-    const canResearch=intelligence.webAllowed&&(intelligence.forceWeb||(!attachments.length&&body.comparison!==true&&preferences.liveVoice!==true&&(!intelligence.enabled||(intelligence.publicShort&&!intelligence.avoidAutomaticWeb))));
+    const canResearch=!refinement&&intelligence.webAllowed&&(intelligence.forceWeb||(!attachments.length&&body.comparison!==true&&preferences.liveVoice!==true&&(!intelligence.enabled||(intelligence.publicShort&&!intelligence.avoidAutomaticWeb))));
     const research=canResearch?integratedResearchRequest(messages.slice(0,lastUserIndex+1),intelligence.forceWeb||intelligence.expandResearch):null;
     // A system-selected research request keeps automatic date/source rules.
     if(research&&intelligence.expandResearch&&!intelligence.forceWeb)research.manual=false;
@@ -350,6 +352,7 @@ export async function POST(req: NextRequest) {
       return anomaly;
     }
     const costWarning="Ücretsiz model beklenmedik ücret bildirdi. Model geçici olarak devre dışı bırakıldı; sağlayıcı kullanım kaydı kontrol edilmeli.";
+    if(refinement)completionSystem+="\nKullanıcı önceki asistan yanıtını düzenlemek istiyor. Önceki yanıtı ve asıl konuyu kullan; istenen biçimde yeniden anlat. Yeni web araştırması yapıldığını iddia etme.";
     if (research) {
       // Search uses existing authenticated quota; paid model usage is still separately reserved.
       if (!(await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0)))) return fail("Günlük araştırma kotası doldu.",429);
@@ -483,7 +486,7 @@ export async function POST(req: NextRequest) {
       }), paidChoice ? AbortSignal.timeout(120000) : signal);
     }
 
-    const cacheEligible=responseCacheEligible({optIn:intelligence.exactCache&&preferences.skipResponseCache!==true,paid:paidChoice,research:Boolean(research),attachments:attachments.length>0,project:Boolean(projectId),gem:Boolean(gemId||gemInstruction),live:isLiveVoice,comparison,memoryOff:memoryMode==="off",singleQuestion:body.messages.filter((m:any)=>m?.role==="user").length===1,customPrompt:Boolean(systemPrompt)});
+    const cacheEligible=responseCacheEligible({optIn:!refinement&&intelligence.exactCache&&preferences.skipResponseCache!==true,paid:paidChoice,research:Boolean(research),attachments:attachments.length>0,project:Boolean(projectId),gem:Boolean(gemId||gemInstruction),live:isLiveVoice,comparison,memoryOff:memoryMode==="off",singleQuestion:body.messages.filter((m:any)=>m?.role==="user").length===1,customPrompt:Boolean(systemPrompt)});
     const responseCacheKey=cacheEligible?privateResponseCache.key(user.id,JSON.stringify([first.model.id,textOnly,temperature,first.maxCompletionTokens])):undefined;
     if(responseCacheKey){
       const hit=privateResponseCache.get(responseCacheKey);

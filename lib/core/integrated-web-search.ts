@@ -1,3 +1,4 @@
+import {isLocalAnswerRefinement,privacyIntentText} from "./answer-refinement.ts";
 import {chatResearchRequest,searchChatWeb,boundedText,type SearchResult,type ResearchTopic} from "./chat-web-research.ts";
 
 import {safeResearchUrl,sanitizeWebSources} from "./web-source.ts";
@@ -15,6 +16,7 @@ const ask=/\?|\b(?:nedir|hangisi|hangileri|kim|kac|ne kadar|nasil|nelerdir|bul|a
 type Turn={role:string;content:unknown};
 export type IntegratedResearch={query:string;topic:ResearchTopic;fresh:boolean;newsWindow?:"day"|"week";manual?:boolean};
 export function integratedResearchRequest(turns:readonly Turn[],forced=false):IntegratedResearch|null {
+ if(isLocalAnswerRefinement(turns))return null;
  const last=turns.at(-1);
  if(last?.role!=="user"||typeof last.content!=="string")return null;
  const raw=last.content.trim(), norm=normalize(raw);
@@ -23,11 +25,11 @@ export function integratedResearchRequest(turns:readonly Turn[],forced=false):In
  const window=newsWindow(raw);
  const fresh=current.test(norm)||Boolean(window);
  if(!forced&&!old&&!explicit&&!(fresh&&ask.test(norm)))return null;
- if(!raw||raw.length>250||sensitive.test(raw)||sensitive.test(norm)||privateQuestion.test(norm))return {query:"",topic:old?.topic||"general",fresh};
+ if(!raw||raw.length>250||sensitive.test(raw)||sensitive.test(norm)||privateQuestion.test(privacyIntentText(norm)))return {query:"",topic:old?.topic||"general",fresh};
  // Legacy follow-up resolver is restricted to prior user messages; recheck privacy.
  const bare=/^(?:(?:webde|internette|internetten|online)\s+)?(?:ara|arastir|bul|dogrula)[.!?\s]*$/u.test(norm);
  const q=forced&&!bare?raw:window?raw:old?.query ?? raw.replace(/^(?:webde|internette|internetten)\s+(?:ara(?:stir)?\s*)?/iu,"").trim();
- if(!q||q.length>250||sensitive.test(q)||sensitive.test(normalize(q))||privateQuestion.test(normalize(q)))return {query:"",topic:old?.topic||"general",fresh};
+ if(!q||q.length>250||sensitive.test(q)||sensitive.test(normalize(q))||privateQuestion.test(privacyIntentText(normalize(q))))return {query:"",topic:old?.topic||"general",fresh};
  return {query:q,topic:window?"news":old?.topic||"general",fresh,...(window?{newsWindow:window}:{}),...(forced?{manual:true}:{})};
 }
 function clean(s:string,n:number){return s.replace(/<[^>]{0,300}>/g," ").replace(/[\u0000-\u001f\u007f]/g," ").replace(/\s+/g," ").trim().slice(0,n);}
@@ -51,7 +53,7 @@ export function prepareWebSources(rows:readonly SearchResult[],fresh:boolean,man
  return sanitizeWebSources(result);
 }
 export async function integratedSearch(request:IntegratedResearch,signal:AbortSignal,fetcher=fetch,key=process.env.BRAVE_SEARCH_API_KEY?.trim(),tavilyKey=process.env.TAVILY_API_KEY?.trim(),tavilyEnabled=process.env.NEXUS_TAVILY_ENABLED==="true"){
- if(!request.query||request.query.length>250||sensitive.test(request.query)||sensitive.test(normalize(request.query))||privateQuestion.test(normalize(request.query)))return [];
+ if(!request.query||request.query.length>250||sensitive.test(request.query)||sensitive.test(normalize(request.query))||privateQuestion.test(privacyIntentText(normalize(request.query))))return [];
  const window=researchWindow(request);
  const base=searchChatWeb(request.query,signal,fetcher,window?"news":request.topic,true);
  const useTavily=Boolean(tavilyEnabled&&tavilyKey);
