@@ -44,5 +44,6 @@ if(new URL(base).hostname!=="nexus-ifn5.onrender.com"){
  assert.equal((await fetch(base+"/.well-known/oauth-protected-resource/api/developer-mcp",{redirect:"manual"})).status,404);
  assert.equal((await fetch(base+"/api/admin/developer-access",{redirect:"manual"})).status,401);
  assert.equal((await fetch(base+"/api/admin/developer-access",{method:"POST",headers:{"Content-Type":"application/json"},body:'{"enabled":true}'})).status,401);
+ assert.equal((await fetch(base+"/.well-known/oauth-authorization-server",{redirect:"manual"})).status,404);
  console.log("OK developer access disabled without OAuth and owner session");
 }
