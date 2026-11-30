@@ -28,7 +28,7 @@ export default function Welcome(){
    <span className={s.eyebrow}><span/> NEXUS AI 6.4</span>
    <h1>Fikirlerinden fazlasını<br className={s.desktopBreak}/> <span>ortaya çıkar.</span></h1>
    <p>Yapay zekâ sohbeti, kaynaklı araştırma ve kişisel çalışma alanı. Düşün, öğren ve üret — tek bir yerde.</p>
-   <div className={s.actions}><Link href="/login" className={s.primary}>NEXUS'u kullanmaya başla <ArrowRight size={20}/></Link><a href="#demo" className={s.secondary}>Çalışma alanını keşfet</a></div>
+   <div className={s.actions}><Link href="/login" className={s.primary}>NEXUS&apos;u kullanmaya başla <ArrowRight size={20}/></Link><a href="#demo" className={s.secondary}>Çalışma alanını keşfet</a></div>
    <p className={s.micro}>Ücretsiz model seçenekleri · Kullanım kotaları geçerlidir</p>
   </section>
   <section id="demo" className={s.demoSection} aria-labelledby="demo-title">
@@ -45,7 +45,7 @@ export default function Welcome(){
      <div className={s.demoMain}><div className={s.demoToolbar}><span><Sparkles size={15}/> NEXUS Auto</span><span>Örnek sohbet</span></div><div className={s.demoContent}>
        <div className={s.demoPrompt}>Yeni bir proje için nereden başlamalıyım?</div>
        <div className={s.demoAnswer}><NexusLogo size={30} decorative/><div><strong>İlk adımı birlikte planlayalım.</strong><p>Hedefini tanımla, ihtiyaçlarını belirle ve uygulanabilir bir yol haritası oluştur.</p><div className={s.demoChecks}><span><Check size={15}/> Hedef ve kapsam</span><span><Check size={15}/> Araştırma ve kaynaklar</span><span><Check size={15}/> Adım adım uygulama</span></div></div></div>
-       <div className={s.demoComposer}><span>NEXUS'a bir şey sor...</span><ArrowUpRight size={18}/></div>
+       <div className={s.demoComposer}><span>NEXUS&apos;a bir şey sor...</span><ArrowUpRight size={18}/></div>
      </div></div>
     </div>
    </div>
@@ -55,7 +55,7 @@ export default function Welcome(){
    <span className={s.kicker}>NEXUS EKOSİSTEMİ</span><h2>İhtiyacın olan araçlar.<br/>Tek bir deneyim.</h2>
    <div className={s.featureGrid}>{features.map(({icon:Icon,title,text})=><article className={s.feature} key={title}><span className={s.featureIcon}><Icon size={25}/></span><h3>{title}</h3><p>{text}</p></article>)}</div>
   </section>
-  <section className={s.closing}><span className={s.kicker}>BUGÜN BAŞLA</span><h2>Bir sonraki fikrin ne?</h2><p>NEXUS çalışma alanını keşfet.</p><Link href="/login" className={s.primary}>NEXUS'a giriş yap <ArrowRight size={20}/></Link></section>
+  <section className={s.closing}><span className={s.kicker}>BUGÜN BAŞLA</span><h2>Bir sonraki fikrin ne?</h2><p>NEXUS çalışma alanını keşfet.</p><Link href="/login" className={s.primary}>NEXUS&apos;a giriş yap <ArrowRight size={20}/></Link></section>
   <footer className={s.footer}><Link href="/welcome" className={s.brand}><NexusLogo size={26} decorative/> NEXUS AI</Link><span>© 2026 NEXUS AI</span><Link href="/plans">Üyelik planları</Link></footer>
  </main>
 }
