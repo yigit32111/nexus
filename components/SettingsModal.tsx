@@ -71,6 +71,7 @@ export function SettingsModal({
 }: SettingsModalProps) {
   const dialog = useRef<HTMLElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
+  const promptBeforeEdit=useRef("");
   useEffect(() => {
     const previousFocus = document.activeElement;
     closeButton.current?.focus();
@@ -287,6 +288,8 @@ export function SettingsModal({
                 <textarea
                   className="memory-textarea"
                   value={prefs.systemPrompt}
+                  onFocus={()=>{promptBeforeEdit.current=prefs.systemPrompt}}
+                  onBlur={e=>{const previous=promptBeforeEdit.current;const next=e.currentTarget.value.slice(0,1800);if(prefs.intelligenceMode!=="manual"&&previous!==next&&next.trim())onUpdatePrefs(p=>{const versions=Array.isArray(p.promptVersions)?p.promptVersions:[];if(versions[0]?.text===next)return p;const entries=[{id:crypto.randomUUID(),text:next,createdAt:Date.now()},...(previous.trim()&&versions[0]?.text!==previous?[{id:crypto.randomUUID(),text:previous.slice(0,1800),createdAt:Date.now()}]:[]),...versions];return {...p,promptVersions:entries.slice(0,12)}})}}
                   onChange={(e) =>
                     onUpdatePrefs((p) => ({ ...p, systemPrompt: e.target.value.slice(0, 1800) }))
                   }
