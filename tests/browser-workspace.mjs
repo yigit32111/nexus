@@ -99,7 +99,7 @@ try {
   await page.goto(base + "/");
   try {
     await page.locator(".nexus-splash img").waitFor({state:"visible"});
-    await page.getByText("6.0.0",{exact:true}).waitFor();
+    await page.getByText("6.1.0",{exact:true}).waitFor();
     assert.equal(await page.locator(".nexus-splash img").getAttribute("src"),"/icon.svg");
     console.log("OK branded loading state");
   } finally { releaseStatus(); }
@@ -259,7 +259,7 @@ try {
   await metricsPanel.getByText("Sağlayıcı ilk görünür metin: 0.800 sn",{exact:true}).waitFor();
   await metricsPanel.getByText("Knowledge Engine 4.0",{exact:true}).waitFor();
   await metricsPanel.getByText("Arama modu: Hybrid (kelime + vektör)",{exact:true}).waitFor();
-  await metricsPanel.getByText("Vektör motoru: Yanıtta kullanıldı",{exact:true}).waitFor();
+  await metricsPanel.getByText("Vektör motoru: Yanıt bağlamında kullanıldı",{exact:true}).waitFor();
   await metricsPanel.getByText("Embedding: 320 ms",{exact:true}).waitFor();
   await metricsPanel.getByText("Önceden indekslenmiş güncel parça: 3",{exact:true}).waitFor();
   const streamSources=streamRow.locator("details").filter({has:page.locator("summary",{hasText:"Web kaynakları"})});
