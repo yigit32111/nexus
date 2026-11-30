@@ -10,7 +10,8 @@ export function KnowledgeStats({metrics:m}:{metrics:KnowledgeMetrics}){
   <div>Vektör motoru: {states[m.vectorStatus]}</div>
   {m.reason&&<div>Neden: {reasons[m.reason]}</div>}
   {m.indexIssue&&<div>İndeksleme uyarısı: {reasons[m.indexIssue]}</div>}
-  <div>Taranan belge parçası: {m.scanned}</div>
+  <div>Taranan belge kaydı: {m.scanned}</div>
+  {m.passagesScanned!==undefined&&<div>Taranan anlamsal pasaj: {m.passagesScanned}</div>}
   <div>Yanıta eklenen parça: {m.selected}</div>
   {m.lexicalMatches!==undefined&&<div>Kelime eşleşmesi: {m.lexicalMatches}</div>}
   {m.vectorMatches!==undefined&&<div>Geçerli vektör eşleşmesi: {m.vectorMatches}</div>}
@@ -21,7 +22,11 @@ export function KnowledgeStats({metrics:m}:{metrics:KnowledgeMetrics}){
    <strong>Semantic Retrieval Diagnostics</strong>
    <div>Ham RPC sonucu: {m.rpcRows}</div>
    {m.rawBestSimilarity!==undefined&&<div>Filtre öncesi en yüksek benzerlik: {m.rawBestSimilarity.toFixed(4)}</div>}
-   {m.vectorThreshold!==undefined&&<div>Kabul eşiği: {m.vectorThreshold.toFixed(3)}</div>}
+   {m.vectorThreshold!==undefined&&<div>Güçlü eşleşme eşiği: {m.vectorThreshold.toFixed(3)}</div>}
+   {m.lexicalThreshold!==undefined&&<div>Kelime destekli eşik: {m.lexicalThreshold.toFixed(3)}</div>}
+   {m.weakThreshold!==undefined&&<div>Deneysel zayıf eşleşme eşiği: {m.weakThreshold.toFixed(3)}</div>}
+   {m.weakAccepted!==undefined&&<div>Zayıf eşik ile kabul edilen: {m.weakAccepted}</div>}
+   {m.lexicalSupported!==undefined&&<div>Kelime desteğiyle kabul edilen: {m.lexicalSupported}</div>}
    {m.rejectedScope!==undefined&&<div>Kapsam dışı elenen: {m.rejectedScope}</div>}
    {m.rejectedVersion!==undefined&&<div>İçerik sürümü uyuşmayan: {m.rejectedVersion}</div>}
    {m.rejectedInvalid!==undefined&&<div>Geçersiz sonuç: {m.rejectedInvalid}</div>}
