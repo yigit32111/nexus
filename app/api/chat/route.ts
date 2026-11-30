@@ -156,7 +156,7 @@ export async function POST(req: NextRequest) {
       plannerMode="fallback";
       plannerFailure="routing";
       try{
-        const route=await routeModel({base:process.env.AI_BASE_URL||"https://openrouter.ai/api/v1",key,requested:"auto",defaultId:"",query:"Kısa sınıflandırma ve JSON",images:0,inputTokens:Buffer.byteLength(latestUserQuery)+1600,maxCompletionTokens:384,web:false,freeOnly:true});
+        const route=await routeModel({base:process.env.AI_BASE_URL||"https://openrouter.ai/api/v1",key,requested:"auto",defaultId:"",query:"Kısa sınıflandırma ve JSON",images:0,inputTokens:Buffer.byteLength(latestUserQuery)+1600,maxCompletionTokens:384,web:false,freeOnly:true,purpose:"planner"});
         plannerFailure="quota";
         if(!req.signal.aborted&&await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0))){
           plannerModel=route.model.id;
