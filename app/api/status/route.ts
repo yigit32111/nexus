@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "../../../utils/supabase/server";
 import { validProviderBase,OPENROUTER_BASE } from "../../../lib/core/free-catalog";
+import {giftStatus,giftAvailability} from "../../../lib/billing/gift-pro";
 import {balance,billingAvailability} from "../../../lib/billing/server";
 import { isCoreAdminId } from "../../../lib/core/permissions";
 
@@ -30,15 +31,18 @@ export async function GET() {
     : "CUSTOM AI";
 
   const adminPro = isCoreAdminId(user.id);
-  const [wallet, billing] = await Promise.all([
+  const [wallet, billing, gift] = await Promise.all([
     balance(user.id).catch(() => null),
     billingAvailability(adminPro ? user.id : undefined),
+    giftStatus(user.id),
   ]);
+  const giftBilling=await giftAvailability(gift);
   return NextResponse.json({
+    gift,
     model: "auto",
-    plan: adminPro || wallet?.pro ? "pro" : wallet ? "free" : null,
+    plan: adminPro || wallet?.pro || gift.active ? "pro" : wallet ? "free" : null,
     wallet,
-    premiumEnabled: (adminPro || wallet?.pro === true) && billing.premiumModels.length > 0,
+    premiumEnabled: ((adminPro || wallet?.pro === true) && billing.premiumModels.length > 0) || giftBilling.premiumModels.length > 0,
     paymentsEnabled: billing.paymentsEnabled,
     provider,
     isAdmin: adminPro,
