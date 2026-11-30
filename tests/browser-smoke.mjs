@@ -13,7 +13,7 @@ for(const mode of modes){
   assert.ok(landingSize.scroll<=landingSize.width+2,mode.name+" landing overflow");
   await page.getByText("Örnek arayüz önizlemesi. Gerçek kullanıcı verisi içermez.",{exact:true}).waitFor();
   await page.getByRole("link",{name:"NEXUS\u0027u kullanmaya başla",exact:true}).click();
-  assert.equal(new URL(page.url()).pathname,"/login");
+  await page.waitForURL(base+"/login");
   console.log("OK public landing and sign-in navigation",mode.name);
   const email=page.locator('input[type="email"]');const pass=page.locator('input[type="password"]');
   await email.waitFor({state:"visible"});await pass.waitFor({state:"visible"});
