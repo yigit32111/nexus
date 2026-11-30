@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 export async function updateSession(request: NextRequest) {
   // The exact public MCP endpoint has no account data or authenticated actions.
-  if(["/api/mcp","/api/developer-mcp","/.well-known/oauth-protected-resource/api/developer-mcp"].includes(request.nextUrl.pathname))return NextResponse.next({request});
+  if(["/api/mcp","/api/developer-mcp","/.well-known/oauth-protected-resource/api/developer-mcp","/.well-known/oauth-authorization-server"].includes(request.nextUrl.pathname))return NextResponse.next({request});
   let response = NextResponse.next({ request });
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
