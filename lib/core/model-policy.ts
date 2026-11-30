@@ -5,7 +5,7 @@ export function isFreeModel(m: CatalogModel) {
 }
 
 export function chooseModel(models:CatalogModel[],requested:string,defaultId:string,query:string,images:number,inputTokens:number,healthScore:(id:string)=>number=()=>0,purpose:"answer"|"planner"="answer") {
-  const eligible=models.filter(m=>m.context>=inputTokens+4096&&(!images||m.vision));
+  const eligible=models.filter(m=>m.context>=inputTokens+(purpose==="planner"?640:4096)&&(!images||m.vision));
   if(requested!=="auto"){
     const exact=eligible.find(m=>m.id===(requested||defaultId));
     if(exact) return exact;
