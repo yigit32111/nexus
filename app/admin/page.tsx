@@ -31,12 +31,12 @@ export default async function AdminPage(){
   const pct=quota>0?Math.max(0,Math.min(100,requests/quota*100)):0;
   return <main className="n51-admin">
     <aside className="n51-nav">
-      <Link className="n51-brand" href="/"><NexusLogo size={42}/><div><strong>NEXUS</strong><small>6.2 / ADMIN CENTER</small></div></Link>
+      <Link className="n51-brand" href="/"><NexusLogo size={42}/><div><strong>NEXUS</strong><small>6.3 / ADMIN CENTER</small></div></Link>
       <nav aria-label="Yönetim bölümleri"><a href="#overview">Genel bakış</a><a href="#cost">Kullanım ve maliyet</a><a href="#limits">Kota ve üyelik</a>{isCoreOwnerId(admin.id)&&<a href="#diagnostics">Geliştirici tanısı</a>}</nav>
       <Link className="n51-back" href="/">← NEXUS sohbet</Link>
     </aside>
     <div className="n51-main">
-      <header id="overview" className="n51-header"><span className="n51-kicker">NEXUS · 6.2</span><h1>Admin Center 3.0</h1><p>UTC gün: {day} · Salt okunur yönetim</p></header>
+      <header id="overview" className="n51-header"><span className="n51-kicker">NEXUS · 6.3</span><h1>Admin Center 3.0</h1><p>UTC gün: {day} · Salt okunur yönetim</p></header>
       {counts.error||!counts.data?<p className="n51-warning">Genel göstergeler alınamadı.</p>:<div className="n51-grid n51-overview">{Object.entries({
         "Çevrimiçi · son 2 dakika":counts.data.online,
         "Free":counts.data.free,
