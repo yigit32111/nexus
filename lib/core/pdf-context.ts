@@ -1,3 +1,4 @@
+import {referenceData} from "./untrusted-reference.ts";
 const LIMITS = {
   free: { total: 45_000, pdf: 35_000 },
   pro: { total: 90_000, pdf: 75_000 },
@@ -31,7 +32,7 @@ export function selectPdfContext(pdfs: readonly PdfText[], question: string, bas
       .map(text => text.trim()).filter(Boolean).map((text, index) => {
         const normalized = words(text);
         const score = terms.reduce((sum, term) => sum + Number(normalized.has(term)), 0);
-        return { fileIndex, index, score, reference: JSON.stringify({
+        return { fileIndex, index, score, reference: referenceData("pdf",{
           document: doc.name, block: index + 1, text,
         }) };
       });

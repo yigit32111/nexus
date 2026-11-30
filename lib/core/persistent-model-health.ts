@@ -1,4 +1,5 @@
 import "server-only";
+import {weightedHealthPenalty} from "./health-weight";
 import {createAdminClient} from "../../utils/supabase/admin";
 import {modelHealth} from "./model-health";
 type Row={model_id:string;latency_ms:number;failure_rate:number;samples:number;updated_at:string};
@@ -18,7 +19,7 @@ export async function refreshPersistentHealth(){
 export function persistentHealthScore(id:string){
  const r=snapshot.get(id);
  if(!r||r.samples<3||!Number.isFinite(r.latency_ms)||!Number.isFinite(r.failure_rate)||Date.now()-Date.parse(r.updated_at)>86400000)return 0;
- return -Math.min(2,Math.max(0,r.failure_rate)*3)-Math.min(1,Math.max(0,r.latency_ms)/30000);
+ return weightedHealthPenalty({samples:r.samples,failure:r.failure_rate,latency:r.latency_ms,ageMs:Date.now()-Date.parse(r.updated_at),maxAgeMs:86400000,failureWeight:3,failureCap:2,latencyScale:30000,latencyCap:1});
 }
 export async function observeModelHealth(id:string,success:boolean,ms:number){
  modelHealth.observe(id,success,ms);
