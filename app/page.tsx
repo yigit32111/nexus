@@ -298,6 +298,11 @@ export default function Home() {
       }
       if (modelResponse?.ok) {
         const m = await modelResponse.json();
+        if (cancelled) return;
+        if (m.accountId === id) {
+          setPlanStatus(m.plan === "pro" || m.plan === "free"
+            ? {accountId:id,plan:m.plan,hasExtraCredits:m.hasExtraCredits===true} : null);
+        }
         setModels(Array.isArray(m.models) ? m.models : []);
         setModelsError(m.note || "");
       } else if (modelResponse) {
@@ -971,6 +976,9 @@ export default function Home() {
                 const response = await fetch("/api/models", {cache: "no-store"});
                 const data = await response.json();
                 if (!response.ok) throw new Error(data.error || "Model listesi alınamadı.");
+                if (data.accountId !== userId) throw new Error("Hesap durumu doğrulanamadı. Sayfayı yenile.");
+                setPlanStatus(data.plan === "pro" || data.plan === "free"
+                  ? {accountId:userId,plan:data.plan,hasExtraCredits:data.hasExtraCredits===true} : null);
                 setModels(Array.isArray(data.models) ? data.models : []);
                 setModelsError(data.note || "");
               } catch (error) {
