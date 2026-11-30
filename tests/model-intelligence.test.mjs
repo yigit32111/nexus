@@ -1,0 +1,50 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {automaticIntelligence} from "../lib/core/automatic-intelligence.ts";
+import {parseModelDecision,applyModelDecision,requestModelDecision} from "../lib/core/model-intelligence.ts";
+const scope={attachments:false,comparison:false,live:false};
+const make=(q,prefs={})=>automaticIntelligence(q,prefs,scope);
+const decision={research:"multiple",thinking:"deep",workflow:true,cache:false,compress:false};
+const route={model:{id:"test/model:free",supported:["response_format","temperature"]},maxPrice:{prompt:0,completion:0,request:0,image:0}};
+const payload=(d=decision)=>({model:route.model.id,usage:{cost:0,prompt_tokens:100,completion_tokens:30},choices:[{finish_reason:"stop",message:{content:JSON.stringify(d)}}]});
+test("strict decision parser rejects invalid and extra keys",()=>{
+ assert.deepEqual(parseModelDecision(JSON.stringify(decision)),decision);
+ for(const bad of ["not json",JSON.stringify({...decision,model:"paid"}),JSON.stringify({...decision,thinking:"unlimited"}),JSON.stringify({...decision,cache:"true"}),JSON.stringify({...decision,research:"visit URL"})])assert.equal(parseModelDecision(bad),null);
+});
+test("model decisions can override heuristic intent in both directions",()=>{
+ assert.equal(applyModelDecision(make("Biyolojideki sıra dışı yeni araştırma konusu"),decision,{},false).expandResearch,true);
+ const off=applyModelDecision(make("Bugünkü teknoloji haberleri neler?"),{...decision,research:"none",thinking:"fast"},{},false);
+ assert.equal(off.expandResearch,false);assert.equal(off.avoidAutomaticWeb,true);assert.equal(off.thinking,"fast");
+});
+test("privacy, explicit preferences, attachments, and cache safety remain authoritative",()=>{
+ for(const q of ["Benim adım nedir?","a@b.com araştır","Web araması yapma, teknoloji haberleri neler?"]){
+  assert.equal(applyModelDecision(make(q),decision,{},false).expandResearch,false);
+ }
+ assert.equal(make("Benim adım nedir?").plannerAllowed,false);
+ assert.equal(applyModelDecision(make("Teknoloji haberleri",{webAccess:false}),decision,{webAccess:false},false).expandResearch,false);
+ assert.equal(applyModelDecision(make("Teknoloji haberleri"),decision,{},true).expandResearch,false);
+ assert.equal(applyModelDecision(make("Konu"),decision,{thinkingMode:"fast"},false).thinking,"fast");
+ assert.equal(applyModelDecision(make("Güncel fiyat nedir?"),{...decision,cache:true},{},false).exactCache,false);
+ assert.equal(applyModelDecision(make("Fotosentez nedir?",{webSearch:true}),{...decision,research:"none"},{},false).expandResearch,true);
+});
+test("real planner request uses bounded zero-price structured chat and only the current query",async()=>{
+ let calls=0;
+ const result=await requestModelDecision({query:"Merhaba",key:"test-key",route,signal:new AbortController().signal,fetcher:async(url,options)=>{
+  calls++;assert.equal(url,"https://openrouter.ai/api/v1/chat/completions");
+  const body=JSON.parse(options.body);
+  assert.equal(body.model,route.model.id);assert.equal(body.max_completion_tokens,384);assert.equal(body.provider.max_price.prompt,0);assert.equal(body.provider.allow_fallbacks,false);assert.equal(body.response_format.type,"json_object");assert.equal(body.messages.length,2);assert.deepEqual(JSON.parse(body.messages[1].content),{request:"Merhaba"});
+  return Response.json(payload());
+ }});
+ assert.equal(calls,1);assert.deepEqual(result.decision,decision);
+});
+test("planner refuses a paid route, malformed output, different model or reported charge",async()=>{
+ const signal=new AbortController().signal;
+ const forbidden=await requestModelDecision({query:"Test",key:"test",route:{...route,maxPrice:{...route.maxPrice,prompt:1}},signal,fetcher:async()=>{throw Error("must not call")}});
+ assert.equal(forbidden.status,0);
+ for(const data of [{...payload(),model:"other/model"},{...payload(),usage:{cost:0.01}},payload({...decision,unexpected:true})]){
+  const result=await requestModelDecision({query:"Test",key:"test",route,signal,fetcher:async()=>Response.json(data)});
+  assert.equal(result.decision,null);
+ }
+ const unavailable=await requestModelDecision({query:"Test",key:"test",route,signal,fetcher:async()=>new Response("",{status:429})});
+ assert.equal(unavailable.status,429);assert.equal(unavailable.decision,null);
+});
