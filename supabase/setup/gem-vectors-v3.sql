@@ -12,6 +12,8 @@ create table if not exists public.nexus_gem_vectors_v3 (
 alter table public.nexus_gem_vectors_v3 enable row level security;
 revoke all on public.nexus_gem_vectors_v3 from public,anon,authenticated;
 grant select,insert,update,delete on public.nexus_gem_vectors_v3 to service_role;
+-- SECURITY INVOKER matching RPC needs only the ownership/join columns, never document content.
+grant select (id, user_id, gem_id) on table public.nexus_gem_docs to service_role;
 create index if not exists nexus_gem_vectors_v3_scope on public.nexus_gem_vectors_v3(user_id,gem_id);
 create index if not exists nexus_gem_vectors_v3_hnsw on public.nexus_gem_vectors_v3 using hnsw (embedding extensions.vector_cosine_ops);
 create or replace function public.nexus_match_gem_vectors_v3(p_user uuid,p_gem text,p_query extensions.vector(1024),p_limit integer default 8)
