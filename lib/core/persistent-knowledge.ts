@@ -1,5 +1,4 @@
 import "server-only";
-import {createHash} from "node:crypto";
 import {createAdminClient} from "../../utils/supabase/admin";
 import {rankKnowledge} from "./knowledge-ranker";
 import {elapsed,noteLexical,noteSelected,type KnowledgeMetrics,type KnowledgeReason} from "./knowledge-metrics";
@@ -7,9 +6,8 @@ import {freeEmbeddingAvailable} from "./semantic-retrieval";
 import {EMBEDDING_MODEL as MODEL,EMBEDDING_DIMENSIONS,parsePersistentEmbeddings} from "./embedding-compat";
 import {OPENROUTER_BASE} from "./free-catalog";
 import {boundedText} from "./chat-web-research";
-import {filterVectorHits} from "./vector-filter";
+import {passageScope,orderMissing,rankPassageHits} from "./passage-retrieval";
 type Doc={id:string;fileName:string;content:string};
-const hash=(s:string)=>createHash("sha256").update(s).digest("hex");
 const vector=(v:number[])=>JSON.stringify(v);
 export async function persistentKnowledge(args:{userId:string;gemId:string;query:string;docs:Doc[];signal:AbortSignal;reserve:()=>Promise<boolean>;metrics:KnowledgeMetrics}){
  const {userId,gemId,query,docs,metrics}=args;
@@ -30,17 +28,21 @@ export async function persistentKnowledge(args:{userId:string;gemId:string;query
  try{
   const admin=createAdminClient();
   const headers={Authorization:"Bearer "+key,"Content-Type":"application/json"};
-  const scope=docs.slice(0,120).map(d=>({...d,hash:hash(d.content)}));
+  const scope=passageScope(docs);
+  metrics.passagesScanned=scope.length;
+  if(!scope.length)return finish("no_documents","not_requested");
+  const hashes=scope.map(p=>p.hash);
   const [catalog,existing]=await Promise.all([
    measure("catalogMs",async()=>{const r=await fetch(OPENROUTER_BASE+"/embeddings/models",{headers,cache:"no-store",redirect:"error",signal});return r.ok&&freeEmbeddingAvailable(JSON.parse(await boundedText(r,2000000)));}).catch(()=>false),
-   measure("indexReadMs",()=>admin.from("nexus_gem_vectors_v3").select("doc_id,content_hash").eq("user_id",userId).eq("gem_id",gemId).eq("model_id",MODEL).in("doc_id",scope.map(d=>d.id)).abortSignal(signal))
+   measure("indexReadMs",()=>admin.rpc("nexus_gem_passage_status_v4",{p_user:userId,p_gem:gemId,p_hashes:hashes}).abortSignal(signal))
   ]);
   if(args.signal.aborted||deadline.aborted)return finish(args.signal.aborted?"aborted":"timeout");
   if(existing.error)return finish("index_read");
   if(!catalog)return finish("catalog_unavailable");
-  const indexed=new Map((existing.data||[]).map(r=>[r.doc_id,r.content_hash]));
-  metrics.indexedBefore=scope.filter(d=>indexed.get(d.id)===d.hash).length;
-  const missing=scope.filter(d=>indexed.get(d.id)!==d.hash).slice(0,8);
+  if(!Array.isArray(existing.data))return finish("index_read");
+  const indexed=new Set<string>(existing.data.flatMap(r=>typeof r?.content_hash==="string"?[r.content_hash]:[]));
+  metrics.indexedBefore=scope.filter(d=>indexed.has(d.hash)).length;
+  const missing=orderMissing(query,scope,indexed);
   let embeddingFailure:KnowledgeReason="embedding_provider";
   async function embed(input:string[],input_type:"search_query"|"search_document"){
    if(signal.aborted){embeddingFailure=args.signal.aborted?"aborted":"timeout";return null;}
@@ -64,30 +66,33 @@ export async function persistentKnowledge(args:{userId:string;gemId:string;query
   const q=await embed([query.slice(0,1024)],"search_query");
   if(!q)return finish(embeddingFailure);
   if(missing.length){
-   const values=await embed(missing.map(d=>d.content.slice(0,12000)),"search_document");
+   const values=await embed(missing.map(d=>d.content),"search_document");
    if(!values)metrics.indexIssue=embeddingFailure;
    if(values&&!signal.aborted){
     phase="index_write";
-    const {error}=await measure("indexWriteMs",()=>admin.from("nexus_gem_vectors_v3").upsert(missing.map((d,i)=>({doc_id:d.id,user_id:userId,gem_id:gemId,content_hash:d.hash,model_id:MODEL,embedding:vector(values[i]),updated_at:new Date().toISOString()})),{onConflict:"doc_id,model_id"}).abortSignal(signal));
+    const {error}=await measure("indexWriteMs",()=>admin.from("nexus_gem_passage_vectors_v4").upsert(missing.map((d,i)=>({doc_id:d.id,passage_index:d.index,user_id:userId,gem_id:gemId,content_hash:d.hash,model_id:MODEL,embedding:vector(values[i]),updated_at:new Date().toISOString()})),{onConflict:"doc_id,passage_index,model_id"}).abortSignal(signal));
     if(error)return finish("index_write");
     metrics.indexWritten=missing.length;
    }
   }
   phase="vector_query";
-  const {data,error}=await measure("vectorQueryMs",()=>admin.rpc("nexus_match_gem_vectors_v3",{p_user:userId,p_gem:gemId,p_query:vector(q[0]),p_limit:12}).abortSignal(signal));
+  const {data,error}=await measure("vectorQueryMs",()=>admin.rpc("nexus_match_gem_passages_v4",{p_user:userId,p_gem:gemId,p_hashes:hashes,p_query:vector(q[0]),p_limit:12}).abortSignal(signal));
   if(error||!Array.isArray(data))return finish(args.signal.aborted?"aborted":deadline.aborted?"timeout":"vector_query");
   // Only passages present in the authenticated read, with matching content version.
-  const {accepted,diagnostics}=filterVectorHits(data,scope);
+  const {accepted,diagnostics}=rankPassageHits(query,data,scope);
   Object.assign(metrics,diagnostics);
   const matches=accepted.flatMap(({doc:d,similarity})=>{
    metrics.bestSimilarity=Math.max(metrics.bestSimilarity??0,similarity);
-   const best=rankKnowledge(query,[d],1)[0];
-   return [{fileName:d.fileName,content:best?.content??d.content.slice(0,1500)}];
+   return [{fileName:d.fileName,content:d.context}];
   });
   metrics.vectorMatches=matches.length;
   const fused=new Map<string,{fileName:string;content:string;score:number}>();
   for(const list of [fallback,matches])list.forEach((d,i)=>{const id=JSON.stringify([d.fileName,d.content]);fused.set(id,{fileName:d.fileName,content:d.content,score:(fused.get(id)?.score||0)+1/(10+i)});});
-  const selected=[...fused.values()].sort((a,b)=>b.score-a.score).slice(0,4);
+  const selected:typeof fallback=[];
+  for(const p of [...fused.values()].sort((a,b)=>b.score-a.score)){
+   if(selected.filter(x=>x.fileName===p.fileName).length>=2)continue;
+   selected.push(p);if(selected.length===4)break;
+  }
   noteSelected(metrics,selected,fallback,matches);
   metrics.totalMs=elapsed(started);
   return selected;
