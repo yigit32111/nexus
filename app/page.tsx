@@ -658,6 +658,8 @@ export default function Home() {
             gemId: activeGem?.id || "",
             gemInstruction: activeGem?.instruction || "",
             webSearch: prefs.webSearch === true,
+             intelligenceMode: prefs.intelligenceMode==="manual"?"manual":"auto",
+             webAccess: prefs.webAccess!==false,
              multiStepResearch: prefs.multiStepResearch===true,
              compressWebContext: prefs.compressWebContext===true,
              searchCache: prefs.searchCache===true,
@@ -1118,8 +1120,8 @@ export default function Home() {
             textareaRef={textareaRef}
             isRecording={isRecording}
             onToggleDictate={toggleDictate}
-            webSearch={prefs.webSearch === true}
-            onToggleWebSearch={() => setPrefs(p=>({...p,webSearch:p.webSearch!==true}))}
+            webSearch={prefs.webAccess!==false && prefs.webSearch === true}
+            onToggleWebSearch={() => setPrefs(p=>({...p,webAccess:true,webSearch:p.webAccess===false||p.webSearch!==true}))}
             deepThinking={prefs.thinkingMode === "deep"}
             onToggleDeepThinking={() => setPrefs((p) => ({
               ...p,
