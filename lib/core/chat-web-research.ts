@@ -138,8 +138,8 @@ function readIndexRows(value: unknown, max: number): SearchResult[] {
   });
 }
 
-export async function boundedText(response: Response, limit: number): Promise<string> {
-  if (!response.ok || !response.body) return "";
+export async function boundedText(response: Response, limit: number, allowErrorStatus = false): Promise<string> {
+  if ((!response.ok && !allowErrorStatus) || !response.body) return "";
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let text = "";

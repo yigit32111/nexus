@@ -1,10 +1,11 @@
 /** Request-local, content-free retrieval diagnostics. No additional provider or DB calls. */
-export const knowledgeReasons=["consent_off","disabled","missing_key","no_documents","document_read","empty_query","aborted","catalog_unavailable","index_read","quota","embedding_provider","embedding_cost","embedding_invalid","embedding_model","embedding_shape","embedding_dimensions","embedding_values","index_write","vector_query","no_matches","timeout","unavailable"] as const;
+export const knowledgeReasons=["consent_off","disabled","missing_key","no_documents","document_read","empty_query","aborted","catalog_unavailable","index_read","quota","embedding_provider","embedding_rate_limit","embedding_cost","embedding_invalid","embedding_model","embedding_shape","embedding_dimensions","embedding_values","index_write","vector_query","no_matches","timeout","unavailable"] as const;
+import type {LimitSource} from "./embedding-rate-limit.ts";
 export type KnowledgeReason=typeof knowledgeReasons[number];
 export type KnowledgeMetrics={
  mode:"none"|"lexical"|"vector"|"hybrid";
  vectorStatus:"not_requested"|"disabled"|"fallback"|"no_matches"|"used";
- reason?:KnowledgeReason;indexIssue?:KnowledgeReason;
+ reason?:KnowledgeReason;indexIssue?:KnowledgeReason;embeddingRetryAfter?:number;embeddingLimitSource?:LimitSource;
  scanned:number;selected:number;lexicalMatches?:number;vectorMatches?:number;selectedVectors?:number;
  indexedBefore?:number;indexWritten?:number;bestSimilarity?:number;passagesScanned?:number;
  weakThreshold?:number;lexicalThreshold?:number;weakAccepted?:number;lexicalSupported?:number;
@@ -39,6 +40,9 @@ export function sanitizeKnowledgeMetrics(raw:unknown):KnowledgeMetrics|undefined
  if(scanned===undefined||selected===undefined)return undefined;
  const m:KnowledgeMetrics={mode:v.mode as KnowledgeMetrics["mode"],vectorStatus:v.vectorStatus as KnowledgeMetrics["vectorStatus"],scanned,selected};
  for(const k of ["reason","indexIssue"] as const)if(knowledgeReasons.includes(v[k] as KnowledgeReason))m[k]=v[k] as KnowledgeReason;
+ const retry=bounded(v.embeddingRetryAfter,86400);if(retry!==undefined&&retry>0)m.embeddingRetryAfter=retry;
+ const sources=["unknown","openrouter_free_tier_per_minute","openrouter_free_tier_per_day","upstream_provider_shared_pool","openrouter_key_limit","openrouter_credits"];
+ if(typeof v.embeddingLimitSource==="string"&&sources.includes(v.embeddingLimitSource))m.embeddingLimitSource=v.embeddingLimitSource as LimitSource;
  const passagesScanned=bounded(v.passagesScanned,120);if(passagesScanned!==undefined)m.passagesScanned=passagesScanned;
  const indexedScope=passagesScanned??scanned;
  for(const k of ["lexicalMatches","vectorMatches","selectedVectors","indexedBefore","indexWritten"] as const){

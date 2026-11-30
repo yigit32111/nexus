@@ -7,6 +7,7 @@ import {EMBEDDING_MODEL as MODEL,EMBEDDING_DIMENSIONS,parsePersistentEmbeddings}
 import {OPENROUTER_BASE} from "./free-catalog";
 import {boundedText} from "./chat-web-research";
 import {passageScope,orderMissing,rankPassageHits} from "./passage-retrieval";
+import {embeddingRouting,sharedEmbeddingRateGate,readEmbeddingLimit} from "./embedding-rate-limit";
 type Doc={id:string;fileName:string;content:string};
 const vector=(v:number[])=>JSON.stringify(v);
 export async function persistentKnowledge(args:{userId:string;gemId:string;query:string;docs:Doc[];signal:AbortSignal;reserve:()=>Promise<boolean>;metrics:KnowledgeMetrics}){
@@ -21,6 +22,8 @@ export async function persistentKnowledge(args:{userId:string;gemId:string;query
  if(!query.trim())return finish("empty_query","not_requested");
  if(!docs.length)return finish("no_documents","not_requested");
  if(args.signal.aborted)return finish("aborted");
+ const limited=()=>{const limit=sharedEmbeddingRateGate.current();if(!limit)return false;metrics.embeddingRetryAfter=limit.retryAfter;metrics.embeddingLimitSource=limit.limitSource;return true;};
+ if(limited())return finish("embedding_rate_limit");
  const deadline=AbortSignal.timeout(12000);
  const signal=AbortSignal.any([args.signal,deadline]);
  let phase:KnowledgeReason="unavailable";
@@ -33,12 +36,12 @@ export async function persistentKnowledge(args:{userId:string;gemId:string;query
   if(!scope.length)return finish("no_documents","not_requested");
   const hashes=scope.map(p=>p.hash);
   const [catalog,existing]=await Promise.all([
-   measure("catalogMs",async()=>{const r=await fetch(OPENROUTER_BASE+"/embeddings/models",{headers,cache:"no-store",redirect:"error",signal});return r.ok&&freeEmbeddingAvailable(JSON.parse(await boundedText(r,2000000)));}).catch(()=>false),
+   measure("catalogMs",async()=>{const r=await fetch(OPENROUTER_BASE+"/embeddings/models",{headers,cache:"no-store",redirect:"error",signal});if(r.status===429){sharedEmbeddingRateGate.block(await readEmbeddingLimit(r));limited();return false;}return r.ok&&freeEmbeddingAvailable(JSON.parse(await boundedText(r,2000000)));}).catch(()=>false),
    measure("indexReadMs",()=>admin.rpc("nexus_gem_passage_status_v4",{p_user:userId,p_gem:gemId,p_hashes:hashes}).abortSignal(signal))
   ]);
   if(args.signal.aborted||deadline.aborted)return finish(args.signal.aborted?"aborted":"timeout");
   if(existing.error)return finish("index_read");
-  if(!catalog)return finish("catalog_unavailable");
+  if(!catalog)return finish(limited()?"embedding_rate_limit":"catalog_unavailable");
   if(!Array.isArray(existing.data))return finish("index_read");
   const indexed=new Set<string>(existing.data.flatMap(r=>typeof r?.content_hash==="string"?[r.content_hash]:[]));
   metrics.indexedBefore=scope.filter(d=>indexed.has(d.hash)).length;
@@ -46,11 +49,13 @@ export async function persistentKnowledge(args:{userId:string;gemId:string;query
   let embeddingFailure:KnowledgeReason="embedding_provider";
   async function embed(input:string[],input_type:"search_query"|"search_document"){
    if(signal.aborted){embeddingFailure=args.signal.aborted?"aborted":"timeout";return null;}
+   if(limited()){embeddingFailure="embedding_rate_limit";return null;}
    if(!await args.reserve().catch(()=>false)){embeddingFailure="quota";return null;}
    embeddingFailure="embedding_provider";
    return measure("embeddingMs",async()=>{
-   const r=await fetch(OPENROUTER_BASE+"/embeddings",{method:"POST",headers,signal,cache:"no-store",redirect:"error",body:JSON.stringify({model:MODEL,input,input_type,dimensions:EMBEDDING_DIMENSIONS,encoding_format:"float",provider:{allow_fallbacks:false,max_price:{prompt:0,completion:0,request:0,image:0}}})});
-   if(!r.ok)return null;
+   const r=await fetch(OPENROUTER_BASE+"/embeddings",{method:"POST",headers,signal,cache:"no-store",redirect:"error",body:JSON.stringify({model:MODEL,input,input_type,dimensions:EMBEDDING_DIMENSIONS,encoding_format:"float",provider:embeddingRouting})});
+   if(r.status===429){sharedEmbeddingRateGate.block(await readEmbeddingLimit(r));limited();embeddingFailure="embedding_rate_limit";return null;}
+   if(!r.ok){void r.body?.cancel().catch(()=>{});return null;}
    const payload=JSON.parse(await boundedText(r,1500000));
    const parsed=parsePersistentEmbeddings(payload,input.length);
    if(parsed.dimensions!==undefined){
