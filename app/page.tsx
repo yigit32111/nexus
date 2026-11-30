@@ -655,6 +655,7 @@ export default function Home() {
             memoryMode: prefs.memoryMode,
             historyRecall: prefs.historyRecall === true,
             smartContext: prefs.smartContext !== false,
+            semanticEmbeddings: prefs.semanticEmbeddings===true,
             systemPrompt: prefs.systemPrompt,
             gemId: activeGem?.id || "",
             gemInstruction: activeGem?.instruction || "",

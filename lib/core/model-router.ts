@@ -50,9 +50,8 @@ export async function getPremiumCatalog(base:string,key:string){
 }
 export async function routeModel(args:{base:string;key:string;requested:string;defaultId:string;query:string;images:number;inputTokens:number;maxCompletionTokens:number;budget?:number;web:boolean;freeOnly?:boolean;exclude?:string}){
  if(args.web)throw new Error("CORE_PAID_DISABLED");
- const free=await getFreeCatalog(args.base,args.key);
+ const [free]=await Promise.all([getFreeCatalog(args.base,args.key),args.requested==="auto"?refreshPersistentHealth():Promise.resolve()]);
  const catalog=args.freeOnly===false && args.requested!=="auto" ? [...free,...await getPremiumCatalog(args.base,args.key)] : free;
- if(args.requested==="auto")await refreshPersistentHealth();
  const model=chooseModel(catalog.filter(m=>m.id!==args.exclude&&(args.freeOnly===false||costSafe(m.id))&&(args.requested!=="auto"||(availableFree(m.id)&&modelHealth.available(m.id)))),args.requested,args.defaultId,args.query,args.images,args.inputTokens,id=>modelHealth.score(id)+persistentHealthScore(id));
  if(!model)throw new Error(args.requested==="auto"&&free.some(m=>!availableFree(m.id)||!modelHealth.available(m.id)||!costSafe(m.id))?"CORE_COOLDOWN":"CORE_MODEL");
  const maxCompletionTokens = args.budget === undefined ? args.maxCompletionTokens

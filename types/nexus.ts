@@ -112,6 +112,7 @@ export type Prefs = {
   autoMemoryExtract: boolean;
   historyRecall: boolean;
   smartContext?: boolean;
+  semanticEmbeddings?: boolean;
   style: "balanced" | "concise" | "detailed";
   tone: "natural" | "friendly" | "professional";
   thinkingMode: "fast" | "balanced" | "deep";
@@ -188,6 +189,7 @@ export const DEFAULT_PREFS: Prefs = {
   autoMemoryExtract: true,
   historyRecall: false,
   smartContext: true,
+  semanticEmbeddings: false,
   style: "balanced",
   tone: "natural",
   thinkingMode: "balanced",
