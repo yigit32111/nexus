@@ -1,6 +1,6 @@
 import {createHash} from "node:crypto";
 import {rankKnowledge} from "./knowledge-ranker.ts";
-import {filterVectorHits,VECTOR_THRESHOLD} from "./vector-filter.ts";
+import {VECTOR_THRESHOLD,type VectorDiagnostics} from "./vector-filter.ts";
 export const PASSAGE_PROFILE="v4:nemotron-3.5-embed-1b:1024:search-query-document:sentence-v1";
 export const MAX_PASSAGES=120;
 export const WEAK_THRESHOLD=0.22,LEXICAL_THRESHOLD=0.30,WEAK_MARGIN=0.04;
@@ -50,35 +50,34 @@ export function orderMissing(query:string,passages:readonly Passage[],indexed:Re
  * These provisional thresholds are based on initial observations, not a universal accuracy claim.
  */
 export function rankPassageHits(query:string,rows:unknown[],scope:readonly Passage[]){
- const byKey=new Map(scope.map(p=>[p.hash,p]));
- // The existing filter checks authenticated ID and content version. Give each passage a distinct ID.
- const translated=rows.map(raw=>{
-  if(!raw||typeof raw!=="object"||Array.isArray(raw))return raw;
+ const byKey=new Map(scope.map(p=>[p.hash,p])),ids=new Set(scope.map(p=>p.id));
+ const diagnostics:VectorDiagnostics&{weakThreshold:number;lexicalThreshold:number;weakAccepted:number;lexicalSupported:number}={rpcRows:rows.length,rejectedScope:0,rejectedVersion:0,rejectedInvalid:0,rejectedLowScore:0,vectorThreshold:VECTOR_THRESHOLD,weakThreshold:WEAK_THRESHOLD,lexicalThreshold:LEXICAL_THRESHOLD,weakAccepted:0,lexicalSupported:0};
+ const candidates:Array<{doc:Passage;similarity:number}>=[];
+ const seen=new Set<string>();
+ for(const raw of rows){
+  if(!raw||typeof raw!=="object"||Array.isArray(raw)){diagnostics.rejectedInvalid++;continue;}
   const h=raw as Record<string,unknown>;
-  const p=typeof h.content_hash==="string"?byKey.get(h.content_hash):undefined;
-  // Reject foreign document IDs even if a hash happens to match.
-  return {...h,doc_id:p&&p.id===h.doc_id?p.hash:scope.some(s=>s.id===h.doc_id)?"__stale__":"__outside__"};
- });
- // Reuse the strict validation for all current, scoped numerical candidates, with a -1 floor.
- const validated=filterVectorHits(translated,scope.map(p=>({...p,id:p.hash})), -1);
- // Preserve the distinction between stale versions and outside scope without leaking IDs or scores.
- const stale=rows.filter(raw=>{
-  if(!raw||typeof raw!=="object"||Array.isArray(raw))return false;
-  const h=raw as Record<string,unknown>;
-  return typeof h.doc_id==="string"&&typeof h.content_hash==="string"&&scope.some(s=>s.id===h.doc_id)&&!scope.some(s=>s.id===h.doc_id&&s.hash===h.content_hash);
- }).length;
- const candidates=validated.accepted.map(h=>({doc:byKey.get(h.doc.hash)!,similarity:h.similarity})).sort((a,b)=>b.similarity-a.similarity);
+  if(typeof h.doc_id!=="string"||typeof h.content_hash!=="string"){diagnostics.rejectedInvalid++;continue;}
+  if(!ids.has(h.doc_id)){diagnostics.rejectedScope++;continue;}
+  const p=byKey.get(h.content_hash);
+  if(!p||p.id!==h.doc_id){diagnostics.rejectedVersion++;continue;}
+  if(seen.has(p.hash)||typeof h.similarity!=="number"||!Number.isFinite(h.similarity)||h.similarity< -1.00001||h.similarity>1.00001){diagnostics.rejectedInvalid++;continue;}
+  seen.add(p.hash);
+  const similarity=Math.max(-1,Math.min(1,h.similarity));
+  diagnostics.rawBestSimilarity=Math.max(diagnostics.rawBestSimilarity??-1,similarity);
+  candidates.push({doc:p,similarity});
+ }
+ candidates.sort((a,b)=>b.similarity-a.similarity);
  const best=candidates[0];
  const competitor=best?candidates.find(c=>c.doc.id!==best.doc.id):undefined;
  const clearLead=!!best&&(!competitor||best.similarity-competitor.similarity>=WEAK_MARGIN);
- let weakAccepted=0,lexicalSupported=0;
  const accepted=candidates.filter(c=>{
   if(c.similarity>=VECTOR_THRESHOLD)return true;
   const lexical=rankKnowledge(query,[{fileName:c.doc.fileName,content:c.doc.content}],1).length>0;
-  if(c.similarity>=LEXICAL_THRESHOLD&&lexical){lexicalSupported++;return true;}
-  if(c===best&&c.similarity>=WEAK_THRESHOLD&&clearLead){weakAccepted++;return true;}
+  if(c.similarity>=LEXICAL_THRESHOLD&&lexical){diagnostics.lexicalSupported++;return true;}
+  if(c===best&&c.similarity>=WEAK_THRESHOLD&&clearLead){diagnostics.weakAccepted++;return true;}
   return false;
  });
- const diagnostics={...validated.diagnostics,vectorThreshold:VECTOR_THRESHOLD,weakThreshold:WEAK_THRESHOLD,lexicalThreshold:LEXICAL_THRESHOLD,weakAccepted,lexicalSupported,rejectedVersion:stale,rejectedScope:Math.max(0,validated.diagnostics.rejectedScope-stale),rejectedLowScore:candidates.length-accepted.length};
+ diagnostics.rejectedLowScore=candidates.length-accepted.length;
  return {accepted,diagnostics};
 }
