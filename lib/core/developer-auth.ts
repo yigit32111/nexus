@@ -76,7 +76,7 @@ export function validWorkOSClaims(raw:unknown,c:WorkOSConfig,now=Math.floor(Date
  const v=raw;
  const aud=typeof v.aud==="string"?[v.aud]:Array.isArray(v.aud)?v.aud:[];
  // openid identifies the consented caller, not permission to execute tests.
- // The owner-only 15-minute database grant remains the execution authorization.
+ // The owner-only time-bounded database grant remains the execution authorization.
  return v.iss===c.issuer&&v.sub===c.subject&&v.client_id===c.clientId&&
  aud.length===1&&aud[0]===DEVELOPER_RESOURCE&&typeof v.scope==="string"&&v.scope.split(/\s+/).includes("openid")&&
  typeof v.sid==="string"&&v.sid.length>0&&v.sid.length<=256&&typeof v.jti==="string"&&v.jti.length>0&&v.jti.length<=256&&v.act===undefined&&v.sub_profile!=="ai_agent"&&
