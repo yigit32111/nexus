@@ -25,9 +25,9 @@ export async function POST(req:Request){
   clearBenchmark();const epoch=publicationEpoch();
   const result=await runLiveVectorBenchmark({key:process.env.NEXUS_EMBEDDING_KEY,signal:req.signal,reserve:()=>reserveRequest(user.id,"chat",0)});
   if(!result.ok){
-   const diagnostic={error:result.reason,phase:result.phase,httpStatus:result.httpStatus,attempts:result.attempts};
+   const diagnostic={error:result.reason,phase:result.phase,httpStatus:result.httpStatus,attempts:result.attempts,limitSource:result.limitSource,retryAfter:result.retryAfter};
    console.warn("NEXUS VECTOR BENCHMARK",JSON.stringify(diagnostic));
-   return reply(diagnostic,502);
+   return result.reason==="rate_limit"?Response.json(diagnostic,{status:429,headers:{...headers,"Retry-After":String(result.retryAfter??60)}}):reply(diagnostic,502);
   }
   const published=body.publish&&publishBenchmark(result.report,epoch);
   return reply({report:result.report,published});
