@@ -208,6 +208,18 @@ try {
     assert.equal(await sourcePanel.locator("a").first().isVisible(),false);
   }
   await page.setViewportSize({width:1280,height:740});
+  await page.unroute(base+"/api/chat");
+  await page.route(base+"/api/chat",route=>{
+    const request=route.request().postDataJSON();
+    assert.equal(request.preferences.webSearch,false);
+    assert.equal(request.preferences.skipResponseCache,true);
+    assert.equal(request.messages.at(-2).role,"assistant");
+    assert.match(request.messages.at(-1).content,/adım adım genişlet/);
+    return route.fulfill({json:{model:"fixture/flash:free",reply:"Ayrıntılı araştırma açıklaması"}});
+  });
+  await page.getByRole("button",{name:"Daha detaylı",exact:true}).click();
+  await page.getByText("Ayrıntılı araştırma açıklaması",{exact:true}).waitFor();
+  assert.equal(await webToggle.getAttribute("aria-pressed"),"true");
   await webToggle.click();
   assert.equal(await webToggle.getAttribute("aria-pressed"),"false");
   console.log("OK integrated web toggle and source links");
