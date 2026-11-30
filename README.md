@@ -1,10 +1,14 @@
 # NEXUS AI 6.3
 
-![Version](https://img.shields.io/badge/version-6.3.1-6366f1) ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Supabase](https://img.shields.io/badge/database-Supabase-3ecf8e) ![OpenRouter](https://img.shields.io/badge/AI-OpenRouter-purple) [![Release CI](https://github.com/yigit32111/nexus/actions/workflows/alpha-ci.yml/badge.svg)](https://github.com/yigit32111/nexus/actions)
+![Version](https://img.shields.io/badge/version-6.3.2-6366f1) ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Supabase](https://img.shields.io/badge/database-Supabase-3ecf8e) ![OpenRouter](https://img.shields.io/badge/AI-OpenRouter-purple) [![Release CI](https://github.com/yigit32111/nexus/actions/workflows/alpha-ci.yml/badge.svg)](https://github.com/yigit32111/nexus/actions)
 
 NEXUS, Türkçe sohbet, kaynaklı araştırma, kişisel hafıza, belge üretimi ve sesli konuşmayı aynı hesapta birleştiren AI çalışma alanıdır.
 
 **[NEXUS'u aç](https://nexus-ifn5.onrender.com/)** · [Değişiklikler ve testler](https://github.com/yigit32111/nexus/actions) · [Üyelik ve bütçe](docs/billing.md)
+
+## 6.3.2 — WorkOS AuthKit compatibility
+
+For an isolated managed AuthKit environment, enable CIMD in Connect → Configuration and register `https://nexus-ifn5.onrender.com/api/developer-mcp` as a Resource Indicator. Set it as the default for CIMD clients. The WorkOS verifier pins the exact AuthKit domain, owner user ID, stable ChatGPT CIMD client ID `https://chatgpt.com/oauth/client.json`, API audience, consent ID, token ID, signature and expiry. It rejects machine, agent and exchanged tokens. The standard `openid` scope is used only for identity: test execution still requires the owner-only, revocable 15-minute database grant and bounded quota. No WorkOS API key is necessary. Set server-side environment variables `NEXUS_DEV_OAUTH_MODE=workos`, `NEXUS_DEV_WORKOS_DOMAIN` (bare managed AuthKit domain), `NEXUS_DEV_WORKOS_SUBJECT` (exact WorkOS user ID), and `NEXUS_DEVELOPER_MCP_ENABLED=true` after setup. Leave existing Supabase login unchanged. The Auth0 and introspection modes are retained for rollback, but only the selected issuer can authenticate. Live interoperability needs testing.
 
 ## 6.3.1 — Auth0 compatibility
 
@@ -174,6 +178,7 @@ GitHub Actions birim testleri, derleme, bağımlılık denetimi, anonim üretim 
 
 ## Sürüm geçmişi
 
+- **6.3.2** — WorkOS AuthKit ve CIMD desteği.
 - **6.3.1** — Auth0 RS256 erişim tokeni doğrulaması ve JWKS imza testleri.
 - **6.3.0** — Ayrı OAuth kaynak sunucusu, süreli ve iptal edilebilir test yetkisi.
 - **6.2.1** — Sağlayıcı hata teşhisi, kontrollü tekli embedding kurtarma ve sayaç.
