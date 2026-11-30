@@ -664,6 +664,7 @@ export default function Home() {
              compressWebContext: prefs.compressWebContext===true,
              searchCache: prefs.searchCache===true,
              responseCache: prefs.responseCache===true,
+             skipResponseCache: Boolean(opts?.regenerateFrom),
             codeExecution: false,
             liveVoice: opts?.liveVoice === true,
           },
