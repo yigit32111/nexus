@@ -23,3 +23,13 @@ test("release manifest and package lock versions match",()=>{
  assert.equal(manifest.name,`NEXUS AI ${pkg.version}`);
 });
 
+
+test("6.0 public version labels and system identity stay aligned",()=>{
+ const version=JSON.parse(read("package.json")).version;
+ assert.match(read("components/NexusBrand.tsx"),new RegExp(">"+version.replaceAll(".","\\.")+"<"));
+ assert.ok(read("lib/core/chat-system-prompt.ts").includes("Sen NEXUS 6.0"));
+ assert.ok(read("app/workspace/page.tsx").includes("NEXUS Workspace 6.0"));
+ assert.ok(read("app/layout.tsx").includes("NEXUS AI 6.0"));
+ assert.ok(read("components/SettingsModal.tsx").includes("NEXUS AI 6.0"));
+ assert.ok(read("README.md").startsWith("# NEXUS AI 6.0"));
+});
