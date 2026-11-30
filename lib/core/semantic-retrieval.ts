@@ -14,11 +14,11 @@ export function cosine(a:readonly number[],b:readonly number[]){
 }
 export function parseVectors(payload:any,count:number){
  if(payload?.model!==MODEL||!Array.isArray(payload?.data)||payload.data.length!==count)return null;
- if(typeof payload?.usage?.cost==="number"&&payload.usage.cost!==0)return null;
+ if(payload?.usage?.cost!==undefined&&!zero(payload.usage.cost))return null;
  const result:number[][]=Array.from({length:count},()=>[]);
  for(const row of payload.data){
   const i=row?.index,v=row?.embedding;
-  if(!Number.isInteger(i)||i<0||i>=count||result[i].length||!Array.isArray(v)||v.length<16||v.length>4096||!v.every((n:unknown)=>typeof n==="number"&&Number.isFinite(n)&&Math.abs(n)<=100))return null;
+  if(!Number.isInteger(i)||i<0||i>=count||result[i].length||!Array.isArray(v)||v.length<16||v.length>4096||!v.every((n:unknown)=>typeof n==="number"&&Number.isFinite(n)&&Math.abs(n)<=100)||!v.some((n:number)=>n!==0))return null;
   result[i]=v;
  }
  return result.every(v=>v.length===result[0].length&&v.length>0)?result:null;
