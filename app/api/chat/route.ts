@@ -1,3 +1,4 @@
+import {settleKnownCost,paidRejectionCost,type SettlementResult} from "../../../lib/core/credit-settlement";
 import {referenceData,referenceInstruction} from "../../../lib/core/untrusted-reference";
 import {readJsonLimited} from "../../../lib/core/request-guard";
 import {compactHistory} from "../../../lib/core/smart-context";
@@ -372,9 +373,13 @@ export async function POST(req: NextRequest) {
     }
     const wantStream = body.stream !== false && !paidChoice;
     const requestId = crypto.randomUUID();
-    async function settle(cost:number){
-      const {error}=await createAdminClient().rpc("nexus_billing_settle_tracked",{p_request:requestId,p_actual:cost});
-      if(error) throw error;
+    async function settle(cost:unknown):Promise<SettlementResult>{
+      const result=await settleKnownCost(cost,async actual=>{
+        const {error}=await createAdminClient().rpc(complimentary?"nexus_core_chat_settle":"nexus_billing_settle_tracked",{p_request:requestId,p_actual:actual}).abortSignal(AbortSignal.timeout(2500));
+        return {error};
+      });
+      if(result!=="settled")console.error("NEXUS PAID SETTLEMENT UNRESOLVED",requestId,result);
+      return result;
     }
     let researchPasses=0,sourceCacheHit=false,compressedChars=0;
     const searchMode=research?(intelligence.forceWeb?"manual":"auto"):undefined;
@@ -554,11 +559,7 @@ export async function POST(req: NextRequest) {
       ? "Günlük istek veya API bütçesi sınırına ulaşıldı. Daha kısa bir yanıt, Auto veya daha ekonomik bir model dene."
       : "Günlük istek kotası doldu. UTC 00:00'da yenilenir.",429);
     if (!response.ok) {
-      if(paidChoice && !complimentary && [400,401,402,403,404,422,429].includes(response.status)) await settle(0);
-      if(paidChoice && complimentary && [400,401,402,403,404,422,429].includes(response.status)){
-        const {error}=await createAdminClient().rpc("nexus_core_chat_settle",{p_request:requestId,p_actual:0});
-        if(error) console.error("NEXUS CORE SETTLEMENT FAILED");
-      }
+      if(paidChoice) await settle(paidRejectionCost(response.status));
       if (response.status === 429) {
         const wait = retryAfterSeconds(response.headers.get("retry-after"));
         const raw=await boundedText(new Response(response.body,{status:200}),32768).catch(()=>"");
@@ -699,16 +700,7 @@ export async function POST(req: NextRequest) {
     }
 
     const payload = await response.json().catch(() => ({}));
-    if(paidChoice){
-      const cost=reportedCost(payload?.usage);
-      if(cost !== undefined){
-        if(!complimentary) await settle(cost);
-        else {
-          const {error}=await createAdminClient().rpc("nexus_core_chat_settle",{p_request:requestId,p_actual:cost});
-          if(error) console.error("NEXUS CORE SETTLEMENT FAILED");
-        }
-      }
-    }
+    const settlement=paidChoice?await settle(reportedCost(payload?.usage)):undefined;
     const costAnomaly=checkUnexpectedCost(payload?.usage);
     const choice = payload?.choices?.[0];
     const reply = String(choice?.message?.content || "").trim();
@@ -725,7 +717,7 @@ export async function POST(req: NextRequest) {
     });
     return NextResponse.json({
       reply,
-      completionNotice: (costAnomaly?costWarning:undefined)||completionNotice(choice?.finish_reason)||(payload?.error?"Model yanıtı tamamlanamadı.":undefined),
+      completionNotice: (costAnomaly?costWarning:undefined)||(settlement&&settlement!=="settled"?"Bu isteğin maliyet mutabakatı henüz doğrulanamadı; rezervasyon beklemede olabilir.":undefined)||completionNotice(choice?.finish_reason)||(payload?.error?"Model yanıtı tamamlanamadı.":undefined),
       reasoning: choice?.message?.reasoning || "",
       model: effectiveModel,
       usage:responseMetrics(payload?.usage,promptTokensEst,estimateTokens(reply),{costMicrousd:reportedCost(payload?.usage),latencyMs:Date.now()-requestStarted,webSourceCount:webSources.length,searchMode,costAnomaly,researchPasses,sourceCacheHit,compressedChars,thinkingMode:intelligence.thinking,plannerMode,plannerMs,plannerModel,plannerFailure}),
