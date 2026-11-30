@@ -33,7 +33,7 @@ export function sanitizeKnowledgeMetrics(raw:unknown):KnowledgeMetrics|undefined
  if(!["none","lexical","vector","hybrid"].includes(String(v.mode))||!["not_requested","disabled","fallback","no_matches","used"].includes(String(v.vectorStatus)))return undefined;
  const bounded=(value:unknown,max:number)=>typeof value==="number"&&Number.isSafeInteger(value)&&value>=0&&value<=max?value:undefined;
  const scanned=bounded(v.scanned,120),selected=bounded(v.selected,6);
- if(scanned===undefined||selected===undefined||selected>scanned)return undefined;
+ if(scanned===undefined||selected===undefined)return undefined;
  const m:KnowledgeMetrics={mode:v.mode as KnowledgeMetrics["mode"],vectorStatus:v.vectorStatus as KnowledgeMetrics["vectorStatus"],scanned,selected};
  for(const k of ["reason","indexIssue"] as const)if(knowledgeReasons.includes(v[k] as KnowledgeReason))m[k]=v[k] as KnowledgeReason;
  for(const k of ["lexicalMatches","vectorMatches","selectedVectors","indexedBefore","indexWritten"] as const){
@@ -45,6 +45,6 @@ export function sanitizeKnowledgeMetrics(raw:unknown):KnowledgeMetrics|undefined
  // Reject contradictory modes instead of displaying false evidence of vector usage.
  if((m.mode==="vector"||m.mode==="hybrid")&&(m.vectorStatus!=="used"||!m.selectedVectors||!m.vectorMatches||m.selectedVectors>m.vectorMatches))return undefined;
  if(m.vectorStatus==="used"&&m.mode!=="vector"&&m.mode!=="hybrid")return undefined;
- if(m.mode==="none"&&m.selected!==0||m.mode!=="none"&&m.selected===0)return undefined;
+ if((m.mode==="none"&&m.selected!==0)||(m.mode!=="none"&&m.selected===0))return undefined;
  return m;
 }
