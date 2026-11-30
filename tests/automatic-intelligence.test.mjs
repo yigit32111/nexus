@@ -52,3 +52,9 @@ test("additional Turkish and English no-browsing instructions override forced se
   assert.equal(plan(q,{webSearch:true}).forceWeb,false,q);
  }
 });
+
+test("plain photosynthesis question is not forced into research by auto mode",()=>{
+ const p=plan("Fotosentez nedir?",{});
+ assert.equal(p.forceWeb,false);assert.equal(p.expandResearch,false);
+ assert.equal(plan("Fotosentez nedir?",{webSearch:true}).forceWeb,true);
+});
