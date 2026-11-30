@@ -21,7 +21,7 @@ export default function Welcome(){
  return <main className={s.landing}>
   <header className={s.nav}>
    <Link className={s.brand} href="/welcome"><NexusLogo size={32} decorative/><span>NEXUS <b>AI</b></span></Link>
-   <nav aria-label="Ana menü" className={s.links}><a href="#ozellikler">Özellikler</a><a href="#demo">Çalışma alanı</a><Link href="/plans">Planlar</Link></nav>
+   <nav aria-label="Ana menü" className={s.links}><a href="#ozellikler">Özellikler</a><a href="#demo">Çalışma alanı</a><Link href="/plans">Planlar</Link><Link href="/dashboard">Kontrol paneli</Link></nav>
    <Link href="/login" className={s.navCta}>Giriş yap <ArrowUpRight size={15}/></Link>
   </header>
   <section className={s.hero}>
