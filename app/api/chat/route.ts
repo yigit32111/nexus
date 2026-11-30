@@ -475,7 +475,7 @@ export async function POST(req: NextRequest) {
       }), paidChoice ? AbortSignal.timeout(120000) : signal);
     }
 
-    const cacheEligible=responseCacheEligible({optIn:intelligence.exactCache,paid:paidChoice,research:Boolean(research),attachments:attachments.length>0,project:Boolean(projectId),gem:Boolean(gemId||gemInstruction),live:isLiveVoice,comparison,memoryOff:memoryMode==="off",singleQuestion:body.messages.filter((m:any)=>m?.role==="user").length===1,customPrompt:Boolean(systemPrompt)});
+    const cacheEligible=responseCacheEligible({optIn:intelligence.exactCache&&preferences.skipResponseCache!==true,paid:paidChoice,research:Boolean(research),attachments:attachments.length>0,project:Boolean(projectId),gem:Boolean(gemId||gemInstruction),live:isLiveVoice,comparison,memoryOff:memoryMode==="off",singleQuestion:body.messages.filter((m:any)=>m?.role==="user").length===1,customPrompt:Boolean(systemPrompt)});
     const responseCacheKey=cacheEligible?privateResponseCache.key(user.id,JSON.stringify([first.model.id,textOnly,temperature,first.maxCompletionTokens])):undefined;
     if(responseCacheKey){
       const hit=privateResponseCache.get(responseCacheKey);
