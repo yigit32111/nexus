@@ -26,3 +26,9 @@ export async function finishDeveloperBenchmark(owner:string,lease:string,passed:
  // Never overwrite a revocation or a newer lease.
  await createAdminClient().from(TABLE).update({lease_id:null,lease_until:null,last_status:passed?"passed":"failed",last_completed_at:new Date().toISOString()}).eq("owner_id",owner).eq("lease_id",lease).eq("last_status","running");
 }
+
+export async function developerLeaseActive(owner:string,lease:string){
+ if(!isCoreOwnerId(owner))return false;
+ const {data,error}=await createAdminClient().from(TABLE).select("enabled_until,lease_until").eq("owner_id",owner).eq("lease_id",lease).eq("last_status","running").maybeSingle();
+ return !error&&!!data&&Date.parse(data.enabled_until)>Date.now()&&Date.parse(data.lease_until)>Date.now();
+}
