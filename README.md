@@ -1,94 +1,94 @@
-# NEXUS AI 5.1.2
+# NEXUS AI 5.3
 
-[Üyelik, tahsilat, Pro model bütçeleri ve test mağazası kurulumu](docs/billing.md)
+![Version](https://img.shields.io/badge/version-5.3.0-6366f1) ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Supabase](https://img.shields.io/badge/database-Supabase-3ecf8e) ![OpenRouter](https://img.shields.io/badge/AI-OpenRouter-purple) [![Release CI](https://github.com/yigit32111/nexus/actions/workflows/alpha-ci.yml/badge.svg)](https://github.com/yigit32111/nexus/actions)
 
+NEXUS, Türkçe sohbet, kaynaklı araştırma, kişisel hafıza, belge üretimi ve sesli konuşmayı aynı hesapta birleştiren AI çalışma alanıdır.
 
-NEXUS, Türkçe sohbet, kaynaklı araştırma, belge üretimi ve sesli konuşmayı aynı hesapta bir araya getiren bir yapay zekâ çalışma alanıdır. 5.1.2’de sohbetten kaynak arama ve Derin düşünme düğmeleri ile kod taslağı yazma, çıktı aktarma ve yazdırma araçları bulunur. [Smart Context](docs/5.1-smart-context.md) · [Cost Intelligence](docs/5.1-cost-intelligence.md)
+**[NEXUS'u aç](https://nexus-ifn5.onrender.com/)** · [Değişiklikler ve testler](https://github.com/yigit32111/nexus/actions) · [Üyelik ve bütçe](docs/billing.md)
 
-## Nereden başlanır?
+## 5.3 yenilikleri
 
-Hesabınla giriş yapıp **Yeni sohbet** aç. Model menüsünden **NEXUS Auto**’yu seçebilir, ataçla dosya ekleyebilir veya mikrofonla yazdırabilirsin. Üstteki **Çalışma alanı** düğmesi projeleri, araştırmayı, Code Lab’i, dosya araçlarını, Multi-AI’ı ve Agent Mode’u açar.
-
-[NEXUS uygulamasını aç](https://nexus-ifn5.onrender.com)
-
-## Sohbet ve model seçimi
-
-| Özellik | Nasıl çalışır? |
+| Motor | Çalışma biçimi |
 | --- | --- |
-| Auto 4.0 | OpenRouter kataloğunda fiyatı ve yetenekleri kontrol edilen ücretsiz modeller arasından soruya, görsele ve bağlam uzunluğuna göre seçim yapar. Her istekte bir ücretsiz model seçer. Sağlayıcının 429 yanıtından sonra geçici bekleme uygular; ücretli modele otomatik geçmez. |
-| Thinking Mode | Ayarlarda **Hızlı**, **Dengeli** veya **Derin analiz** seçilir. Hızlı profil çıktı uzunluğunu sınırlar. Derin analiz, model seçimini ve cevabın varsayım, belirsizlik ve gerekçeleri açıklamasını etkiler. |
-| Multi-AI | Aynı soruya iki farklı ücretsiz modelden sırayla yanıt alırsın. İstersen üçüncü çağrıyla ortak noktaları ve farklılıkları özetletir, sonucu düzenlemek için dosya alanına aktarırsın. İki uygun modelin kullanılabilir olması gerekir. |
-| Agent Mode | Yazı konusu için önce bir plan hazırlar. Planı inceledikten sonra ikinci aşamayı sen başlatırsın. Çıktı düzenlenebilir bir yazı taslağıdır. |
-| Yanıt araçları | Akış hâlinde yanıt, Markdown ve kod blokları, kopyalama, mesaj düzenleme, yeniden üretme, daha kısa veya ayrıntılı yanıt isteme ve sesli okuma. Sağlayıcı desteklediğinde düşünme içeriği ayrı açılabilir. |
-| Dosya ve görsel | PDF ve TXT içeriğini sohbete ekleyebilir, PNG, JPG veya WebP görsellerini yükleyebilir ya da yapıştırabilirsin. Görsel analizi uyumlu model gerektirir. Eski görsel mesajlarına sohbet geçmişinden erişebilirsin. |
-| Web araması | Sohbette **Web ara** düğmesini aç veya açıkça araştırma iste; güncel soru algılandığında otomatik arama da yapılır. Bulunan kaynakların özeti seçtiğin modele gönderilir ve numaralı bağlantılar yanıtla birlikte saklanır. OpenRouter'ın ücretli web eklentisi kullanılmaz. |
+| Automatic Intelligence Engine 2.0 | Uygun isteklerde ayrı bir ücretsiz model çağrısıyla araştırma, düşünme profili, görev planı ve önbellek kararı üretir. Başarısızlıkta mevcut kural tabanlı motor kullanılır. |
+| Cache Engine 2.0 | Kullanıcıya özel, kısa ömürlü yanıt ve başarılı AI karar önbelleği. Uygun, bağımsız Türkçe tanım sorularında eşdeğer ifade desteği. Genel amaçlı embedding tabanlı yanıt önbelleği değildir. |
+| Knowledge Engine 3.0 | GEM belgeleri için pgvector 1.024 boyutlu kalıcı vektörler, HNSW indeksi, içerik sürümü kontrolü ve hibrit sıralama altyapısı. Haricî embedding varsayılan kapalıdır; yerel kelime araması çalışmaya devam eder. |
+| Performance Engine | Bağımsız katalog/sağlık ve belge/proje/geçmiş sorgularını paralel yürütür. Uygun önbellek isabetleri model çağrılarını azaltır. Gerçek hız kazanımı iş yüküne bağlıdır. |
+| Persistent Model Analytics | Model gecikmesi, başarısı ve hata oranları yerel ve kalıcı sağlık ölçümlerinden yararlanır. |
+| Agent Engine | En fazla dört aşamalı, kullanıcı onaylı görev zinciri; durdurma, devam etme ve tamamlanan çıktıları aktarma. |
 
-## Projeler, Gems ve Memory 4.0
+Teknik ayrıntılar: [AI karar motoru](docs/model-driven-intelligence-v2.md) · [Cache, Knowledge ve Performance](docs/cache-knowledge-performance-v3.md) · [Smart Context](docs/5.1-smart-context.md) · [Cost Intelligence](docs/5.1-cost-intelligence.md).
 
-- **Sohbet geçmişi** otomatik başlık, arama, sabitleme, yeniden adlandırma, arşivleme ve silmeyi destekler. Son görünür sohbet silindiğinde temiz bir sohbet açılır.
-- **Projeler** konuşmaları konuya göre gruplar. Bir projeye talimat, referans notu ve metin dosyası ekleyebilir, sohbeti projeye bağlayabilir ve geçmişi projeye göre filtreleyebilirsin.
-- **Gems** belirli bir görev için talimatları olan asistanlardır. Hazır asistanları kullanabilir veya kendi Gem’ini oluşturabilirsin. Bilgi bankasına eklediğin belgelerden soruyla ilgili parçalar seçilir ve kaynak dosyalar yanıtta gösterilebilir.
-- **Memory 4.0** elle eklenen notları ve onayladığın hafıza önerilerini kullanır. Kayıtları kategorilere ayırabilir, düzenleyebilir ve silebilirsin. Yerel eşleştirme Türkçe profil kavramlarını (yaş, isim, spor, hedef, proje) ve yaygın çekimlerini tanır; ilgili onaylı kayıtları sınırlandırılmış bağlam olarak gönderir. Yeni açık profil ifadeleri ayrı onay önerileri üretebilir. İsteğe bağlı geçmiş hatırlama, aynı proje kapsamındaki önceki kullanıcı mesajlarını tarar.
-- **Smart Context** uzun sohbetlerde en yeni mesajları korur ve önceki ilgili mesajlardan kısa alıntılar seçer. Ayarlardan kapatılabilir.
-- **Hesap ve tercihler** e-posta/parola ile giriş, parola sıfırlama, kullanıcıya özel bulut eşitlemesi ve yerel yedek içerir. Ayarlardan tema, üslup, ton ve yaratıcılık düzeyi değiştirilebilir. Model seçimi sohbetin üst menüsündedir; katalog gerçek kullanılabilir sayıları gösterir (en fazla 100 ücretsiz ve 100 ücretli model). Sohbet ve ayarlar JSON olarak yedeklenip geri alınabilir. Açık sohbet Markdown olarak indirilebilir.
+## Özellikler
 
-## Araştırma, kod ve dosyalar
-
-| Araç | Girdi ve çıktı |
+| Alan | Özellikler |
 | --- | --- |
-| Deep Research 2.0 | Türkçe ve İngilizce Vikipedi özetleriyle Crossref yayın kayıtlarını arar. Kapsamı yalnız Crossref ile sınırlayabilirsin. Kaynak başlıklarını ve bağlantıları gösterir, istek üzerine numaralı kaynaklarla karşılaştırmalı özet üretir. Akademik yayınların tam metnini incelemez. |
-| Code Lab Pro | Tarayıcıda sayısal ifadeler, değişkenler, `print()` ve sınırlı `for … in range(…)` döngüleri çalıştırır. Satır, işlem ve çıktı sınırları vardır. Dil Python benzeri bir alt kümedir. |
-| Artifacts 2.0 | Metin yazabilir, yerel metin dosyasını açıp düzenleyebilir veya araştırma ve asistan çıktılarını aktarabilirsin. PDF, DOCX, XLSX, PPTX, ZIP, CSV, Markdown ve TXT çıktıları ile yazdırma desteği vardır. Tablo çıktılarında sütunlar sekmeyle ayrılır. |
-| Canvas | Sohbetten açılan metin veya kodu düzenleme, desteklenen HTML, SVG ve React içeriklerini tarayıcıda önizleme, modelden düzenleme isteme, indirme ve bağlantıyla paylaşma. Önizleme ayrı bir iframe içinde çalışır. |
-| Etkileşimli kartlar | Uyumlu yanıtlarda grafik, hesaplayıcı ve indirilebilir belge kartları gösterilir. Çalışma alanında grafik verisini düzenleyerek sonucu görebilirsin. |
+| Sohbet | Akış hâlinde cevap, Markdown, kod blokları, düşünme içeriği (desteklendiğinde), kopyalama, düzenleme, yeniden üretme, kısa/ayrıntılı/basit cevap, sohbet dalları. |
+| Model seçimi | NEXUS Auto, manuel seçim, Hızlı/Dengeli/Derin analiz, Multi-AI. Auto doğrulanmış ücretsiz modelleri kullanır ve ücretli modele otomatik geçmez. Katalog en fazla 100 ücretsiz ve 100 ücretli modeli listeler; gerçek sayı sağlayıcıya bağlıdır. |
+| Web araştırması | Otomatik veya elle araştırma, ilgili kaynak pasajları, kaynak paneli, sınırlı çok aşamalı araştırma ve kaynak önbelleği. Tavily veya Brave yapılandırılabilir; alternatif indeksler kullanılabilir. Native Web Search ayrı yapılandırma gerektirir. |
+| Kişisel çalışma alanı | Projeler, Gems, Memory 4.0, Smart Context, isteğe bağlı geçmiş hatırlama, sohbet araması/sabitleme/arşivleme. |
+| Dosya ve görsel | PDF/TXT okuma, PNG/JPG/WebP analizinde uyumlu görsel modeli, dosya referansları. |
+| Üretim | Artifacts 2.0 (PDF, DOCX, XLSX, PPTX, ZIP, CSV, MD, TXT), Canvas önizleme, grafik ve hesaplayıcı kartları, sınırlı tarayıcı içi Code Lab. |
+| Akademik araştırma | Deep Research 2.0, Wikipedia ve Crossref kayıtlarıyla araştırma; akademik tam metin erişimi garanti edilmez. |
+| Ses ve mobil | Voice 2.0, tarayıcı ses tanıma/okuma, PWA, mobil arayüz. |
+| Hesap | Supabase Auth, kullanıcıya özel bulut eşitlemesi, JSON yedek ve Markdown dışa aktarma, tema/ton/üslup ayarları. |
+| Yönetim | Admin Center 3.0, kullanım kayıtları, günlük kotalar, kredi/bütçe kontrolü, Cost Intelligence önizlemesi. |
 
-## Voice 2.0 ve mobil kullanım
+## İstek akışı
 
-**Sesle yaz** konuşmanı mesaj kutusuna aktarır. **NEXUS Live → Mikrofonu aç** sesli sohbeti başlatır. Konuşmayı gönderebilir, mikrofonu sessize alabilir, yanıtı kesebilir veya **Yanıtı seslendir** ile tekrar dinleyebilirsin. Türkçe, İngilizce ve Almanca konuşma dili seçenekleri ile okuma hızı ayarı vardır.
+```mermaid
+flowchart TD
+ A[Kullanıcı mesajı] --> B[Oturum ve izin kontrolleri]
+ B --> C[AI karar motoru]
+ C --> D[Bağlam ve gerekiyorsa araştırma]
+ D --> E[Model Router ve bütçe kontrolü]
+ E --> F{Uygun yanıt önbelleği}
+ F -->|İsabet| H[Yanıt]
+ F -->|Yok| G[OpenRouter model çağrısı]
+ G --> H
+ H --> I[Kaynaklar ve kullanım istatistikleri]
+```
 
-Ses tanıma tarayıcı desteğine, mikrofon iznine ve cihazın konuşma servisine bağlıdır. Doğrudan tanıma sunmayan tarayıcılarda klavyenin dikte özelliği kullanılabilir. Mobil arayüz ve PWA manifesti ana ekrandan erişimi destekler. Sohbet ve bulut eşitlemesi internet bağlantısı gerektirir.
+İstek kapsamına göre AI planlayıcı atlanabilir veya önbellekten kullanılabilir. Hafıza ve belge erişimleri yetkilendirilmiş kapsamla sınırlıdır. Model maliyeti göstergesi haricî arama ücretlerini kapsamaz.
 
-## Admin Center 3.0
+## Kurulum
 
-Yönetici hesabı `/admin` sayfasında şu göstergeleri görür:
-
-- **Çevrimiçi kullanıcı** son iki dakikada görünür sohbet, çalışma alanı veya yönetim sekmesinden sinyal veren benzersiz hesapları sayar. Açık yönetim paneli yaklaşık dakikada bir yenilenir.
-- **Free ve Pro hesaplar** doğrulanmış ve süresi devam eden ödeme kayıtlarına göre sayılır.
-- **Toplam token** tüm kullanıcıların kayıtlı giriş ve çıkış tokenlarının toplamıdır. Bazı kullanım değerleri tahminidir.
-- **Günlük kotalar** UTC gününe göre istekler, görsel denemeleri, kullanım kayıtları, ayrılan bütçe ve kullanıcı başına sınırları gösterir. Yönetim ekranı salt okunurdur.
-- **Cost Intelligence önizlemesi** son yedi UTC gününün token kullanımını ve modele göre kullanım dökümünü gösterir. Maliyeti bilinmeyen kayıtlar ayrıca işaretlenir.
-
-## Yerel çalıştırma
-
-CI, Node.js 22 kullanır. Proje Next.js, React, TypeScript ve Supabase üzerine kuruludur.
-
-1. Depoyu indir ve `package.json` bulunan klasörü aç.
-2. Supabase projesinde e-posta ile oturum açmayı yapılandır. Depodaki SQL dosyaları mevcut NEXUS şemasını genişletir. Sıfırdan kurulum için temel `nexus_chats` ve `nexus_user_settings` tabloları ile kullanıcıya göre erişim politikaları ayrıca gereklidir. Mevcut projede uygulanmış geçişleri tekrar çalıştırmadan önce geçiş geçmişini kontrol et. [Şema değişiklikleri](supabase/migrations) · [Dağıtım sonrası erişim ayarları](docs/supabase-hardening-3.2.1.md)
-3. Proje kökünde `.env.local` oluştur ve aşağıdaki değişkenleri kendi ortamın için tanımla.
-4. Bağımlılıkları yükle ve geliştirme sunucusunu başlat.
+Next.js 16, React, TypeScript, Supabase/PostgreSQL ve OpenRouter. CI Node.js 22 kullanır.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Tarayıcıda `http://localhost:3000` adresini aç. Üretim için önce `npm run build`, ardından `npm run start` çalıştırılır. Render’da değişkenler servisin **Environment** bölümünde tanımlanır.
+Tarayıcıda http://localhost:3000 adresini aç. Üretimde `npm run build` ve `npm run start` kullanılır. Render sunucu ortamı değişkenlerini ayrı yönetir.
 
-| Değişken | Kullanım |
+Supabase e-posta/parola oturumu, temel sohbet/ayar tabloları ve RLS politikaları gerekir. [Geçiş dosyalarını](supabase/migrations) ve [kurulum SQL'lerini](supabase/setup) mevcut veritabanı geçmişine göre uygula; mevcut geçişleri körlemesine tekrar çalıştırma.
+
+| Ortam değişkeni | Amaç |
 | --- | --- |
-| `NEXT_PUBLIC_SUPABASE_URL` | Supabase proje adresi |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Tarayıcı için yayımlanabilir anahtar. Eski projelerde `NEXT_PUBLIC_SUPABASE_ANON_KEY` kullanılabilir. |
-| `SUPABASE_SECRET_KEY` | Sunucuda kota, kullanım ve yetkili veri işlemleri. Eski anahtar için `SUPABASE_SERVICE_ROLE_KEY` desteklenir. |
-| `OPENROUTER_API_KEY` | OpenRouter sunucu anahtarı. Mevcut kurulumlar `AI_API_KEY` ile çalışmaya devam eder. |
-| `BRAVE_SEARCH_API_KEY` | İsteğe bağlı sunucu tarafı Brave LLM Context anahtarı. Anahtarsız arama Google Haberler, GDELT, Wikipedia ve uygun resmî arşivlerle sınırlıdır. Brave yapılandırılırsa daha geniş web alıntıları eklenir; Brave sağlayıcı maliyeti ayrı olabilir. |
-| `AI_BASE_URL`, `AI_MODEL` | İsteğe bağlı sağlayıcı adresi ve varsayılan model. Auto doğrulanmış ücretsiz modelleri, ücretli sohbet doğrulanmış Pro listesini kullanır. AI_MODEL, Auto için ikincil öncelik ipucudur. Varsayılan adres `https://openrouter.ai/api/v1` değeridir. |
-| `NEXUS_ADMIN_USER_ID` | Yönetim paneline erişecek Supabase kullanıcısının UUID değeri |
-| `NEXUS_ADDITIONAL_ADMIN_USER_IDS` | İsteğe bağlı, virgülle ayrılmış ek yönetici Supabase kullanıcı UUID’leri. Sunucu tarafında tanımlanır. |
-| `NEXT_PUBLIC_APP_URL` | Paylaşım bağlantıları için uygulamanın dışarıdan erişilen adresi |
+| NEXT_PUBLIC_SUPABASE_URL | Supabase adresi |
+| NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY | Tarayıcıda kullanılabilen yayımlanabilir anahtar (eski ANON_KEY desteklenir) |
+| SUPABASE_SECRET_KEY | Yalnız sunucu tarafı yetkili veri ve kota işlemleri (eski SERVICE_ROLE_KEY desteklenir) |
+| OPENROUTER_API_KEY | Sunucu AI anahtarı (AI_API_KEY alternatifidir) |
+| AI_BASE_URL / AI_MODEL | Sağlayıcı adresi ve varsayılan model tercihi |
+| TAVILY_API_KEY / NEXUS_TAVILY_ENABLED | İsteğe bağlı Tavily web araştırması |
+| BRAVE_SEARCH_API_KEY | Alternatif web araştırma sağlayıcısı |
+| NEXUS_NATIVE_SEARCH_KEY / NEXUS_NATIVE_SEARCH_MODEL | Ayrı bütçeli, isteğe bağlı native arama |
+| NEXUS_EMBEDDING_KEY / NEXUS_SEMANTIC_EMBEDDINGS | İsteğe bağlı kalıcı vektör araması; varsayılan kapalı |
+| NEXUS_ADMIN_USER_ID / NEXUS_ADDITIONAL_ADMIN_USER_IDS | Yönetici UUID'leri |
+| NEXT_PUBLIC_APP_URL | Dışarıdan erişilen uygulama adresi |
 
-Sunucu anahtarlarını yalnız sunucu ortamında tut. Kullanıcı verilerine erişim Supabase oturumu, sunucu kontrolleri ve satır düzeyi güvenlik politikalarıyla sınırlandırılır. Bağlantıyla paylaşılan içeriği bağlantıya sahip kişiler okuyabilir.
+Embedding'i etkinleştirmeden önce ayrı anahtara sağlayıcı tarafında bütçe sınırı koy, sentetik veriyle gerçek model/vektör boyutu ve fiyatı doğrula. Kullanıcının GEM embedding işleme izni de gereklidir. [Vektör şeması](supabase/setup/gem-vectors-v3.sql).
 
-## Testler ve sürüm durumu
+## Güvenlik ve kullanım sınırları
+
+- Sunucu anahtarlarını GitHub'a veya istemci koduna koyma.
+- Hesap ve proje verileri yetkilendirme ve RLS ile sınırlandırılır; vektör tablosu ve arama RPC'si yalnız yetkili sunucu rolüne açıktır.
+- Arama kaynakları ve belgeler talimat değil referans verisidir. Kaynaklar kesin doğruluk garantisi değildir; önemli iddiaları doğrula.
+- Ücretsiz yönlendirme, istek kotaları ve kredi/bütçe kontrolleri korunur. Haricî arama ve embedding sağlayıcılarının ücretleri ayrı olabilir.
+- Ses tanıma ve mobil PWA cihaz/tarayıcı desteğine bağlıdır.
+
+## Testler
 
 ```sh
 npm test
@@ -97,28 +97,11 @@ npm run build
 npm audit --omit=dev --audit-level=moderate
 ```
 
-GitHub Actions ayrıca çalışan üretim sunucusunda genel ve korumalı yolları, Chromium masaüstünü, WebKit mobil görünümlerini ve çalışma alanı akışlarını kontrol eder. Testler model karşılaştırması, belgeye aktarım, Agent onayı, Code Lab, son sohbetin silinmesi ve ses denetimlerini kapsar. Ses testinde tanıma olayları benzetilir. Fiziksel iPhone mikrofonu, hoparlörü ve gerçek sağlayıcıyla uçtan uca sesli konuşma ayrıca doğrulanmalıdır. [Test komutları ve ortamı](.github/workflows/alpha-ci.yml) · [GitHub Actions sonuçları](https://github.com/yigit32111/nexus/actions)
+GitHub Actions birim testleri, derleme, bağımlılık denetimi, anonim üretim smoke testi ve masaüstü/mobil tarayıcı senaryolarını çalıştırır. Gerçek kullanıcı oturumu, model sağlayıcısı ve cihaz mikrofonu ayrıca test edilmelidir.
 
+## Sürüm geçmişi
 
-### Entegre web araması
+- **5.3.0** — PR #58–59: AI planlayıcı 2.0, güvenli eşdeğer önbellek, kalıcı vektör altyapısı ve performans iyileştirmeleri.
+- **5.1.2 ve sonraki ara geliştirmeler** — Auto, Memory 4.0, Smart Context, kredi motoru, araştırma, çalışma alanı ve model analitiği.
 
-- Arama için yalnızca kısa, herkese açık konu sorgusu dış servislere gönderilir; dosyalar, hafıza ve sistem talimatları arama sağlayıcısına aktarılmaz. Kişisel veri kontrolleri sezgiseldir; gizli bilgileri arama sorularına yazmayın.
-- Kaynaklar güvenilmeyen referans verisidir. Model güncel iddiaları kanıtla sınırlamalı, kaynak numaraları vermeli, çelişkileri belirtmeli; haber başlığını tam makale okuması olarak sunmamalıdır. Kaynak bulunamazsa güncel yanıt uydurulmaz.
-- Her araştırma bir günlük istek hakkı kullanır. Ücretsiz model analizi aynı rezervasyonu kullanır; ücretli model analizi ayrıca normal maliyet/istek rezervasyonunu kullanır. Diğer güvenlik sınırları ve sağlayıcı limitleri korunur. Auto ücretli modele geçmez.
-- Arama sonucu URL'leri sunucu tarafından doğrudan gezilmez (SSRF koruması); mevcut sabit resmî arşiv sorguları hariç, içerik güvenilir indeks/API üzerinden alınır. HTTPS kaynak bağlantıları yanıtla saklanır.
-
-
-### Web Search 2.0 — genel web sağlayıcısı (isteğe bağlı)
-
-Mimari: sorgu planı → Tavily Search (sayfa metniyle) → ilgili pasaj seçimi → kaynak sıralaması → seçilen NEXUS modeli → açılır kaynak paneli. Bu yol herhangi bir markaya özel listeyle sınırlı değildir. Bilinen resmî alan adları yalnızca tercih edilir.
-
-Render sunucu ortamında `TAVILY_API_KEY` ve `NEXUS_TAVILY_ENABLED=true` birlikte tanımlanırsa kullanılır. Varsayılan kapalıdır. Tavily hesabında ücretsiz kredi planı ve ücretli otomatik aşımın kapalı olması gerekir; NEXUS model bütçesi haricî arama sağlayıcısının faturasını kapsamaz. Basic arama (1 kredi) ile bir istek, en çok 8 sonuç ve sayfa metni; ek model veya Extract çağrısı yoktur. Tavily aktifken Brave paralel olarak çağrılmaz; başarısızlıkta mevcut ücretsiz indeksler ve sabit resmî kaynaklar kullanılır. Güncel sorgularda 24 saatlik önbellek yaşı istenir; geçmiş yıllar için bu sınır uygulanmaz. Tarih alanı sağlayıcının yayın/güncelleme tahminidir; erişim veya ürün çıkış tarihi değildir.
-
-Safe Search açık, haricî sonuçlar talimat değil veri, sayfa metni 2 MB toplam yanıt ve 1000 karakter/kaynak sınırlarıyla işlenir. Kullanıcı mesajı dışında geçmiş, dosya, hafıza, kullanıcı kimliği ve sistem promptu sağlayıcıya aktarılmaz. Sonuç URL'leri NEXUS sunucusunda doğrudan ziyaret edilmez. Mevcut günlük araştırma rezervasyonu korunur. API anahtarları tarayıcıya veya GitHub'a yazılmamalıdır.
-
-Belgeler: [Tavily Search](https://docs.tavily.com/documentation/api-reference/endpoint/search), [kredi maliyetleri](https://docs.tavily.com/documentation/api-credits), [OpenAI web search](https://developers.openai.com/api/docs/guides/tools-web-search), [Open WebUI web research](https://docs.openwebui.com/features/chat-conversations/web-search/agentic-search/).
-
-
-### Elle seçilen Web Araması
-
-Web Araması düğmesi açıkken son kullanıcının sorusu, kişisel veri ve uzunluk kontrollerinden sonra, ortak arama motoruna gönderilir. Tavily temel araması marka alan adı ve önbellek yaşı kısıtına bağlı değildir. Tarih uyumlu haberler tercih edilir; yeterli değilse diğer ilgili sonuçlar modelin değerlendirmesine bırakılır. Tek arama çağrısı ve mevcut araştırma/model bütçeleri korunur. Kaynaklar numaralı veri olarak son kullanıcı mesajına yalnız sunucuda eklenir; ortak sistem talimatı seçilen modelin bu veriyi kullanarak doğrudan cevaplamasını ister. Modelin kendi web aracına ihtiyaç yoktur. Sonuç bulunamazsa arama başarısızlığı açıkça belirtilir. Kaynaklar kesin doğrulama veya her modelin kusursuz yanıt garantisi değildir. Otomatik arama davranışı değişmez.
+[GitHub](https://github.com/yigit32111/nexus) · [Dağıtım](https://nexus-ifn5.onrender.com/) · [Ödeme altyapısı](docs/billing.md)
