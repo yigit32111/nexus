@@ -1,10 +1,14 @@
 # NEXUS AI 6.1
 
-![Version](https://img.shields.io/badge/version-6.1.0-6366f1) ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Supabase](https://img.shields.io/badge/database-Supabase-3ecf8e) ![OpenRouter](https://img.shields.io/badge/AI-OpenRouter-purple) [![Release CI](https://github.com/yigit32111/nexus/actions/workflows/alpha-ci.yml/badge.svg)](https://github.com/yigit32111/nexus/actions)
+![Version](https://img.shields.io/badge/version-6.1.1-6366f1) ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Supabase](https://img.shields.io/badge/database-Supabase-3ecf8e) ![OpenRouter](https://img.shields.io/badge/AI-OpenRouter-purple) [![Release CI](https://github.com/yigit32111/nexus/actions/workflows/alpha-ci.yml/badge.svg)](https://github.com/yigit32111/nexus/actions)
 
 NEXUS, Türkçe sohbet, kaynaklı araştırma, kişisel hafıza, belge üretimi ve sesli konuşmayı aynı hesapta birleştiren AI çalışma alanıdır.
 
 **[NEXUS'u aç](https://nexus-ifn5.onrender.com/)** · [Değişiklikler ve testler](https://github.com/yigit32111/nexus/actions) · [Üyelik ve bütçe](docs/billing.md)
+
+## 6.1.1 — Embedding Compatibility
+
+Nemotron 3.5 Embed 1B için 1024 ve 2048 boyutlu yanıtları destekleyen, 2048 boyutu ilk 1024 koordinata indiren uyumluluk katmanı. Mevcut pgvector boyutu ve ücretsiz kullanım kontrolleri korunur. Model, veri biçimi, boyut ve değer hataları ayrı raporlanır.
 
 ## 6.1 — Knowledge Engine 4.0 Diagnostics
 
@@ -131,6 +135,7 @@ GitHub Actions birim testleri, derleme, bağımlılık denetimi, anonim üretim 
 
 ## Sürüm geçmişi
 
+- **6.1.1** — Embedding boyut uyumluluğu ve ayrıntılı hata teşhisi.
 - **6.1.0** — Knowledge Engine 4.0 ölçüm paneli, doğrulanmış arama biçimi ve geri dönüş nedenleri.
 - **6.0.0** — Road to 6.0 integrated milestones 5.5–5.9; performance, research, knowledge, workspace and request reliability.
 - **5.4.0** — aşama bazlı gecikme ölçümü, planlayıcı güvenilirliği, sınırlı eğitim hızlı yolu ve kaynak ilgisi.
