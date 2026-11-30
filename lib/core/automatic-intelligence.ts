@@ -32,7 +32,7 @@ export function automaticIntelligence(query:string,prefs:IntelligencePrefs,scope
   searchCache:webAllowed&&(prefs.searchCache===true||enabled),
   compress:prefs.compressWebContext===true||enabled,
   exactCache:prefs.responseCache===true||(enabled&&publicShort&&stableDefinition&&!current.test(q)&&!external.test(q)&&!transform.test(q)&&!deep),
-  publicShort,avoidAutomaticWeb:transform.test(q)&&!wantsResearch&&!/\b(?:internette|webde|dogrula\w*)\b/u.test(q)};
+  publicShort,plannerAllowed:enabled&&!privateInput&&query.trim().length>0&&query.length<=6000,avoidAutomaticWeb:transform.test(q)&&!wantsResearch&&!/\b(?:internette|webde|dogrula\w*)\b/u.test(q)};
 }
 export function shouldCompressEvidence(chars:number,count:number,automatic:boolean,explicit:boolean,deep:boolean){
  // Keep rich evidence for complex requests; compress large simple-answer contexts only.

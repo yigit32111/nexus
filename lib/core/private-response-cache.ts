@@ -23,8 +23,8 @@ export const privateResponseCache=new PrivateResponseCache();
 export function responseCacheEligible(options:{optIn:boolean;paid:boolean;research:boolean;attachments:boolean;project:boolean;gem:boolean;live:boolean;comparison:boolean;memoryOff:boolean;singleQuestion:boolean;customPrompt:boolean}){
  return options.optIn&&!options.paid&&!options.research&&!options.attachments&&!options.project&&!options.gem&&!options.live&&!options.comparison&&options.memoryOff&&options.singleQuestion&&!options.customPrompt;
 }
-export function cachedChatResponse(reply:string,model:string,stream:boolean,latencyMs:number){
- const usage={model,promptTokens:0,completionTokens:0,estimated:false,costMicrousd:0,cacheHit:true,latencyMs};
+export function cachedChatResponse(reply:string,model:string,stream:boolean,latencyMs:number,planner?:{plannerMode?:"model"|"fallback"|"skipped";plannerMs?:number;plannerModel?:string}){
+ const usage={...planner,model,promptTokens:0,completionTokens:0,estimated:false,costMicrousd:0,cacheHit:true,latencyMs};
  const headers={"Cache-Control":"no-store"};
  if(!stream)return Response.json({reply,model,usage},{headers});
  return new Response("data: "+JSON.stringify({type:"content",text:reply})+"\n\ndata: "+JSON.stringify({type:"usage",usage})+"\n\ndata: [DONE]\n\n",{headers:{...headers,"Content-Type":"text/event-stream; charset=utf-8"}});

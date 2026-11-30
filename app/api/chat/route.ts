@@ -19,6 +19,7 @@ import {nativeResearch} from "../../../lib/core/native-research";
 import {observeModelHealth} from "../../../lib/core/persistent-model-health";
 import {isLocalAnswerRefinement} from "../../../lib/core/answer-refinement";
 import {automaticIntelligence,shouldCompressEvidence} from "../../../lib/core/automatic-intelligence";
+import {requestModelDecision,applyModelDecision,plannerInstruction} from "../../../lib/core/model-intelligence";
 import {compressEvidence,followupQuery,mergeEvidence,searchEvidenceCache} from "../../../lib/core/research-intelligence";
 import { responseMetrics, unexpectedFreeCost } from "../../../lib/core/response-metrics";
 import { estimateTokens } from "../../../lib/nexus-utils";
@@ -139,17 +140,35 @@ export async function POST(req: NextRequest) {
     const preferences =
       body.preferences && typeof body.preferences === "object" ? body.preferences : {};
     const refinement=isLocalAnswerRefinement(messages.slice(0,lastUserIndex+1));
-    const intelligence=automaticIntelligence(latestUserQuery,{...preferences,intelligenceMode:"auto",multiStepResearch:false,compressWebContext:false,searchCache:false,responseCache:false},{attachments:attachments.length>0,comparison:body.comparison===true,live:preferences.liveVoice===true});
+    const scope={attachments:attachments.length>0,comparison:body.comparison===true,live:preferences.liveVoice===true};
+    const fallback=automaticIntelligence(latestUserQuery,{...preferences,intelligenceMode:"auto",multiStepResearch:false,compressWebContext:false,searchCache:false,responseCache:false},scope);
+    let intelligence=fallback;
+    const key = process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY;
+    if (!key) return fail("Yapay zekâ sağlayıcısı sunucuda yapılandırılmamış.", 503);
+    let plannerMode:"model"|"fallback"|"skipped"="skipped",plannerMs=0,plannerModel:string|undefined;
+    if(fallback.plannerAllowed&&!refinement&&!scope.attachments&&!req.signal.aborted){
+      plannerMode="fallback";
+      try{
+        const route=await routeModel({base:process.env.AI_BASE_URL||"https://openrouter.ai/api/v1",key,requested:"auto",defaultId:"",query:"Kısa sınıflandırma ve JSON",images:0,inputTokens:Buffer.byteLength(latestUserQuery)+1600,maxCompletionTokens:384,web:false,freeOnly:true});
+        if(!req.signal.aborted&&await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0))){
+          plannerModel=route.model.id;
+          const result=await requestModelDecision({query:latestUserQuery,key,route,signal:req.signal});
+          plannerMs=result.latencyMs;
+          const cost=reportedCost(result.usage);
+          if(cost!==undefined&&cost>0)noteUnexpectedFreeCost(route.model.id);
+          if(result.status===429)noteFreeRateLimit(route.model.id);
+          if(result.usage)await writeUsageLog({user_id:user.id,model:route.model.id,provider:"OPENROUTER",feature:"planner",prompt_tokens:Number.isSafeInteger(result.usage.prompt_tokens)&&result.usage.prompt_tokens>=0?result.usage.prompt_tokens:estimateTokens(latestUserQuery+plannerInstruction),completion_tokens:Number.isSafeInteger(result.usage.completion_tokens)&&result.usage.completion_tokens>=0?result.usage.completion_tokens:384,cost_microusd:cost});
+          if(result.decision&&!req.signal.aborted){intelligence=applyModelDecision(fallback,result.decision,preferences,scope.attachments);plannerMode="model";}
+        }
+      }catch{/* Keep deterministic fallback when planner or reservation is unavailable. */}
+    }
+    if(req.signal.aborted)return fail("İstek iptal edildi.",499);
     const canResearch=!refinement&&intelligence.webAllowed&&(intelligence.forceWeb||(!attachments.length&&body.comparison!==true&&preferences.liveVoice!==true&&(!intelligence.enabled||(intelligence.publicShort&&!intelligence.avoidAutomaticWeb))));
     const research=canResearch?integratedResearchRequest(messages.slice(0,lastUserIndex+1),intelligence.forceWeb||intelligence.expandResearch):null;
-    // A system-selected research request keeps automatic date/source rules.
     if(research&&intelligence.expandResearch&&!intelligence.forceWeb)research.manual=false;
     if (research && !research.query) return localChatResponse("Webde aramak için kişisel veya gizli bilgi içermeyen kısa ve açık bir konu yaz. Kişisel sohbet bilgileri arama sağlayıcısına gönderilmez.", body.stream !== false);
     let webSources: WebSource[] = [];
     let freeSearchReserved = false;
-
-    const key = process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY;
-    if (!key) return fail("Yapay zekâ sağlayıcısı sunucuda yapılandırılmamış.", 503);
 
     const imageParts: any[] = [];
     const extractedTexts: string[] = [];
@@ -395,7 +414,7 @@ export async function POST(req: NextRequest) {
       if(!webSources.length&&research.newsWindow&&!research.manual) return localChatResponse("İstenen tarih aralığında yayın tarihi doğrulanabilen haber bulamadım. Eski haberleri güncel diye sunmayacağım. Daha geniş bir tarih aralığıyla tekrar deneyebilirsin.",body.stream!==false);
       if(!webSources.length) return localChatResponse("Web aramasında soruyu destekleyen kullanılabilir kaynak bulamadım. Güncel bilgiyi doğrulamadan kesin bir yanıt vermeyeceğim. Daha belirgin bir konu veya tarih ile tekrar dene.",body.stream!==false);
       const evidenceChars=webSources.reduce((sum,s)=>sum+(s.excerpt?.length||0),0);
-      if(shouldCompressEvidence(evidenceChars,webSources.length,intelligence.enabled,false,intelligence.thinking==="deep")){
+      if(shouldCompressEvidence(evidenceChars,webSources.length,intelligence.enabled&&intelligence.compress,false,intelligence.thinking==="deep")){
         webSources=compressEvidence(webSources,research.query);
         compressedChars=Math.max(0,evidenceChars-webSources.reduce((sum,s)=>sum+(s.excerpt?.length||0),0));
       }
@@ -504,7 +523,7 @@ export async function POST(req: NextRequest) {
       const hit=privateResponseCache.get(responseCacheKey);
       if(hit!==undefined){
         if(!(await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0))))return fail("Günlük istek kotası doldu.",429);
-        return cachedChatResponse(hit,first.model.id,wantStream,Date.now()-requestStarted);
+        return cachedChatResponse(hit,first.model.id,wantStream,Date.now()-requestStarted,{plannerMode,plannerMs,plannerModel});
       }
     }
     let attemptStarted=Date.now();
@@ -645,7 +664,7 @@ export async function POST(req: NextRequest) {
                   type: "usage",
                   usage: {
                     model: effectiveModel,
-                    ...responseMetrics(providerUsage,promptTokensEst,completionTokensEst,{costMicrousd:reportedCost(providerUsage),latencyMs:Date.now()-requestStarted,firstTokenMs,webSourceCount:webSources.length,searchMode,costAnomaly,researchPasses,sourceCacheHit,compressedChars,thinkingMode:intelligence.thinking}),
+                    ...responseMetrics(providerUsage,promptTokensEst,completionTokensEst,{costMicrousd:reportedCost(providerUsage),latencyMs:Date.now()-requestStarted,firstTokenMs,webSourceCount:webSources.length,searchMode,costAnomaly,researchPasses,sourceCacheHit,compressedChars,thinkingMode:intelligence.thinking,plannerMode,plannerMs,plannerModel}),
                   },
                 })}\n\n`
               )
@@ -702,7 +721,7 @@ export async function POST(req: NextRequest) {
       completionNotice: (costAnomaly?costWarning:undefined)||completionNotice(choice?.finish_reason)||(payload?.error?"Model yanıtı tamamlanamadı.":undefined),
       reasoning: choice?.message?.reasoning || "",
       model: effectiveModel,
-      usage:responseMetrics(payload?.usage,promptTokensEst,estimateTokens(reply),{costMicrousd:reportedCost(payload?.usage),latencyMs:Date.now()-requestStarted,webSourceCount:webSources.length,searchMode,costAnomaly,researchPasses,sourceCacheHit,compressedChars,thinkingMode:intelligence.thinking}),
+      usage:responseMetrics(payload?.usage,promptTokensEst,estimateTokens(reply),{costMicrousd:reportedCost(payload?.usage),latencyMs:Date.now()-requestStarted,webSourceCount:webSources.length,searchMode,costAnomaly,researchPasses,sourceCacheHit,compressedChars,thinkingMode:intelligence.thinking,plannerMode,plannerMs,plannerModel}),
       ragSources,
       webSources,
     }, { headers: responseHeaders });
