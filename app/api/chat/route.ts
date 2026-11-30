@@ -16,10 +16,10 @@ import {privateResponseCache,responseCacheEligible,cachedChatResponse} from "../
 import {rankKnowledge} from "../../../lib/core/knowledge-ranker";
 import {automaticIntelligence,shouldCompressEvidence} from "../../../lib/core/automatic-intelligence";
 import {compressEvidence,followupQuery,mergeEvidence,searchEvidenceCache} from "../../../lib/core/research-intelligence";
-import { responseMetrics } from "../../../lib/core/response-metrics";
+import { responseMetrics, unexpectedFreeCost } from "../../../lib/core/response-metrics";
 import { estimateTokens } from "../../../lib/nexus-utils";
 import { canRetryFreeModel, thinkingProfile, retryAfterSeconds, completionTokenLimit, providerRateScope, completionNotice } from "../../../lib/core/chat-profiles";
-import { routeModel, getFreeCatalog, noteFreeRateLimit } from "../../../lib/core/model-router";
+import { routeModel, getFreeCatalog, noteFreeRateLimit, noteUnexpectedFreeCost } from "../../../lib/core/model-router";
 import {balance,billingAvailability} from "../../../lib/billing/server";
 import {isCoreAdminId} from "../../../lib/core/permissions";
 import {createAdminClient} from "../../../utils/supabase/admin";
@@ -343,6 +343,13 @@ export async function POST(req: NextRequest) {
       if(error) throw error;
     }
     let researchPasses=0,sourceCacheHit=false,compressedChars=0;
+    const searchMode=research?(intelligence.forceWeb?"manual":"auto"):undefined;
+    function checkUnexpectedCost(usage:unknown){
+      const anomaly=unexpectedFreeCost(paidChoice,reportedCost(usage));
+      if(anomaly){noteUnexpectedFreeCost(effectiveModel);console.error("NEXUS FREE MODEL COST ANOMALY",effectiveModel);}
+      return anomaly;
+    }
+    const costWarning="Ücretsiz model beklenmedik ücret bildirdi. Model geçici olarak devre dışı bırakıldı; sağlayıcı kullanım kaydı kontrol edilmeli.";
     if (research) {
       // Search uses existing authenticated quota; paid model usage is still separately reserved.
       if (!(await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0)))) return fail("Günlük araştırma kotası doldu.",429);
@@ -468,6 +475,7 @@ export async function POST(req: NextRequest) {
           messages: [systemMessage, ...messages],
           max_completion_tokens: route.maxCompletionTokens,
           stream: wantStream,
+          modalities: ["text"],
           provider: { max_price: route.maxPrice },
           usage: { include: true },
           ...(route.model.supported.includes("temperature") ? { temperature } : {}),
@@ -602,9 +610,10 @@ export async function POST(req: NextRequest) {
               }
             }
           } finally {
-            if(responseCacheKey&&effectiveModel===first.model.id&&!req.signal.aborted&&finishReason==="stop")privateResponseCache.put(responseCacheKey,fullReply);
+            const costAnomaly=checkUnexpectedCost(providerUsage);
+            if(!costAnomaly&&responseCacheKey&&effectiveModel===first.model.id&&!req.signal.aborted&&finishReason==="stop")privateResponseCache.put(responseCacheKey,fullReply);
             const completionTokensEst = estimateTokens(fullReply);
-            const notice=completionNotice(finishReason)||(!finishReason&&!receivedDone?"Model bağlantısı yanıt tamamlanmadan kapandı.":undefined);
+            const notice=(costAnomaly?costWarning:undefined)||completionNotice(finishReason)||(!finishReason&&!receivedDone?"Model bağlantısı yanıt tamamlanmadan kapandı.":undefined);
             try {
             if(notice)controller.enqueue(encoder.encode(`data: ${JSON.stringify({type:"completion_notice",text:notice})}\n\n`));
             controller.enqueue(
@@ -613,7 +622,7 @@ export async function POST(req: NextRequest) {
                   type: "usage",
                   usage: {
                     model: effectiveModel,
-                    ...responseMetrics(providerUsage,promptTokensEst,completionTokensEst,{costMicrousd:reportedCost(providerUsage),latencyMs:Date.now()-requestStarted,firstTokenMs,webSourceCount:webSources.length,researchPasses,sourceCacheHit,compressedChars,thinkingMode:intelligence.thinking}),
+                    ...responseMetrics(providerUsage,promptTokensEst,completionTokensEst,{costMicrousd:reportedCost(providerUsage),latencyMs:Date.now()-requestStarted,firstTokenMs,webSourceCount:webSources.length,searchMode,costAnomaly,researchPasses,sourceCacheHit,compressedChars,thinkingMode:intelligence.thinking}),
                   },
                 })}\n\n`
               )
@@ -651,9 +660,10 @@ export async function POST(req: NextRequest) {
         }
       }
     }
+    const costAnomaly=checkUnexpectedCost(payload?.usage);
     const choice = payload?.choices?.[0];
     const reply = String(choice?.message?.content || "").trim();
-    if(responseCacheKey&&effectiveModel===first.model.id&&!req.signal.aborted&&choice?.finish_reason==="stop")privateResponseCache.put(responseCacheKey,reply);
+    if(!costAnomaly&&responseCacheKey&&effectiveModel===first.model.id&&!req.signal.aborted&&choice?.finish_reason==="stop")privateResponseCache.put(responseCacheKey,reply);
     await writeUsageLog({
       user_id: user.id,
       model: effectiveModel,
@@ -665,10 +675,10 @@ export async function POST(req: NextRequest) {
     });
     return NextResponse.json({
       reply,
-      completionNotice: completionNotice(choice?.finish_reason)||(payload?.error?"Model yanıtı tamamlanamadı.":undefined),
+      completionNotice: (costAnomaly?costWarning:undefined)||completionNotice(choice?.finish_reason)||(payload?.error?"Model yanıtı tamamlanamadı.":undefined),
       reasoning: choice?.message?.reasoning || "",
       model: effectiveModel,
-      usage:responseMetrics(payload?.usage,promptTokensEst,estimateTokens(reply),{costMicrousd:reportedCost(payload?.usage),latencyMs:Date.now()-requestStarted,webSourceCount:webSources.length,researchPasses,sourceCacheHit,compressedChars,thinkingMode:intelligence.thinking}),
+      usage:responseMetrics(payload?.usage,promptTokensEst,estimateTokens(reply),{costMicrousd:reportedCost(payload?.usage),latencyMs:Date.now()-requestStarted,webSourceCount:webSources.length,searchMode,costAnomaly,researchPasses,sourceCacheHit,compressedChars,thinkingMode:intelligence.thinking}),
       ragSources,
       webSources,
     }, { headers: responseHeaders });
