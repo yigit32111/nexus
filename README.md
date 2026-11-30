@@ -1,10 +1,16 @@
-# NEXUS AI 6.3
+# NEXUS AI 6.4
 
-![Version](https://img.shields.io/badge/version-6.3.3-6366f1) ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Supabase](https://img.shields.io/badge/database-Supabase-3ecf8e) ![OpenRouter](https://img.shields.io/badge/AI-OpenRouter-purple) [![Release CI](https://github.com/yigit32111/nexus/actions/workflows/alpha-ci.yml/badge.svg)](https://github.com/yigit32111/nexus/actions)
+![Version](https://img.shields.io/badge/version-6.4.0-6366f1) ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Supabase](https://img.shields.io/badge/database-Supabase-3ecf8e) ![OpenRouter](https://img.shields.io/badge/AI-OpenRouter-purple) [![Release CI](https://github.com/yigit32111/nexus/actions/workflows/alpha-ci.yml/badge.svg)](https://github.com/yigit32111/nexus/actions)
 
 NEXUS, Türkçe sohbet, kaynaklı araştırma, kişisel hafıza, belge üretimi ve sesli konuşmayı aynı hesapta birleştiren AI çalışma alanıdır.
 
 **[NEXUS'u aç](https://nexus-ifn5.onrender.com/)** · [Değişiklikler ve testler](https://github.com/yigit32111/nexus/actions) · [Üyelik ve bütçe](docs/billing.md)
+
+## 6.4.0 — Scoped Developer Admin (preview)
+
+The site owner may grant the existing pinned OAuth developer identity 15 minutes or 24 hours of revocable access. The protected MCP additionally exposes aggregate request limits, daily usage-record count, billing configuration and embedding cooldown, without user records, secrets or raw logs. The existing owner grant and benchmark quota/lease are still enforced. Owner-session and exact-origin checks protect grant changes. Revoke the grant before rotating the configured OAuth identity.
+
+The sensitive-action preview accepts only a fixed action, an exact non-admin target UUID where applicable, and a bounded proposed credit delta. It does not verify the target's existence, create an approval record, change credits, alter billing or delete users. No destructive or financial executor is exposed. Those operations require separately designed and tested owner-approval, ledger and retention workflows.
 
 ## 6.3.3 — Embedding rate-limit recovery
 
