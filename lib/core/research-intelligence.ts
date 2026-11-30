@@ -22,11 +22,22 @@ export function compressEvidence(rows:readonly SearchResult[],query:string,maxCh
   return {...row,excerpt:excerpt.slice(0,per)};
  });
 }
+const normalize=(s:string)=>s.toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"");
+const topicWords=(q:string)=>generalSearchTerms(q).map(normalize).filter(t=>t.length>=3&&!/^(?:kaynak\w*|ayrinti\w*|karsilastir\w*|analiz\w*|model\w*|fiyat\w*|ozellik\w*|performans\w*)$/u.test(t));
+export function assessEvidence(query:string,rows:readonly SearchResult[]){
+ const terms=topicWords(query);
+ const usable=rows.filter(s=>s.excerpt&&s.excerpt.length>=80);
+ const hosts=new Set(usable.map(s=>{try{return new URL(s.url).hostname.replace(/^www\./,"")}catch{return ""}}).filter(Boolean));
+ const corpus=normalize(usable.map(s=>s.title+" "+s.excerpt).join(" "));
+ const missing=terms.filter(t=>!corpus.includes(t));
+ return {usable:usable.length,distinctHosts:hosts.size,missing,adequate:usable.length>=3&&hosts.size>=2&&(terms.length===0||missing.length<=Math.floor(terms.length/3))};
+}
 export function followupQuery(query:string,rows:readonly SearchResult[]):string|null{
- if(rows.filter(s=>s.excerpt&&s.excerpt.length>=80).length>=3)return null;
+ const quality=assessEvidence(query,rows);
+ if(quality.adequate)return null;
  const keywords=generalSearchTerms(query).join(" ").trim();
  if(keywords.length<3)return null;
- const next=(keywords+" kaynaklar ayrıntılar").slice(0,250);
+ const next=(quality.missing.length?quality.missing.join(" ")+" "+keywords:keywords+" kaynaklar ayrıntılar").slice(0,250);
  return next===query?null:next;
 }
 export function mergeEvidence(first:readonly SearchResult[],second:readonly SearchResult[]){
