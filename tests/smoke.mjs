@@ -38,3 +38,11 @@ else {assert.equal(retired.status,410);assert.equal((await retired.json()).code,
   assert.equal((await fetch(base+"/api/mcp")).status,405);
   console.log("OK public read-only MCP and owner-only live benchmark");
  }
+
+if(new URL(base).hostname!=="nexus-ifn5.onrender.com"){
+ assert.equal((await fetch(base+"/api/developer-mcp",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/list"})})).status,404);
+ assert.equal((await fetch(base+"/.well-known/oauth-protected-resource/api/developer-mcp",{redirect:"manual"})).status,404);
+ assert.equal((await fetch(base+"/api/admin/developer-access",{redirect:"manual"})).status,401);
+ assert.equal((await fetch(base+"/api/admin/developer-access",{method:"POST",headers:{"Content-Type":"application/json"},body:'{"enabled":true}'})).status,401);
+ console.log("OK developer access disabled without OAuth and owner session");
+}
