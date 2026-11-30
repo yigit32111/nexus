@@ -1,10 +1,14 @@
 # NEXUS AI 6.3
 
-![Version](https://img.shields.io/badge/version-6.3.0-6366f1) ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Supabase](https://img.shields.io/badge/database-Supabase-3ecf8e) ![OpenRouter](https://img.shields.io/badge/AI-OpenRouter-purple) [![Release CI](https://github.com/yigit32111/nexus/actions/workflows/alpha-ci.yml/badge.svg)](https://github.com/yigit32111/nexus/actions)
+![Version](https://img.shields.io/badge/version-6.3.1-6366f1) ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Supabase](https://img.shields.io/badge/database-Supabase-3ecf8e) ![OpenRouter](https://img.shields.io/badge/AI-OpenRouter-purple) [![Release CI](https://github.com/yigit32111/nexus/actions/workflows/alpha-ci.yml/badge.svg)](https://github.com/yigit32111/nexus/actions)
 
 NEXUS, Türkçe sohbet, kaynaklı araştırma, kişisel hafıza, belge üretimi ve sesli konuşmayı aynı hesapta birleştiren AI çalışma alanıdır.
 
 **[NEXUS'u aç](https://nexus-ifn5.onrender.com/)** · [Değişiklikler ve testler](https://github.com/yigit32111/nexus/actions) · [Üyelik ve bütçe](docs/billing.md)
+
+## 6.3.1 — Auth0 compatibility
+
+An optional Auth0 RS256 JWT validation mode for the protected MCP resource. Pin a dedicated Auth0 tenant domain, client ID and exact owner subject. Verify the signature against the tenant JWKS, issuer, exclusive API audience, client identity, scope and short expiry (maximum one hour). Existing introspection mode remains available. Set server-only Render variables `NEXUS_DEV_OAUTH_MODE=auth0`, `NEXUS_DEV_AUTH0_DOMAIN`, `NEXUS_DEV_OAUTH_CLIENT_ID`, `NEXUS_DEV_OAUTH_SUBJECT` and enable `NEXUS_DEVELOPER_MCP_ENABLED=true` only after the API and owner identity are configured. No client secret is required for this public-client PKCE configuration. Auth0 must issue an RS256 access token with the exact MCP resource audience and the scope `nexus:diagnostics`; enable the resource-parameter compatibility profile if required. Configure short API token expiry (e.g. 900 seconds), no extra audiences and no OpenID scopes. Owner approval and database quotas remain unchanged. Signed fixture tests do not establish live OAuth interoperability.
 
 ## 6.3 — Developer Access Engine
 
@@ -170,6 +174,7 @@ GitHub Actions birim testleri, derleme, bağımlılık denetimi, anonim üretim 
 
 ## Sürüm geçmişi
 
+- **6.3.1** — Auth0 RS256 erişim tokeni doğrulaması ve JWKS imza testleri.
 - **6.3.0** — Ayrı OAuth kaynak sunucusu, süreli ve iptal edilebilir test yetkisi.
 - **6.2.1** — Sağlayıcı hata teşhisi, kontrollü tekli embedding kurtarma ve sayaç.
 - **6.2.0** — Sınırlı MCP tanı araçları ve site sahibine özel gerçek embedding benchmark.
