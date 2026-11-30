@@ -25,7 +25,7 @@ export default function Welcome(){
    <Link href="/login" className={s.navCta}>Giriş yap <ArrowUpRight size={15}/></Link>
   </header>
   <section className={s.hero}>
-   <span className={s.eyebrow}><span/> NEXUS AI 6.4</span>
+   <span className={s.eyebrow}><span/> NEXUS AI 6.5</span>
    <h1>Fikirlerinden fazlasını<br className={s.desktopBreak}/> <span>ortaya çıkar.</span></h1>
    <p>Yapay zekâ sohbeti, kaynaklı araştırma ve kişisel çalışma alanı. Düşün, öğren ve üret — tek bir yerde.</p>
    <div className={s.actions}><Link href="/login" className={s.primary}>NEXUS&apos;u kullanmaya başla <ArrowRight size={20}/></Link><a href="#demo" className={s.secondary}>Çalışma alanını keşfet</a></div>
