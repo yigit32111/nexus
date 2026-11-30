@@ -14,13 +14,16 @@ import { createClient } from "../../../utils/supabase/server";
 import { writeUsageLog } from "../../../utils/supabase/admin";
 import {privateResponseCache,responseCacheEligible,cachedChatResponse} from "../../../lib/core/private-response-cache";
 import {rankKnowledge} from "../../../lib/core/knowledge-ranker";
+import {semanticKnowledge} from "../../../lib/core/semantic-retrieval";
+import {nativeResearch} from "../../../lib/core/native-research";
+import {observeModelHealth} from "../../../lib/core/persistent-model-health";
 import {isLocalAnswerRefinement} from "../../../lib/core/answer-refinement";
 import {automaticIntelligence,shouldCompressEvidence} from "../../../lib/core/automatic-intelligence";
 import {compressEvidence,followupQuery,mergeEvidence,searchEvidenceCache} from "../../../lib/core/research-intelligence";
 import { responseMetrics, unexpectedFreeCost } from "../../../lib/core/response-metrics";
 import { estimateTokens } from "../../../lib/nexus-utils";
 import { canRetryFreeModel, thinkingProfile, retryAfterSeconds, completionTokenLimit, providerRateScope, completionNotice } from "../../../lib/core/chat-profiles";
-import { routeModel, getFreeCatalog, noteFreeRateLimit, noteUnexpectedFreeCost, modelHealth } from "../../../lib/core/model-router";
+import { routeModel, getFreeCatalog, noteFreeRateLimit, noteUnexpectedFreeCost } from "../../../lib/core/model-router";
 import {balance,billingAvailability} from "../../../lib/billing/server";
 import {isCoreAdminId} from "../../../lib/core/permissions";
 import {createAdminClient} from "../../../utils/supabase/admin";
@@ -212,7 +215,10 @@ export async function POST(req: NextRequest) {
         .limit(120);
 
       if (Array.isArray(docRows) && docRows.length > 0) {
-        const ranked=rankKnowledge(latestUserQuery,docRows.map(row=>({fileName:String(row.file_name),content:String(row.content)})));
+        const chunks=docRows.map(row=>({fileName:String(row.file_name),content:String(row.content)}));
+        const semanticEnabled=process.env.NEXUS_SEMANTIC_EMBEDDINGS==="true";
+        const reserved=semanticEnabled && await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0)).catch(()=>false);
+        const ranked=reserved?await semanticKnowledge(latestUserQuery,chunks,key,req.signal):rankKnowledge(latestUserQuery,chunks);
 
         ragSources = ranked.map((r) => ({
           fileName: r.fileName,
@@ -365,7 +371,7 @@ export async function POST(req: NextRequest) {
       webSources = cached ?? await integratedSearch(research,req.signal);
       if(!cached && intelligence.multiStep && (intelligence.enabled||research.manual) && intelligence.publicShort && !req.signal.aborted){
         const next=research.newsWindow?null:followupQuery(research.query,webSources);
-        if(next && await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0))){
+        if(next && (webSources.length>0||!process.env.NEXUS_NATIVE_SEARCH_KEY||!process.env.NEXUS_NATIVE_SEARCH_MODEL) && await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0))){
           researchPasses++;
           const second=await integratedSearch({...research,query:next},req.signal).catch(()=>[]);
           webSources=mergeEvidence(webSources,second);
@@ -378,6 +384,12 @@ export async function POST(req: NextRequest) {
           const url=safeResearchUrl(roster.match(/https:\/\/[^\s)]+/)?.[0]);
           if(url) webSources=[{title:"UEFA resmî kadro kaydı",url,excerpt:roster.slice(0,1000),coverage:"UEFA kadro kaydı",publisherHost:new URL(url).hostname},...webSources.filter(s=>s.url!==url)].slice(0,6);
         }
+      }
+      // Native fallback only for an already privacy-checked public query, never chat history or strict date windows.
+      if(!webSources.length&&researchPasses<2&&!research.newsWindow&&!req.signal.aborted&&process.env.NEXUS_NATIVE_SEARCH_KEY&&process.env.NEXUS_NATIVE_SEARCH_MODEL
+        &&await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0)).catch(()=>false)){
+        researchPasses++;
+        webSources=await nativeResearch(research.query,req.signal);
       }
       if (req.signal.aborted) return fail("Araştırma iptal edildi.",499);
       if(!webSources.length&&research.newsWindow&&!research.manual) return localChatResponse("İstenen tarih aralığında yayın tarihi doğrulanabilen haber bulamadım. Eski haberleri güncel diye sunmayacağım. Daha geniş bir tarih aralığıyla tekrar deneyebilirsin.",body.stream!==false);
@@ -497,7 +509,7 @@ export async function POST(req: NextRequest) {
     }
     let attemptStarted=Date.now();
     let response = await complete(first);
-    if(response&&!response.ok&&canRetryFreeModel(response.status)&&!req.signal.aborted)modelHealth.observe(first.model.id,false,Date.now()-attemptStarted);
+    if(response&&!response.ok&&canRetryFreeModel(response.status)&&!req.signal.aborted)await observeModelHealth(first.model.id,false,Date.now()-attemptStarted);
     // Retry only an eligible zero-priced Auto model, before any response is streamed.
     if(response && !response.ok && !paidChoice && automatic && !comparison && !req.signal.aborted && canRetryFreeModel(response.status)){
       const alternative=await routeModel({...routing,exclude:first.model.id}).catch(()=>null);
@@ -507,7 +519,7 @@ export async function POST(req: NextRequest) {
         attemptStarted=Date.now();
         const retry=await complete(alternative,true).catch(()=>null);
         if(!retry){effectiveModel=firstEffectiveModel;attemptStarted=firstAttemptStarted;}
-        if(retry&&!retry.ok&&canRetryFreeModel(retry.status)&&!req.signal.aborted)modelHealth.observe(alternative.model.id,false,Date.now()-attemptStarted);
+        if(retry&&!retry.ok&&canRetryFreeModel(retry.status)&&!req.signal.aborted)await observeModelHealth(alternative.model.id,false,Date.now()-attemptStarted);
         if(retry){await response.body?.cancel().catch(()=>{});response=retry;}
       }
     }
@@ -621,7 +633,7 @@ export async function POST(req: NextRequest) {
             }
           } finally {
             const costAnomaly=checkUnexpectedCost(providerUsage);
-            if(!req.signal.aborted&&(finishReason==="stop"||finishReason==="length"||finishReason==="error"||!receivedDone))modelHealth.observe(effectiveModel,Boolean(fullReply.trim())&&!costAnomaly&&(finishReason==="stop"||finishReason==="length"),(firstTokenMs===undefined?Date.now()-attemptStarted:Math.max(0,requestStarted+firstTokenMs-attemptStarted)));
+            if(!req.signal.aborted&&(finishReason==="stop"||finishReason==="length"||finishReason==="error"||!receivedDone))await observeModelHealth(effectiveModel,Boolean(fullReply.trim())&&!costAnomaly&&(finishReason==="stop"||finishReason==="length"),(firstTokenMs===undefined?Date.now()-attemptStarted:Math.max(0,requestStarted+firstTokenMs-attemptStarted)));
             if(!costAnomaly&&responseCacheKey&&effectiveModel===first.model.id&&!req.signal.aborted&&finishReason==="stop")privateResponseCache.put(responseCacheKey,fullReply);
             const completionTokensEst = estimateTokens(fullReply);
             const notice=(costAnomaly?costWarning:undefined)||completionNotice(finishReason)||(!finishReason&&!receivedDone?"Model bağlantısı yanıt tamamlanmadan kapandı.":undefined);
@@ -674,7 +686,7 @@ export async function POST(req: NextRequest) {
     const costAnomaly=checkUnexpectedCost(payload?.usage);
     const choice = payload?.choices?.[0];
     const reply = String(choice?.message?.content || "").trim();
-    if(!req.signal.aborted)modelHealth.observe(effectiveModel,Boolean(reply)&&!costAnomaly&&(choice?.finish_reason==="stop"||choice?.finish_reason==="length"),Date.now()-attemptStarted);
+    if(!req.signal.aborted)await observeModelHealth(effectiveModel,Boolean(reply)&&!costAnomaly&&(choice?.finish_reason==="stop"||choice?.finish_reason==="length"),Date.now()-attemptStarted);
     if(!costAnomaly&&responseCacheKey&&effectiveModel===first.model.id&&!req.signal.aborted&&choice?.finish_reason==="stop")privateResponseCache.put(responseCacheKey,reply);
     await writeUsageLog({
       user_id: user.id,
