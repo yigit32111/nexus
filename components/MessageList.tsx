@@ -301,7 +301,7 @@ export function MessageList({
                         <summary><BarChart3 size={13}/><span>Yanıt istatistikleri</span><ChevronDown size={13}/></summary>
                         <div style={{padding:"8px 12px",fontSize:12,lineHeight:1.8,overflowWrap:"anywhere"}}>
                           {message.modelId && <div>Yanıt modeli: <span title="Sunucunun yönlendirdiği model">{message.modelId}</span></div>}
-                          {message.metrics.plannerFailure&&<div>Yedek karar nedeni: {({ineligible:"Uygun olmayan istek",timeout:"Zaman aşımı",aborted:"İptal",network:"Ağ hatası",rate_limit:"Sağlayıcı limiti",provider_error:"Sağlayıcı hatası",invalid_response:"Geçersiz yanıt",model_mismatch:"Model uyuşmazlığı",unexpected_cost:"Beklenmedik maliyet",incomplete:"Eksik çıktı",invalid_decision:"Geçersiz karar JSON",quota:"Kota",routing:"Model seçimi"} as Record<string,string>)[message.metrics.plannerFailure]||"Bilinmeyen hata"}</div>}
+                          {message.metrics.plannerFailure&&<div>Yedek karar nedeni: {({ineligible:"Uygun olmayan istek",timeout:"Zaman aşımı",aborted:"İptal",network:"Ağ hatası",rate_limit:"Sağlayıcı limiti",provider_error:"Sağlayıcı hatası",invalid_response:"Geçersiz yanıt",model_mismatch:"Model uyuşmazlığı",unexpected_cost:"Beklenmedik maliyet",incomplete:"Eksik çıktı",invalid_decision:"Geçersiz karar JSON",quota:"Kota",routing:"Model seçimi",routing_catalog:"Model kataloğu",routing_cooldown:"Model bekleme sınırı",routing_no_model:"Uygun planlayıcı model yok"} as Record<string,string>)[message.metrics.plannerFailure]||"Bilinmeyen hata"}</div>}
                           {message.metrics.plannerMode&&<div>Karar motoru: {message.metrics.plannerMode==="model"?"AI planlayıcı":message.metrics.plannerMode==="fallback"?"Yedek karar motoru":message.metrics.plannerMode==="cached"?"Önbellekteki AI kararı":"Doğrudan işlem"}{message.metrics.plannerModel?" · "+message.metrics.plannerModel:""}{message.metrics.plannerMs!==undefined&&message.metrics.plannerMs>0?" · "+message.metrics.plannerMs+" ms":""}</div>}
                           {message.metrics.thinkingMode&&<div>Yanıt profili: {message.metrics.thinkingMode==="deep"?"Derin analiz":message.metrics.thinkingMode==="fast"?"Hızlı":"Dengeli"}</div>}
                           {message.metrics.researchPasses!==undefined&&message.metrics.researchPasses>0&&<div>Web araştırması: {message.metrics.researchPasses} aşama</div>}
@@ -317,6 +317,11 @@ export function MessageList({
                           {message.metrics.reasoningTokens!==undefined && <div>Akıl yürütme: {message.metrics.reasoningTokens.toLocaleString("tr-TR")} token</div>}
                           {message.metrics.latencyMs!==undefined && <div>Toplam sunucu süresi: {(message.metrics.latencyMs/1000).toFixed(2)} sn</div>}
                           {message.metrics.firstTokenMs!==undefined && <div>İlk görünür yanıt: {(message.metrics.firstTokenMs/1000).toFixed(2)} sn</div>}
+                          {message.metrics.stageMs&&<div style={{marginTop:8,borderTop:"1px solid var(--line)",paddingTop:6}}>
+                            <strong>İşlem süreleri</strong>
+                            {Object.entries(message.metrics.stageMs).map(([key,ms])=><div key={key}>{({plannerRouting:"Planlayıcı model seçimi",context:"Bağlam hazırlama",catalog:"Model kataloğu",health:"Model sağlık ölçümleri",research:"Web araştırması (kota dahil)",evidence:"Kaynak hazırlama",routing:"Yanıt modeli yönlendirme",providerHeaders:"Sağlayıcı başlıkları",providerFirstContent:"Sağlayıcı ilk görünür metin",providerBody:"Sağlayıcı akışı / gövdesi"} as Record<string,string>)[key]}: {(ms/1000).toFixed(3)} sn</div>)}
+                            <small>Alt aşamalar örtüşebilir; süreler toplanmamalıdır.</small>
+                          </div>}
                           {message.metrics.webSourceCount!==undefined && <div>Web kaynağı: {message.metrics.webSourceCount}</div>}
                         </div>
                       </details>
