@@ -3,6 +3,7 @@ export type ResponseMetrics={
  promptTokens:number;completionTokens:number;estimated:boolean;
  cacheHit?:boolean;costMicrousd?:number;cachedTokens?:number;reasoningTokens?:number;
  latencyMs?:number;firstTokenMs?:number;webSourceCount?:number;
+ searchMode?:"manual"|"auto";costAnomaly?:boolean;
  researchPasses?:number;sourceCacheHit?:boolean;compressedChars?:number;thinkingMode?:"fast"|"balanced"|"deep";
 };
 const count=(v:unknown):number|undefined=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=0&&v<=1_000_000_000?v:undefined;
@@ -17,11 +18,13 @@ export function sanitizeMetrics(value:unknown):ResponseMetrics|undefined{
   cachedTokens:cached!==undefined&&cached<=promptTokens?cached:undefined,
   reasoningTokens:reasoning!==undefined&&reasoning<=completionTokens?reasoning:undefined,
   latencyMs:count(v.latencyMs),firstTokenMs:count(v.firstTokenMs),
-  webSourceCount:count(v.webSourceCount),...(count(v.researchPasses)!==undefined?{researchPasses:count(v.researchPasses)}:{}),...(v.sourceCacheHit===true?{sourceCacheHit:true}:{}),...(count(v.compressedChars)!==undefined?{compressedChars:count(v.compressedChars)}:{}),...(["fast","balanced","deep"].includes(v.thinkingMode??"")?{thinkingMode:v.thinkingMode}:{})};
+  webSourceCount:count(v.webSourceCount),...(v.searchMode==="manual"||v.searchMode==="auto"?{searchMode:v.searchMode}:{}),...(v.costAnomaly===true?{costAnomaly:true}:{}),...(count(v.researchPasses)!==undefined?{researchPasses:count(v.researchPasses)}:{}),...(v.sourceCacheHit===true?{sourceCacheHit:true}:{}),...(count(v.compressedChars)!==undefined?{compressedChars:count(v.compressedChars)}:{}),...(["fast","balanced","deep"].includes(v.thinkingMode??"")?{thinkingMode:v.thinkingMode}:{})};
 }
-export function responseMetrics(usage:unknown,estPrompt:number,estCompletion:number,details:{costMicrousd?:number;latencyMs:number;firstTokenMs?:number;webSourceCount:number;researchPasses?:number;sourceCacheHit?:boolean;compressedChars?:number;thinkingMode?:"fast"|"balanced"|"deep"}):ResponseMetrics{
+export function responseMetrics(usage:unknown,estPrompt:number,estCompletion:number,details:{costMicrousd?:number;latencyMs:number;firstTokenMs?:number;webSourceCount:number;searchMode?:"manual"|"auto";costAnomaly?:boolean;researchPasses?:number;sourceCacheHit?:boolean;compressedChars?:number;thinkingMode?:"fast"|"balanced"|"deep"}):ResponseMetrics{
  const u=(usage&&typeof usage==="object"?usage:{}) as {prompt_tokens?:unknown;completion_tokens?:unknown;prompt_tokens_details?:{cached_tokens?:unknown};completion_tokens_details?:{reasoning_tokens?:unknown}};
  const p=count(u.prompt_tokens),c=count(u.completion_tokens);
  return sanitizeMetrics({promptTokens:p??estPrompt,completionTokens:c??estCompletion,estimated:p===undefined||c===undefined,
   cachedTokens:u.prompt_tokens_details?.cached_tokens,reasoningTokens:u.completion_tokens_details?.reasoning_tokens,...details})??{promptTokens:0,completionTokens:0,estimated:true};
 }
+
+export function unexpectedFreeCost(paid:boolean,costMicrousd:unknown){return !paid&&typeof costMicrousd==="number"&&Number.isFinite(costMicrousd)&&costMicrousd>0;}
