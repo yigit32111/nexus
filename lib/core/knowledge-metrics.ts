@@ -30,7 +30,7 @@ export function noteSelected(m:KnowledgeMetrics,selected:readonly Passage[],lexi
 export function sanitizeKnowledgeMetrics(raw:unknown):KnowledgeMetrics|undefined{
  if(!raw||typeof raw!=="object"||Array.isArray(raw))return undefined;
  const v=raw as Record<string,unknown>;
- if(!["none","lexical","vector","hybrid"].includes(String(v.mode))||!["not_requested","disabled","fallback","no_matches","used"].includes(String(v.vectorStatus)))return undefined;
+ if(typeof v.mode!=="string"||typeof v.vectorStatus!=="string"||!["none","lexical","vector","hybrid"].includes(v.mode)||!["not_requested","disabled","fallback","no_matches","used"].includes(v.vectorStatus))return undefined;
  const bounded=(value:unknown,max:number)=>typeof value==="number"&&Number.isSafeInteger(value)&&value>=0&&value<=max?value:undefined;
  const scanned=bounded(v.scanned,120),selected=bounded(v.selected,6);
  if(scanned===undefined||selected===undefined)return undefined;
