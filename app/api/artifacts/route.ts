@@ -11,6 +11,10 @@ export async function POST(req:NextRequest){
     if(!parsedBody.ok)return NextResponse.json({error:parsedBody.error},{status:parsedBody.status});
     const body=parsedBody.value;const text: string=typeof body?.text==="string"?body.text:""; const format: string=typeof body?.format==="string"?body.format:"";
   if(!text.trim()||text.length>24000||!["pdf","docx","xlsx","pptx","zip","csv","md","txt"].includes(format))return NextResponse.json({error:"Geçersiz içerik veya biçim."},{status:400});
+  // Never silently truncate exported content; explain per-format limits before quota reservation.
+  if((format==="docx"||format==="xlsx"||format==="csv")&&text.split("\n").length>500)return NextResponse.json({error:"Bu biçimde en fazla 500 satır dışa aktarılabilir. İçeriği böl veya TXT seç."},{status:400});
+  if(format==="pptx"&&text.length>18000)return NextResponse.json({error:"Sunum için en fazla 18.000 karakter. İçeriği böl veya başka biçim seç."},{status:400});
+  if(format==="xlsx"&&text.split("\n").some(l=>{const cells=l.split("\t");return cells.length>40||cells.some(v=>v.length>1000);}))return NextResponse.json({error:"Excel için satır başına 40 sütun ve hücre başına 1.000 karakter sınırı var."},{status:400});
   if(!await reserveRequest(user.id,"chat",0))return NextResponse.json({error:"Günlük kota doldu."},{status:429});
   let bytes:Uint8Array;let mime="application/octet-stream";
   const lines=text.split("\n").slice(0,500);
