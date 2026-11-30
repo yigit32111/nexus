@@ -22,6 +22,7 @@ import {
   Volume2,
 } from "lucide-react";
 import { CanvasDoc, Chat, Gem, INTRO_MESSAGE, Message } from "../types/nexus";
+import {withoutInlineWebCitations} from "../lib/core/inline-web-citations";
 import { extractThinkingTags } from "../lib/nexus-utils";
 import {sanitizeWebSources} from "../lib/core/web-source";
 import { RichText } from "./RichText";
@@ -155,10 +156,11 @@ export function MessageList({
           const isLastAssistant = message.role === "assistant" && index === arr.length - 1;
           const isStreaming = streamingMessageId === message.id;
 
-          const { thinking, cleanContent, isThinkingOpen } =
+          const { thinking, cleanContent: rawContent, isThinkingOpen } =
             message.role === "assistant"
               ? extractThinkingTags(message.content, message.reasoning || "")
               : { thinking: "", cleanContent: message.content, isThinkingOpen: false };
+          const cleanContent=message.role==="assistant"?withoutInlineWebCitations(rawContent,sanitizeWebSources(message.webSources).length):rawContent;
 
           return (
             <article className={`message-row ${message.role}`} key={message.id}>

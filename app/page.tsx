@@ -32,6 +32,7 @@ import {
 } from "../lib/nexus-utils";
 import { speechError, speechText } from "../lib/core/speech";
 import {sanitizeMetrics,type ResponseMetrics} from "../lib/core/response-metrics";
+import {withoutInlineWebCitations} from "../lib/core/inline-web-citations";
 import {sanitizeWebSources,type WebSource} from "../lib/core/web-source";
 import { Sidebar } from "../components/Sidebar";
 import { TopBar } from "../components/TopBar";
@@ -792,7 +793,7 @@ export default function Home() {
 
       if (prefs.voiceResponses && !opts?.liveVoice && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
-        const utterance = new SpeechSynthesisUtterance(accumulatedContent);
+        const utterance = new SpeechSynthesisUtterance(withoutInlineWebCitations(accumulatedContent,receivedWebSources.length));
         utterance.lang = "tr-TR";
         window.speechSynthesis.speak(utterance);
       }
@@ -1023,7 +1024,7 @@ export default function Home() {
             onExportChat={() => {
               if (!activeChat) return;
               const md = activeChat.messages
-                .map((m) => `## ${m.role === "user" ? "Sen" : "NEXUS"}\n\n${m.content}${m.webSources?.length?"\n\n### Web kaynakları\n"+sanitizeWebSources(m.webSources).map((s,i)=>`[${i+1}] ${s.title} — ${s.url}`).join("\n"):""}`)
+                .map((m) => `## ${m.role === "user" ? "Sen" : "NEXUS"}\n\n${m.role==="assistant"?withoutInlineWebCitations(m.content,sanitizeWebSources(m.webSources).length):m.content}${m.webSources?.length?"\n\n### Web kaynakları\n"+sanitizeWebSources(m.webSources).map((s,i)=>`[${i+1}] ${s.title} — ${s.url}`).join("\n"):""}`)
                 .join("\n\n---\n\n");
               const blob = new Blob([md], { type: "text/plain;charset=utf-8" });
               const url = URL.createObjectURL(blob);
