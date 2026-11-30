@@ -1,5 +1,6 @@
 import {NextResponse} from "next/server";
 import {createClient} from "../../../utils/supabase/server";
+import {giftStatus,giftAvailability} from "../../../lib/billing/gift-pro";
 import {balance,billingAvailability} from "../../../lib/billing/server";
 import {getFreeCatalog,getPremiumCatalog} from "../../../lib/core/model-router";
 import {OPENROUTER_BASE,validProviderBase} from "../../../lib/core/free-catalog";
@@ -20,7 +21,8 @@ export async function GET(){
   const eligible = adminPro || (await balance(user.id).catch(() => null))?.pro === true;
   const paid = await getPremiumCatalog(base,key);
   const billing = eligible ? await billingAvailability(adminPro ? user.id : undefined) : null;
-  const allowed = new Set(billing?.premiumModels.map(m=>m.id) || []);
+  const gift=await giftAvailability(await giftStatus(user.id));
+  const allowed = new Set([...(billing?.premiumModels??[]),...gift.premiumModels].map(m=>m.id));
   for(const m of paid) models.push({
     id:m.id, name:m.name, contextLength:m.context, free:false, available:allowed.has(m.id), vision:m.vision, supportedParameters:m.supported,
     costPerMillion: {input: m.prompt * 1e6, output: m.completion * 1e6},

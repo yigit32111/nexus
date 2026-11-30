@@ -33,6 +33,7 @@ import { responseMetrics, unexpectedFreeCost, type StageMs, type StageKey } from
 import { estimateTokens } from "../../../lib/nexus-utils";
 import { canRetryFreeModel, thinkingProfile, retryAfterSeconds, completionTokenLimit, providerRateScope, completionNotice } from "../../../lib/core/chat-profiles";
 import { routeModel, getFreeCatalog, noteFreeRateLimit, noteUnexpectedFreeCost } from "../../../lib/core/model-router";
+import {giftStatus,giftAvailability,inactiveGift} from "../../../lib/billing/gift-pro";
 import {balance,billingAvailability} from "../../../lib/billing/server";
 import {isCoreAdminId} from "../../../lib/core/permissions";
 import {createAdminClient} from "../../../utils/supabase/admin";
@@ -280,12 +281,15 @@ export async function POST(req: NextRequest) {
     const paidChoice = manualChoice && !verifiedFree?.some(m=>m.id===model);
     const adminPro = isCoreAdminId(user.id);
     const wallet = paidChoice || (!adminPro && pdfs.length) ? await balance(user.id).catch(() => null) : null;
+    const gift=!adminPro&&(paidChoice||pdfs.length>0)?await giftStatus(user.id):inactiveGift;
+    const giftBilling=paidChoice?await giftAvailability(gift):null;
+    const giftChoice=!!giftBilling?.premiumModels.some(candidate=>candidate.id===model);
     const complimentary = ownerChat || (adminPro && !wallet?.pro);
     let paidBudget: number | undefined;
     if (paidChoice) {
-      if (!adminPro && !wallet) return fail("Üyelik şu anda doğrulanamıyor. Auto ile devam edebilirsin.", 503);
-      if (!adminPro && !wallet?.pro) return fail("Bu model için etkin Pro üyeliği gerekir.", 403);
-      const {premiumModels, budget} = await billingAvailability(adminPro ? user.id : undefined);
+      if (!adminPro && !giftChoice && !wallet) return fail("Üyelik şu anda doğrulanamıyor. Auto ile devam edebilirsin.", 503);
+      if (!adminPro && !giftChoice && !wallet?.pro) return fail("Bu model için etkin Pro üyeliği gerekir.", 403);
+      const {premiumModels, budget} = giftChoice && giftBilling ? giftBilling : await billingAvailability(adminPro ? user.id : undefined);
       if (!budget || !premiumModels.some(candidate => candidate.id === model)) {
         return fail("Bu ücretli model şu anda kullanılamıyor. Auto ile devam edebilirsin.", 503);
       }
@@ -300,7 +304,7 @@ export async function POST(req: NextRequest) {
     const requestId = crypto.randomUUID();
     async function settle(cost:unknown):Promise<SettlementResult>{
       const result=await settleKnownCost(cost,async actual=>{
-        const {error}=await createAdminClient().rpc(complimentary?"nexus_core_chat_settle":"nexus_billing_settle_tracked",{p_request:requestId,p_actual:actual}).abortSignal(AbortSignal.timeout(2500));
+        const {error}=await createAdminClient().rpc(giftChoice?"nexus_gift_pro_settle":complimentary?"nexus_core_chat_settle":"nexus_billing_settle_tracked",{p_request:requestId,p_actual:actual}).abortSignal(AbortSignal.timeout(2500));
         return {error};
       });
       if(result!=="settled")console.error("NEXUS PAID SETTLEMENT UNRESOLVED",requestId,result);
@@ -373,7 +377,7 @@ export async function POST(req: NextRequest) {
     }
     const imageAllowance = imageParts.length * 8192;
     const pdfContext = selectPdfContext(pdfs, latestUserQuery,
-      Buffer.byteLength(serializedText()) + imageAllowance, adminPro || wallet?.pro ? "pro":"free");
+      Buffer.byteLength(serializedText()) + imageAllowance, adminPro || wallet?.pro || gift.active ? "pro":"free");
     if (pdfContext.overBudget) {
       return fail("Sohbet geçmişi ve ekler giriş sınırını aşıyor. Daha kısa bir sohbet veya daha az ek kullan.", 413);
     }
@@ -427,6 +431,10 @@ export async function POST(req: NextRequest) {
       if(freeSearchReserved&&!retry){ /* search already reserved this free request */ }
       else if(ownerChat){
         if(!await reserveOwnerChat(user!.id,paidChoice?requestId:null,paidChoice?route.reserve:0))return null;
+      } else if (giftChoice) {
+        const {data,error}=await createAdminClient().rpc("nexus_gift_pro_reserve",{p_user:user!.id,p_request:requestId,p_amount:route.reserve});
+        if(error)throw error;
+        if(data!==true)return null;
       } else if (paidChoice && !complimentary) {
         const {data,error}=await createAdminClient().rpc("nexus_billing_reserve_tracked",{
           p_user:user!.id,p_request:requestId,p_model:route.model.id,p_amount:route.reserve,p_extra:body.useExtra===true,
