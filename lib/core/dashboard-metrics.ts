@@ -13,7 +13,7 @@ export function dashboardMetrics(rows:readonly UsageRecord[],now:string,hours:Ra
  });
  const bucketCount=hours<=4?hours*4:hours===24?24:hours===168?7:30;
  const buckets=Array.from({length:bucketCount},(_,i)=>({time:start+i*(end-start)/bucketCount,records:0}));
- const models=new Map<string,number>();let input=0n,output=0n,cost=0n,unknownCost=0,unknownTokens=0;
+ const models=new Map<string,number>();let input=BigInt(0),output=BigInt(0),cost=BigInt(0),unknownCost=0,unknownTokens=0;
  for(const r of selected){
   input+=BigInt(r.input??0);output+=BigInt(r.output??0);cost+=BigInt(r.cost??0);
   if(r.cost===null)unknownCost++;if(r.input===null||r.output===null)unknownTokens++;
