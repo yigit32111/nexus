@@ -13,12 +13,17 @@ export async function POST(req:Request){
  const body=await readJsonLimited(req,512,4000);
  if(!body.ok)return reply({error:"invalid_request"},body.status);
  const action=parseGiftAction(body.value);
- if(!action||isCoreAdminId(action.userId))return reply({error:"invalid_request"},400);
+ if(!action)return reply({error:"invalid_request"},400);
+ if(isCoreAdminId(action.userId))return reply({error:"target_admin"},400);
  if(action.action==="grant"&&!giftEnabled())return reply({error:"gift_feature_disabled"},503);
  try{
  const db=createAdminClient();
  const {data,error}=action.action==="grant"?await db.rpc("nexus_gift_pro_grant",{p_owner:owner.id,p_user:action.userId,p_days:action.days,p_amount:action.amount}):await db.rpc("nexus_gift_pro_revoke",{p_owner:owner.id,p_user:action.userId});
- if(error)return reply({error:"gift_store_unavailable"},503);
+ if(error){
+  const code=typeof error.code==="string"&&/^[A-Z0-9]{5,12}$/.test(error.code)?error.code:"unknown";
+  console.error("NEXUS GIFT PRO RPC ERROR",code);
+  return reply({error:"gift_store_unavailable"},503);
+ }
  if(data!==true)return reply({error:"gift_action_conflict"},409);
  return reply({ok:true,action:action.action});
  }catch{return reply({error:"gift_store_unavailable"},503)}

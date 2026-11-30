@@ -7,7 +7,18 @@ export function GiftProAdmin({enabled}:{enabled:boolean}){
   setBusy(true);setMessage("");
   try{
    const r=await fetch("/api/admin/gift-pro",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(action==="grant"?{action,userId:userId.trim(),days:Number(days),amount:Number(amount),confirm:true}:{action,userId:userId.trim(),confirm:true})});
-   setMessage(r.ok?"İşlem tamamlandı.":"İşlem uygulanmadı. Hesabı, etkin hediye durumunu ve sistem ayarlarını kontrol edin.");
+   const payload=await r.json().catch(()=>null);
+   const messages:Record<string,string>={
+    unauthorized:"Ana yönetici oturumu doğrulanamadı. Yeniden giriş yapın.",
+    invalid_origin:"Site adresi doğrulanamadı. NEXT_PUBLIC_APP_URL ayarını kontrol edin.",
+    invalid_request:"Kullanıcı UUID, süre, bütçe veya onay geçersiz.",
+    target_admin:"Bu hesap yönetici listesinde bulunuyor. Hediye Pro yalnızca normal hesaplara tanımlanabilir.",
+    gift_feature_disabled:"Hediye Pro kapalı veya ödeme ortamı test modunda.",
+    gift_action_conflict:"Hesap bulunamadı, zaten etkin hediye var veya iptal edilecek hediye yok.",
+    gift_store_unavailable:"Hediye veritabanı işlemi başarısız. Sunucu yöneticisi RPC kayıtlarını kontrol etmeli."
+   };
+   const code=typeof payload?.error==="string"&&Object.prototype.hasOwnProperty.call(messages,payload.error)?payload.error:null;
+   setMessage(r.ok&&payload?.ok===true?"İşlem tamamlandı.":code?messages[code]+" ("+r.status+")":"İşlem doğrulanamadı (HTTP "+r.status+").");
   }catch{setMessage("İşlem doğrulanamadı. Tekrar göndermeden önce durumu kontrol edin.")}
   finally{setConfirm(false);setBusy(false)}
  }
