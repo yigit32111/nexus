@@ -1,10 +1,14 @@
 # NEXUS AI 6.3
 
-![Version](https://img.shields.io/badge/version-6.3.2-6366f1) ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Supabase](https://img.shields.io/badge/database-Supabase-3ecf8e) ![OpenRouter](https://img.shields.io/badge/AI-OpenRouter-purple) [![Release CI](https://github.com/yigit32111/nexus/actions/workflows/alpha-ci.yml/badge.svg)](https://github.com/yigit32111/nexus/actions)
+![Version](https://img.shields.io/badge/version-6.3.3-6366f1) ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Supabase](https://img.shields.io/badge/database-Supabase-3ecf8e) ![OpenRouter](https://img.shields.io/badge/AI-OpenRouter-purple) [![Release CI](https://github.com/yigit32111/nexus/actions/workflows/alpha-ci.yml/badge.svg)](https://github.com/yigit32111/nexus/actions)
 
 NEXUS, Türkçe sohbet, kaynaklı araştırma, kişisel hafıza, belge üretimi ve sesli konuşmayı aynı hesapta birleştiren AI çalışma alanıdır.
 
 **[NEXUS'u aç](https://nexus-ifn5.onrender.com/)** · [Değişiklikler ve testler](https://github.com/yigit32111/nexus/actions) · [Üyelik ve bütçe](docs/billing.md)
+
+## 6.3.3 — Embedding rate-limit recovery
+
+Preserve the exact free embedding model, 1024-dimensional vector profile and explicit zero-cost response verification. Enable same-model provider failover through OpenRouter with the zero price ceiling; never rotate keys or bypass quotas. On HTTP 429, read allowlisted limit-source metadata and Retry-After/reset headers and block subsequent embedding requests within the current server process until cooldown expires. Retrieval falls back to lexical search. Unknown causes use a conservative 60-second cooldown; explicit daily limits without reset metadata use 24 hours. No automatic retry loop. Cooldown is process-local, not a distributed quota ledger, and does not survive restarts. Actual upstream availability still depends on provider/account quota.
 
 ## 6.3.2 — WorkOS AuthKit compatibility
 
