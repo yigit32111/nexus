@@ -1169,12 +1169,12 @@ export default function Home() {
           email={email}
           importRef={importRef}
           onExportAll={() => {
-            const backup = { app: "NEXUS AI", version: "5.4.0", accountId: userId, chats, prefs };
+            const backup = { app: "NEXUS AI", version: "6.0.0", accountId: userId, chats, prefs };
             const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
             const url = URL.createObjectURL(blob);
             const a = document.createElement("a");
             a.href = url;
-            a.download = "nexus-5.4-yedek.json";
+            a.download = "nexus-6.0-yedek.json";
             a.click();
             URL.revokeObjectURL(url);
           }}
