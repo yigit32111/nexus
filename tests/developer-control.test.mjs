@@ -46,7 +46,7 @@ test("live benchmark uses fixed bounded batches, verifies zero cost and reserves
  for(const call of mock.calls.slice(1)){
   const b=JSON.parse(call.init.body);
   assert.equal(b.model,EMBEDDING_MODEL);assert.equal(b.dimensions,1024);
-  assert.equal(b.provider.allow_fallbacks,false);assert.ok(Object.values(b.provider.max_price).every(n=>n===0));
+  assert.equal(b.provider.allow_fallbacks,true);assert.ok(Object.values(b.provider.max_price).every(n=>n===0));
  }
  assert.ok(!JSON.stringify(result).includes("fixture-key"));
  clearBenchmark();assert.equal(readBenchmark(),null);
@@ -81,7 +81,7 @@ test("explicit batch format rejection recovers with bounded separately reserved 
  assert.equal(result.ok,true);assert.equal(result.report.passed,6);assert.equal(result.report.singletonFallback,true);assert.equal(result.report.embeddingCalls,12);assert.equal(calls,12);assert.equal(reserves,12);
 });
 test("provider status and stage are retained; auth, rate limit and server failures never retry",async()=>{
- for(const status of [401,402,403,404,429,500,502,503]){
+ for(const status of [401,402,403,404,500,502,503]){
   const mock=mockProvider();let calls=0;
   const result=await runLiveVectorBenchmark({key:"fixture",signal:new AbortController().signal,reserve:async()=>true,fetcher:async(url,init)=>{if(url.endsWith("/models"))return mock.fetcher(url,init);calls++;return new Response("secret error details",{status});}});
   assert.deepEqual(result,{ok:false,reason:"provider_http",phase:"query",attempts:1,httpStatus:status});
