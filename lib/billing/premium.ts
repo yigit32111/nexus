@@ -1,3 +1,4 @@
+import {supportsTextChat} from "../core/chat-capability.ts";
 import {isProChatModel} from "../core/plans.ts";
 import {parsePrice,type CatalogModel} from "../core/model-policy.ts";
 
@@ -23,7 +24,7 @@ export function premiumCatalog(entries:unknown, allow?: readonly string[], expan
   if(!Array.isArray(entries)) return [];
   return entries.flatMap(m=>{
     if(!m || typeof m.id !== "string" || !(allow ? allow.includes(m.id) : expanded || isProChatModel(m.id)) || m.id.startsWith("openrouter/") || m.id.endsWith(":free") || !/^[a-z0-9._-]+\/[a-z0-9._-]+(?::[a-z0-9._-]+)?$/i.test(m.id) || m.active===false ||
-       !m.architecture?.input_modalities?.includes("text") || !m.architecture?.output_modalities?.includes("text") ||
+       !supportsTextChat(m.id,m.architecture) ||
        (Array.isArray(m.endpoints) && !m.endpoints.includes("/api/v1/chat/completions")) ||
        !Number.isSafeInteger(m.context_length) || m.context_length<4096) return [];
     const p=m.pricing, prompt=parsePrice(p?.prompt), completion=parsePrice(p?.completion);
