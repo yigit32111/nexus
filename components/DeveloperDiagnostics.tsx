@@ -12,7 +12,7 @@ export function DeveloperDiagnostics(){
    const data=await res.json();
    if(!res.ok){setMessage("İşlem başarısız: "+(typeof data.error==="string"?data.error:"unknown"));return;}
    if(action==="clear_public_report"){setMessage("Paylaşılan rapor kaldırıldı.");return;}
-   setReport(data.report);setMessage(data.published?"Sabit test raporu 10 dakika boyunca MCP üzerinden herkese açık.":"Rapor yalnızca bu oturumda gösteriliyor.");
+   setReport(data.report);setMessage(data.published?"Sabit test raporu 10 dakika boyunca MCP üzerinden herkese açık.":"Rapor herkese açık olarak paylaşılmadı.");
   }catch{setMessage("Tanı isteği tamamlanamadı.");}finally{setBusy(false);}
  }
  return <section id="diagnostics" className="n51-card">
