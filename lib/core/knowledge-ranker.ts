@@ -21,8 +21,9 @@ export function rankKnowledge(query:string,chunks:readonly Chunk[],limit=4){
  const seen=new Set<string>();
  const docs=chunks.slice(0,120).flatMap(c=>{
   const content=c.content.slice(0,12000);
-  if(!content.trim()||seen.has(content))return [];
-  seen.add(content);
+  const identity=JSON.stringify([c.fileName,content]);
+  if(!content.trim()||seen.has(identity))return [];
+  seen.add(identity);
   return [{fileName:c.fileName.slice(0,200),content,tokens:tokens(content)}];
  });
  const df=new Map(q.map(t=>[t,docs.filter(d=>d.tokens.includes(t)).length]));
@@ -66,7 +67,7 @@ export function rankKnowledge(query:string,chunks:readonly Chunk[],limit=4){
  const cap=Math.min(6,Math.max(1,Number.isFinite(limit)?Math.trunc(limit):4));
  for(const d of ranked){
   if(out.filter(x=>x.fileName===d.fileName).length>=2)continue;
-  if(out.some(x=>x.content===d.content))continue;
+  if(out.some(x=>x.fileName===d.fileName&&x.content===d.content))continue;
   out.push({fileName:d.fileName,content:d.content,score:d.score});
   if(out.length>=cap)break;
  }
