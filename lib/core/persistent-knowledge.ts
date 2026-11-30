@@ -3,10 +3,10 @@ import {createHash} from "node:crypto";
 import {createAdminClient} from "../../utils/supabase/admin";
 import {rankKnowledge} from "./knowledge-ranker";
 import {elapsed,noteLexical,noteSelected,type KnowledgeMetrics,type KnowledgeReason} from "./knowledge-metrics";
-import {freeEmbeddingAvailable,parseVectors} from "./semantic-retrieval";
+import {freeEmbeddingAvailable} from "./semantic-retrieval";
+import {EMBEDDING_MODEL as MODEL,EMBEDDING_DIMENSIONS,parsePersistentEmbeddings} from "./embedding-compat";
 import {OPENROUTER_BASE} from "./free-catalog";
 import {boundedText} from "./chat-web-research";
-const MODEL="nvidia/nemotron-3.5-embed-1b:free";
 type Doc={id:string;fileName:string;content:string};
 type Hit={doc_id:string;content_hash:string;similarity:number};
 const hash=(s:string)=>createHash("sha256").update(s).digest("hex");
@@ -47,13 +47,17 @@ export async function persistentKnowledge(args:{userId:string;gemId:string;query
    if(!await args.reserve().catch(()=>false)){embeddingFailure="quota";return null;}
    embeddingFailure="embedding_provider";
    return measure("embeddingMs",async()=>{
-   const r=await fetch(OPENROUTER_BASE+"/embeddings",{method:"POST",headers,signal,cache:"no-store",redirect:"error",body:JSON.stringify({model:MODEL,input,input_type,dimensions:1024,encoding_format:"float",provider:{allow_fallbacks:false,max_price:{prompt:0,completion:0,request:0,image:0}}})});
+   const r=await fetch(OPENROUTER_BASE+"/embeddings",{method:"POST",headers,signal,cache:"no-store",redirect:"error",body:JSON.stringify({model:MODEL,input,input_type,dimensions:EMBEDDING_DIMENSIONS,encoding_format:"float",provider:{allow_fallbacks:false,max_price:{prompt:0,completion:0,request:0,image:0}}})});
    if(!r.ok)return null;
    const payload=JSON.parse(await boundedText(r,1500000));
-   if(payload?.usage?.cost!==0){embeddingFailure="embedding_cost";return null;}
-   const vectors=parseVectors(payload,input.length);
-   if(!vectors?.every(v=>v.length===1024&&v.some(n=>n!==0))){embeddingFailure="embedding_invalid";return null;}
-   return vectors;
+   const parsed=parsePersistentEmbeddings(payload,input.length);
+   if(parsed.dimensions!==undefined){
+    if(input_type==="search_query")metrics.queryEmbeddingDimensions=parsed.dimensions;
+    else metrics.documentEmbeddingDimensions=parsed.dimensions;
+   }
+   if(!parsed.ok){embeddingFailure=parsed.reason;return null;}
+   if(parsed.truncated)metrics.embeddingTruncated=true;
+   return parsed.vectors;
    }).catch(()=>{embeddingFailure=args.signal.aborted?"aborted":deadline.aborted?"timeout":"embedding_provider";return null;});
   }
   // Check the query endpoint first; do not transmit any document if it fails.
