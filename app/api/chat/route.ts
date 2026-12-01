@@ -26,6 +26,7 @@ import {definitionIntent,equivalentPayload} from "../../../lib/core/cache-equiva
 import {nativeResearch} from "../../../lib/core/native-research";
 import {observeModelHealth} from "../../../lib/core/persistent-model-health";
 import {isLocalAnswerRefinement} from "../../../lib/core/answer-refinement";
+import {isolateGreeting,GREETING_INSTRUCTION} from "../../../lib/core/greeting-context";
 import {automaticIntelligence,shouldCompressEvidence} from "../../../lib/core/automatic-intelligence";
 import {requestModelDecision,applyModelDecision,plannerInstruction,parseModelDecision,type PlannerFailure} from "../../../lib/core/model-intelligence";
 import {compressEvidence,followupQuery,mergeEvidence,searchEvidenceCache} from "../../../lib/core/research-intelligence";
@@ -127,10 +128,13 @@ export async function POST(req: NextRequest) {
     }
     const preferences =
       body.preferences && typeof body.preferences === "object" ? body.preferences : {};
+    const greeting=isolateGreeting(latestUserQuery,{attachments:attachments.length>0,comparison:body.comparison===true,live:preferences.liveVoice===true,project:Boolean(body.projectId),gem:Boolean(preferences.gemId||preferences.gemInstruction),custom:typeof preferences.systemPrompt==="string"&&!!preferences.systemPrompt.trim(),web:preferences.webSearch===true,deep:preferences.thinkingMode==="deep",lastUser:lastUserIndex===messages.length-1});
+    // The selected provider and normal quota path stay intact; only irrelevant context is removed.
+    if(greeting){messages=[messages[lastUserIndex]];lastUserIndex=0;}
     const refinement=isLocalAnswerRefinement(messages.slice(0,lastUserIndex+1));
     const scope={attachments:attachments.length>0,comparison:body.comparison===true,live:preferences.liveVoice===true};
     const fallback=automaticIntelligence(latestUserQuery,{...preferences,intelligenceMode:"auto",multiStepResearch:false,compressWebContext:false,searchCache:false,responseCache:false},scope);
-    let intelligence=fallback;
+    let intelligence=greeting?{...fallback,thinking:"fast" as const}:fallback;
     const key = process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY;
     if (!key) return fail("Yapay zekâ sağlayıcısı sunucuda yapılandırılmamış.", 503);
     let plannerMode:"model"|"fallback"|"skipped"|"cached"="skipped",plannerMs=0,plannerModel:string|undefined,plannerFailure:PlannerFailure|undefined;
@@ -165,7 +169,7 @@ export async function POST(req: NextRequest) {
       }
     }
     if(req.signal.aborted)return fail("İstek iptal edildi.",499);
-    const canResearch=!refinement&&intelligence.webAllowed&&(intelligence.forceWeb||(!attachments.length&&body.comparison!==true&&preferences.liveVoice!==true&&(!intelligence.enabled||(intelligence.publicShort&&!intelligence.avoidAutomaticWeb))));
+    const canResearch=!greeting&&!refinement&&intelligence.webAllowed&&(intelligence.forceWeb||(!attachments.length&&body.comparison!==true&&preferences.liveVoice!==true&&(!intelligence.enabled||(intelligence.publicShort&&!intelligence.avoidAutomaticWeb))));
     const research=canResearch?integratedResearchRequest(messages.slice(0,lastUserIndex+1),intelligence.forceWeb||intelligence.expandResearch):null;
     if(research&&intelligence.expandResearch&&!intelligence.forceWeb)research.manual=false;
     if (research && !research.query) return localChatResponse("Webde aramak için kişisel veya gizli bilgi içermeyen kısa ve açık bir konu yaz. Kişisel sohbet bilgileri arama sağlayıcısına gönderilmez.", body.stream !== false);
@@ -185,7 +189,7 @@ export async function POST(req: NextRequest) {
     const projectId=typeof body.projectId==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.projectId)?body.projectId:null;
     if(body.projectId&&!projectId)return fail("Geçersiz proje kimliği.",400);
     const chatId=typeof body.chatId==="string"?body.chatId.slice(0,180):"";
-    const recallEnabled=preferences.memoryMode==="hybrid"&&preferences.historyRecall===true;
+    const recallEnabled=!greeting&&preferences.memoryMode==="hybrid"&&preferences.historyRecall===true;
     const loadHistory=async()=>{
       if(!recallEnabled)return null;
       let q=supabase.from("nexus_chats").select("id,title,messages,project_id").eq("user_id",user!.id).eq("archived",false).order("updated_at",{ascending:false}).limit(12);
@@ -226,7 +230,7 @@ export async function POST(req: NextRequest) {
     const {isLiveVoice,systemPrompt,gemInstruction}=chatPreferences;
     const memoryMode = preferences.memoryMode === "off" ? "off" : "on";
     const memory =
-      !projectId && memoryMode === "on" && typeof body.memory === "string" ? relevantMemory(body.memory,latestUserQuery) : "";
+      !greeting && !projectId && memoryMode === "on" && typeof body.memory === "string" ? relevantMemory(body.memory,latestUserQuery) : "";
     let projectContext="";
     if(projectId&&projectResult?.data){
       const data=projectResult.data;
@@ -235,9 +239,9 @@ export async function POST(req: NextRequest) {
     const recalledHistory=recallEnabled&&historyResult&&!historyResult.error?recallChats(historyResult.data,latestUserQuery,chatId,projectId):"";
     const compact=compactHistory(messages.map(m=>({role:m.role,content:String(m.content)})),{enabled:preferences.smartContext!==false,hasAttachments:attachments.length>0,query:latestUserQuery,thinkingMode:intelligence.thinking});
     if(compact.compacted){messages=compact.messages;lastUserIndex=messages.length-1;}
-    const oldHistory=memoryMode==="on"?summarizeHistory(body.messages.slice(0,-32).filter((m:any)=>m&&["user","assistant"].includes(m.role)&&typeof m.content==="string")):"";
+    const oldHistory=!greeting&&memoryMode==="on"?summarizeHistory(body.messages.slice(0,-32).filter((m:any)=>m&&["user","assistant"].includes(m.role)&&typeof m.content==="string")):"";
 
-    const system=buildChatSystem({...chatPreferences,hasImages:imageParts.length>0,projectContext,recalledHistory,oldHistory,memory,ragContext});
+    const system=buildChatSystem({...chatPreferences,hasImages:imageParts.length>0,projectContext,recalledHistory,oldHistory,memory,ragContext})+(greeting?"\n"+GREETING_INSTRUCTION:"");
 
     if (extractedTexts.length) {
       messages[lastUserIndex].content = `${String(
@@ -572,7 +576,7 @@ export async function POST(req: NextRequest) {
                   const contentPiece =
                     typeof delta?.content === "string" ? delta.content : "";
 
-                  if (reasoningPiece) {
+                  if (reasoningPiece && !greeting) {
                     emit(
                       encoder.encode(
                         `data: ${JSON.stringify({ type: "reasoning", text: reasoningPiece })}\n\n`
@@ -659,7 +663,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       reply,
       completionNotice: (costAnomaly?costWarning:undefined)||(settlement&&settlement!=="settled"?"Bu isteğin maliyet mutabakatı henüz doğrulanamadı; rezervasyon beklemede olabilir.":undefined)||completionNotice(choice?.finish_reason)||(payload?.error?"Model yanıtı tamamlanamadı.":undefined),
-      reasoning: choice?.message?.reasoning || "",
+      reasoning: greeting?"":choice?.message?.reasoning || "",
       model: effectiveModel,
       usage:responseMetrics(payload?.usage,promptTokensEst,estimateTokens(reply),{costMicrousd:reportedCost(payload?.usage),latencyMs:Date.now()-requestStarted,webSourceCount:webSources.length,searchMode,costAnomaly,researchPasses,sourceCacheHit,compressedChars,historySavedBytes:compact.savedBytes,thinkingMode:intelligence.thinking,plannerMode,plannerMs,plannerModel,plannerFailure,stageMs,knowledge}),
       ragSources,
