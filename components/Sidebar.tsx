@@ -271,7 +271,7 @@ export function Sidebar({
         </div>
 
         <div className="sidebar-bottom">
-          {accountPlan==="free"&&<section className="sidebar-pro"><NexusLogo size={34} decorative/><strong>NEXUS <span>Pro</span></strong><p>Seçili ücretli modellere erişim ve aylık kullanım hakkı.</p><Link href="/plans">Planları görüntüle <ArrowRight size={15}/></Link></section>
+          {accountPlan==="free"&&<section className="sidebar-pro"><NexusLogo size={34} decorative/><strong>NEXUS <span>Pro</span></strong><p>Seçili ücretli modellere erişim ve aylık kullanım hakkı.</p><Link href="/plans">Planları görüntüle <ArrowRight size={15}/></Link></section>}
           <div className="sync-line">
             <span
               className={`sync-dot ${syncStatus.toLowerCase().includes("hata") ? "warning" : ""}`}
