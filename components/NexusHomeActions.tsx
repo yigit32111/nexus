@@ -1,0 +1,35 @@
+"use client";
+import Link from "next/link";
+import {ArrowRight,BarChart3,BookOpen,ChevronRight,Code2,FileText,HelpCircle,Layers,MessageSquare,Settings,ShieldCheck,Sparkles,Wallet,Zap} from "lucide-react";
+import {NexusLogo} from "./NexusBrand";
+export function NexusHomeActions({onPrompt,onFile,onMore}:{onPrompt:(text:string)=>void;onFile:()=>void;onMore:()=>void}){
+ return <div className="nexus-home-actions">
+  <div className="nexus-action-chips" aria-label="Hızlı işlemler">
+   <button type="button" onClick={()=>onPrompt("Bu konuyu ayrıntılı olarak analiz et: ")}><Sparkles size={16}/> Analiz et</button>
+   <button type="button" onClick={()=>onPrompt("Şu metni özetle: ")}><FileText size={16}/> Özetle</button>
+   <button type="button" onClick={onFile}><BookOpen size={16}/> Dosya incele</button>
+   <button type="button" onClick={()=>onPrompt("Şu görev için açıklamalı kod yaz: ")}><Code2 size={16}/> Kod yaz</button>
+   <button type="button" onClick={onMore}><Layers size={16}/> Daha fazla</button>
+  </div>
+  <section className="nexus-start"><h2>NEXUS ile hemen başlayın</h2><div className="nexus-start-grid">
+   <button type="button" className="nexus-start-card" onClick={()=>onPrompt("Bir fikri geliştirmek istiyorum. Bana yaratıcı başlangıç önerileri sun.")}><Zap size={23}/><span><b>Fikir geliştir</b><small>Yaratıcı seçenekleri keşfet</small></span><ArrowRight size={16}/></button>
+   <Link className="nexus-start-card" href="/workspace"><Layers size={23}/><span><b>Oluştur</b><small>Belgeler, kod ve çalışma araçları</small></span><ArrowRight size={16}/></Link>
+   <button type="button" className="nexus-start-card" onClick={()=>onPrompt("Bugün çalışmam gereken konular için adım adım plan hazırla.")}><BookOpen size={23}/><span><b>Çalışma planı</b><small>Öğren, planla ve takip et</small></span><ArrowRight size={16}/></button>
+  </div></section>
+ </div>
+}
+export function NexusHomeRail({isAdmin,onSettings}:{isAdmin:boolean;onSettings:()=>void}){
+ return <aside className="nexus-rail" aria-label="Hızlı erişim">
+  <section className="nexus-rail-card"><div className="nexus-rail-head"><ShieldCheck size={27}/><div><h2>{isAdmin?"Yönetici":"Çalışma alanım"}</h2><p>{isAdmin?"NEXUS yönetim araçları":"Hesabını ve araçlarını yönet"}</p></div></div><nav>
+  {isAdmin&&<Link href="/admin"><ShieldCheck size={18}/><span>Admin Center</span><ChevronRight size={15}/></Link>}
+  <Link href="/plans"><Wallet size={18}/><span>Planlar ve üyelik</span><ChevronRight size={15}/></Link>
+  <button type="button" onClick={onSettings}><Settings size={18}/><span>Hesap ayarları</span><ChevronRight size={15}/></button>
+  <Link href="/workspace"><Layers size={18}/><span>Çalışma araçları</span><ChevronRight size={15}/></Link>
+  <Link href="/dashboard"><BarChart3 size={18}/><span>Kullanım ve raporlar</span><ChevronRight size={15}/></Link>
+  </nav></section>
+  <section className="nexus-rail-card"><div className="nexus-rail-head"><HelpCircle size={27}/><div><h2>Yardım ve destek</h2><p>NEXUS'tan en iyi şekilde yararlan</p></div></div>
+   <div className="nexus-rail-copy"><NexusLogo size={56} decorative/><div><strong>NEXUS Yardım Merkezi</strong><p>Rehberler ve insan destekli yardım talepleri.</p></div></div>
+   <Link href="/help" className="nexus-rail-link"><MessageSquare size={16}/> Yardım merkezini görüntüle <ArrowRight size={15}/></Link>
+  </section>
+ </aside>
+}

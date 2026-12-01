@@ -1,4 +1,5 @@
 import Link from "next/link";
+import {NexusWordmark} from "../../components/NexusBrand";
 import {ArrowLeft, Check, ShieldCheck, Wallet} from "lucide-react";
 import {BillingButton} from "../../components/ProPaymentPreview";
 import {createAdminClient} from "../../utils/supabase/admin";
@@ -25,7 +26,7 @@ export default async function PlansPage(){
  const wallet=user && mode?await balance(user.id).catch(() => null):null;
  const recent=user && wallet?await createAdminClient().from("nexus_billing_holds").select("id,model,created_at,amount,actual").eq("user_id",user.id).order("created_at",{ascending:false}).limit(10):null;
  return <main className="plans-page"><div className="plans-inner">
-  <header className="plans-top"><Link href="/" className="plans-brand">NEXUS<span>AI</span></Link><Link href="/" className="plans-back"><ArrowLeft size={16}/> Sohbete dön</Link></header>
+  <header className="plans-top"><Link href="/" className="plans-brand"><NexusWordmark size={34}/></Link><Link href="/" className="plans-back"><ArrowLeft size={16}/> Sohbete dön</Link></header>
   <section className="plans-hero">
     <p className="plans-kicker">NEXUS · MEMBERSHIP</p>
     <h1>Üyelik planları</h1>

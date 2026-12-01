@@ -1,6 +1,7 @@
 import {Presence} from "../components/Presence";
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import "./nexus-brand.css";
 
 export const metadata: Metadata = {
   title: "NEXUS AI 6.5",
@@ -12,7 +13,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0a0c0f",
+  themeColor: "#080808",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",

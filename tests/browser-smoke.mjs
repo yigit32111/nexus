@@ -7,11 +7,13 @@ for(const mode of modes){
  try{
   const context=await browser.newContext(mode.options);const page=await context.newPage();const errors=[];page.on("pageerror",e=>errors.push(e.message));
   await page.goto(base+"/",{waitUntil:"domcontentloaded"});
-  await page.getByRole("heading",{name:/Fikirlerinden fazlasını/}).waitFor();
+  await page.getByRole("heading",{name:"Tek yapay zekâ platformu"}).waitFor();
   assert.equal(new URL(page.url()).pathname,"/");
   const landingSize=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,width:window.innerWidth}));
   assert.ok(landingSize.scroll<=landingSize.width+2,mode.name+" landing overflow");
-  await page.getByText("Örnek arayüz önizlemesi. Gerçek kullanıcı verisi içermez.",{exact:true}).waitFor();
+  await page.getByRole("heading",{name:"NEXUS ile neler yapabilirsin?"}).waitFor();
+  await page.getByRole("link",{name:"Yardım merkezine git"}).waitFor();
+  assert.equal(await page.locator(".nexus-hero-mark img").getAttribute("src"),"/icon.svg");
   await page.getByRole("link",{name:"NEXUS\u0027u kullanmaya başla",exact:true}).click();
   await page.waitForURL(base+"/login");
   console.log("OK public landing and sign-in navigation",mode.name);
