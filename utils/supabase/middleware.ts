@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 export async function updateSession(request: NextRequest) {
   // The exact public MCP endpoint has no account data or authenticated actions.
-  if(["/api/mcp","/api/developer-mcp","/.well-known/oauth-protected-resource/api/developer-mcp","/.well-known/oauth-authorization-server"].includes(request.nextUrl.pathname))return NextResponse.next({request});
+  if(["/robots.txt","/sitemap.xml","/api/mcp","/api/developer-mcp","/.well-known/oauth-protected-resource/api/developer-mcp","/.well-known/oauth-authorization-server"].includes(request.nextUrl.pathname))return NextResponse.next({request});
   let response = NextResponse.next({ request });
   const pathname = request.nextUrl.pathname;
   function welcome() {
@@ -45,6 +45,7 @@ export async function updateSession(request: NextRequest) {
 
   if (!user && pathname === "/") return welcome();
   if (pathname === "/") response.headers.set("Cache-Control","private, no-store");
+  if (!["/welcome","/plans","/help"].includes(pathname)) response.headers.set("X-Robots-Tag","noindex, nofollow");
   const isPublicPage =
     pathname === "/login" ||
     pathname === "/welcome" ||

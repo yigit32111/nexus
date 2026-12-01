@@ -4,7 +4,7 @@ import {ArrowRight, ArrowUpRight, Brain, FileText, Globe, Layers, MessageSquare,
 import {NexusLogo} from "../../components/NexusBrand";
 import s from "./landing.module.css";
 
-export const metadata:Metadata={title:"NEXUS AI — Düşün, öğren, üret.",description:"Yapay zekâ sohbeti, kaynaklı araştırma ve kişisel çalışma alanı."};
+export const metadata:Metadata={title:"NEXUS AI — Düşün, öğren, üret.",description:"Yapay zekâ sohbeti, kaynaklı araştırma ve kişisel çalışma alanı.",alternates:{canonical:"https://nexus-ifn5.onrender.com/welcome"},openGraph:{title:"NEXUS AI — Düşün, öğren, üret.",description:"Türkçe yapay zekâ sohbeti, kaynaklı araştırma ve kişisel çalışma alanı.",url:"https://nexus-ifn5.onrender.com/welcome",siteName:"NEXUS AI",locale:"tr_TR",type:"website"}};
 
 const features=[
  {icon:Sparkles,title:"Akıllı model seçimi",text:"NEXUS Auto, soruna uygun doğrulanmış ücretsiz modeller arasından seçim yapar."},
