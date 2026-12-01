@@ -22,6 +22,7 @@ import {
   Volume2,
 } from "lucide-react";
 import { CanvasDoc, Chat, Gem, INTRO_MESSAGE, Message } from "../types/nexus";
+import {standaloneGreeting} from "../lib/core/greeting-context";
 import {withoutInlineWebCitations} from "../lib/core/inline-web-citations";
 import { extractThinkingTags } from "../lib/nexus-utils";
 import {streamedTokenRate} from "../lib/core/response-metrics";
@@ -71,7 +72,13 @@ export function MessageList({
 }: MessageListProps) {
   const visibleMessages =
     activeChat?.messages.filter(
-      (m, i) => !(i === 0 && m.role === "assistant" && (m.id === "intro" || m.content === INTRO_MESSAGE.content))
+      (m, i) => {
+        if(m.role!=="assistant")return true;
+        if(m.id==="intro"||(i===0&&m.content===INTRO_MESSAGE.content))return false;
+        if(m.id===streamingMessageId)return true;
+        const {cleanContent}=extractThinkingTags(m.content,m.reasoning||"");
+        return Boolean(cleanContent.replace(/[\u200B-\u200D\uFEFF]/g,"").trim()||m.imageUrl||m.ragSources?.length||m.webSources?.length);
+      }
     ) || [];
 
   return (
@@ -157,6 +164,8 @@ export function MessageList({
         {visibleMessages.map((message, index, arr) => {
           const isLastAssistant = message.role === "assistant" && index === arr.length - 1;
           const isStreaming = streamingMessageId === message.id;
+          const previous=arr[index-1];
+          const simpleGreeting=message.role==="assistant"&&!activeGem&&!activeChat?.projectId&&previous?.role==="user"&&!previous.attachments?.length&&standaloneGreeting(previous.content)&&message.metrics?.thinkingMode==="fast";
 
           const { thinking, cleanContent: rawContent, isThinkingOpen } =
             message.role === "assistant"
@@ -251,7 +260,7 @@ export function MessageList({
                       </div>
                     )}
 
-                    {thinking && (
+                    {thinking && !simpleGreeting && (
                       <ThinkingAccordion
                         thinking={thinking}
                         isStreaming={isStreaming && isThinkingOpen}
@@ -281,7 +290,7 @@ export function MessageList({
                     {!message.imageUrl && (
                       <div className="message-content">
                         <RichText text={cleanContent} onOpenCanvas={onOpenCanvas} />
-                        {isStreaming && !isThinkingOpen && <span className="typing-caret" />}
+                        {isStreaming && (!isThinkingOpen || simpleGreeting) && <span className="typing-caret" />}
                       </div>
                     )}
 
