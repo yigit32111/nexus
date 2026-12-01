@@ -27,9 +27,9 @@ const integer=(v:unknown)=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=0;
 const money=(v:number)=>integer(v)?formatMicrousd(BigInt(v)):"—";
 const format=(v:bigint|number)=>v.toLocaleString("tr-TR");
 const datetime=(v:number)=>new Date(v).toLocaleString("tr-TR",{timeZone:"Europe/Istanbul",dateStyle:"short",timeStyle:"short"});
-export function DashboardPanel({rows,count,available,now,wallet}:{rows:UsageRecord[];count:number|null;available:boolean;now:string;wallet:WalletState}){
+export function DashboardPanel({rows,count,available,now,wallet,initialSection="overview"}:{rows:UsageRecord[];count:number|null;available:boolean;now:string;wallet:WalletState;initialSection?:"overview"|"credits"}){
  const router=useRouter();
- const [section,setSection]=useState<Section>("overview"),[hours,setHours]=useState<Range>(24),[model,setModel]=useState(""),[query,setQuery]=useState(""),[menu,setMenu]=useState(false),[navSearch,setNavSearch]=useState("");
+ const [section,setSection]=useState<Section>(initialSection),[hours,setHours]=useState<Range>(24),[model,setModel]=useState(""),[query,setQuery]=useState(""),[menu,setMenu]=useState(false),[navSearch,setNavSearch]=useState("");
  const data=useMemo(()=>dashboardMetrics(rows,now,hours,model,query),[rows,now,hours,model,query]);
  const names=useMemo(()=>dashboardMetrics(rows,now,720).models.map(m=>m[0]),[rows,now]);
  const partial=count===null||count!==rows.length;
