@@ -1,0 +1,35 @@
+name: NEXUS Benchmark Budget CI
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  benchmark-budget:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: fixture-only
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Isolated benchmark budget tests
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -eu
+          for f in tests/credit-fixture.sql supabase/setup/model-benchmark-budget-v1.sql tests/model-benchmark-budget.sql; do
+            docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1 < "$f"
+          done
+      - name: Concurrent claims cannot exceed one pending reservation
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          bash tests/model-benchmark-budget-concurrency.sh
