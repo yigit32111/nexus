@@ -45,6 +45,7 @@ import { GemModal } from "../components/GemModal";
 import { SettingsModal } from "../components/SettingsModal";
 import { LiveVoiceModal } from "../components/LiveVoiceModal";
 import { NexusSplash } from "../components/NexusBrand";
+import {NexusHomeActions,NexusHomeRail} from "../components/NexusHomeActions";
 
 const CHAT_KEY = "nexus_chats_v3";
 const CHAT_CLOUD_FIELDS = "id,user_id,title,messages,updated_at,pinned,archived,project_id";
@@ -863,6 +864,9 @@ export default function Home() {
     return <NexusSplash />;
   }
 
+  const brandHome=Boolean(activeChat&&!activeGem&&!busy&&activeChat.messages.every(m=>m.id==="intro"));
+  const verifiedAdmin=Boolean(userId&&adminAccountId===userId);
+  const starter=(p:string)=>{setInput(p);textareaRef.current?.focus();};
   return (
     <main
       className={`nexus-app ${sidebarOpen ? "sidebar-visible" : "sidebar-hidden"} ${
@@ -893,6 +897,7 @@ export default function Home() {
 
       <Sidebar
         mobileMenu={mobileMenu}
+        isAdmin={verifiedAdmin}
         onCloseMobile={() => setMobileMenu(false)}
         onCollapseSidebar={() => {
           setSidebarOpen(false);
@@ -968,9 +973,11 @@ export default function Home() {
       />
 
       <div className="workspace-split">
-        <section className="main-area">
+        <section className={`main-area${brandHome&&!canvasDoc?" brand-home nexus-gold-atmosphere":""}`}>
           <TopBar
             chatTitle={activeChat?.title || "NEXUS"}
+            search={search}
+            onSearchChange={(value)=>{setSearch(value);setSidebarOpen(true);}}
             activeGem={activeGem}
             provider={provider}
             selectedModelId={effectiveModelId}
@@ -1118,7 +1125,9 @@ export default function Home() {
             modelLabel={effectiveModelId}
             extraCredit={canUseExtra ? {checked:extraAccount===userId,onChange:(checked:boolean)=>setExtraAccount(checked?userId:"")} : undefined}
           />
+          {brandHome&&!canvasDoc&&<NexusHomeActions onPrompt={starter} onFile={()=>fileRef.current?.click()} onMore={()=>router.push("/workspace")}/>}
         </section>
+        {brandHome&&!canvasDoc&&<NexusHomeRail isAdmin={verifiedAdmin} onSettings={()=>{setSettingsTab("general");setShowSettings(true);}}/>}
 
         {canvasDoc && (
           <CanvasPanel
