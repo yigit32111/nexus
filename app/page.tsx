@@ -653,7 +653,7 @@ export default function Home() {
         signal: controller.signal,
         body: JSON.stringify({
           stream: true,
-          messages: outgoing.slice(-50).map((m) => ({ role: m.role, content: m.content })),
+          messages: outgoing.filter(m=>m.role==="user"||(m.id!=="intro"&&m.content.replace(/[\u200B-\u200D\uFEFF]/g,"").trim().length>0)).slice(-50).map((m) => ({ role: m.role, content: m.content })),
           memory: prefs.memoryMode !== "off" && !activeChat.projectId ? approvedMemory.map((m) => `• [${m.category}] ${m.text}`).join("\n") : "",
           projectId: activeChat.projectId,
           chatId: activeChat.id,
@@ -778,6 +778,9 @@ export default function Home() {
       if (error?.name === "AbortError") {
         batcher.flush();
         batcher.cancel();
+        if(!accumulatedContent.trim()&&!receivedSources.length&&!receivedWebSources.length){
+          updateChat(targetChatId,c=>({...c,messages:c.messages.filter(m=>m.id!==assistantId)}));
+        }
         setNotice("Yanıt oluşturma durduruldu.");
       } else {
         batcher.cancel();
