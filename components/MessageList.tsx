@@ -30,7 +30,7 @@ import {sanitizeWebSources} from "../lib/core/web-source";
 import { RichText } from "./RichText";
 import {KnowledgeStats} from "./KnowledgeStats";
 import { ThinkingAccordion } from "./ThinkingAccordion";
-import { NexusLogo } from "./NexusBrand";
+import { NexusLogo, NexusWordmark } from "./NexusBrand";
 import { renderGemIcon } from "./Sidebar";
 
 type MessageListProps = {
@@ -101,9 +101,9 @@ export function MessageList({
             </div>
           ) : (
             <>
-              <div className="nexus-welcome-logo"><NexusLogo size={76} /></div>
-              <h1>Merhaba! Bugün ne üzerinde çalışalım?</h1>
-              <p>Bir fikrin, bir sorun ya da öğrenmek istediğin bir konu varsa buradan başlayabiliriz.</p>
+              <div className="nexus-welcome-logo"><NexusWordmark hero size={140}/></div>
+              <h1>Tek Platform. Sonsuz Olasılık.</h1>
+              <p>Merhaba! Bugün ne üzerinde çalışalım?</p>
             </>
           )}
 
