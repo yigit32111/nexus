@@ -23,3 +23,10 @@ Paid benchmark requires a durable, transactional per-grant budget ledger: at mos
 Compare Auto and Haiku on the same 24 cases; log model identity, success and error rate, TTFT, total time, observed token rate, prompt/completion tokens, cost and planner overhead. Use p50/p95 with enough samples, distinguish streaming/non-streaming, cold/warm caches, and report test scope. Do not promote a model from a small sample; require benchmark evidence before quality-based routing.
 
 Targets: reduce redundant planner calls, improve p50 TTFT toward 2 seconds where provider permits, retain zero-priced Auto candidates, preserve tenant isolation and settlement. These are targets, not service guarantees.
+
+## Isolated Haiku benchmark candidate (PR #90)
+This is an owner-session-only benchmark, not a general chat API and not the retired external MCP. Its measured time covers an isolated streaming provider call plus reservations, rather than the entire NEXUS chat pipeline. It does not grant any external connector access.
+
+Deployment gates: pass the updated CI, review the database setup, apply it only after approval and verify both reservation ledgers. Set `NEXUS_BENCHMARK_API_KEY` to a separate OpenRouter inference key with a non-resetting credit limit no higher than $0.30 and BYOK included in the limit. Do not use the application's regular key or a management key. The server checks `GET /api/v1/key` before paid execution. Set `NEXUS_PAID_BENCHMARK_ENABLED=true` only after those gates. The flag defaults to disabled. Never paste credentials in chat or commit them to the repository.
+
+The owner can then explicitly approve the 15-minute campaign in Admin Center > Haiku benchmark. A single campaign is non-renewing, with 24 unique fixed cases and at most one unresolved hold. Revocation prevents further reservations; it cannot guarantee cancellation of an already dispatched provider request. A cost overrun is accounted for and blocks later calls. The provider key limit is additional protection, not a guarantee against provider-side delayed accounting or overshoot. Do not activate the feature before verifying the actual provider account policy.
