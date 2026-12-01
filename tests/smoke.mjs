@@ -36,6 +36,8 @@ else {assert.equal(retired.status,410);assert.equal((await retired.json()).code,
   const post=(path,body,headers={})=>fetch(base+path,{method:"POST",headers:{"Content-Type":"application/json",...headers},body:JSON.stringify(body),redirect:"manual"});
   assert.equal((await post("/api/admin/vector-benchmark",{action:"run_fixed_benchmark",publish:true})).status,401);
   assert.equal((await fetch(base+"/api/admin/model-benchmark",{redirect:"manual"})).status,401);
+  assert.equal((await fetch(base+"/api/admin/commercial-readiness",{redirect:"manual"})).status,401);
+  const help=await fetch(base+"/help",{redirect:"manual"});assert.equal(help.status,200);assert.match(await help.text(),/Yardım merkezi/);
   assert.equal((await fetch(base+"/api/admin/haiku-benchmark",{redirect:"manual"})).status,401);
   assert.equal((await post("/api/admin/haiku-benchmark",{action:"open"})).status,401);
   assert.equal((await post("/api/admin/haiku-benchmark",{action:"preflight"})).status,401);
