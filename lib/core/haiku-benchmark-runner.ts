@@ -18,6 +18,7 @@ export async function runHaikuBenchmark(test:BenchmarkCase,route:Route,deps:Deps
    ![route.maxPrice.prompt,route.maxPrice.completion].every(p=>Number.isFinite(p)&&p>0)||route.maxPrice.request!==0||route.maxPrice.image!==0)return result("invalid_route");
  if(!await deps.reserve(route.reserve))return result("reservation_denied");
  const settle=async(cost:unknown)=>knownMicroUsd(cost)&&await deps.settle(cost).catch(()=>false);
+ const providerStarted=now();
  let response:Response;
  try{
   response=await deps.open({model:HAIKU_BENCHMARK_MODEL,messages:[{role:"user",content:test.prompt}],max_completion_tokens:route.maxCompletionTokens,
@@ -26,7 +27,7 @@ export async function runHaikuBenchmark(test:BenchmarkCase,route:Route,deps:Deps
  }catch{return result("provider_connection_unresolved");}
  if(!response.ok){await response.body?.cancel().catch(()=>{});const settled=await settle(paidRejectionCost(response.status));return result("provider_rejected",{status:response.status,settled});}
  if(!response.body||!response.headers.get("content-type")?.includes("text/event-stream")){await response.body?.cancel().catch(()=>{});return result("invalid_stream_unresolved");}
- let answer="",usage:unknown,first:number|undefined,done=false,finish="",bad=false,seenModel=false;
+ let answer="",usage:unknown,first:number|undefined,providerFirst:number|undefined,done=false,finish="",bad=false,seenModel=false;
  try{
   for await(const frame of readSseData(response.body)){
    if(frame==="[DONE]"){done=true;break;}
@@ -35,13 +36,13 @@ export async function runHaikuBenchmark(test:BenchmarkCase,route:Route,deps:Deps
    if(e.model!==undefined){if(e.model!==HAIKU_BENCHMARK_MODEL)bad=true;else seenModel=true;}
    if(e.usage!==undefined&&e.usage!==null)usage=e.usage;
    const c=e.choices?.[0];if(typeof c?.finish_reason==="string")finish=c.finish_reason;
-   if(typeof c?.delta?.content==="string"&&c.delta.content.length){first??=now()-start;answer+=c.delta.content;if(answer.length>16384){bad=true;break;}}
+   if(typeof c?.delta?.content==="string"&&c.delta.content.length){if(first===undefined){first=now()-start;providerFirst=now()-providerStarted;}answer+=c.delta.content;if(answer.length>16384){bad=true;break;}}
   }
  }catch{bad=true;}
- const totalMs=now()-start;
+ const totalMs=now()-start,providerBodyMs=now()-providerStarted;
  const actual=done&&!bad?costOf(usage):undefined;
  const settled=await settle(actual);
- const metrics=responseMetrics(usage,0,0,{latencyMs:totalMs,firstTokenMs:first,webSourceCount:0,costMicrousd:actual,stageMs:{providerFirstContent:first,providerBody:totalMs}});
+ const metrics=responseMetrics(usage,0,0,{latencyMs:totalMs,firstTokenMs:first,webSourceCount:0,costMicrousd:actual,stageMs:{providerFirstContent:providerFirst,providerBody:providerBodyMs}});
  const measured=Boolean(done&&!bad&&seenModel&&settled&&!metrics.estimated&&first!==undefined&&finish==="stop"&&actual!==undefined&&actual<=route.reserve);
  return {caseId:test.id,category:test.category,model:HAIKU_BENCHMARK_MODEL,mode:"isolated_provider_stream",measured,passed:measured&&scoreBenchmark(test,answer),settled,elapsedMs:now()-start,totalMs,firstTokenMs:first??null,tokenRate:streamedTokenRate(metrics)??null,promptTokens:metrics.estimated?null:metrics.promptTokens,completionTokens:metrics.estimated?null:metrics.completionTokens,costMicrousd:actual??null,plannerMode:null,...(!measured?{error:"measurement_or_settlement_incomplete"}:{})};
 }
