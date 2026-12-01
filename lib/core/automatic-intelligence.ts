@@ -26,6 +26,9 @@ export function automaticIntelligence(query:string,prefs:IntelligencePrefs,scope
  const basicEducation=/^(?:gunes sistemi|fotosentez|su dongusu|yer cekimi|pisagor teoremi|hucre|solar system|photosynthesis) (?:nedir|ne demek|ne anlama gelir|hakkinda bilgi ver|acikla|what is it)[?.! ]*$/u.test(q)
   && !explicit&&!current.test(q)&&!prefs.webSearch;
  const deep=complex.test(q)||query.length>=900;
+ // Exact low-risk conversational forms need no separate model classification.
+ const simpleConversation=/^(?:merhaba|selam|hey|hello|hi|gunaydin|iyi aksamlar|iyi geceler|nasilsin|naber|tesekkurler|sag ol|thank you|thanks|how are you)[?!., ]*$/u.test(q);
+ const deterministicSimple=(simpleConversation||basicEducation)&&!explicit&&!current.test(q)&&!prefs.webSearch;
  const thinking:"fast"|"balanced"|"deep"=prefs.thinkingMode==="deep"||prefs.thinkingMode==="fast"?prefs.thinkingMode:enabled&&deep?"deep":"balanced";
  // No semantic cache, no fresh/creative/personal responses, no cross-account reuse.
  const stableDefinition=/^(?:[a-z]+(?: [a-z]+){0,4}) (?:nedir|ne demek|ne anlama gelir)[?.! ]*$/u.test(q);
@@ -35,7 +38,7 @@ export function automaticIntelligence(query:string,prefs:IntelligencePrefs,scope
   searchCache:webAllowed&&(prefs.searchCache===true||enabled),
   compress:prefs.compressWebContext===true||enabled,
   exactCache:prefs.responseCache===true||(enabled&&publicShort&&stableDefinition&&!current.test(q)&&!external.test(q)&&!transform.test(q)&&!deep),
-  publicShort,plannerAllowed:enabled&&!basicEducation&&!privateInput&&query.trim().length>0&&query.length<=6000,avoidAutomaticWeb:basicEducation||transform.test(q)&&!wantsResearch&&!/\b(?:internette|webde|dogrula\w*)\b/u.test(q)};
+  publicShort,plannerAllowed:enabled&&!deterministicSimple&&!privateInput&&query.trim().length>0&&query.length<=6000,avoidAutomaticWeb:basicEducation||transform.test(q)&&!wantsResearch&&!/\b(?:internette|webde|dogrula\w*)\b/u.test(q)};
 }
 export function shouldCompressEvidence(chars:number,count:number,automatic:boolean,explicit:boolean,deep:boolean){
  // Keep rich evidence for complex requests; compress large simple-answer contexts only.
