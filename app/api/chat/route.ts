@@ -300,7 +300,8 @@ export async function POST(req: NextRequest) {
       paidBudget = Math.min(budget,Number(remaining));
       if (paidBudget <= 0) return fail("Günlük API bütçesi doldu. UTC 00:00'da yenilenir. Auto ile devam edebilirsin.",429);
     }
-    const wantStream = body.stream !== false && !paidChoice;
+    // Paid streaming is staged behind an explicit deployment flag until live settlement tests pass.
+    const wantStream = body.stream !== false && (!paidChoice || process.env.NEXUS_PAID_STREAMING === "true");
     const requestId = crypto.randomUUID();
     async function settle(cost:unknown):Promise<SettlementResult>{
       const result=await settleKnownCost(cost,async actual=>{
@@ -528,20 +529,23 @@ export async function POST(req: NextRequest) {
     if (wantStream && response.body) {
       const encoder = new TextEncoder();
 
+      let clientDisconnected=false;
       const stream = new ReadableStream({
         async start(controller) {
+          // A disconnected client must not interrupt a paid provider response before final usage.
+          const send=(chunk:Uint8Array)=>{if(clientDisconnected)return;try{controller.enqueue(chunk);}catch{clientDisconnected=true;}};
           let fullReply = "";
           let providerUsage:any;
           let finishReason:unknown;
           let receivedDone=false;
           let firstTokenMs:number|undefined;
 
-          if(webSources.length) controller.enqueue(encoder.encode(`data: ${JSON.stringify({type:"web_sources",sources:webSources})}\n\n`));
+          if(webSources.length) send(encoder.encode(`data: ${JSON.stringify({type:"web_sources",sources:webSources})}\n\n`));
           if (ragSources.length > 0) {
             const uniqueSources = Array.from(
               new Map(ragSources.map((s) => [s.fileName, s])).values()
             );
-            controller.enqueue(
+            send(
               encoder.encode(
                 `data: ${JSON.stringify({ type: "sources", sources: uniqueSources })}\n\n`
               )
@@ -568,7 +572,7 @@ export async function POST(req: NextRequest) {
                     typeof delta?.content === "string" ? delta.content : "";
 
                   if (reasoningPiece) {
-                    controller.enqueue(
+                    send(
                       encoder.encode(
                         `data: ${JSON.stringify({ type: "reasoning", text: reasoningPiece })}\n\n`
                       )
@@ -577,7 +581,7 @@ export async function POST(req: NextRequest) {
                   if (contentPiece) {
                     if(firstTokenMs===undefined){firstTokenMs=Date.now()-requestStarted;stageMs.providerFirstContent=Math.max(0,Date.now()-providerStarted);}
                     fullReply += contentPiece;
-                    controller.enqueue(
+                    send(
                       encoder.encode(
                         `data: ${JSON.stringify({ type: "content", text: contentPiece })}\n\n`
                       )
@@ -596,10 +600,11 @@ export async function POST(req: NextRequest) {
             const observedLatency=firstTokenMs===undefined?stageMs.providerBody:Math.max(0,requestStarted+firstTokenMs-providerStarted);
             if(!costAnomaly&&responseCacheKey&&effectiveModel===first.model.id&&!req.signal.aborted&&finishReason==="stop")privateResponseCache.put(responseCacheKey,fullReply);
             const completionTokensEst = estimateTokens(fullReply);
-            const notice=(costAnomaly?costWarning:undefined)||completionNotice(finishReason)||(!finishReason&&!receivedDone?"Model bağlantısı yanıt tamamlanmadan kapandı.":undefined);
+            const settlement=paidChoice?await settle(receivedDone&&finishReason!=="error"?reportedCost(providerUsage):undefined):undefined;
+            const notice=(costAnomaly?costWarning:undefined)||(settlement&&settlement!=="settled"?"Bu isteğin maliyet mutabakatı henüz doğrulanamadı; rezervasyon beklemede olabilir.":undefined)||completionNotice(finishReason)||(!finishReason&&!receivedDone?"Model bağlantısı yanıt tamamlanmadan kapandı.":undefined);
             try {
-            if(notice)controller.enqueue(encoder.encode(`data: ${JSON.stringify({type:"completion_notice",text:notice})}\n\n`));
-            controller.enqueue(
+            if(notice)send(encoder.encode(`data: ${JSON.stringify({type:"completion_notice",text:notice})}\n\n`));
+            send(
               encoder.encode(
                 `data: ${JSON.stringify({
                   type: "usage",
@@ -610,7 +615,7 @@ export async function POST(req: NextRequest) {
                 })}\n\n`
               )
             );
-            controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+            send(encoder.encode("data: [DONE]\n\n"));
             } catch { /* client disconnected */ }
             // Emit final metrics before bounded telemetry I/O; still await persistence before closing.
             if(recordHealth)await observeModelHealth(effectiveModel,Boolean(fullReply.trim())&&!costAnomaly&&(finishReason==="stop"||finishReason==="length"),observedLatency);
@@ -626,6 +631,7 @@ export async function POST(req: NextRequest) {
             try { controller.close(); } catch { /* already closed */ }
           }
         },
+        cancel(){clientDisconnected=true;},
       });
 
       responseHeaders.set("Content-Type", "text/event-stream; charset=utf-8");
