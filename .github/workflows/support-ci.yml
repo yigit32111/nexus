@@ -1,0 +1,39 @@
+name: NEXUS Support CI
+on:
+  pull_request:
+    branches: ["main"]
+permissions:
+  contents: read
+jobs:
+  isolated-support:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Isolated database fixture
+        run: |
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 <<'SQL'
+          create role anon;
+          create role authenticated;
+          -- Match Supabase service_role: server-only and BYPASSRLS.
+          create role service_role bypassrls;
+          create schema auth;
+          create table auth.users(id uuid primary key);
+          SQL
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f supabase/setup/support-v2.sql
+      - name: Support ticket isolation, quota and resolution
+        run: psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f tests/support-v2.sql
