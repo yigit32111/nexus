@@ -74,3 +74,16 @@
 @media(max-width:820px){.nexus-app .topbar{min-height:56px;padding-inline:10px}.nexus-app .topbar .nexus-wordmark{display:none}.nexus-app .sidebar-pro{display:none}.nexus-app .brand-home .conversation-scroll{padding:10px 12px 8px}.nexus-app .brand-home .composer-zone,.nexus-home-actions{width:calc(100% - 22px)}.nexus-start-grid{grid-template-columns:1fr}.nexus-start-card{min-height:56px}.nexus-app .brand-home .welcome-panel h1{font-size:18px}.nexus-home-actions{gap:13px;margin-bottom:18px}.nexus-start{padding-top:12px}.nexus-start h2{font-size:15px}.nexus-action-chips{gap:5px}.nexus-action-chips button{font-size:11px;padding:7px 10px}.nexus-app .brand-home .nexus-hero-mark img{width:88px}.nexus-hero-mark{font-size:38px}}
 @media(max-width:360px){.nexus-auth-redesign .auth-card{padding:20px 15px}.nexus-app .brand-home .welcome-panel>p{font-size:12px}}
 @media(prefers-reduced-motion:reduce){.nexus-gold-atmosphere::before,.nexus-gold-atmosphere::after{animation:none}}
+
+/* Preserve existing scrolling and controls at compact widths. */
+.nexus-app .sidebar .gem-list{flex-shrink:1;min-height:0;overflow-y:auto}
+.nexus-app .sidebar-brand,.nexus-app .sidebar-search,.nexus-app .chat-list-heading,.nexus-app .new-chat-button{flex-shrink:0}
+.nexus-app .sidebar .chat-list{min-height:42px}
+.nexus-app .sidebar-pro a:focus-visible,.nexus-rail a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.nexus-app .brand-home .topbar{position:sticky;top:0;z-index:20;flex-shrink:0}
+.nexus-app .brand-home .messages-area{min-height:0;padding:0}
+.nexus-app .brand-home .conversation-scroll{min-height:0}
+.nexus-auth-redesign{--nexus-brand-text:#fff}
+@media(min-width:1200px){.nexus-rail{padding-top:76px}}
+@media(max-height:730px){.nexus-app .sidebar .sidebar-pro{display:none}.nexus-app .sidebar .sidebar-brand{margin-bottom:8px}.nexus-app .sidebar .sidebar-workspace{min-height:34px}.nexus-app .sidebar .chat-list-heading{margin-top:10px}.nexus-app .sidebar .gem-list{max-height:100px}}
+@media(max-width:820px){.nexus-app .sidebar .sidebar-workspace{min-height:35px}.nexus-app .sidebar .chat-list-heading{margin-top:12px}.nexus-app .sidebar .gem-list{max-height:120px}}
