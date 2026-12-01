@@ -24,7 +24,7 @@ export function ModelBenchmarkAdmin(){
    <p>Ölçülen doğru yanıt: {results.filter(x=>x.measured&&x.passed).length} / {results.filter(x=>x.measured).length} · Bu oturumdaki ölçümler</p>
    {results.map((r,i)=><div className="system-info-row" key={r.caseId+"-"+i} style={{display:"grid",gap:6}}>
     <strong>{r.caseId} · {r.model??"Model doğrulanamadı"} · {r.measured?(r.passed?"Doğru":"Yanlış"):"Ölçüm eksik"}</strong>
-    <span>İlk görünür yanıt: {seconds(r.firstTokenMs)} · Sunucu: {seconds(r.totalMs)} · İstemci toplamı: {seconds(r.elapsedMs)}</span>
+    <span>İlk görünür yanıt: {seconds(r.firstTokenMs)} · Sunucu: {seconds(r.totalMs)} · Benchmark toplamı: {seconds(r.elapsedMs)}</span>
     <span>Yaklaşık akış hızı: {r.tokenRate??"—"} token/sn · Giriş/çıkış: {r.promptTokens??"—"} / {r.completionTokens??"—"}</span>
     <span>Model maliyeti: {r.costMicrousd==null?"Bilinmiyor":"$"+(r.costMicrousd/1e6).toFixed(6)} · Karar motoru: {r.plannerMode??"—"}</span>
    </div>)}
