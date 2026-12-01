@@ -17,7 +17,7 @@ test("support session ownership and server-only database grants",()=>{
  const user=readFileSync(new URL("../app/api/support/route.ts",import.meta.url),"utf8"),admin=readFileSync(new URL("../app/api/admin/support/route.ts",import.meta.url),"utf8"),sql=readFileSync(new URL("../supabase/setup/support-v2.sql",import.meta.url),"utf8");
  assert.match(user,/\.eq\("user_id",user.id\)/);
  assert.match(user,/p_user:user.id/);
- assert.match(admin,/isCoreOwnerId\(user.id\)/);
+ assert.match(admin,/async function admin\(\)\{return getCoreAdmin\(\)\.catch\(\(\)=>null\);\}/);
  for(const source of [user,admin]){assert.match(source,/private, no-store/);assert.match(source,/readJsonLimited/);assert.match(source,/headers.get\("origin"\)/);}
  assert.match(sql,/enable row level security/);
  assert.match(sql,/from public,anon,authenticated/);
