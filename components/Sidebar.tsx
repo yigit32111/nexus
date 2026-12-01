@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 import { NexusLogo } from "./NexusBrand";
 
 import {
@@ -7,6 +9,10 @@ import {
   ArchiveRestore,
   Brain,
   Cloud,
+  ChevronUp,
+  LayoutDashboard,
+  PanelsTopLeft,
+  Wallet,
   Code2,
   GraduationCap,
   LogOut,
@@ -45,6 +51,7 @@ type SidebarProps = {
   approvedMemoryCount: number;
   onOpenSettings: (tab: "general" | "gems" | "memory" | "account" | "system") => void;
   email: string;
+  accountPlan: "free" | "pro" | null;
   onLogout: () => void;
 };
 
@@ -85,15 +92,31 @@ export function Sidebar({
   approvedMemoryCount,
   onOpenSettings,
   email,
+  accountPlan,
   onLogout,
 }: SidebarProps) {
+  const [accountOpen, setAccountOpen] = useState(false);
+  const accountRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!accountOpen) return;
+    function outside(event: PointerEvent) {
+      if (event.target instanceof Node && !accountRef.current?.contains(event.target)) setAccountOpen(false);
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key === "Escape") { setAccountOpen(false); triggerRef.current?.focus(); }
+    }
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => { document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", escape); };
+  }, [accountOpen]);
   return (
     <>
       {mobileMenu && (
         <button
           type="button"
           className="mobile-scrim"
-          onClick={onCloseMobile}
+          onClick={() => { setAccountOpen(false); onCloseMobile(); }}
           aria-label="Menüyü kapat"
         />
       )}
@@ -110,7 +133,7 @@ export function Sidebar({
             type="button"
             className="icon-button sidebar-close"
             title="Paneli kapat"
-            onClick={onCollapseSidebar}
+            onClick={() => { setAccountOpen(false); onCollapseSidebar(); }}
           >
             <PanelLeftClose size={17} />
           </button>
@@ -120,6 +143,10 @@ export function Sidebar({
           <Plus size={17} />
           Yeni sohbet <kbd>⌘ K</kbd>
         </button>
+
+        <Link href="/workspace" className="sidebar-workspace" onClick={() => {setAccountOpen(false); onCloseMobile();}}>
+          <PanelsTopLeft size={18} /> <span>Çalışma alanı</span>
+        </Link>
 
         <div className="sidebar-search">
           <Search size={15} />
@@ -245,27 +272,30 @@ export function Sidebar({
             <Brain size={16} />
             Hafızam <span>{approvedMemoryCount}</span>
           </button>
-          <button
-            type="button"
-            className="nav-button"
-            onClick={() => onOpenSettings("general")}
-          >
-            <Settings size={16} />
-            Ayarlar
-          </button>
-          <div className="user-panel">
-            <div className="user-avatar">{email.charAt(0).toUpperCase() || "N"}</div>
-            <div className="user-meta">
-              <b>{email.split("@")[0] || "NEXUS Kullanıcısı"}</b>
-              <span>{email}</span>
-            </div>
-            <button
-              type="button"
-              className="subtle-icon"
-              onClick={onLogout}
-              title="Çıkış yap"
-            >
-              <LogOut size={16} />
+          <div className="account-menu-wrap" ref={accountRef}>
+            {accountOpen && (
+              <nav id="nexus-account-menu" className="account-popover" aria-label="Hesap seçenekleri">
+                <div className="account-popover-heading">
+                  <span>HESABIM</span>
+                  <strong>{email || "NEXUS Kullanıcısı"}</strong>
+                  <small>{accountPlan === "pro" ? "Pro üyelik" : accountPlan === "free" ? "Free üyelik" : "Üyelik doğrulanıyor"}</small>
+                </div>
+                <button type="button" onClick={() => {setAccountOpen(false); triggerRef.current?.focus(); onOpenSettings("general");}}>
+                  <Settings size={18} /> Ayarlar
+                </button>
+                <Link href="/dashboard" onClick={() => setAccountOpen(false)}><LayoutDashboard size={18} /> Kontrol paneli</Link>
+                <Link href="/dashboard?section=credits" onClick={() => setAccountOpen(false)}><Wallet size={18} /> Krediler</Link>
+                <div className="account-popover-divider" />
+                <button type="button" className="account-signout" onClick={() => {setAccountOpen(false); onLogout();}}><LogOut size={18} /> Çıkış yap</button>
+              </nav>
+            )}
+            <button type="button" ref={triggerRef} className="user-panel account-trigger" aria-label="Hesap menüsü" aria-expanded={accountOpen} aria-controls={accountOpen ? "nexus-account-menu" : undefined} onClick={() => setAccountOpen(open => !open)}>
+              <span className="user-avatar">{email.charAt(0).toUpperCase() || "N"}</span>
+              <span className="user-meta">
+                <b>{email.split("@")[0] || "NEXUS Kullanıcısı"}</b>
+                <span>{email}</span>
+              </span>
+              <ChevronUp size={17} className={accountOpen ? "account-chevron open" : "account-chevron"} />
             </button>
           </div>
         </div>

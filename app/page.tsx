@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { PanelsTopLeft, Sparkles, Upload } from "lucide-react";
+import { Sparkles, Upload } from "lucide-react";
 import { createClient } from "../utils/supabase/client";
 import {
   BUILTIN_GEMS,
@@ -955,6 +955,7 @@ export default function Home() {
           setMobileMenu(false);
         }}
         email={email}
+        accountPlan={planStatus?.accountId===userId ? planStatus.plan : null}
         onLogout={async () => {
           stopGeneration();
           await supabase.auth.signOut();
@@ -1020,22 +1021,16 @@ export default function Home() {
               a.click();
               URL.revokeObjectURL(url);
             }}
-            onOpenSettings={() => {
-              setSettingsTab("general");
-              setShowSettings(true);
-            }}
             onMenuToggle={() => {
               if (window.innerWidth <= 820) setMobileMenu((v) => !v);
               else setSidebarOpen((v) => !v);
             }}
           />
 
-          <div className="project-tools">
-            <button type="button" onClick={()=>router.push("/workspace")}><PanelsTopLeft size={16}/> Çalışma alanı</button>
-            <button type="button" onClick={()=>router.push("/dashboard")}><PanelsTopLeft size={16}/> Kontrol paneli</button>
+          {projects.length > 0 && <div className="project-tools">
             {projects.length > 0 && <select aria-label="Sohbet proje filtresi" value={projectFilter} onChange={e=>setProjectFilter(e.target.value)}><option value="">Tüm sohbetler</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>}
             {projects.length > 0 && activeChat&&<select aria-label="Aktif sohbetin projesi" disabled={busy} value={activeChat.projectId||""} onChange={e=>{const projectId=e.target.value;updateChat(activeChat.id,c=>({...c,projectId:projectId||undefined,updatedAt:Date.now()}))}}><option value="">Projeye bağla</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>}
-          </div>
+          </div>}
           <MessageList
             activeChat={activeChat}
             activeGem={activeGem}
