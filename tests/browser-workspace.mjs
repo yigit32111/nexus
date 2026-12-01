@@ -322,6 +322,26 @@ try {
   await page.getByText("Free",{exact:true}).first().waitFor();
   await page.getByRole("button",{name:"Üyelik ve kullanım"}).click();
   await page.getByRole("heading",{name:"Üyelik planları"}).waitFor();
+  const plans=page.getByRole("region",{name:"Üyelik seçenekleri"});
+  await plans.waitFor();
+  assert.equal(await plans.locator(".plans-card").count(),3);
+  for(const [title,price,allowance] of [["Free","0","Auto"],["NEXUS Pro","249","2 USD"],["NEXUS Pro Plus","499","5 USD"]]){
+    const card=plans.getByRole("article",{name:title,exact:true});
+    assert.match(await card.locator(".plans-price").innerText(),new RegExp(price+"\\s*TL"));
+    assert.equal(await card.locator(".pass-amount").innerText(),allowance);
+  }
+  const extra=page.getByRole("region",{name:"Ek kredi",exact:true});
+  assert.match(await extra.locator(".plans-price").innerText(),/149\s*TL/);
+  assert.match(await extra.innerText(),/1,5 USD/);
+  assert.equal(await page.getByRole("button",{name:"Pro üyeliği",exact:true}).isDisabled(),true);
+  for(const width of [320,390,1280]){
+    await page.setViewportSize({width,height:740});
+    for(const card of await plans.locator(".plans-card").all()){
+      const bounds=await card.boundingBox();
+      assert.ok(bounds && bounds.x>=0 && bounds.x+bounds.width<=width+1);
+    }
+  }
+  console.log("OK membership pass pricing, allowances, disabled checkout and responsive layout");
   await page.goto(base+"/");
   chats.push({
     id: "phone-chat", user_id: user.id, title: "Telefonda açıldı",
