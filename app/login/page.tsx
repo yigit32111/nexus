@@ -3,9 +3,10 @@
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "../../utils/supabase/client";
-import { NexusLogo, NexusSplash } from "../../components/NexusBrand";
+import Link from "next/link";
+import { NexusLogo, NexusSplash, NexusWordmark } from "../../components/NexusBrand";
 import { safeInternalPath } from "../../lib/core/navigation";
-import { Sparkles, Mail, Lock, ArrowRight } from "lucide-react";
+import { Sparkles, Mail, Lock, ArrowRight, Zap, Layers, HelpCircle } from "lucide-react";
 
 function getSiteUrl() {
   const configuredUrl = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, "");
@@ -99,8 +100,8 @@ function LoginForm() {
   }
 
   return (
-    <main className="auth-shell">
-      <div className="auth-grid" />
+    <main className="auth-shell nexus-auth-redesign nexus-gold-atmosphere">
+      <div className="auth-showcase"><NexusWordmark hero size={150}/><h2>Tek bir yapay zekâ platformu.<span>Sonsuz olasılık.</span></h2><p>Yapay zekâyla düşün, araştır, öğren ve üret. NEXUS çalışma alanına katıl.</p><div className="auth-showcase-links"><Link href="/welcome"><Zap size={20}/> NEXUS’u keşfet</Link><Link href="/plans"><Layers size={20}/> Planlar</Link><Link href="/help"><HelpCircle size={20}/> Yardım merkezi</Link></div></div>
 
       <section className="auth-card">
         <div className="auth-brand">
@@ -182,6 +183,7 @@ function LoginForm() {
         <div className="auth-footer">
           <span /> Güvenli oturum açma
         </div>
+        <Link className="auth-home-link" href="/welcome">Tanıtım sitesine dön</Link>
       </section>
     </main>
   );
