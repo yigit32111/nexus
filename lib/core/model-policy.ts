@@ -1,4 +1,4 @@
-import {modelPriority} from "./plans.ts";
+import {modelPriority, FREE_MODELS} from "./plans.ts";
 export type CatalogModel = {id:string; context:number; vision:boolean; prompt:number; completion:number; request:number; image:number; supported:string[]; cachedInputCeiling?:number; created?:number; description?:string};
 export function isFreeModel(m: CatalogModel) {
   return m.prompt === 0 && m.completion === 0 && m.request === 0 && m.image === 0;
@@ -12,22 +12,25 @@ export function chooseModel(models:CatalogModel[],requested:string,defaultId:str
     if(requested) return undefined;
   }
   const free=eligible.filter(isFreeModel);
-  const preferred=modelPriority(query,images);
-  const normalized=query.toLocaleLowerCase("tr-TR");
-  const code=/(?:kod|code|python|typescript|javascript|programla|debug|yazılım|algoritma)/u.test(normalized);
-  const reason=/(?:matematik|ispat|denklem|analiz|reasoning|math|karşılaştır|mantık|hesapla)/u.test(normalized);
+  const initialPriority=modelPriority(query,images);
+  const normalized=query.toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"");
+  const code=/\b(?:kod\w*|code|python|typescript|javascript|programla\w*|debug|yazilim\w*|algoritma\w*)\b/u.test(normalized);
+  const reason=/\b(?:matematik\w*|ispat\w*|denklem\w*|analiz\w*|reasoning|math|karsilastir\w*|mantik\w*|hesapla\w*)\b/u.test(normalized);
   const complex=reason||code||query.length>800||inputTokens>12000;
   const long=inputTokens>12000||query.length>1200;
+  const preferred=images?initialPriority:code?[FREE_MODELS.code,FREE_MODELS.recentCode,FREE_MODELS.reasoning,...initialPriority]:reason?[FREE_MODELS.reasoning,FREE_MODELS.chat,...initialPriority]:initialPriority;
   const score=(m:CatalogModel)=>{
     const meta=(m.id+" "+(m.description||"")).toLowerCase();
     const rank=preferred.indexOf(m.id);
-    const priority=rank<0?0:Math.max(0,1.5-rank*.25);
-    const performance=healthScore(m.id);
+    const priority=rank<0?0:Math.max(0,(images||complex?3:2)-rank*.45);
+    const measured=healthScore(m.id);
+    // Health penalties are bounded; uncertain catalog metadata cannot swamp task and observed health.
+    const performance=Number.isFinite(measured)?Math.max(-5,Math.min(0,measured))*(complex?1:1.5):0;
     const recency=Math.max(0,1-Math.max(0,Date.now()/1000-(m.created||0))/(180*86400));
     const formatBonus=purpose==="planner"? (m.supported.includes("response_format")?4:0)+(m.supported.includes("temperature")?0.5:0):0;
-    return priority+performance+recency+formatBonus+(code&&/coder|coding|code|programming/.test(meta)?5:0)
-      +(complex&&/reason|think|math|analysis/.test(meta)?4:0)
-      +(!complex&&/mini|flash|lite|small|fast|haiku/.test(meta)?3:0)
+    return priority+performance+recency+formatBonus+(code&&/coder|coding|code|programming/.test(meta)?3:0)
+      +(complex&&/reason|think|math|analysis/.test(meta)?2.5:0)
+      +(!complex&&/mini|flash|lite|small|fast|haiku/.test(meta)?2:0)
       +(long?Math.min(m.context/Math.max(inputTokens*4,1),4):0)
       +(m.id===defaultId?.trim()?0.15:0)+Math.min(m.context,128000)/128000;
   };
