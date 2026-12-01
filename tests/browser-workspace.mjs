@@ -272,8 +272,32 @@ try {
 
 
   console.log("OK deleting the last visible chat opens a fresh conversation");
-  await page.getByTitle("Ayarlar",{exact:true}).click();
+  const account = page.getByRole("button",{name:"Hesap menüsü",exact:true});
+  const accountMenu = page.getByRole("navigation",{name:"Hesap seçenekleri"});
+  const sidebarWorkspace=page.locator(".sidebar").getByRole("link",{name:"Çalışma alanı",exact:true});
+  assert.equal(await sidebarWorkspace.getAttribute("href"),"/workspace");
+  assert.equal(await page.locator(".project-tools").getByText("Kontrol paneli").count(),0);
+  await account.click();
+  await accountMenu.waitFor();
+  assert.equal(await account.getAttribute("aria-expanded"),"true");
+  assert.equal(await accountMenu.getByRole("link",{name:"Kontrol paneli"}).getAttribute("href"),"/dashboard");
+  assert.equal(await accountMenu.getByRole("link",{name:"Krediler"}).getAttribute("href"),"/dashboard?section=credits");
+  await page.keyboard.press("Escape");
+  assert.equal(await account.getAttribute("aria-expanded"),"false");
+  assert.equal(await account.evaluate(element=>element===document.activeElement),true);
+  await account.click();
+  await accountMenu.getByRole("button",{name:"Ayarlar",exact:true}).click();
   const settings = page.getByRole("dialog", {name:"Ayarlar"});
+  await settings.getByRole("heading",{name:"Genel tercihler"}).waitFor();
+  assert.equal(await settings.locator(".settings-card").count(),5);
+  await page.setViewportSize({width:320,height:740});
+  const settingsBounds=await settings.boundingBox();
+  assert.ok(settingsBounds && settingsBounds.x>=0 && settingsBounds.x+settingsBounds.width<=320);
+  await settings.getByRole("button",{name:"Hafıza",exact:true}).click();
+  await settings.getByRole("heading",{name:"Hafıza ve kişiselleştirme"}).waitFor();
+  await settings.getByRole("button",{name:"Genel",exact:true}).click();
+  await page.setViewportSize({width:1280,height:740});
+  console.log("OK one-click account navigation and responsive redesigned settings");
   const infrastructure=settings.getByLabel("Altyapı durumları");
   await infrastructure.getByText("Karar motoru",{exact:true}).waitFor();
   assert.equal(await infrastructure.locator("input, select, button").count(),0);
