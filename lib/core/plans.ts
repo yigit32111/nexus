@@ -24,12 +24,23 @@ export const FREE_MODELS = Object.freeze({
  vision:"nvidia/nemotron-3.5-super-vl:free",
  fallback:"google/gemma-4-26b-a4b-it:free",
 });
-export function modelPriority(query:string,images:number): readonly string[] {
- const normalized=query.toLocaleLowerCase("tr-TR");
- if(images>0)return [FREE_MODELS.vision,FREE_MODELS.fallback];
- if(/\b(kod|code|python|typescript|javascript|debug|programla|programlama|yazılım)\b/u.test(normalized))return [FREE_MODELS.code,FREE_MODELS.recentCode,FREE_MODELS.reasoning,FREE_MODELS.chat,FREE_MODELS.fallback];
- if(/\b(matematik|ispat|denklem|analiz|reasoning|math)\b/u.test(normalized))return [FREE_MODELS.reasoning,FREE_MODELS.chat,FREE_MODELS.fallback];
- return [FREE_MODELS.chat,FREE_MODELS.fallback,FREE_MODELS.reasoning,FREE_MODELS.code,FREE_MODELS.recentCode];
+/** Shared task classification for routing preferences and scoring; handle Turkish inflections. */
+export function routingTask(query:string,images:number,inputTokens=0):"vision"|"code"|"reasoning"|"long"|"chat" {
+ if(images>0)return "vision";
+ const q=query.toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"");
+ if(/\b(?:kod\w*|code|python|typescript|javascript|debug|programla\w*|yazilim\w*|algoritma\w*)\b/u.test(q))return "code";
+ if(/\b(?:matematik\w*|ispat\w*|denklem\w*|analiz\w*|reasoning|math|karsilastir\w*|mantik\w*|hesapla\w*)\b/u.test(q))return "reasoning";
+ if(inputTokens>12000||query.length>1200)return "long";
+ return "chat";
+}
+export function modelPriority(query:string,images:number,inputTokens=0): readonly string[] {
+ switch(routingTask(query,images,inputTokens)){
+  case "vision":return [FREE_MODELS.vision,FREE_MODELS.fallback];
+  case "code":return [FREE_MODELS.code,FREE_MODELS.recentCode,FREE_MODELS.reasoning,FREE_MODELS.chat,FREE_MODELS.fallback];
+  case "reasoning":
+  case "long":return [FREE_MODELS.reasoning,FREE_MODELS.chat,FREE_MODELS.fallback];
+  default:return [FREE_MODELS.chat,FREE_MODELS.fallback,FREE_MODELS.reasoning,FREE_MODELS.code,FREE_MODELS.recentCode];
+ }
 }
 export function accountPlan(appMetadata:unknown):"free"|"pro" {
  return appMetadata!==null&&typeof appMetadata==="object"&&(appMetadata as Record<string,unknown>).plan==="pro"?"pro":"free";
