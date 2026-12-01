@@ -161,10 +161,16 @@ try {
   await page.getByText("fixture-visible", {exact:true}).waitFor({state:"detached"});
   assert.equal(await page.getByText("fixture-archived",{exact:true}).count(),0);
   await page.locator(".chat-select").filter({hasText:"Yeni sohbet"}).waitFor();
-  await page.getByRole("heading",{name:"Merhaba! Bugün ne üzerinde çalışalım?",exact:true}).waitFor();
+  await page.getByRole("heading",{name:"Tek Platform. Sonsuz Olasılık.",exact:true}).waitFor();
   await page.locator(".nexus-welcome-logo img").waitFor({state:"visible"});
   assert.equal(await page.getByRole("button",{name:/Görsel üret/}).count(),0);
   await page.getByRole("button",{name:/Fikir geliştir/}).waitFor();
+  await page.getByRole("button",{name:"Analiz et",exact:true}).click();
+  assert.match(await page.locator(".composer-box textarea").inputValue(),/analiz et/);
+  await page.locator(".composer-box textarea").fill("");
+  assert.equal(await page.locator(".nexus-rail a[href=\x27/help\x27]").count(),1);
+  for(const width of [1280,390,320]){await page.setViewportSize({width,height:740});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));}
+  await page.setViewportSize({width:1280,height:740});
   console.log("OK warm new-chat welcome and supported starters");
   await page.evaluate(() => {
     window.SpeechRecognition=class {
