@@ -1,6 +1,7 @@
 import type {Metadata} from "next";
 import Link from "next/link";
 import {ArrowLeft,HelpCircle} from "lucide-react";
+import {SupportCenter} from "../../components/SupportCenter";
 import {offers} from "../../lib/billing/offers";
 import "../plans/plans.css";
 export const metadata:Metadata={title:"NEXUS AI — Yardım merkezi",description:"NEXUS hesabı, modeller, kullanım hakları ve üyelik hakkında yardım."};
@@ -19,14 +20,15 @@ const groups=[
  ]},
  {title:"Güvenlik ve destek",items:[
   ["Destek için hangi bilgileri paylaşmalıyım?","Hata mesajını, işlemin gerçekleştiği zamanı ve varsa ilgili sayfayı not et. Parola, API anahtarı, kart bilgisi veya özel sohbet içeriği paylaşma."],
-  ["Doğrudan destek talebi gönderebilir miyim?","Bu sayfa şu anda kendi kendine yardım rehberidir. Destek talebi gönderen bir form veya doğrulanmış destek kanalı henüz sunulmuyor."]
+  ["Doğrudan destek talebi gönderebilir miyim?","Hesabınla destek talebi oluşturabilir, inceleme durumunu ve sistem sahibinin yanıtını takip edebilirsin. Yanıtlar otomatik oluşturulmaz."]
  ]}
 ];
 export default function HelpPage(){
  return <main className="plans-page"><div className="plans-inner" style={{maxWidth:900}}>
   <header className="plans-top"><Link href="/" className="plans-brand">NEXUS<span>AI</span></Link><Link href="/plans" className="plans-back"><ArrowLeft size={16}/> Üyelik planları</Link></header>
-  <section className="plans-hero" style={{padding:"32px 0"}}><p className="plans-kicker"><HelpCircle size={18}/> NEXUS · HELP CENTER</p><h1 className="plans-headline" style={{fontSize:"clamp(32px,6vw,52px)"}}>Yardım merkezi</h1><p>Hesap, model kullanımı ve üyelik hakkında sık sorulan sorular.</p></section>
+  <section className="plans-hero" style={{padding:"32px 0"}}><p className="plans-kicker"><HelpCircle size={18}/> NEXUS · HELP CENTER 2.0</p><h1 className="plans-headline" style={{fontSize:"clamp(32px,6vw,52px)"}}>Yardım merkezi</h1><p>Hesap, model kullanımı ve üyelik hakkında sık sorulan sorular.</p></section>
   {groups.map(group=><section key={group.title} className="plans-faq"><h2>{group.title}</h2>{group.items.map(([q,a])=><details key={q}><summary>{q}</summary><p>{a}</p></details>)}</section>)}
+  <SupportCenter/>
   <footer className="plans-footer"><Link href="/">NEXUS sohbet</Link> · <Link href="/plans">Planlar ve kullanım hakları</Link></footer>
  </div></main>;
 }
