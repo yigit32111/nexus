@@ -4,10 +4,11 @@ import {createAdminClient} from "../../utils/supabase/admin";
 import {balance,configured} from "../../lib/billing/server";
 import {DashboardPanel} from "./panel";
 export const dynamic="force-dynamic";
-export default async function DashboardPage(){
+export default async function DashboardPage({searchParams}:{searchParams:Promise<{section?:string|string[]}>}){
+ const initialSection=(await searchParams).section==="credits"?"credits":"overview";
  const client=await createClient();
  const {data:{user},error}=await client.auth.getUser();
- if(error||!user)redirect("/login?next=/dashboard");
+ if(error||!user)redirect(initialSection==="credits"?"/login?next=%2Fdashboard%3Fsection%3Dcredits":"/login?next=/dashboard");
  const now=new Date(), start=new Date(now.getTime()-30*86400000).toISOString();
  // Never accept an account ID from the browser; project-wide metrics are not available here.
  const usage=await (async()=>{try{
@@ -15,5 +16,5 @@ export default async function DashboardPage(){
   return error?null:{rows:data??[],count};
  }catch{return null}})();
  const wallet=configured()?await balance(user.id).catch(()=>null):null;
- return <DashboardPanel rows={usage?.rows??[]} count={usage?.count??null} available={usage!==null} now={now.toISOString()} wallet={wallet}/>;
+ return <DashboardPanel rows={usage?.rows??[]} count={usage?.count??null} available={usage!==null} now={now.toISOString()} wallet={wallet} initialSection={initialSection}/>;
 }
