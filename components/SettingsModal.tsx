@@ -9,11 +9,12 @@ import {
   CircleHelp,
   Code2,
   Download,
-  Globe,
   LogOut,
   Moon,
   ShieldCheck,
   SlidersHorizontal,
+  ChevronRight,
+  Settings2,
   Sun,
   Trash2,
   Upload,
@@ -104,8 +105,9 @@ export function SettingsModal({
           if (document.activeElement === otherEdge && edge) { event.preventDefault(); edge.focus(); }
         }}>
         <header className="settings-header">
-          <div>
-            <h2 id="settings-title">Ayarlar</h2>
+          <div className="settings-title-group">
+            <span className="settings-title-icon"><Settings2 size={24}/></span>
+            <div><span className="settings-eyebrow">NEXUS · KİŞİSEL ALAN</span><h2 id="settings-title">Ayarlar</h2><p>Deneyimini kendine göre özelleştir.</p></div>
           </div>
           <button ref={closeButton} type="button" className="icon-button" aria-label="Ayarları kapat" onClick={onClose}>
             <X size={18} />
@@ -114,58 +116,35 @@ export function SettingsModal({
 
         <div className="settings-body">
           <nav className="settings-nav" aria-label="Ayarlar bölümleri">
-            <button
-              type="button"
-              className={tab === "general" ? "selected" : ""}
-              aria-current={tab === "general" ? "true" : undefined}
-              onClick={() => onChangeTab("general")}
-            >
-              <SlidersHorizontal size={16} /> Genel
-            </button>
-            <button
-              type="button"
-              className={tab === "memory" ? "selected" : ""}
-              aria-current={tab === "memory" ? "true" : undefined}
-              onClick={() => onChangeTab("memory")}
-            >
-              <Brain size={16} /> Hafıza <span>{approvedMemory.length}</span>
-            </button>
-            <button
-              type="button"
-              className={tab === "analytics" ? "selected" : ""}
-              aria-current={tab === "analytics" ? "true" : undefined}
-              onClick={() => onChangeTab("analytics")}
-            >
-              <BarChart3 size={16} /> Analitik
-            </button>
-            <button
-              type="button"
-              className={tab === "account" ? "selected" : ""}
-              aria-current={tab === "account" ? "true" : undefined}
-              onClick={() => onChangeTab("account")}
-            >
-              <ShieldCheck size={16} /> Hesap ve veri
-            </button>
-            <button
-              type="button"
-              className={tab === "system" ? "selected" : ""}
-              aria-current={tab === "system" ? "true" : undefined}
-              onClick={() => onChangeTab("system")}
-            >
-              <Activity size={16} /> Sistem
-            </button>
-            <button type="button" onClick={()=>window.location.assign("/workspace")}><Globe size={16}/> Çalışma alanı</button>
-            {isAdmin && (
-              <button type="button" onClick={() => window.location.assign("/admin")}>
-                <ShieldCheck size={16} /> Yönetici Paneli
+            <div className="settings-nav-caption">TERCİHLER</div>
+            {([
+              ["general", "Genel", "Görünüm ve AI tercihleri", SlidersHorizontal],
+              ["memory", "Hafıza", "Kişiselleştirme ve kayıtlar", Brain],
+              ["analytics", "Analitik", "Token ve model kullanımı", BarChart3],
+              ["account", "Hesap ve veri", "Üyelik, güvenlik ve yedek", ShieldCheck],
+              ["system", "Sistem", "Bağlantı ve altyapı", Activity],
+            ] as const).map(([id, name, description, Icon]) => (
+              <button key={id} type="button" className={tab === id ? "selected" : ""} aria-label={name} aria-current={tab === id ? "true" : undefined} onClick={() => onChangeTab(id)}>
+                <span className="settings-nav-icon"><Icon size={19}/></span>
+                <span className="settings-nav-copy"><b>{name}</b><small>{description}</small></span>
+                {id === "memory" && approvedMemory.length > 0 ? <span className="settings-nav-count">{approvedMemory.length}</span> : <ChevronRight size={15} className="settings-nav-arrow"/>}
               </button>
-            )}
+            ))}
+            {isAdmin && <><div className="settings-nav-caption settings-nav-admin">YÖNETİM</div>
+              <button type="button" onClick={() => window.location.assign("/admin")} aria-label="Yönetici Paneli">
+                <span className="settings-nav-icon"><ShieldCheck size={19}/></span><span className="settings-nav-copy"><b>Yönetici Paneli</b><small>Sistem yönetimi</small></span><ChevronRight size={15} className="settings-nav-arrow"/>
+              </button>
+            </>}
           </nav>
 
-          <div className="settings-content">
+          <div className="settings-content" key={tab}>
+            <div className="settings-page-heading">
+              <h3>{{general:"Genel tercihler",gems:"Asistanlar",memory:"Hafıza ve kişiselleştirme",analytics:"Kullanım analitiği",account:"Hesap ve veri",system:"Sistem durumu"}[tab]}</h3>
+              <p>{{general:"Görünümü, yanıt tarzını ve AI davranışını düzenle.",gems:"Asistanlarını yönet.",memory:"NEXUS’un hangi bilgileri hatırlayacağını kontrol et.",analytics:"Bu cihazda kayıtlı model ve token istatistiklerini incele.",account:"Üyeliğini, güvenliğini ve verilerini yönet.",system:"Sağlayıcı bağlantısı ve altyapı bilgilerini görüntüle."}[tab]}</p>
+            </div>
             {tab === "general" && (
-              <>
-                <div className="settings-section-title">GÖRÜNÜM</div>
+              <div className="settings-card-stack">
+                <section className="settings-card"><div className="settings-section-title">GÖRÜNÜM</div>
                 <label className="setting-label">Tema</label>
                 <div className="segmented">
                   <button
@@ -184,7 +163,7 @@ export function SettingsModal({
                   </button>
                 </div>
 
-                <div className="setting-divider" />
+                </section><section className="settings-card">
                 <div className="settings-section-title">YANIT TERCİHLERİ</div>
                 <label className="setting-label">Yanıt uzunluğu</label>
                 <div className="segmented three">
@@ -236,7 +215,7 @@ export function SettingsModal({
                   </button>
                 </div>
 
-                <div className="setting-divider" />
+                </section><section className="settings-card">
                 <div className="settings-section-title">YANIT VE DÜŞÜNME</div>
                 <label className="setting-label">
                   Düşünme profili
@@ -267,10 +246,9 @@ export function SettingsModal({
                   }
                 />
 
-                <div className="setting-divider" />
+                </section><section className="settings-card">
                 <div className="settings-section-title">GELİŞMİŞ ARAÇLAR</div>
-                <p className="settings-description">Ücretli web eklentisi kapalı. Ücretsiz akademik araştırma ve Code Lab için çalışma alanını kullan.</p>
-                <button type="button" className="done-button" onClick={()=>window.location.assign("/workspace")}><Globe size={15}/> Çalışma alanını aç</button>
+                <p className="settings-description">Araştırma ve Code Lab, sol menüdeki çalışma alanından açılabilir.</p>
                 <label className="toggle-setting">
                   <span>
                     <Volume2 size={16} /> Yanıtları otomatik seslendir
@@ -297,7 +275,7 @@ export function SettingsModal({
                 />
                 <button type="button" disabled={!prefs.systemPrompt.trim()} onClick={()=>onUpdatePrefs(p=>({...p,promptVersions:[{id:crypto.randomUUID(),text:p.systemPrompt.slice(0,1800),createdAt:Date.now()},...promptVersions].slice(0,12)}))}>Talimat sürümünü kaydet</button>
                 {promptVersions.length>0&&<details><summary>Talimat geçmişi ({promptVersions.length})</summary>{promptVersions.map(v=><div key={v.id} style={{padding:"8px 0"}}><small>{new Date(v.createdAt).toLocaleString("tr-TR")} · {v.text.slice(0,90)}</small><div><button type="button" onClick={()=>onUpdatePrefs(p=>({...p,systemPrompt:v.text.slice(0,1800)}))}>Geri yükle</button> <button type="button" onClick={()=>onUpdatePrefs(p=>({...p,promptVersions:promptVersions.filter(x=>x.id!==v.id)}))}>Sürümü sil</button></div></div>)}</details>}
-                <div className="settings-section-title">AKILLI ALTYAPI</div>
+                </section><section className="settings-card"><div className="settings-section-title">AKILLI ALTYAPI</div>
                 <label className="setting-label"><span>GEM anlamsal arama (soru ve belge parçalarının embedding sağlayıcısına gönderilmesine izin ver)</span><input type="checkbox" checked={prefs.semanticEmbeddings===true} onChange={e=>onUpdatePrefs(p=>({...p,semanticEmbeddings:e.target.checked}))}/></label>
                 <small>Varsayılan kapalıdır. Sunucu sağlayıcısı yapılandırılmadığında yerel belge araması kullanılır.</small>
                 <p className="settings-description">Sistem bu bileşenleri isteğe göre yönetir. Durum göstergeleri yapılandırmayı anlatır; canlı sağlayıcı sağlık testi değildir.</p>
@@ -317,7 +295,8 @@ export function SettingsModal({
                 </div>
                 <p className="settings-description">İkinci araştırma ek kota ve sağlayıcı kredisi kullanabilir. Web erişimi iznini ve hafıza gizlilik tercihlerini kontrol edebilirsin.</p>
                 <label className="setting-label"><span>Web erişimine izin ver</span><input type="checkbox" checked={prefs.webAccess!==false} onChange={e=>onUpdatePrefs(p=>({...p,webAccess:e.target.checked,webSearch:e.target.checked?p.webSearch:false}))}/></label>
-              </>
+                </section>
+              </div>
             )}
 
             {tab === "memory" && <MemorySettings prefs={prefs} onUpdate={onUpdatePrefs} onAdd={onAddMemory}/>}
