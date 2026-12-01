@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {benchmarkKeyRemaining,dedicatedBenchmarkKey,HAIKU_BENCHMARK_MODEL} from "../lib/core/benchmark-key-policy.ts";
+import {checkBenchmarkKey,benchmarkKeyRemaining,dedicatedBenchmarkKey,HAIKU_BENCHMARK_MODEL} from "../lib/core/benchmark-key-policy.ts";
 import {runHaikuBenchmark} from "../lib/core/haiku-benchmark-runner.ts";
 import {benchmarkCase} from "../lib/core/model-benchmark.ts";
 const meta={limit:0.3,limit_remaining:0.25,limit_reset:null,include_byok_in_limit:true,is_management_key:false,is_provisioning_key:false,expires_at:null};
@@ -59,4 +59,19 @@ test("cost overruns and unverified settlement cannot count as a measured pass",a
   assert.equal((await runHaikuBenchmark(c,route,deps)).measured,false);
   assert.equal(events.some(x=>x[0]==="settle"),true);
  }
+});
+
+test("benchmark preflight returns precise allowlisted reasons without returning key metadata",()=>{
+ const checks=[
+ [{limit:0.31},"limit_invalid"],
+ [{limit_reset:"monthly"},"limit_reset"],
+ [{limit_remaining:0.4},"remaining_invalid"],
+ [{include_byok_in_limit:false},"byok_not_included"],
+ [{is_management_key:true},"key_type"],
+ [{expires_at:"2000-01-01T00:00:00Z"},"key_expired"],
+ [{limit_remaining:0},"budget_empty"]
+ ];
+ for(const [change,reason] of checks)assert.deepEqual(checkBenchmarkKey({data:{...meta,...change,label:"private-fixture"}}),{ok:false,reason});
+ assert.deepEqual(checkBenchmarkKey({data:{...meta,label:"private-fixture"}}),{ok:true,remainingMicrousd:250000});
+ assert.deepEqual(checkBenchmarkKey({}),{ok:false,reason:"invalid_metadata"});
 });

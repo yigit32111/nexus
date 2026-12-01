@@ -6,7 +6,7 @@ import {hasOwnerChatAccess,reserveOwnerChat} from "./budget";
 import {billingAvailability} from "../billing/server";
 import {OPENROUTER_BASE} from "./free-catalog";
 import {routeModel} from "./model-router";
-import {benchmarkKeyRemaining,dedicatedBenchmarkKey,HAIKU_BENCHMARK_MODEL} from "./benchmark-key-policy";
+import {checkBenchmarkKey,dedicatedBenchmarkKey,HAIKU_BENCHMARK_MODEL,type KeyBudgetCheck} from "./benchmark-key-policy";
 import {runHaikuBenchmark} from "./haiku-benchmark-runner";
 import {fetchUntilHeaders} from "./provider-timeout";
 import {settleKnownCost} from "./credit-settlement";
@@ -14,17 +14,33 @@ import {boundedText} from "./chat-web-research";
 import type {BenchmarkCase} from "./model-benchmark";
 const configured=()=>dedicatedBenchmarkKey(process.env);
 export const paidBenchmarkConfigured=()=>configured()!==null;
-async function currentKeyBudget(key:string){
+type ProviderCheck=KeyBudgetCheck|{ok:false;reason:"key_rejected"|"provider_unavailable"};
+async function currentKeyCheck(key:string):Promise<ProviderCheck>{
  try{
   const r=await fetch(OPENROUTER_BASE+"/key",{headers:{Authorization:"Bearer "+key,Accept:"application/json"},signal:AbortSignal.timeout(8000),redirect:"error",cache:"no-store"});
-  if(!r.ok)return null;
-  return benchmarkKeyRemaining(JSON.parse(await boundedText(r,16384)));
- }catch{return null;}
+  if(!r.ok){await r.body?.cancel().catch(()=>{});return {ok:false,reason:r.status===401||r.status===403?"key_rejected":"provider_unavailable"};}
+  return checkBenchmarkKey(JSON.parse(await boundedText(r,16384)));
+ }catch{return {ok:false,reason:"provider_unavailable"};}
+}
+async function currentKeyBudget(key:string){
+ const check=await currentKeyCheck(key);return check.ok?check.remainingMicrousd:null;
 }
 async function ownerBillingAllowed(owner:string){
  if(!isCoreOwnerId(owner)||!await hasOwnerChatAccess(owner))return false;
  const b=await billingAvailability(owner);
  return b.mode!=="test"&&!!b.budget&&b.premiumModels.some(m=>m.id===HAIKU_BENCHMARK_MODEL);
+}
+/** Read-only owner preflight. No inference, credentials or account details are returned. */
+export async function paidBenchmarkPreflight(owner:string){
+ if(!isCoreOwnerId(owner))return {ok:false as const,reason:"unauthorized"};
+ const key=configured();
+ if(!key)return {ok:false as const,reason:"disabled_or_key_not_dedicated"};
+ if(!await hasOwnerChatAccess(owner))return {ok:false as const,reason:"owner_model_grant_missing"};
+ const b=await billingAvailability(owner);
+ if(b.mode==="test")return {ok:false as const,reason:"billing_test_mode"};
+ if(!b.budget)return {ok:false as const,reason:"billing_budget_unavailable"};
+ if(!b.premiumModels.some(m=>m.id===HAIKU_BENCHMARK_MODEL))return {ok:false as const,reason:"haiku_catalog_unavailable"};
+ return currentKeyCheck(key);
 }
 export async function paidBenchmarkStatus(owner:string){
  if(!isCoreOwnerId(owner))throw Error("unauthorized");
@@ -37,12 +53,10 @@ export async function paidBenchmarkStatus(owner:string){
  return {configured:paidBenchmarkConfigured(),grantCreated:!!data,active:!!data&&!data.revoked_at&&!data.blocked&&Date.parse(data.expires_at)>Date.now(),expiresAt:data?.expires_at??null,blocked:!!data?.blocked,pending:holds.some(r=>r.actual_microusd===null),calls:holds.length,reservedOrSpentMicrousd:used,remainingMicrousd:Math.max(0,300000-used)};
 }
 export async function openPaidBenchmark(owner:string){
- const key=configured();
- if(!key||!await ownerBillingAllowed(owner))return false;
- const remaining=await currentKeyBudget(key);
- if(remaining===null||remaining<=0)return false;
+ const check=await paidBenchmarkPreflight(owner);
+ if(!check.ok)return check;
  const {data,error}=await createAdminClient().rpc("nexus_benchmark_open_v1",{p_owner:owner});
- return !error&&data===true;
+ return !error&&data===true?{ok:true as const}:{ok:false as const,reason:error?"benchmark_store_unavailable":"campaign_already_created"};
 }
 export async function revokePaidBenchmark(owner:string){
  if(!isCoreOwnerId(owner))return false;

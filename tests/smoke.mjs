@@ -38,6 +38,7 @@ else {assert.equal(retired.status,410);assert.equal((await retired.json()).code,
   assert.equal((await fetch(base+"/api/admin/model-benchmark",{redirect:"manual"})).status,401);
   assert.equal((await fetch(base+"/api/admin/haiku-benchmark",{redirect:"manual"})).status,401);
   assert.equal((await post("/api/admin/haiku-benchmark",{action:"open"})).status,401);
+  assert.equal((await post("/api/admin/haiku-benchmark",{action:"preflight"})).status,401);
   assert.equal((await post("/api/admin/haiku-benchmark",{action:"run",caseId:"math-1"})).status,401);
   assert.equal((await post("/api/admin/model-benchmark",{model:"auto",caseId:"math-1"})).status,401);
   const call=await post("/api/mcp",{jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"run_diagnostics",arguments:{}}});

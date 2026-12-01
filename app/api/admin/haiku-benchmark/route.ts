@@ -1,7 +1,7 @@
 import {getCoreAdmin,isCoreOwnerId} from "../../../../lib/core/permissions";
 import {readJsonLimited} from "../../../../lib/core/request-guard";
 import {benchmarkCase} from "../../../../lib/core/model-benchmark";
-import {paidBenchmarkConfigured,paidBenchmarkStatus,openPaidBenchmark,revokePaidBenchmark,executePaidBenchmark} from "../../../../lib/core/haiku-benchmark-server";
+import {paidBenchmarkConfigured,paidBenchmarkStatus,paidBenchmarkPreflight,openPaidBenchmark,revokePaidBenchmark,executePaidBenchmark} from "../../../../lib/core/haiku-benchmark-server";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const headers={"Cache-Control":"private, no-store"};
@@ -20,8 +20,10 @@ export async function POST(req:Request){
  try{
   if(v.action==="revoke"&&Object.keys(v).length===1)return reply({ok:await revokePaidBenchmark(id)});
   if(!paidBenchmarkConfigured())return reply({error:"paid_benchmark_disabled"},503);
+  if(v.action==="preflight"&&Object.keys(v).length===1)return reply(await paidBenchmarkPreflight(id));
   if(v.action==="open"&&Object.keys(v).length===1){
-   if(!await openPaidBenchmark(id))return reply({error:"grant_or_key_unavailable"},409);
+   const check=await openPaidBenchmark(id);
+   if(!check.ok)return reply({error:check.reason},409);
    return reply(await paidBenchmarkStatus(id));
   }
   const c=benchmarkCase(v.caseId);
