@@ -300,7 +300,7 @@ export async function POST(req: NextRequest) {
       paidBudget = Math.min(budget,Number(remaining));
       if (paidBudget <= 0) return fail("Günlük API bütçesi doldu. UTC 00:00'da yenilenir. Auto ile devam edebilirsin.",429);
     }
-    const wantStream = body.stream !== false && !paidChoice;
+    const wantStream = body.stream !== false && (!paidChoice || process.env.NEXUS_PAID_STREAMING_ENABLED === "true");
     const requestId = crypto.randomUUID();
     async function settle(cost:unknown):Promise<SettlementResult>{
       const result=await settleKnownCost(cost,async actual=>{
@@ -528,20 +528,24 @@ export async function POST(req: NextRequest) {
     if (wantStream && response.body) {
       const encoder = new TextEncoder();
 
-      const stream = new ReadableStream({
+      let clientCancelled=false;
+      const stream = new ReadableStream<Uint8Array>({
+        cancel(){clientCancelled=true;},
         async start(controller) {
+          // A cancelled client must not interrupt draining a charged provider response or settlement.
+          const emit=(data:Uint8Array)=>{if(!clientCancelled)try{controller.enqueue(data);}catch{clientCancelled=true;}};
           let fullReply = "";
           let providerUsage:any;
           let finishReason:unknown;
           let receivedDone=false;
           let firstTokenMs:number|undefined;
 
-          if(webSources.length) controller.enqueue(encoder.encode(`data: ${JSON.stringify({type:"web_sources",sources:webSources})}\n\n`));
+          if(webSources.length) emit(encoder.encode(`data: ${JSON.stringify({type:"web_sources",sources:webSources})}\n\n`));
           if (ragSources.length > 0) {
             const uniqueSources = Array.from(
               new Map(ragSources.map((s) => [s.fileName, s])).values()
             );
-            controller.enqueue(
+            emit(
               encoder.encode(
                 `data: ${JSON.stringify({ type: "sources", sources: uniqueSources })}\n\n`
               )
@@ -551,6 +555,7 @@ export async function POST(req: NextRequest) {
           try {
             for await (const dataStr of readSseData(response.body!)) {
                 if (dataStr === "[DONE]") {receivedDone=true;continue;}
+                if(clientCancelled&&!paidChoice)break;
 
                 try {
                   const parsed = JSON.parse(dataStr);
@@ -568,7 +573,7 @@ export async function POST(req: NextRequest) {
                     typeof delta?.content === "string" ? delta.content : "";
 
                   if (reasoningPiece) {
-                    controller.enqueue(
+                    emit(
                       encoder.encode(
                         `data: ${JSON.stringify({ type: "reasoning", text: reasoningPiece })}\n\n`
                       )
@@ -577,7 +582,7 @@ export async function POST(req: NextRequest) {
                   if (contentPiece) {
                     if(firstTokenMs===undefined){firstTokenMs=Date.now()-requestStarted;stageMs.providerFirstContent=Math.max(0,Date.now()-providerStarted);}
                     fullReply += contentPiece;
-                    controller.enqueue(
+                    emit(
                       encoder.encode(
                         `data: ${JSON.stringify({ type: "content", text: contentPiece })}\n\n`
                       )
@@ -591,15 +596,16 @@ export async function POST(req: NextRequest) {
             finishReason="error";
           } finally {
             stageMs.providerBody=Math.max(0,Date.now()-providerStarted);
+            const settlement=paidChoice?await settle(reportedCost(providerUsage)):undefined;
             const costAnomaly=checkUnexpectedCost(providerUsage);
             const recordHealth=!req.signal.aborted&&(finishReason==="stop"||finishReason==="length"||finishReason==="error"||!receivedDone);
             const observedLatency=firstTokenMs===undefined?stageMs.providerBody:Math.max(0,requestStarted+firstTokenMs-providerStarted);
             if(!costAnomaly&&responseCacheKey&&effectiveModel===first.model.id&&!req.signal.aborted&&finishReason==="stop")privateResponseCache.put(responseCacheKey,fullReply);
             const completionTokensEst = estimateTokens(fullReply);
-            const notice=(costAnomaly?costWarning:undefined)||completionNotice(finishReason)||(!finishReason&&!receivedDone?"Model bağlantısı yanıt tamamlanmadan kapandı.":undefined);
+            const notice=(costAnomaly?costWarning:undefined)||(settlement&&settlement!=="settled"?"Bu isteğin maliyet mutabakatı henüz doğrulanamadı; rezervasyon beklemede olabilir.":undefined)||completionNotice(finishReason)||(!finishReason&&!receivedDone?"Model bağlantısı yanıt tamamlanmadan kapandı.":undefined);
             try {
-            if(notice)controller.enqueue(encoder.encode(`data: ${JSON.stringify({type:"completion_notice",text:notice})}\n\n`));
-            controller.enqueue(
+            if(notice)emit(encoder.encode(`data: ${JSON.stringify({type:"completion_notice",text:notice})}\n\n`));
+            emit(
               encoder.encode(
                 `data: ${JSON.stringify({
                   type: "usage",
@@ -610,11 +616,11 @@ export async function POST(req: NextRequest) {
                 })}\n\n`
               )
             );
-            controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+            emit(encoder.encode("data: [DONE]\n\n"));
             } catch { /* client disconnected */ }
             // Emit final metrics before bounded telemetry I/O; still await persistence before closing.
-            if(recordHealth)await observeModelHealth(effectiveModel,Boolean(fullReply.trim())&&!costAnomaly&&(finishReason==="stop"||finishReason==="length"),observedLatency);
-            await writeUsageLog({
+            if(recordHealth&&!clientCancelled)await observeModelHealth(effectiveModel,Boolean(fullReply.trim())&&!costAnomaly&&(finishReason==="stop"||finishReason==="length"),observedLatency);
+            try { await writeUsageLog({
               user_id: user.id,
               model: effectiveModel,
               provider: "OPENROUTER",
@@ -622,7 +628,7 @@ export async function POST(req: NextRequest) {
               prompt_tokens: Number.isSafeInteger(providerUsage?.prompt_tokens)&&providerUsage.prompt_tokens>=0?providerUsage.prompt_tokens:promptTokensEst,
               completion_tokens: Number.isSafeInteger(providerUsage?.completion_tokens)&&providerUsage.completion_tokens>=0?providerUsage.completion_tokens:completionTokensEst,
               cost_microusd:reportedCost(providerUsage),
-            });
+            }); } catch {console.error("NEXUS STREAM USAGE LOG FAILED");}
             try { controller.close(); } catch { /* already closed */ }
           }
         },
