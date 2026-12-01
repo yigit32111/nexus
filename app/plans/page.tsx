@@ -82,6 +82,6 @@ export default async function PlansPage(){
     <details><summary>Aylık hakkım yenileniyor mu?</summary><p>Abonelik aylık otomatik yenilenir. Dönem sonunda kullanılmayan aylık hak sona erer.</p></details>
     <details><summary>Üyeliğimi nasıl yönetebilirim?</summary><p>Üyelik etkin olduğunda hesap bölümündeki abonelik yönetiminden faturalarına ve iptal seçeneklerine erişebilirsin.</p></details>
   </section>
-  <footer className="plans-footer"><ShieldCheck size={16}/> NEXUS AI · Üyelik ve kredi yönetimi</footer>
+  <footer className="plans-footer"><ShieldCheck size={16}/> NEXUS AI · Üyelik ve kredi yönetimi · <Link href="/help">Yardım merkezi</Link></footer>
  </div></main>;
 }
