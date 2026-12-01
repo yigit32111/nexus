@@ -1,6 +1,7 @@
 import {createAdminClient} from "../../../../utils/supabase/admin";
 import {configured,matches,variant,checkEnvironment} from "../../../../lib/billing/server";
-import {offerIds,offers} from "../../../../lib/billing/offers";
+import {paymentDecision} from "../../../../lib/billing/payment-decision";
+import {offerIds} from "../../../../lib/billing/offers";
 
 export async function POST(req:Request) {
   if (!configured()) return new Response(null,{status:503});
@@ -53,16 +54,13 @@ export async function POST(req:Request) {
       user=sub.user_id;
       if (!["initial","renewal"].includes(a.billing_reason)) return ok();
     } else if (!proofValid) return new Response(null,{status:403});
-    if (!sku || a.currency!=="TRY") return ok();
-    const refund=event.endsWith("refunded") || a.refunded===true;
-    if(!refund && a.status!=="paid") return ok();
-    const offer=offers[sku];
-    if(!Number.isSafeInteger(a.total) || a.total < offer.price*100) return ok();
-    const returned=Number(a.refunded_amount ?? 0);
-    const allowance=refund && returned>0 ? Math.floor(offer.allowance*Math.max(0,1-returned/a.total)) : offer.allowance;
+    if (!sku) return ok();
+    const decision=paymentDecision(sku,event,a);
+    if(decision.action==="ignore")return ok();
+    if(decision.action==="retry")return new Response(null,{status:503});
     const {error}=await db.rpc("nexus_billing_grant",{p_source:data.type+"/"+data.id,p_user:user,
-      p_sub:invoice?String(a.subscription_id):null,p_start:a.created_at,p_amount:allowance,
-      p_refund:refund && (returned===0 || returned>=a.total)});
+      p_sub:invoice?String(a.subscription_id):null,p_start:a.created_at,p_amount:decision.allowance,
+      p_refund:decision.fullRefund});
     if(error) throw error;
     return ok();
   } catch {return new Response(null,{status:503});}
