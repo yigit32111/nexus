@@ -41,3 +41,12 @@ export function responseMetrics(usage:unknown,estPrompt:number,estCompletion:num
 }
 
 export function unexpectedFreeCost(paid:boolean,costMicrousd:unknown){return !paid&&typeof costMicrousd==="number"&&Number.isFinite(costMicrousd)&&costMicrousd>0;}
+
+/** Approximate throughput after first visible content; provider completion tokens can include reasoning.
+ * Non-streamed, cached, estimated or sub-100ms windows are deliberately not scored. */
+export function streamedTokenRate(metrics:ResponseMetrics):number|undefined{
+ const start=metrics.stageMs?.providerFirstContent,end=metrics.stageMs?.providerBody;
+ if(metrics.estimated||metrics.cacheHit||!metrics.completionTokens||start===undefined||end===undefined||end-start<100)return undefined;
+ const rate=metrics.completionTokens*1000/(end-start);
+ return Number.isFinite(rate)?Math.round(rate*10)/10:undefined;
+}
