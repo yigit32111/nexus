@@ -13,7 +13,6 @@ import {
   PanelRight,
   Search,
   RefreshCw,
-  SlidersHorizontal,
   Sun,
   Star,
 } from "lucide-react";
@@ -58,7 +57,6 @@ type TopBarProps = {
   canvasOpen: boolean;
   onToggleCanvas: () => void;
   onExportChat: () => void;
-  onOpenSettings: () => void;
   onMenuToggle: () => void;
 };
 
@@ -79,7 +77,6 @@ export function TopBar({
   canvasOpen,
   onToggleCanvas,
   onExportChat,
-  onOpenSettings,
   onMenuToggle,
 }: TopBarProps) {
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -288,14 +285,6 @@ export function TopBar({
           <Download size={17} />
         </button>
 
-        <button
-          type="button"
-          className="icon-button"
-          onClick={onOpenSettings}
-          title="Ayarlar"
-        >
-          <SlidersHorizontal size={17} />
-        </button>
       </div>
     </header>
   );
