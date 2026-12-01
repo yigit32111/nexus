@@ -31,17 +31,17 @@ export function developerAuthConfig(env:Record<string,string|undefined>):Develop
  if(!secureUrl(issuer)||!secureUrl(introspection)||new URL(issuer).origin!==new URL(introspection).origin||issuer.endsWith("/")||!introspectionId||!introspectionSecret||!clientId||!subject)return null;
  return {mode:"introspection",issuer,introspection,introspectionId,introspectionSecret,clientId,subject};
 }
-export function validIntrospection(raw:unknown,c:IntrospectionConfig,now=Math.floor(Date.now()/1000)){
+export function validIntrospection(raw:unknown,c:IntrospectionConfig,now=Math.floor(Date.now()/1000),resource=DEVELOPER_RESOURCE,scope=DEVELOPER_SCOPE){
  if(!raw||typeof raw!=="object"||Array.isArray(raw))return false;
  const v=raw as Record<string,unknown>;
  const audiences=typeof v.aud==="string"?[v.aud]:Array.isArray(v.aud)?v.aud:[];
  // Require an exact, exclusive resource audience and the independently pinned user/client.
- return v.active===true&&v.iss===c.issuer&&v.sub===c.subject&&v.client_id===c.clientId&&audiences.length===1&&audiences[0]===DEVELOPER_RESOURCE&&typeof v.scope==="string"&&v.scope.split(/\s+/).includes(DEVELOPER_SCOPE)&&typeof v.exp==="number"&&Number.isSafeInteger(v.exp)&&v.exp>now&&v.exp<=now+3600&&(v.nbf===undefined||(typeof v.nbf==="number"&&Number.isSafeInteger(v.nbf)&&v.nbf<=now))&&(v.token_type===undefined||(typeof v.token_type==="string"&&v.token_type.toLowerCase()==="bearer"));
+ return v.active===true&&v.iss===c.issuer&&v.sub===c.subject&&v.client_id===c.clientId&&audiences.length===1&&audiences[0]===resource&&typeof v.scope==="string"&&v.scope.split(/\s+/).includes(scope)&&typeof v.exp==="number"&&Number.isSafeInteger(v.exp)&&v.exp>now&&v.exp<=now+3600&&(v.nbf===undefined||(typeof v.nbf==="number"&&Number.isSafeInteger(v.nbf)&&v.nbf<=now))&&(v.token_type===undefined||(typeof v.token_type==="string"&&v.token_type.toLowerCase()==="bearer"));
 }
-export async function verifyDeveloperBearer(header:string|null,c:DeveloperAuthConfig,signal:AbortSignal,fetcher=fetch){
+export async function verifyDeveloperBearer(header:string|null,c:DeveloperAuthConfig,signal:AbortSignal,fetcher=fetch,resource=DEVELOPER_RESOURCE,scope=DEVELOPER_SCOPE){
  const token=header?.match(/^Bearer ([A-Za-z0-9._~+\/=-]{20,8192})$/i)?.[1];
  if(!token)return false;
- if(c.mode!=="introspection")return verifySignedAccessToken(token,c,signal,fetcher);
+ if(c.mode!=="introspection")return verifySignedAccessToken(token,c,signal,fetcher,resource,scope);
  try{
   const form=new URLSearchParams({token,token_type_hint:"access_token"});
   const auth=Buffer.from(encodeURIComponent(c.introspectionId)+":"+encodeURIComponent(c.introspectionSecret)).toString("base64");
@@ -50,7 +50,7 @@ export async function verifyDeveloperBearer(header:string|null,c:DeveloperAuthCo
   // Bound the response without logging credentials or provider payload.
   const reader=r.body.getReader();let bytes=0;const parts:Uint8Array[]=[];
   try{while(true){const {done,value}=await reader.read();if(done)break;bytes+=value.length;if(bytes>16384){await reader.cancel();return false;}parts.push(value);}}finally{reader.releaseLock();}
-  return validIntrospection(JSON.parse(Buffer.concat(parts).toString("utf8")),c);
+  return validIntrospection(JSON.parse(Buffer.concat(parts).toString("utf8")),c,Math.floor(Date.now()/1000),resource,scope);
  }catch{return false;}
 }
 
@@ -61,30 +61,30 @@ function jwtPart(part:string):Buffer{
  if(b.toString("base64url")!==part)throw Error("invalid_jwt");
  return b;
 }
-export function validAuth0Claims(raw:unknown,c:Auth0Config,now=Math.floor(Date.now()/1000)){
+export function validAuth0Claims(raw:unknown,c:Auth0Config,now=Math.floor(Date.now()/1000),resource=DEVELOPER_RESOURCE,scope=DEVELOPER_SCOPE){
  if(!record(raw))return false;
  const v=raw;
  const aud=typeof v.aud==="string"?[v.aud]:Array.isArray(v.aud)?v.aud:[];
  const client=v.azp??v.client_id;
  return v.iss===c.issuer&&v.sub===c.subject&&client===c.clientId&&(v.azp===undefined||v.azp===c.clientId)&&(v.client_id===undefined||v.client_id===c.clientId)&&
- aud.length===1&&aud[0]===DEVELOPER_RESOURCE&&typeof v.scope==="string"&&v.scope.split(/\s+/).includes(DEVELOPER_SCOPE)&&
+ aud.length===1&&aud[0]===resource&&typeof v.scope==="string"&&v.scope.split(/\s+/).includes(scope)&&
  typeof v.iat==="number"&&Number.isSafeInteger(v.iat)&&v.iat>0&&v.iat<=now+30&&typeof v.exp==="number"&&Number.isSafeInteger(v.exp)&&v.exp>now&&v.exp>v.iat&&v.exp-v.iat<=3600&&
  (v.nbf===undefined||(typeof v.nbf==="number"&&Number.isSafeInteger(v.nbf)&&v.nbf<=now))&&v.gty!=="client-credentials"&&v.gty!=="client_credentials";
 }
-export function validWorkOSClaims(raw:unknown,c:WorkOSConfig,now=Math.floor(Date.now()/1000)){
+export function validWorkOSClaims(raw:unknown,c:WorkOSConfig,now=Math.floor(Date.now()/1000),resource=DEVELOPER_RESOURCE){
  if(!record(raw))return false;
  const v=raw;
  const aud=typeof v.aud==="string"?[v.aud]:Array.isArray(v.aud)?v.aud:[];
  // openid identifies the consented caller, not permission to execute tests.
  // The owner-only time-bounded database grant remains the execution authorization.
  return v.iss===c.issuer&&v.sub===c.subject&&v.client_id===c.clientId&&
- aud.length===1&&aud[0]===DEVELOPER_RESOURCE&&typeof v.scope==="string"&&v.scope.split(/\s+/).includes("openid")&&
+ aud.length===1&&aud[0]===resource&&typeof v.scope==="string"&&v.scope.split(/\s+/).includes("openid")&&
  typeof v.sid==="string"&&v.sid.length>0&&v.sid.length<=256&&typeof v.jti==="string"&&v.jti.length>0&&v.jti.length<=256&&v.act===undefined&&v.sub_profile!=="ai_agent"&&
  typeof v.iat==="number"&&Number.isSafeInteger(v.iat)&&v.iat>0&&v.iat<=now+30&&typeof v.exp==="number"&&Number.isSafeInteger(v.exp)&&v.exp>now&&v.exp>v.iat&&v.exp-v.iat<=3600&&
  (v.nbf===undefined||(typeof v.nbf==="number"&&Number.isSafeInteger(v.nbf)&&v.nbf<=now))&&v.gty!=="client-credentials"&&v.gty!=="client_credentials";
 }
-async function verifySignedAccessToken(token:string,c:Auth0Config|WorkOSConfig,signal:AbortSignal,fetcher:typeof fetch){
- const validate=(v:unknown)=>c.mode==="workos"?validWorkOSClaims(v,c):validAuth0Claims(v,c);
+async function verifySignedAccessToken(token:string,c:Auth0Config|WorkOSConfig,signal:AbortSignal,fetcher:typeof fetch,resource:string,scope:string){
+ const validate=(v:unknown)=>c.mode==="workos"?validWorkOSClaims(v,c,Math.floor(Date.now()/1000),resource):validAuth0Claims(v,c,Math.floor(Date.now()/1000),resource,scope);
  const jwks=c.mode==="workos"?c.issuer+"/oauth2/jwks":c.issuer+".well-known/jwks.json";
  try{
   const parts=token.split(".");
