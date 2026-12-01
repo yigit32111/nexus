@@ -27,5 +27,10 @@ test("dashboard loader uses authenticated identity and bounded selected fields",
  assert.match(s,/\.eq\("user_id",user\.id\)/);
  assert.match(s,/\.limit\(1000\)/);
  assert.match(s,/if\(error\|\|!user\)redirect/);
- assert.doesNotMatch(s,/select\("\*"\)|searchParams/);
+ assert.doesNotMatch(s,/select\("\*"\)/);
+ // The only URL parameter is an allowlisted display section, never an account ID.
+ assert.match(s,/const initialSection=\(await searchParams\)\.section==="credits"\?"credits":"overview";/);
+ assert.equal((s.match(/\bsearchParams\b/g)||[]).length,3);
+ assert.match(s,/balance\(user\.id\)/);
+ assert.match(s,/initialSection=\{initialSection\}/);
 });
