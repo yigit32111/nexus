@@ -49,6 +49,7 @@ export async function updateSession(request: NextRequest) {
     pathname === "/login" ||
     pathname === "/welcome" ||
     pathname === "/plans" ||
+    pathname === "/help" ||
     pathname === "/reset-password" ||
     pathname.startsWith("/auth/callback") ||
     pathname.startsWith("/share") ||
