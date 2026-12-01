@@ -20,7 +20,7 @@ const groups=[
  ]},
  {title:"Güvenlik ve destek",items:[
   ["Destek için hangi bilgileri paylaşmalıyım?","Hata mesajını, işlemin gerçekleştiği zamanı ve varsa ilgili sayfayı not et. Parola, API anahtarı, kart bilgisi veya özel sohbet içeriği paylaşma."],
-  ["Doğrudan destek talebi gönderebilir miyim?","Hesabınla destek talebi oluşturabilir, inceleme durumunu ve sistem sahibinin yanıtını takip edebilirsin. Yanıtlar otomatik oluşturulmaz."]
+  ["Doğrudan destek talebi gönderebilir miyim?","Hesabınla destek talebi oluşturabilir, inceleme durumunu ve yetkili yöneticinin yanıtını takip edebilirsin. Yanıtlar otomatik oluşturulmaz."]
  ]}
 ];
 export default function HelpPage(){
