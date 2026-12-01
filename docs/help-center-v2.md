@@ -1,5 +1,5 @@
 # Help Center 2.0 — insan destekli
-Giriş yapmadan SSS okunabilir. Hesapla destek talebi ve hata bildirimi açılabilir; kendi taleplerinin durumları ve tek nihai yönetici yanıtı görülebilir. Admin Center'da yalnız ana yönetici açık ve incelenen talepleri görüntüler, incelemeye alır ve yanıtla çözer. Çözülen taleplerin yanıtı değiştirilemez. Çok mesajlı sohbet, e-posta bildirimi ve AI müşteri hizmeti yoktur.
+Giriş yapmadan SSS okunabilir. Hesapla destek talebi ve hata bildirimi açılabilir; kendi taleplerinin durumları ve tek nihai yönetici yanıtı görülebilir. Admin Center > Destek Yönetimi bölümünde sunucu izin listesinde bulunan yöneticiler açık ve incelenen talepleri görüntüler, incelemeye alır ve yanıtla çözer. Çözülen taleplerin yanıtı değiştirilemez. Çok mesajlı sohbet, e-posta bildirimi ve AI müşteri hizmeti yoktur.
 
 Talep başlığı 3–100, açıklama 10–2000 karakter. Kullanıcı başına 24 saatte 3 yeni ve aynı anda 5 açık talep; atomik kullanıcı kilidi ve aynı istek kimliğiyle yeniden gönderim koruması. Liste ilk 50 sonuçla sınırlı. Sunucu oturumu kimliği belirler; istemciden kullanıcı kimliği alınmaz. Veritabanı doğrudan istemci erişimine kapalı. Kullanıcı metni yalnız düz metin olarak gösterilir, hiçbir modele veya dış servise gönderilmez.
 

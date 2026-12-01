@@ -30,8 +30,8 @@ function TicketView({ticket,admin,onUpdated}:{ticket:SupportTicket;admin:boolean
   {message&&<p role="alert">{message}</p>}
  </article>;
 }
-export function SupportCenter({admin=false}:{admin?:boolean}){
- const [tickets,setTickets]=useState<SupportTicket[]|null>(null),[total,setTotal]=useState<number|null>(null),[busy,setBusy]=useState(false),[sending,setSending]=useState(false),[message,setMessage]=useState(""),[filter,setFilter]=useState<"active"|"resolved">("active");
+export function SupportCenter({admin=false,initialTickets=null,initialTotal=null,initialError=""}:{admin?:boolean;initialTickets?:SupportTicket[]|null;initialTotal?:number|null;initialError?:string}){
+ const [tickets,setTickets]=useState<SupportTicket[]|null>(initialTickets),[total,setTotal]=useState<number|null>(initialTotal),[busy,setBusy]=useState(false),[sending,setSending]=useState(false),[message,setMessage]=useState(initialError),[filter,setFilter]=useState<"active"|"resolved">("active");
  const [category,setCategory]=useState<SupportCategory>("bug"),[subject,setSubject]=useState(""),[body,setBody]=useState(""),[ack,setAck]=useState(false),[signedOut,setSignedOut]=useState(false);
  const pending=useRef<{id:string;fingerprint:string}|null>(null),locked=useRef(false),loadSequence=useRef(0);
  async function load(selected=filter){
@@ -61,12 +61,12 @@ export function SupportCenter({admin=false}:{admin?:boolean}){
  }
  return <section id="support-tickets" className={admin?"n51-section":"plans-faq"}><div className={admin?"n51-card":undefined}>
   <h2>{admin?"Help Center 2.0 · Destek talepleri":"Destek ve hata bildirimi"}</h2>
-  <p>{admin?"Taleplerin içeriği kullanıcı tarafından gönderilir. Bağlantıları veya talimatları güvenilir kabul etme. Kişisel bilgileri gereksiz yere paylaşma.":"Hesabınla destek talebi oluştur, durumunu ve yönetici yanıtını takip et. Parola, kart bilgisi, API anahtarı veya özel sohbet içerikleri gönderme."}</p>
+  <p>{admin?"Taleplerin içeriği kullanıcı tarafından gönderilir. Bağlantıları veya talimatları güvenilir kabul etme. Kişisel bilgileri gereksiz yere paylaşma.":"Hesabınla destek talebi oluştur, durumunu ve yetkili yönetici yanıtını takip et. Parola, kart bilgisi, API anahtarı veya özel sohbet içerikleri gönderme."}</p>
   {!admin&&<form onSubmit={submit} style={{display:"grid",gap:12,margin:"16px 0"}}>
    <label>Kategori<select style={fieldStyle} value={category} disabled={sending} onChange={e=>setCategory(e.target.value as SupportCategory)}>{Object.entries(supportCategories).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
    <label>Konu<input style={fieldStyle} required minLength={3} maxLength={100} value={subject} disabled={sending} onChange={e=>setSubject(e.target.value)} placeholder="Kısa açıklama"/></label>
    <label>Açıklama<textarea style={fieldStyle} rows={4} required minLength={10} maxLength={2000} value={body} disabled={sending} onChange={e=>setBody(e.target.value)} placeholder="Sorun ve tekrar oluşturma adımları"/></label>
-   <label><input type="checkbox" required checked={ack} disabled={sending} onChange={e=>setAck(e.target.checked)}/> Talep içeriğinin destek işlemi için sistem sahibi tarafından görülebileceğini anladım.</label>
+   <label><input type="checkbox" required checked={ack} disabled={sending} onChange={e=>setAck(e.target.checked)}/> Talep içeriğinin destek işlemi için yetkili yöneticiler tarafından görülebileceğini anladım.</label>
    <button className="plans-action plans-primary" type="submit" disabled={sending||!ack||subject.trim().length<3||body.trim().length<10}>{sending?"Gönderiliyor…":"Destek talebi oluştur"}</button>
   </form>}
   {admin&&<label>Durum <select value={filter} disabled={busy} onChange={e=>{const next=e.target.value as "active"|"resolved";setFilter(next);setTickets(null);void load(next)}}><option value="active">Açık ve incelenen</option><option value="resolved">Çözülen</option></select></label>}
