@@ -56,6 +56,6 @@ export default function Welcome(){
    <div className={s.featureGrid}>{features.map(({icon:Icon,title,text})=><article className={s.feature} key={title}><span className={s.featureIcon}><Icon size={25}/></span><h3>{title}</h3><p>{text}</p></article>)}</div>
   </section>
   <section className={s.closing}><span className={s.kicker}>BUGÜN BAŞLA</span><h2>Bir sonraki fikrin ne?</h2><p>NEXUS çalışma alanını keşfet.</p><Link href="/login" className={s.primary}>NEXUS&apos;a giriş yap <ArrowRight size={20}/></Link></section>
-  <footer className={s.footer}><Link href="/welcome" className={s.brand}><NexusLogo size={26} decorative/> NEXUS AI</Link><span>© 2026 NEXUS AI</span><Link href="/plans">Üyelik planları</Link></footer>
+  <footer className={s.footer}><Link href="/welcome" className={s.brand}><NexusLogo size={26} decorative/> NEXUS AI</Link><span>© 2026 NEXUS AI</span><Link href="/plans">Üyelik planları</Link><Link href="/help">Yardım merkezi</Link></footer>
  </main>
 }

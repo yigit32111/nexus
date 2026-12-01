@@ -5,6 +5,7 @@ import {GiftProAdmin} from "../../components/GiftProAdmin";
 import {giftEnabled} from "../../lib/billing/gift-pro";
 import {DeveloperAccess} from "../../components/DeveloperAccess";
 import {HaikuBenchmarkAdmin} from "../../components/HaikuBenchmarkAdmin";
+import {CommercialReadiness} from "../../components/CommercialReadiness";
 import {ModelBenchmarkAdmin} from "../../components/ModelBenchmarkAdmin";
 import {DeveloperDiagnostics} from "../../components/DeveloperDiagnostics";
 import {getCoreAdmin,isCoreOwnerId} from "../../lib/core/permissions";
@@ -36,7 +37,7 @@ export default async function AdminPage(){
   return <main className="n51-admin">
     <aside className="n51-nav">
       <Link className="n51-brand" href="/"><NexusLogo size={42}/><div><strong>NEXUS</strong><small>6.5 / ADMIN CENTER</small></div></Link>
-      <nav aria-label="Yönetim bölümleri"><a href="#overview">Genel bakış</a><a href="#cost">Kullanım ve maliyet</a><a href="#limits">Kota ve üyelik</a>{isCoreOwnerId(admin.id)&&<><a href="#model-benchmark">Model benchmark</a><a href="#haiku-benchmark">Haiku benchmark</a><a href="#diagnostics">Geliştirici tanısı</a></>}</nav>
+      <nav aria-label="Yönetim bölümleri"><a href="#overview">Genel bakış</a><a href="#cost">Kullanım ve maliyet</a><a href="#limits">Kota ve üyelik</a>{isCoreOwnerId(admin.id)&&<><a href="#commercial-readiness">Satışa hazırlık</a><a href="#model-benchmark">Model benchmark</a><a href="#haiku-benchmark">Haiku benchmark</a><a href="#diagnostics">Geliştirici tanısı</a></>}</nav>
       <Link className="n51-back" href="/">← NEXUS sohbet</Link>
     </aside>
     <div className="n51-main">
@@ -59,7 +60,7 @@ export default async function AdminPage(){
         </div>
         <div className="n51-card"><h3>Üyelik ve ödeme</h3><p>Ödeme ortamı · {configured()?process.env.NEXUS_BILLING_MODE:"Kapalı"}</p><Link href="/plans">Planlar ve kullanım limitleri</Link></div>
       </section>
-      {isCoreOwnerId(admin.id)&&<><ModelBenchmarkAdmin/><HaikuBenchmarkAdmin/><DeveloperDiagnostics/><DeveloperAccess/><GiftProAdmin enabled={giftEnabled()}/></>}
+      {isCoreOwnerId(admin.id)&&<><CommercialReadiness/><ModelBenchmarkAdmin/><HaikuBenchmarkAdmin/><DeveloperDiagnostics/><DeveloperAccess/><GiftProAdmin enabled={giftEnabled()}/></>}
     </div>
   </main>;
 }
