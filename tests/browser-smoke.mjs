@@ -36,7 +36,9 @@ for(const mode of modes){
   await page.goto(base+"/plans",{waitUntil:"domcontentloaded"});
   await page.getByRole("heading",{name:"Üyelik planları"}).waitFor();
   await page.getByRole("heading",{name:"NEXUS Pro Plus"}).waitFor();
-  assert.equal(await page.getByRole("button",{name:"Abone ol"}).first().isDisabled(),true);
+  for(const label of ["Pro üyeliği","Pro Plus üyeliği","Ek kredi"]){
+    assert.equal(await page.getByRole("button",{name:label,exact:true}).isDisabled(),true);
+  }
   await page.getByText("Ödemeler henüz açılmadı.").waitFor();
   const planSize=await page.evaluate(()=>({scroll:document.querySelector(".plans-page").scrollWidth,width:window.innerWidth}));
   assert.ok(planSize.scroll<=planSize.width+2,mode.name+" plans overflow");
