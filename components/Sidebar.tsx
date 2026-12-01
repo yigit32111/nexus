@@ -15,6 +15,7 @@ import {
   Wallet,
   Code2,
   GraduationCap,
+  HelpCircle,
   LogOut,
   MessageSquare,
   PanelLeftClose,
@@ -146,6 +147,10 @@ export function Sidebar({
 
         <Link href="/workspace" className="sidebar-workspace" onClick={() => {setAccountOpen(false); onCloseMobile();}}>
           <PanelsTopLeft size={18} /> <span>Çalışma alanı</span>
+        </Link>
+
+        <Link href="/help" className="sidebar-workspace" onClick={() => {setAccountOpen(false); onCloseMobile();}}>
+          <HelpCircle size={18} /> <span>Yardım merkezi</span>
         </Link>
 
         <div className="sidebar-search">
@@ -285,6 +290,7 @@ export function Sidebar({
                 </button>
                 <Link href="/dashboard" onClick={() => setAccountOpen(false)}><LayoutDashboard size={18} /> Kontrol paneli</Link>
                 <Link href="/dashboard?section=credits" onClick={() => setAccountOpen(false)}><Wallet size={18} /> Krediler</Link>
+                <Link href="/help" onClick={() => {setAccountOpen(false); onCloseMobile();}}><HelpCircle size={18} /> Yardım merkezi</Link>
                 <div className="account-popover-divider" />
                 <button type="button" className="account-signout" onClick={() => {setAccountOpen(false); onLogout();}}><LogOut size={18} /> Çıkış yap</button>
               </nav>
