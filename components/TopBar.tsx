@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { Gem, ModelInfo } from "../types/nexus";
 import { renderGemIcon } from "./Sidebar";
+import {NexusWordmark} from "./NexusBrand";
 
 const brandFiles = new Map([
   ["anthropic", "claude-color.svg"], ["openai", "openai.svg"], ["google", "gemini-color.svg"],
@@ -42,6 +43,8 @@ function ModelLogo({ id }: { id: string }) {
 
 type TopBarProps = {
   chatTitle: string;
+  search: string;
+  onSearchChange: (value:string)=>void;
   activeGem?: Gem;
   provider: string;
   selectedModelId: string;
@@ -62,6 +65,7 @@ type TopBarProps = {
 
 export function TopBar({
   chatTitle,
+  search,onSearchChange,
   activeGem,
   provider,
   selectedModelId,
@@ -129,6 +133,7 @@ export function TopBar({
         <Menu size={18} />
       </button>
 
+      <NexusWordmark size={32}/>
       <div className="topbar-context">
         <span className="topbar-dot" />
         <span>{chatTitle || "NEXUS"}</span>
@@ -139,6 +144,7 @@ export function TopBar({
         )}
       </div>
 
+      <label className="topbar-search"><Search size={15}/><input aria-label="Sohbetlerde ara (üst menü)" placeholder="NEXUS’ta ara..." value={search} onChange={e=>onSearchChange(e.target.value)}/></label>
       <div className="topbar-right">
         {/* Searchable Model Switcher Popover */}
         <div
