@@ -1,0 +1,35 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {standaloneGreeting,isolateGreeting,GREETING_INSTRUCTION} from "../lib/core/greeting-context.ts";
+const scope={attachments:false,comparison:false,live:false,project:false,gem:false,custom:false,web:false,deep:false,lastUser:true};
+test("exact Turkish and English greetings isolate irrelevant conversation context",()=>{
+ for(const query of ["Selam","MERHABA!","Günaydın","İyi akşamlar","hello!","Hi"])assert.equal(isolateGreeting(query,scope),true,query);
+ for(const query of ["Selam, eski sorun ne oldu?","Merhaba, kodu düzelt","Selamlaşma nasıl yapılır?","Devam","Teşekkür ederim","Nasılsın?","Bu önceki mesajı düzelt"])assert.equal(standaloneGreeting(query),false,query);
+ assert.match(GREETING_INSTRUCTION,/Kullanıcı bir konu belirtmedikçe konu uydurma/);
+});
+test("greeting isolation respects custom instruction, project, Gem, attachments and explicit modes",()=>{
+ for(const key of ["attachments","comparison","live","project","gem","custom","web","deep"])assert.equal(isolateGreeting("Selam",{...scope,[key]:true}),false,key);
+ assert.equal(isolateGreeting("Selam",{...scope,lastUser:false}),false);
+});
+test("greeting route preserves model execution and suppresses only irrelevant context",()=>{
+ const src=readFileSync(new URL("../app/api/chat/route.ts",import.meta.url),"utf8");
+ assert.match(src,/if\(greeting\)\{messages=\[messages\[lastUserIndex\]\];lastUserIndex=0;\}/);
+ assert.match(src,/recallEnabled=!greeting/);
+ assert.match(src,/!greeting && !projectId && memoryMode/);
+ assert.match(src,/oldHistory=!greeting/);
+ assert.match(src,/canResearch=!greeting/);
+ assert.match(src,/if \(reasoningPiece && !greeting\)/);
+ assert.match(src,/reasoning: greeting\?"":choice/);
+ assert.match(src,/model: route.model.id/);
+ assert.match(src,/nexus_gift_pro_reserve/);
+});
+test("empty cancelled assistant placeholders are hidden and not forwarded",()=>{
+ const ui=readFileSync(new URL("../components/MessageList.tsx",import.meta.url),"utf8");
+ const page=readFileSync(new URL("../app/page.tsx",import.meta.url),"utf8");
+ assert.match(ui,/if\(m.id===streamingMessageId\)return true/);
+ assert.match(ui,/cleanContent.replace/);
+ assert.match(ui,/thinking && !simpleGreeting/);
+ assert.match(page,/outgoing.filter\(m=>m.role==="user"\|\|/);
+ assert.match(page,/messages:c.messages.filter\(m=>m.id!==assistantId\)/);
+});
