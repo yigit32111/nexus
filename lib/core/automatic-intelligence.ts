@@ -25,6 +25,9 @@ export function automaticIntelligence(query:string,prefs:IntelligencePrefs,scope
  // Conservative local fast path for unambiguously stable school-level questions.
  const basicEducation=/^(?:gunes sistemi|fotosentez|su dongusu|yer cekimi|pisagor teoremi|hucre|solar system|photosynthesis) (?:nedir|ne demek|ne anlama gelir|hakkinda bilgi ver|acikla|what is it)[?.! ]*$/u.test(q)
   && !explicit&&!current.test(q)&&!prefs.webSearch;
+ // Only bypass the extra model on tightly matched, low-risk prompts.
+ const simpleDirect=!scope.attachments&&!explicit&&!current.test(q)&&!prefs.webSearch&&prefs.thinkingMode!=="deep"&&
+   /^(?:merhaba|selam|selamlar|gunaydin|iyi aksamlar|iyi geceler|nasilsin|naber|tesekkurler|tesekkur ederim|sag ol|hello|hi|hey|thanks|thank you|how are you)[?.! ]*$/u.test(q);
  const deep=complex.test(q)||query.length>=900;
  const thinking:"fast"|"balanced"|"deep"=prefs.thinkingMode==="deep"||prefs.thinkingMode==="fast"?prefs.thinkingMode:enabled&&deep?"deep":"balanced";
  // No semantic cache, no fresh/creative/personal responses, no cross-account reuse.
@@ -35,7 +38,7 @@ export function automaticIntelligence(query:string,prefs:IntelligencePrefs,scope
   searchCache:webAllowed&&(prefs.searchCache===true||enabled),
   compress:prefs.compressWebContext===true||enabled,
   exactCache:prefs.responseCache===true||(enabled&&publicShort&&stableDefinition&&!current.test(q)&&!external.test(q)&&!transform.test(q)&&!deep),
-  publicShort,plannerAllowed:enabled&&!basicEducation&&!privateInput&&query.trim().length>0&&query.length<=6000,avoidAutomaticWeb:basicEducation||transform.test(q)&&!wantsResearch&&!/\b(?:internette|webde|dogrula\w*)\b/u.test(q)};
+  publicShort,plannerAllowed:enabled&&!basicEducation&&!simpleDirect&&!privateInput&&query.trim().length>0&&query.length<=6000,avoidAutomaticWeb:basicEducation||transform.test(q)&&!wantsResearch&&!/\b(?:internette|webde|dogrula\w*)\b/u.test(q)};
 }
 export function shouldCompressEvidence(chars:number,count:number,automatic:boolean,explicit:boolean,deep:boolean){
  // Keep rich evidence for complex requests; compress large simple-answer contexts only.

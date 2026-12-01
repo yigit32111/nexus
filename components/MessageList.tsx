@@ -24,6 +24,7 @@ import {
 import { CanvasDoc, Chat, Gem, INTRO_MESSAGE, Message } from "../types/nexus";
 import {withoutInlineWebCitations} from "../lib/core/inline-web-citations";
 import { extractThinkingTags } from "../lib/nexus-utils";
+import {streamedTokenRate} from "../lib/core/response-metrics";
 import {sanitizeWebSources} from "../lib/core/web-source";
 import { RichText } from "./RichText";
 import {KnowledgeStats} from "./KnowledgeStats";
@@ -318,6 +319,7 @@ export function MessageList({
                           {message.metrics.reasoningTokens!==undefined && <div>Akıl yürütme: {message.metrics.reasoningTokens.toLocaleString("tr-TR")} token</div>}
                           {message.metrics.latencyMs!==undefined && <div>Toplam sunucu süresi: {(message.metrics.latencyMs/1000).toFixed(2)} sn</div>}
                           {message.metrics.firstTokenMs!==undefined && <div>İlk görünür yanıt: {(message.metrics.firstTokenMs/1000).toFixed(2)} sn</div>}
+                          {streamedTokenRate(message.metrics)!==undefined && <div>Sağlayıcı çıkış hızı (yaklaşık): {streamedTokenRate(message.metrics)} token/sn</div>}
                           {message.metrics.stageMs&&<div style={{marginTop:8,borderTop:"1px solid var(--line)",paddingTop:6}}>
                             <strong>İşlem süreleri</strong>
                             {Object.entries(message.metrics.stageMs).map(([key,ms])=><div key={key}>{({plannerRouting:"Planlayıcı model seçimi",context:"Bağlam hazırlama",catalog:"Model kataloğu",health:"Model sağlık ölçümleri",research:"Web araştırması (kota dahil)",evidence:"Kaynak hazırlama",routing:"Yanıt modeli yönlendirme",providerHeaders:"Sağlayıcı başlıkları",providerFirstContent:"Sağlayıcı ilk görünür metin",providerBody:"Sağlayıcı akışı / gövdesi"} as Record<string,string>)[key]}: {(ms/1000).toFixed(3)} sn</div>)}

@@ -35,6 +35,8 @@ else {assert.equal(retired.status,410);assert.equal((await retired.json()).code,
  if(new URL(base).hostname!=="nexus-ifn5.onrender.com"){
   const post=(path,body,headers={})=>fetch(base+path,{method:"POST",headers:{"Content-Type":"application/json",...headers},body:JSON.stringify(body),redirect:"manual"});
   assert.equal((await post("/api/admin/vector-benchmark",{action:"run_fixed_benchmark",publish:true})).status,401);
+  assert.equal((await fetch(base+"/api/admin/model-benchmark",{redirect:"manual"})).status,401);
+  assert.equal((await post("/api/admin/model-benchmark",{model:"auto",caseId:"math-1"})).status,401);
   const call=await post("/api/mcp",{jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"run_diagnostics",arguments:{}}});
   assert.equal(call.status,200);
   const report=JSON.parse((await call.json()).result.content[0].text);
