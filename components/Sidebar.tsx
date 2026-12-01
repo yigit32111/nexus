@@ -16,6 +16,10 @@ import {
   Code2,
   GraduationCap,
   HelpCircle,
+  Home,
+  Layers,
+  ShieldCheck,
+  ArrowRight,
   LogOut,
   MessageSquare,
   PanelLeftClose,
@@ -32,6 +36,7 @@ import { Chat, Gem } from "../types/nexus";
 
 type SidebarProps = {
   mobileMenu: boolean;
+  isAdmin:boolean;
   onCloseMobile: () => void;
   onCollapseSidebar: () => void;
   onCreateChat: (gemId?: string) => void;
@@ -73,6 +78,7 @@ export function renderGemIcon(icon: Gem["icon"], size = 14) {
 
 export function Sidebar({
   mobileMenu,
+  isAdmin,
   onCloseMobile,
   onCollapseSidebar,
   onCreateChat,
@@ -128,7 +134,7 @@ export function Sidebar({
           </div>
           <div className="brand-word">
             <b>NEXUS</b>
-            <span>PERSONAL INTELLIGENCE 3.1</span>
+            <span>AI WORKSPACE</span>
           </div>
           <button
             type="button"
@@ -141,7 +147,7 @@ export function Sidebar({
         </div>
 
         <button type="button" className="new-chat-button" onClick={() => onCreateChat()}>
-          <Plus size={17} />
+          <Home size={17} />
           Yeni sohbet <kbd>⌘ K</kbd>
         </button>
 
@@ -153,6 +159,9 @@ export function Sidebar({
           <HelpCircle size={18} /> <span>Yardım merkezi</span>
         </Link>
 
+        <Link href="/workspace" className="sidebar-workspace" onClick={onCloseMobile}><Layers size={18}/> <span>Araçlar ve oluştur</span></Link>
+        {isAdmin&&<Link href="/admin" className="sidebar-workspace" onClick={onCloseMobile}><ShieldCheck size={18}/><span>Yönetici</span></Link>}
+        <button type="button" className="sidebar-workspace" onClick={()=>{onOpenSettings("general");onCloseMobile();}}><Settings size={18}/> Ayarlar</button>
         <div className="sidebar-search">
           <Search size={15} />
           <input
@@ -262,6 +271,7 @@ export function Sidebar({
         </div>
 
         <div className="sidebar-bottom">
+          {accountPlan==="free"&&<section className="sidebar-pro"><NexusLogo size={34} decorative/><strong>NEXUS <span>Pro</span></strong><p>Seçili ücretli modellere erişim ve aylık kullanım hakkı.</p><Link href="/plans">Planları görüntüle <ArrowRight size={15}/></Link></section>
           <div className="sync-line">
             <span
               className={`sync-dot ${syncStatus.toLowerCase().includes("hata") ? "warning" : ""}`}
