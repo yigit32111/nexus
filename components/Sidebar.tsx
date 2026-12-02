@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { NexusLogo } from "./NexusBrand";
+import {WorkspaceToolMenu} from "./WorkspaceToolMenu";
 
 import {
   Archive,
@@ -159,7 +160,7 @@ export function Sidebar({
           <HelpCircle size={18} /> <span>Yardım merkezi</span>
         </Link>
 
-        <Link href="/workspace" className="sidebar-workspace" onClick={onCloseMobile}><Layers size={18}/> <span>Araçlar ve oluştur</span></Link>
+        <WorkspaceToolMenu className="sidebar-workspace" onLaunch={onCloseMobile}><Layers size={18}/> <span>Araçlar ve oluştur</span></WorkspaceToolMenu>
         {isAdmin&&<Link href="/admin" className="sidebar-workspace" onClick={onCloseMobile}><ShieldCheck size={18}/><span>Yönetici</span></Link>}
         <button type="button" className="sidebar-workspace" onClick={()=>{onOpenSettings("general");onCloseMobile();}}><Settings size={18}/> Ayarlar</button>
         <div className="sidebar-search">
