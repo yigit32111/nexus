@@ -54,6 +54,11 @@ export function MemorySettings({prefs, onUpdate, onAdd}: MemorySettingsProps) {
             onChange={e => onUpdate(p => ({...p, autoMemoryExtract: e.target.checked}))}/>
         </label>
         <label className="memory-toggle">
+          <span><b>OpenAI anlamsal hafıza (deneysel)</b><small>Yalnızca açıkça onayladığın kayıtlar ve mevcut kısa soru, eşleştirme için OpenAI'ye gönderilebilir. Proje ve Gem içerikleri gönderilmez. Şimdilik yöneticiye özel; her eşleştirme günlük bütçeden $0.002 rezerv alır. Kapalıysa yerel eşleştirme kullanılır.</small></span>
+          <input type="checkbox" checked={hybrid && prefs.openaiMemory===true} disabled={!hybrid}
+            onChange={e=>onUpdate(p=>({...p,openaiMemory:e.target.checked}))}/>
+        </label>
+        <label className="memory-toggle">
           <span><b>Önceki sohbetleri tara</b><small>Akıllı modda ilgili eski sohbet parçaları modelle paylaşılabilir. Projelerde arama aynı projeyle sınırlıdır.</small></span>
           <input type="checkbox" checked={hybrid && prefs.historyRecall === true} disabled={!hybrid}
             onChange={e => onUpdate(p => ({...p, historyRecall: e.target.checked}))}/>
