@@ -5,10 +5,16 @@ import {resolve} from "node:path";
 // Existing legacy file must be reconciled against migration history before renaming.
 // Do not silently skip future malformed filenames or replay old SQL in production.
 export const legacyMigration="supabasemigrations20261126200000_nexus_32_features.sql";
+export const legacyShortMigration="20261124_nexus_21_chat_metadata.sql";
 export function auditMigrationNames(files){
  const errors=[],warnings=[],versions=new Set();
  for(const file of files.filter(f=>f.endsWith(".sql")).sort()){
-  if(file===legacyMigration){warnings.push("Legacy migration requires history reconciliation: "+file);continue;}
+  if(file===legacyMigration||file===legacyShortMigration){
+   const version=file===legacyMigration?"20261126200000":"20261124000000";
+   if(versions.has(version))errors.push("Duplicate migration version: "+version);
+   versions.add(version);
+   warnings.push("Legacy migration requires history reconciliation: "+file);continue;
+  }
   const match=/^(\d{14})_[a-zA-Z0-9_-]+\.sql$/.exec(file);
   if(!match){errors.push("Invalid migration filename: "+file);continue;}
   if(versions.has(match[1]))errors.push("Duplicate migration version: "+match[1]);
