@@ -1,3 +1,4 @@
+import {OpenAISpecialTools} from "../../components/OpenAISpecialTools";
 import {OpenAIReadiness} from "../../components/OpenAIReadiness";
 import Link from "next/link";
 import {notFound} from "next/navigation";
@@ -59,6 +60,7 @@ export default async function AdminPage(){
       </section>
       <section className="n51-section"><div className="n51-card"><h2>Destek yönetimi</h2><p>Yardım merkezinden gelen talepleri ayrı destek panelinde incele ve yanıtla.</p><Link href="/admin/support">Destek taleplerini aç →</Link></div></section>
       {isCoreOwnerId(admin.id)&&<OpenAIReadiness/>}
+      {isCoreOwnerId(admin.id)&&<OpenAISpecialTools enabled={process.env.NEXUS_OPENAI_SPECIAL_ENABLED==="true"&&Boolean(process.env.OPENAI_API_KEY?.trim())}/>}
       {isCoreOwnerId(admin.id)&&<><CommercialReadiness/><GiftProAdmin enabled={giftEnabled()}/></>}
     </div>
   </main>;
