@@ -59,7 +59,8 @@ export default function Workspace(){
              transfer.text.length <= RESEARCH_TRANSFER_LIMIT && !transfer.text.includes("\0")) {
            setArtifact(transfer.text);
            setFormat("txt");
-           openTool("files");
+           setTab("files");
+           window.history.replaceState(null,"",workspaceToolHref("files"));
          }
        }
      } catch {
@@ -89,7 +90,7 @@ export default function Workspace(){
  </header>
  <div className="nx-workspace-intro nx-no-print"><div><span>NEXUS AI · ÇALIŞMA ALANI</span><h1>Fikirlerini hayata geçir.</h1><p>Projelerden araştırmaya, koddan belgelere tüm çalışma araçların tek bir yerde.</p></div><span className="nx-workspace-count">{workspaceTools.length} araç</span></div>
  <div className="nx-workspace-layout"><aside className="nx-workspace-sidebar nx-no-print"><h2>Çalışma araçları</h2>
- <nav className="nx-workspace-nav" aria-label="Çalışma alanı araçları">{workspaceTools.map(({id,label,description,icon:Icon})=><button type="button" key={id} disabled={busy} aria-pressed={tab===id} className={tab===id?"nx-active":""} onClick={()=>openTool(id)}><span className="nx-workspace-icon"><Icon size={20}/></span><span><b>{label}</b><small>{description}</small></span><ArrowRight size={15}/></button>)}</nav></aside>
+ <nav className="nx-workspace-nav" aria-label="Çalışma alanı araçları">{workspaceTools.map(({id,label,description,icon:Icon})=><button type="button" key={id} disabled={busy} aria-label={label} aria-pressed={tab===id} className={tab===id?"nx-active":""} onClick={()=>openTool(id)}><span className="nx-workspace-icon"><Icon size={20}/></span><span><b>{label}</b><small>{description}</small></span><ArrowRight size={15}/></button>)}</nav></aside>
  <div className="nx-workspace-content">{error&&<p role="alert" className="nx-workspace-error nx-no-print">{error}</p>}
  {tab==="workflow"&&uid&&<WorkflowBuilder exportText={text=>{setArtifact(text.slice(0,24000));openTool("files")}}/>}
  {(tab==="compare"||tab==="agent")&&<WorkspaceAssist key={tab} mode={tab} exportText={text=>{setArtifact(text.slice(0,24000));openTool("files")}}/>}
