@@ -22,12 +22,21 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run lint
       - run: npm test
+      - name: Check migration filename integrity
+        run: node scripts/audit-migrations.mjs
       - name: Public OpenRouter catalog compatibility (no inference or credentials)
         run: node --experimental-strip-types tests/public-catalog.mjs
+      - name: Validate core environment fixture
+        run: node scripts/check-env.mjs
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: test-placeholder
       - run: npm run build
         env:
           NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: test-placeholder
+      - name: Check TypeScript (no emission)
+        run: npx --no-install tsc --noEmit
       - name: Production smoke test (no account or provider keys)
         run: |
           npm run start > /tmp/nexus-smoke.log 2>&1 &

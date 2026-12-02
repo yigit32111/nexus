@@ -37,5 +37,6 @@ test("private map is guarded by server-side owner check and not emitted to publi
  assert.ok(page.indexOf("if(!admin||!isCoreOwnerId(admin.id))notFound()")<page.indexOf("<FloorplanExplorer data="));
  assert.ok(admin.includes('{isCoreOwnerId(admin.id)&&<Link href="/admin/floorplan">'));
  assert.ok(read(".gitignore").includes("/lib/floorplan/generated/"));
- assert.equal(JSON.parse(read("package.json")).scripts.prebuild,"node scripts/floorplan.mjs");
+ const scripts=JSON.parse(read("package.json")).scripts;
+ for(const hook of ["prebuild","predev"])assert.ok(scripts[hook].split(" && ").includes("node scripts/floorplan.mjs"),hook);
 });

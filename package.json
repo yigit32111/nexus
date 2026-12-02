@@ -8,8 +8,8 @@
     "start": "next start",
     "lint": "eslint app components lib utils types tests proxy.ts next.config.ts",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
-    "prebuild": "node scripts/floorplan.mjs",
-    "predev": "node scripts/floorplan.mjs",
+    "prebuild": "node scripts/generate-app-icons.mjs && node scripts/floorplan.mjs",
+    "predev": "node scripts/generate-app-icons.mjs && node scripts/floorplan.mjs",
     "floorplan": "node scripts/floorplan.mjs"
   },
   "dependencies": {

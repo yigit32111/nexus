@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import { Sparkles, Upload } from "lucide-react";
 import { createClient } from "../utils/supabase/client";
 import {
@@ -40,9 +41,9 @@ import { MessageList } from "../components/MessageList";
 import {createStreamBatcher} from "../lib/core/stream-batcher";
 import {readSseData} from "../lib/core/sse-data";
 import { Composer } from "../components/Composer";
-import { CanvasPanel } from "../components/CanvasPanel";
-import { GemModal } from "../components/GemModal";
-import { SettingsModal } from "../components/SettingsModal";
+
+
+
 import { LiveVoiceModal } from "../components/LiveVoiceModal";
 import { NexusSplash } from "../components/NexusBrand";
 import {NexusHomeActions,NexusHomeRail} from "../components/NexusHomeActions";
@@ -61,6 +62,10 @@ type CloudChat = {
   archived: boolean;
   project_id: string | null;
 };
+
+const CanvasPanel=dynamic(()=>import("../components/CanvasPanel").then(m=>m.CanvasPanel),{ssr:false});
+const GemModal=dynamic(()=>import("../components/GemModal").then(m=>m.GemModal),{ssr:false});
+const SettingsModal=dynamic(()=>import("../components/SettingsModal").then(m=>m.SettingsModal),{ssr:false});
 
 function readCloudChat(row: CloudChat, gemId?: string): Chat {
   return {
