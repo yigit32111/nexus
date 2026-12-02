@@ -31,6 +31,6 @@ test("admin route retains owner authorization and never exposes key in client co
  assert.ok(route.indexOf("!isCoreOwnerId(user.id)")<route.indexOf("checkOpenAIReadiness(process.env.OPENAI_API_KEY)"));
  assert.ok(route.includes('export async function POST'));
  assert.ok(route.includes('new FixedWindowRateGate(3,60000,100)'));
- assert.ok(read("app/admin/page.tsx").includes("isCoreOwnerId(admin.id)&&<><OpenAIReadiness/>"));
+ assert.ok(read("app/admin/page.tsx").includes("isCoreOwnerId(admin.id)&&<OpenAIReadiness/>"));
  assert.doesNotMatch(read("components/OpenAIReadiness.tsx"),/process\.env|api\.openai\.com|Bearer/);
 });
