@@ -371,9 +371,9 @@ export async function POST(req: NextRequest) {
     }
     const textOnly = serializedText();
     const promptTokensEst = estimateTokens(textOnly);
-    const automatic = comparison || !requestedModel || requestedModel === "auto";
+    const automatic = comparison || model === "auto";
     const routing = {
-      base, key, requested: automatic ? "auto" : requestedModel,
+      base, key, requested: automatic ? "auto" : model,
       defaultId: process.env.AI_MODEL || model,
       query: latestUserQuery + profile.routingHint,
       images: imageParts.length,
