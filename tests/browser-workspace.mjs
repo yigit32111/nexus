@@ -169,9 +169,27 @@ try {
   assert.match(await page.locator(".composer-box textarea").inputValue(),/analiz et/);
   await page.locator(".composer-box textarea").fill("");
   assert.equal(await page.locator(".nexus-rail a[href=\x27/help\x27]").count(),1);
-  for(const width of [1280,390,320]){await page.setViewportSize({width,height:740});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));}
+  const mobile=page.getByRole("navigation",{name:"Mobil navigasyon"});
+  for(const width of [1280,390,320]){
+    await page.setViewportSize({width,height:740});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+    if(width>820){assert.equal(await mobile.isVisible(),false);continue;}
+    await mobile.waitFor({state:"visible"});
+    const tabs=await mobile.boundingBox(), composer=await page.locator(".composer-zone").boundingBox();
+    assert.ok(tabs && composer && tabs.y+tabs.height<=742 && composer.y+composer.height<=tabs.y+2 && composer.y>=0);
+  }
+  await mobile.getByRole("button",{name:"Sohbetler",exact:true}).click();
+  await page.locator(".sidebar.mobile-open").waitFor({state:"visible"});
+  await page.locator(".mobile-scrim").click({position:{x:315,y:200}});
+  await page.locator(".sidebar.mobile-open").waitFor({state:"detached"});
+  assert.equal(await mobile.getByRole("button",{name:"Yeni sohbet",exact:true}).isEnabled(),true);
+  assert.equal(await mobile.getByRole("link",{name:"Araçlar",exact:true}).getAttribute("href"),"/workspace");
+  await mobile.getByRole("button",{name:"Hesabım",exact:true}).click();
+  await page.getByRole("heading",{name:"Hesap ve veri",exact:true}).waitFor();
+  await page.getByRole("button",{name:"Ayarları kapat",exact:true}).click();
   await page.setViewportSize({width:1280,height:740});
-  console.log("OK warm new-chat welcome and supported starters");
+  assert.equal(await mobile.isVisible(),false);
+  console.log("OK warm welcome, dedicated mobile tabs, drawer, account, and composer bounds");
   await page.evaluate(() => {
     window.SpeechRecognition=class {
       start(){ window.testRecognizer=this;this.onstart?.(); }
