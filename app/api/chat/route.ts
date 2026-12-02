@@ -1,3 +1,4 @@
+import {parseChatTarget} from "../../../lib/chat/request-target";
 import {createChatTimings} from "../../../lib/chat/timings";
 import {parseChatHistory} from "../../../lib/chat/request-history";
 import {FixedWindowRateGate} from "../../../lib/core/fixed-window-rate-gate";
@@ -49,7 +50,6 @@ export const dynamic = "force-dynamic";
 
 type SafeMessage = { role: "user" | "assistant"; content: string | any[] };
 
-const MODEL_RE = /^[a-zA-Z0-9._/-]+(?::[a-zA-Z0-9._-]+)?$/;
 const VISION_ID_RE =
   /(?:vision|vl\b|-vl-|qwen3|gpt-4o|gpt-4\.1|claude-3|claude-sonnet-4|gemini|pixtral|llava)/i;
 
@@ -96,6 +96,9 @@ export async function POST(req: NextRequest) {
         lastUserIndex === messages.length - 1 && asksForDeveloper(latestUserQuery)) {
       return developerCreditResponse(body.stream !== false);
     }
+    const target=parseChatTarget(body);
+    if(!target.ok)return fail(target.error);
+    const {projectId,chatId,model}=target;
     const preferences =
       body.preferences && typeof body.preferences === "object" ? body.preferences : {};
     const greeting=isolateGreeting(latestUserQuery,{attachments:attachments.length>0,comparison:body.comparison===true,live:preferences.liveVoice===true,project:Boolean(body.projectId),gem:Boolean(preferences.gemId||preferences.gemInstruction),custom:typeof preferences.systemPrompt==="string"&&!!preferences.systemPrompt.trim(),web:preferences.webSearch===true,deep:preferences.thinkingMode==="deep",lastUser:lastUserIndex===messages.length-1});
@@ -157,9 +160,6 @@ export async function POST(req: NextRequest) {
     let ragContext = "";
     let knowledge:KnowledgeMetrics|undefined;
     let ragSources: { fileName: string; snippet: string }[] = [];
-    const projectId=typeof body.projectId==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.projectId)?body.projectId:null;
-    if(body.projectId&&!projectId)return fail("Geçersiz proje kimliği.",400);
-    const chatId=typeof body.chatId==="string"?body.chatId.slice(0,180):"";
     const recallEnabled=!greeting&&preferences.memoryMode==="hybrid"&&preferences.historyRecall===true;
     const loadHistory=async()=>{
       if(!recallEnabled)return null;
@@ -220,11 +220,6 @@ export async function POST(req: NextRequest) {
       )}\n\nEKLENEN DOSYALAR:\n${referenceData("attachment",extractedTexts.join("\n\n").slice(0, MAX_TEXT_LENGTH))}`;
     }
     const base = (process.env.AI_BASE_URL || "https://openrouter.ai/api/v1").replace(/\/+$/, "");
-    const requestedModel = typeof body.model === "string" ? body.model.trim() : "";
-    if (requestedModel && (requestedModel.length > 180 || !MODEL_RE.test(requestedModel))) {
-      return fail("Model kimliği geçersiz.");
-    }
-    const model = requestedModel || "auto";
     const selectedSupportsVision =
       body.modelSupportsVision === true || VISION_ID_RE.test(model) || model === "auto";
 
@@ -255,8 +250,11 @@ export async function POST(req: NextRequest) {
     if (manualChoice && !verifiedFree) return fail("Model kataloğu doğrulanamadı.",503);
     const paidChoice = manualChoice && !verifiedFree?.some(m=>m.id===model);
     const adminPro = isCoreAdminId(user.id);
-    const wallet = paidChoice || (!adminPro && pdfs.length) ? await balance(user.id).catch(() => null) : null;
-    const gift=!adminPro&&(paidChoice||pdfs.length>0)?await giftStatus(user.id):inactiveGift;
+    // Independent, read-only entitlement lookups. Reservation/settlement remain unchanged.
+    const [wallet,gift]=await Promise.all([
+      paidChoice||(!adminPro&&pdfs.length)?balance(user.id).catch(()=>null):null,
+      !adminPro&&(paidChoice||pdfs.length>0)?giftStatus(user.id):inactiveGift,
+    ]);
     const giftBilling=paidChoice?await giftAvailability(gift):null;
     const giftChoice=!!giftBilling?.premiumModels.some(candidate=>candidate.id===model);
     const complimentary = ownerChat || (adminPro && !wallet?.pro);
