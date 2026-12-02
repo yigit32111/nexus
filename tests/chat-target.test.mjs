@@ -18,4 +18,7 @@ test("routing input validation precedes planner quota and provider work",()=>{
  assert.ok(route.includes("if(!target.ok)return fail(target.error)"));
  assert.ok(route.includes('eq("id",projectId).eq("user_id",user.id)'));
  assert.ok(route.includes("const [wallet,gift]=await Promise.all("));
+ assert.ok(route.includes('const automatic = comparison || model === "auto";'));
+ assert.ok(route.includes('requested: automatic ? "auto" : model,'));
+ assert.doesNotMatch(route,/\\brequestedModel\\b/);
 });
