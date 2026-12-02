@@ -1,6 +1,6 @@
 import {sanitizeKnowledgeMetrics,type KnowledgeMetrics} from "./knowledge-metrics.ts";
 /** Provider usage is distinct from estimates and from the external search bill. */
-export const STAGE_KEYS=["plannerRouting","context","catalog","health","research","evidence","routing","providerHeaders","providerFirstContent","providerBody"] as const;
+export const STAGE_KEYS=["auth","requestBody","ownerAccess","attachments","plannerRouting","context","catalog","health","research","evidence","routing","providerHeaders","providerFirstContent","providerBody"] as const;
 export type StageKey=typeof STAGE_KEYS[number];
 export type StageMs=Partial<Record<StageKey,number>>;
 export type ResponseMetrics={
