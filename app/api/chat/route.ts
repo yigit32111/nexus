@@ -1,3 +1,5 @@
+import {semanticMemory} from "../../../lib/providers/openai-memory";
+import {isCoreOwnerId} from "../../../lib/core/permissions";
 import {parseChatTarget} from "../../../lib/chat/request-target";
 import {createChatTimings} from "../../../lib/chat/timings";
 import {parseChatHistory} from "../../../lib/chat/request-history";
@@ -200,8 +202,17 @@ export async function POST(req: NextRequest) {
     const chatPreferences=resolveChatPreferences(preferences);
     const {isLiveVoice,systemPrompt,gemInstruction}=chatPreferences;
     const memoryMode = preferences.memoryMode === "off" ? "off" : "on";
-    const memory =
+    let memory =
       !greeting && !projectId && memoryMode === "on" && typeof body.memory === "string" ? relevantMemory(body.memory,latestUserQuery) : "";
+    // Separate paid memory opt-in. No document, project, Gem, web or live-voice context is transmitted.
+    if(!greeting&&!projectId&&!gemId&&!preferences.gemInstruction&&!attachments.length&&!research&&!isLiveVoice&&body.comparison!==true&&preferences.memoryMode==="hybrid"&&preferences.openaiMemory===true&&isCoreOwnerId(user.id)&&process.env.NEXUS_MEMORY_ENABLED==="true"&&process.env.NEXUS_OPENAI_SPECIAL_ENABLED==="true"&&process.env.OPENAI_API_KEY?.trim()&&typeof body.memory==="string"&&body.memory.trim()&&latestUserQuery.length<=400&&!req.signal.aborted){
+      try{
+        const {data,error}=await supabase.from("nexus_user_settings").select("prefs").eq("user_id",user.id).maybeSingle().abortSignal(AbortSignal.any([req.signal,AbortSignal.timeout(3000)]));
+        if(!error&&data?.prefs?.memoryMode==="hybrid"&&data.prefs.openaiMemory===true){
+          memory=await semanticMemory({saved:data.prefs.memoryItems,current:body.memory,query:latestUserQuery,key:process.env.OPENAI_API_KEY.trim(),signal:AbortSignal.any([req.signal,AbortSignal.timeout(6000)]),reserve:cost=>reserveRequest(user.id,"chat",cost)});
+        }
+      }catch{/* Optional memory ranking must never block normal chat. */}
+    }
     let projectContext="";
     if(projectId&&projectResult?.data){
       const data=projectResult.data;
