@@ -1,3 +1,4 @@
+import {OpenAIReadiness} from "../../components/OpenAIReadiness";
 import Link from "next/link";
 import {notFound} from "next/navigation";
 import {configured} from "../../lib/billing/server";
@@ -57,7 +58,7 @@ export default async function AdminPage(){
         <div className="n51-card"><h3>Üyelik ve ödeme</h3><p>Ödeme ortamı · {configured()?process.env.NEXUS_BILLING_MODE:"Kapalı"}</p><Link href="/plans">Planlar ve kullanım limitleri</Link></div>
       </section>
       <section className="n51-section"><div className="n51-card"><h2>Destek yönetimi</h2><p>Yardım merkezinden gelen talepleri ayrı destek panelinde incele ve yanıtla.</p><Link href="/admin/support">Destek taleplerini aç →</Link></div></section>
-      {isCoreOwnerId(admin.id)&&<><CommercialReadiness/><GiftProAdmin enabled={giftEnabled()}/></>}
+      {isCoreOwnerId(admin.id)&&<><OpenAIReadiness/><CommercialReadiness/><GiftProAdmin enabled={giftEnabled()}/></>}
     </div>
   </main>;
 }
