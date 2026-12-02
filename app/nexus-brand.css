@@ -111,3 +111,75 @@
 .nexus-app .brand-home .topbar-search{flex:0 1 150px;min-width:0}
 .nexus-app .brand-home .nexus-home-actions,.nexus-app .brand-home .composer-zone{min-width:0;max-width:100%}
 @media(min-width:1200px) and (max-width:1450px){.nexus-app .brand-home .topbar-search{display:none}.nexus-rail-card{padding:13px}.nexus-rail{flex-basis:270px;padding-right:12px;padding-left:10px}.nexus-rail-card nav :is(a,button){font-size:12px}}
+
+/* Desktop: the empty-chat landing and the quick-access rail fit the viewport.
+   The active conversation keeps its own scrolling message list. */
+@media(min-width:821px){
+ .nexus-app .brand-home{overflow:hidden;min-height:0}
+ /* Keep the gold arcs inside the viewport's scrollable geometry. */
+ .nexus-app .brand-home.nexus-gold-atmosphere::before,.nexus-app .brand-home.nexus-gold-atmosphere::after{inset:0;width:100%;height:100%;border:0;border-radius:0;box-shadow:none;transform:none}
+ .nexus-app .brand-home.nexus-gold-atmosphere::before{background:radial-gradient(ellipse at 83% -70%,transparent 68%,#ffcf001d 72%,#ffd500 73%,#ffcf0055 74%,transparent 79%)}
+ .nexus-app .brand-home.nexus-gold-atmosphere::after{background:radial-gradient(ellipse at 12% 170%,transparent 68%,#ffcf0020 72%,#ffd500 73%,#ffcf004c 74%,transparent 79%)}
+ .nexus-app .brand-home .topbar{position:relative;flex:0 0 auto}
+ .nexus-app .brand-home .conversation-scroll{flex:1 1 0;min-height:0;overflow:visible;display:flex;flex-direction:column;justify-content:center;padding:clamp(8px,2vh,18px) 16px 8px}
+ .nexus-app .brand-home .welcome-panel{padding:0 6px;margin:0 auto}
+ .nexus-app .brand-home .nexus-hero-mark{font-size:clamp(32px,7.2dvh,64px);gap:3px}
+ .nexus-app .brand-home .nexus-hero-mark img{width:clamp(48px,15dvh,136px)}
+ .nexus-app .brand-home .welcome-panel h1{margin:clamp(5px,1.4dvh,14px) auto;font-size:clamp(15px,2.8dvh,23px)}
+ .nexus-app .brand-home .composer-zone{flex:0 0 auto;padding:6px 0}
+ .nexus-app .brand-home .composer-box textarea{max-height:clamp(36px,10dvh,110px);resize:none;overflow-y:auto}
+ .nexus-app .brand-home .attachment-tray{max-height:80px;overflow-y:auto}
+ .nexus-app .brand-home .nexus-home-actions{flex:0 0 auto;gap:clamp(8px,1.8dvh,18px);margin:0 auto clamp(12px,4dvh,38px)}
+ .nexus-app .brand-home .nexus-start{padding-top:clamp(8px,1.7dvh,16px)}
+ .nexus-app .brand-home .nexus-start h2{margin-bottom:8px}
+ .nexus-app .brand-home .nexus-start-card{min-height:clamp(48px,9dvh,75px);padding:8px 10px}
+ .nexus-app .brand-home .nexus-action-chips{gap:5px}
+ .nexus-app .brand-home .nexus-action-chips button{padding:7px 9px}
+}
+@media(min-width:1200px){
+ .nexus-app .nexus-rail{overflow:hidden;min-height:0;justify-content:center;padding:clamp(10px,3dvh,26px) 12px;gap:clamp(8px,1.7dvh,16px)}
+ .nexus-app .nexus-rail-card{padding:clamp(9px,1.8dvh,16px)}
+ .nexus-app .nexus-rail-head{gap:9px;padding-bottom:8px;margin-bottom:5px}
+ .nexus-app .nexus-rail-head h2{font-size:16px}
+ .nexus-app .nexus-rail-head p,.nexus-app .nexus-rail-copy p{font-size:11px;line-height:1.35;margin-top:2px}
+ .nexus-app .nexus-rail-icon{width:36px;height:36px}
+ .nexus-app .nexus-rail-icon svg{width:20px;height:20px}
+ .nexus-app .nexus-rail-card nav{gap:2px}
+ .nexus-app .nexus-rail-card nav :is(a,button){min-height:clamp(32px,5.5dvh,42px);padding:3px 4px;gap:7px}
+ .nexus-app .nexus-rail-item-icon{width:28px;height:28px}
+ .nexus-app .nexus-rail-item-icon svg{width:16px;height:16px}
+ .nexus-app .nexus-rail-copy{margin:8px 0;padding:8px;gap:8px}
+ .nexus-app .nexus-rail-copy img{width:36px;height:36px}
+ .nexus-app .nexus-rail-copy strong{font-size:12px}
+ .nexus-app .nexus-rail-link{min-height:36px;padding:6px;font-size:12px}
+ .nexus-app .nexus-rail-card .nexus-rail-support-links{margin-top:7px;padding-top:5px}
+}
+@media(min-width:821px) and (max-height:650px){
+ .nexus-app .brand-home .conversation-scroll{padding-block:4px}
+ .nexus-app .brand-home .welcome-panel>p{font-size:12px}
+ .nexus-app .brand-home .nexus-hero-mark{font-size:clamp(26px,6dvh,39px)}
+ .nexus-app .brand-home .nexus-hero-mark img{width:clamp(36px,11dvh,70px)}
+ .nexus-app .brand-home .nexus-home-actions{gap:7px;margin-bottom:10px}
+ .nexus-app .brand-home .nexus-start h2{font-size:15px;margin-bottom:5px}
+ .nexus-app .brand-home .nexus-start-card small{margin-top:2px;font-size:10px}
+ .nexus-app .brand-home .nexus-start-card{min-height:45px;padding:6px 8px}
+ .nexus-app .brand-home .composer-box{padding:8px 10px}
+ .nexus-app .brand-home .composer-disclaimer{padding-top:4px}
+ .nexus-app .brand-home .composer-modes{margin-top:3px}
+ .nexus-app .nexus-rail{padding:8px 10px;gap:8px}
+ .nexus-app .nexus-rail-card{padding:8px}
+ .nexus-app .nexus-rail-head{padding-bottom:5px;margin-bottom:3px}
+ .nexus-app .nexus-rail-card nav :is(a,button){min-height:30px}
+ .nexus-app .nexus-rail-copy{padding:6px;margin:5px 0}
+ .nexus-app .nexus-rail-card .nexus-rail-support-links{margin-top:5px;padding-top:4px}
+}
+/* On very short/zoomed windows keep every control reachable instead of clipping. */
+@media(min-width:821px) and (max-height:480px){
+ .nexus-app .brand-home{overflow-y:auto}
+ .nexus-app .brand-home .conversation-scroll{flex:0 0 auto}
+ .nexus-app .nexus-rail{overflow-y:auto;justify-content:flex-start}
+}
+@media(min-width:821px){
+ .nexus-app .brand-home:has(.attachment-tray,.notice-bar,.edit-indicator){overflow-y:auto}
+ .nexus-app .brand-home:has(.attachment-tray,.notice-bar,.edit-indicator) .conversation-scroll{flex:0 0 auto}
+}

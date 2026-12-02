@@ -169,6 +169,21 @@ try {
   assert.match(await page.locator(".composer-box textarea").inputValue(),/analiz et/);
   await page.locator(".composer-box textarea").fill("");
   assert.equal(await page.locator(".nexus-rail a[href=\x27/help\x27]").count(),1);
+  for(const [width,height] of [[1366,620],[1280,740],[1536,864]]){
+    await page.setViewportSize({width,height});
+    const fits=await page.evaluate(()=>{
+      const home=document.querySelector(".brand-home"),rail=document.querySelector(".nexus-rail");
+      const inside=(parent,child)=>{const a=parent.getBoundingClientRect(),b=child.getBoundingClientRect();return b.top>=a.top-2&&b.bottom<=a.bottom+2;};
+      if(!home||!rail)return false;
+      const heading=home.querySelector(".welcome-panel"),composer=home.querySelector(".composer-zone"),start=home.querySelector(".nexus-home-actions");
+      return getComputedStyle(home).overflowY==="hidden"&&getComputedStyle(rail).overflowY==="hidden"
+        &&home.scrollHeight<=home.clientHeight+2&&rail.scrollHeight<=rail.clientHeight+2
+        &&heading&&composer&&start&&inside(home,heading)&&inside(home,composer)&&inside(home,start)
+        &&[...rail.querySelectorAll("a,button")].every(el=>inside(rail,el));
+    });
+    assert.ok(fits,"Desktop welcome and quick-access rail must fit "+width+"x"+height);
+  }
+  console.log("OK fixed desktop welcome and rail at laptop and desktop sizes");
   const mobile=page.getByRole("navigation",{name:"Mobil navigasyon"});
   for(const width of [1280,390,320]){
     await page.setViewportSize({width,height:740});
