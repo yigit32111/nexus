@@ -1,3 +1,4 @@
+import {WorkCapacityError} from "./work-gate.ts";
 import type {PdfText} from "./pdf-context.ts";
 export type Attachment = {name:string;type:string;dataUrl:string};
 export type ImagePart={type:"image_url";image_url:{url:string}};
@@ -55,7 +56,8 @@ export async function prepareChatAttachments(attachments:readonly Attachment[],e
         try {
           const text = await extractPdf(buffer);
           pdfs.push({ name: file.name, text });
-        } catch {
+        } catch (error) {
+          if(error instanceof WorkCapacityError)return invalid("PDF işleme kapasitesi dolu. Biraz sonra tekrar dene.",503);
           console.error("NEXUS PDF ERROR");
           return invalid(`PDF okunamadı: ${file.name}`, 422);
         }
