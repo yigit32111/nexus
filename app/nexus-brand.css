@@ -116,6 +116,10 @@
    The active conversation keeps its own scrolling message list. */
 @media(min-width:821px){
  .nexus-app .brand-home{overflow:hidden;min-height:0}
+ /* Keep the gold arcs inside the viewport's scrollable geometry. */
+ .nexus-app .brand-home.nexus-gold-atmosphere::before,.nexus-app .brand-home.nexus-gold-atmosphere::after{inset:0;width:100%;height:100%;border:0;border-radius:0;box-shadow:none;transform:none}
+ .nexus-app .brand-home.nexus-gold-atmosphere::before{background:radial-gradient(ellipse at 83% -70%,transparent 68%,#ffcf001d 72%,#ffd500 73%,#ffcf0055 74%,transparent 79%)}
+ .nexus-app .brand-home.nexus-gold-atmosphere::after{background:radial-gradient(ellipse at 12% 170%,transparent 68%,#ffcf0020 72%,#ffd500 73%,#ffcf004c 74%,transparent 79%)}
  .nexus-app .brand-home .topbar{position:relative;flex:0 0 auto}
  .nexus-app .brand-home .conversation-scroll{flex:1 1 0;min-height:0;overflow:visible;display:flex;flex-direction:column;justify-content:center;padding:clamp(8px,2vh,18px) 16px 8px}
  .nexus-app .brand-home .welcome-panel{padding:0 6px;margin:0 auto}

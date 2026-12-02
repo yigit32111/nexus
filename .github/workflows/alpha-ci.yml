@@ -9,7 +9,11 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    # The image matches the Playwright version in package-lock.json and includes
+    # Chromium, WebKit and their OS dependencies (no slow apt mirror downloads).
+    container:
+      image: mcr.microsoft.com/playwright:v1.56.1-noble
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -35,8 +39,8 @@ jobs:
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: test-placeholder
       - name: Runtime dependency audit
         run: npm audit --omit=dev --audit-level=moderate
-      - name: Install browser engines
-        run: npx playwright install --with-deps chromium webkit
+      - name: Verify bundled browser engines
+        run: node --input-type=module -e 'import { chromium, webkit } from "playwright"; for (const engine of [chromium, webkit]) { const browser = await engine.launch(); await browser.close(); }'
       - name: Live service smoke test (anonymous only)
         run: node tests/smoke.mjs
         env:
