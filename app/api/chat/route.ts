@@ -1,3 +1,4 @@
+import {FixedWindowRateGate} from "../../../lib/core/fixed-window-rate-gate";
 import {readSseData} from "../../../lib/core/sse-data";
 import {contextBudget} from "../../../lib/core/context-budget";
 import {prepareChatAttachments,MAX_ATTACHMENTS,MAX_TEXT_LENGTH,type Attachment} from "../../../lib/core/chat-attachments";
@@ -50,23 +51,8 @@ const MODEL_RE = /^[a-zA-Z0-9._/-]+(?::[a-zA-Z0-9._-]+)?$/;
 const VISION_ID_RE =
   /(?:vision|vl\b|-vl-|qwen3|gpt-4o|gpt-4\.1|claude-3|claude-sonnet-4|gemini|pixtral|llava)/i;
 
-const rateMap = new Map<string, { count: number; resetAt: number }>();
-function checkRateLimit(userId: string): boolean {
-  const now = Date.now();
-  if (rateMap.size > 500) {
-    for (const [k, v] of rateMap.entries()) {
-      if (now > v.resetAt) rateMap.delete(k);
-    }
-  }
-  const entry = rateMap.get(userId);
-  if (!entry || now > entry.resetAt) {
-    rateMap.set(userId, { count: 1, resetAt: now + 60_000 });
-    return true;
-  }
-  if (entry.count >= 35) return false;
-  entry.count += 1;
-  return true;
-}
+const rateGate = new FixedWindowRateGate();
+function checkRateLimit(userId:string){return rateGate.allow(userId);}
 
 function fail(message: string, status = 400) {
   return NextResponse.json({ error: message }, { status });
@@ -85,7 +71,6 @@ export async function POST(req: NextRequest) {
     } = await supabase.auth.getUser();
     if (authError || !user) return fail("Devam etmek için hesabına giriş yap.", 401);
 
-    const ownerChat=await hasOwnerChatAccess(user.id);
     if (!checkRateLimit(user.id)) {
       return fail("Çok fazla istek gönderildi. Lütfen bir dakika bekleyip tekrar dene.", 429);
     }
@@ -93,6 +78,7 @@ export async function POST(req: NextRequest) {
     const parsedBody=await readJsonLimited(req,25165824);
     if(!parsedBody.ok)return NextResponse.json({error:parsedBody.error},{status:parsedBody.status});
     const body=parsedBody.value;
+    const ownerChat=await hasOwnerChatAccess(user.id);
     if (!body || typeof body !== "object" || Array.isArray(body)) {
       return fail("İstek biçimi geçersiz.");
     }
