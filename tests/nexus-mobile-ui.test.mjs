@@ -14,7 +14,7 @@ test("mobile controls use the real existing application actions",()=>{
  for(const action of ["onHistory","onNew","onAccount"])assert.ok(nav.includes("onClick={"+action+"}"));
  assert.match(nav,/href="\/workspace"/);
  assert.match(nav,/disabled=\{busy\}/);
- assert.match(page,/onNew=\{\(\)=>\{setSearch\("");setMobileMenu\(false\);createChat\(\);\}\}/);
+ assert.ok(page.includes('onNew={()=>{setSearch("");setMobileMenu(false);createChat();}}'));
  assert.match(page,/setSettingsTab\("account"\);setShowSettings\(true\)/);
 });
 test("keyboard handling uses visual viewport only for mobile editing and does not intercept pinch zoom",()=>{
