@@ -1,0 +1,41 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {FixedWindowRateGate} from "../lib/core/fixed-window-rate-gate.ts";
+import {readRawBody} from "../lib/core/raw-request-body.ts";
+import {PrivateResponseCache} from "../lib/core/private-response-cache.ts";
+const request=(body,headers={})=>new Request("https://example.com/webhook",{method:"POST",body,headers,...(body instanceof ReadableStream?{duplex:"half"}:{})});
+test("local rate gate is bounded and cannot reset active quotas via other accounts",()=>{
+ const gate=new FixedWindowRateGate(2,100,2);
+ assert.equal(gate.allow("a",0),true);
+ assert.equal(gate.allow("a",1),true);
+ assert.equal(gate.allow("a",2),false);
+ assert.equal(gate.allow("b",2),true);
+ assert.equal(gate.allow("c",3),false);
+ assert.equal(gate.allow("a",4),false);
+ assert.equal(gate.allow("c",100),true);
+ assert.equal(gate.allow("b",101),true);
+});
+test("signed body preserves exact bytes and rejects bad lengths",async()=>{
+ const bytes=Uint8Array.from([0,1,255,128,195,169]);
+ const valid=await readRawBody(request(bytes,{"content-length":"6"}),6);
+ assert.deepEqual(valid,{ok:true,bytes});
+ assert.deepEqual(await readRawBody(request(bytes),5),{ok:false,status:413});
+ assert.deepEqual(await readRawBody(request(bytes,{"content-length":"7"}),6),{ok:false,status:413});
+ assert.deepEqual(await readRawBody(request(bytes,{"content-length":"3"}),6),{ok:false,status:400});
+ assert.deepEqual(await readRawBody(request(bytes,{"content-length":"invalid"}),6),{ok:false,status:400});
+});
+test("stalled signed body hits the read deadline",async()=>{
+ let cancelled=false;
+ const stream=new ReadableStream({start(controller){controller.enqueue(new Uint8Array([1]));},cancel(){cancelled=true;}});
+ assert.deepEqual(await readRawBody(request(stream),10,15),{ok:false,status:408});
+ assert.equal(cancelled,true);
+});
+test("LRU preserves a frequently read response, never extends its TTL",()=>{
+ const c=new PrivateResponseCache(100,2);
+ c.put("a","A",0);c.put("b","B",1);
+ assert.equal(c.get("a",10),"A");
+ c.put("c","C",11);
+ assert.equal(c.get("b",12),undefined);
+ assert.equal(c.get("a",99),"A");
+ assert.equal(c.get("a",100),undefined);
+});
