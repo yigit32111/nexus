@@ -2,6 +2,7 @@ import type {Metadata} from "next";
 import Link from "next/link";
 import {ArrowRight,ArrowUpRight,Brain,FileText,Globe,Layers,Mic,ShieldCheck,Sparkles,Code2,Check,Zap,BookOpen,HelpCircle,BarChart3} from "lucide-react";
 import {NexusLogo,NexusWordmark} from "../../components/NexusBrand";
+import {FloorplanPreview} from "../../components/FloorplanPreview";
 import s from "./landing.module.css";
 export const metadata:Metadata={title:"NEXUS AI — Tek Platform. Sonsuz Olasılık.",description:"Türkçe yapay zekâ sohbeti, kaynaklı araştırma ve kişisel çalışma alanı.",alternates:{canonical:"https://nexus-ifn5.onrender.com/welcome"},openGraph:{title:"NEXUS AI — Tek Platform. Sonsuz Olasılık.",description:"Türkçe yapay zekâ sohbeti, kaynaklı araştırma ve kişisel çalışma alanı.",url:"https://nexus-ifn5.onrender.com/welcome",siteName:"NEXUS AI",locale:"tr_TR",type:"website"}};
 const features=[
@@ -29,6 +30,7 @@ export default function Welcome(){
   <div className={s.contentGrid} id="ozellikler"><section className={s.features}><div className={s.sectionHead}><h2>NEXUS ile neler yapabilirsin?</h2><Link href="/login">Çalışmaya başla <ArrowRight size={16}/></Link></div>
    <div className={s.featureGrid}>{features.map(({icon:Icon,title,text,href})=><Link className={s.feature} href={href} key={title}><span className={s.featureIcon}><Icon size={24}/></span><span><b>{title}</b><small>{text}</small></span><ArrowRight className={s.featureArrow} size={19}/></Link>)}</div>
   </section><aside className={s.help}><NexusLogo size={72} decorative/><h2>NEXUS Yardım Merkezi</h2><p>Rehberler ve insan destekli yardım talepleriyle NEXUS'tan en iyi şekilde yararlan.</p><nav aria-label="Destek"><Link href="/help#faq"><BookOpen size={19}/> Sık sorulan sorular <ArrowRight size={16}/></Link><Link href="/help#support-tickets"><HelpCircle size={19}/> Destek talepleri <ArrowRight size={16}/></Link></nav><Link href="/help" className={s.helpCta}>Yardım merkezine git <ArrowUpRight size={17}/></Link></aside></div>
+  <FloorplanPreview/>
   <section className={s.bottom}><span><Sparkles size={24}/> Çoklu model seçenekleri</span><span><FileText size={24}/> Belge çalışma araçları</span><span><Globe size={24}/> Türkçe deneyim</span><span><ShieldCheck size={24}/> Hesap tercihleri</span></section>
   <footer className={s.footer}><Link href="/welcome" className={s.brand}><NexusWordmark size={28}/></Link><span>© 2026 NEXUS AI</span><Link href="/plans">Üyelik planları</Link><Link href="/help">Yardım merkezi</Link></footer>
  </main>
