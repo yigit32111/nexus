@@ -52,7 +52,7 @@ export default async function AdminPage(){
           <div className="n51-card"><h3>Günlük kota</h3><strong>{requests} / {quota}</strong><span>{incomplete?"Kısmi istek toplamı":"Bugünkü istek"}</span><div className="n51-progress" aria-hidden="true"><div style={{width:pct+"%"}}/></div>
             <small>{incomplete?"Satır limiti: toplam eksik.":requests>=quota?"Genel istek kotası doldu.":"Genel istek kotası kullanılabilir."}</small>
             <p>Rezerve bütçe: {usd(sum("reserved_microusd"))} / {usd(Number(cfg.global_budget_microusd))}</p>
-            <small>Rezervasyonlar tahmindir. {rows.count??data.length} kota kullanan kullanıcı · {logs.count??"—"} kullanım kaydı.</small><small>Görsel üretimi kapalı · geçmiş günlük denemeler: {sum("images")}</small>
+            <small>Rezervasyonlar tahmindir. {rows.count??data.length} kota kullanan kullanıcı · {logs.count??"—"} kullanım kaydı.</small><small>Günlük görsel istekleri: {sum("images")}</small>
           </div>
           <div className="n51-card"><h3>Kullanıcı limitleri</h3><strong>{cfg.user_requests} istek</strong><span>Tahmini bütçe: {usd(Number(cfg.user_budget_microusd))}</span><small>Limitler yetkili Supabase yönetiminden düzenlenir.</small></div>
         </div>
@@ -60,6 +60,7 @@ export default async function AdminPage(){
       </section>
       <section className="n51-section"><div className="n51-card"><h2>Destek yönetimi</h2><p>Yardım merkezinden gelen talepleri ayrı destek panelinde incele ve yanıtla.</p><Link href="/admin/support">Destek taleplerini aç →</Link></div></section>
       {isCoreOwnerId(admin.id)&&<OpenAIReadiness/>}
+      {isCoreOwnerId(admin.id)&&<section className="n51-section"><div className="n51-card"><h2>Görsel Stüdyosu</h2><p>OpenAI görsel üretimi ayrı kota ve bütçeye tabidir.</p><Link href="/studio/images">Görsel Stüdyosunu aç →</Link></div></section>}
       {isCoreOwnerId(admin.id)&&<OpenAISpecialTools enabled={process.env.NEXUS_OPENAI_SPECIAL_ENABLED==="true"&&Boolean(process.env.OPENAI_API_KEY?.trim())}/>}
       {isCoreOwnerId(admin.id)&&<><CommercialReadiness/><GiftProAdmin enabled={giftEnabled()}/></>}
     </div>
