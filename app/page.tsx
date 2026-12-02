@@ -114,6 +114,7 @@ export default function Home() {
   const [provider, setProvider] = useState("AI SAĞLAYICISI");
   const [configured, setConfigured] = useState(false);
   const [adminAccountId, setAdminAccountId] = useState("");
+  const [imageStudioAccountId,setImageStudioAccountId]=useState("");
   const [planStatus, setPlanStatus] = useState<{accountId:string;plan:"free"|"pro";hasExtraCredits:boolean}|null>(null);
   const [projects, setProjects] = useState<{id:string;name:string}[]>([]);
   const [projectFilter, setProjectFilter] = useState("");
@@ -299,6 +300,7 @@ export default function Home() {
         setProvider(String(s.provider || "AI"));
         setConfigured(Boolean(s.configured));
         setAdminAccountId(s.isAdmin === true ? String(s.accountId || "") : "");
+        setImageStudioAccountId(s.imageStudioEnabled===true&&s.accountId===id?id:"");
         setPlanStatus(typeof s.accountId === "string" && (s.plan === "pro" || s.plan === "free")
           ? {accountId: s.accountId, plan: s.plan, hasExtraCredits:s.wallet?.pro===true && Number(s.wallet?.extra)>0} : null);
         if (!hydrated.model && s.model) setPrefs((p) => ({ ...p, model: String(s.model) }));
@@ -1132,7 +1134,7 @@ export default function Home() {
             modelLabel={effectiveModelId}
             extraCredit={canUseExtra ? {checked:extraAccount===userId,onChange:(checked:boolean)=>setExtraAccount(checked?userId:"")} : undefined}
           />
-          {brandHome&&!canvasDoc&&<NexusHomeActions onPrompt={starter} onFile={()=>fileRef.current?.click()}/>}
+          {brandHome&&!canvasDoc&&<NexusHomeActions imageEnabled={Boolean(userId&&imageStudioAccountId===userId)} onPrompt={starter} onFile={()=>fileRef.current?.click()}/>}
           <NexusMobileNav historyOpen={mobileMenu} busy={busy} onHistory={()=>setMobileMenu(v=>!v)} onNew={()=>{setSearch("");setMobileMenu(false);createChat();}} onAccount={()=>{setMobileMenu(false);setSettingsTab("account");setShowSettings(true);}}/>
         </section>
         {brandHome&&!canvasDoc&&<NexusHomeRail isAdmin={verifiedAdmin} onSettings={()=>{setSettingsTab("general");setShowSettings(true);}}/>}
