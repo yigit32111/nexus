@@ -1,3 +1,4 @@
+import {parseChatHistory} from "../../../lib/chat/request-history";
 import {FixedWindowRateGate} from "../../../lib/core/fixed-window-rate-gate";
 import {readSseData} from "../../../lib/core/sse-data";
 import {contextBudget} from "../../../lib/core/context-budget";
@@ -82,26 +83,11 @@ export async function POST(req: NextRequest) {
       return fail("İstek biçimi geçersiz.");
     }
 
-    if (!Array.isArray(body.messages) || body.messages.length === 0 || body.messages.length > 50) {
-      return fail("Mesaj geçmişi geçersiz. En fazla 50 mesaj gönderilebilir.");
-    }
-
-    let messages: SafeMessage[];
-    try {
-      messages = body.messages.slice(-32).map((m: any) => {
-        if (!m || !["user", "assistant"].includes(m.role) || typeof m.content !== "string") {
-          throw new Error("Mesaj geçmişinde geçersiz bir kayıt var.");
-        }
-        return { role: m.role, content: m.content.slice(0, 24000) };
-      });
-    } catch (e: any) {
-      return fail(e?.message || "Mesaj geçmişi okunamadı.", 400);
-    }
-
-    const lastUser = [...messages].reverse().findIndex((m) => m.role === "user");
-    if (lastUser < 0) return fail("En az bir kullanıcı mesajı gerekli.");
-    let lastUserIndex = messages.length - 1 - lastUser;
-    const latestUserQuery = String(messages[lastUserIndex].content || "");
+    const history=parseChatHistory(body.messages);
+    if(!history.ok)return fail(history.error,history.status);
+    let messages:SafeMessage[]=history.messages;
+    let lastUserIndex=history.lastUserIndex;
+    const latestUserQuery=history.latestUserQuery;
 
     const attachments: Attachment[] = Array.isArray(body.attachments) ? body.attachments : [];
     if (attachments.length > MAX_ATTACHMENTS) {
