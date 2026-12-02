@@ -207,7 +207,7 @@ export async function POST(req: NextRequest) {
     // Separate paid memory opt-in. No document, project, Gem, web or live-voice context is transmitted.
     if(!greeting&&!projectId&&!gemId&&!preferences.gemInstruction&&!attachments.length&&!research&&!isLiveVoice&&body.comparison!==true&&preferences.memoryMode==="hybrid"&&preferences.openaiMemory===true&&isCoreOwnerId(user.id)&&process.env.NEXUS_MEMORY_ENABLED==="true"&&process.env.NEXUS_OPENAI_SPECIAL_ENABLED==="true"&&process.env.OPENAI_API_KEY?.trim()&&typeof body.memory==="string"&&body.memory.trim()&&latestUserQuery.length<=400&&!req.signal.aborted){
       try{
-        const {data,error}=await supabase.from("nexus_user_settings").select("prefs").eq("user_id",user.id).maybeSingle().abortSignal(AbortSignal.any([req.signal,AbortSignal.timeout(3000)]));
+        const {data,error}=await supabase.from("nexus_user_settings").select("prefs").eq("user_id",user.id).abortSignal(AbortSignal.any([req.signal,AbortSignal.timeout(3000)])).maybeSingle();
         if(!error&&data?.prefs?.memoryMode==="hybrid"&&data.prefs.openaiMemory===true){
           memory=await semanticMemory({saved:data.prefs.memoryItems,current:body.memory,query:latestUserQuery,key:process.env.OPENAI_API_KEY.trim(),signal:AbortSignal.any([req.signal,AbortSignal.timeout(6000)]),reserve:cost=>reserveRequest(user.id,"chat",cost)});
         }
