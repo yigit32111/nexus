@@ -5,11 +5,13 @@ export class PrivateResponseCache{
  private entries=new Map<string,Entry>();
  private ttl:number;
  private capacity:number;
- constructor(ttl=120000,capacity=100){this.ttl=ttl;this.capacity=Math.max(1,capacity);}
+ constructor(ttl=120000,capacity=100){this.ttl=ttl;this.capacity=Math.max(1,Math.min(1000,Math.floor(capacity)||1));}
  key(account:string,payload:string){return createHash("sha256").update(JSON.stringify([account,payload])).digest("hex");}
  get(key:string,now=Date.now()){
   const entry=this.entries.get(key);
   if(!entry||entry.expires<=now){this.entries.delete(key);return undefined;}
+  // Promote recently used entries without extending their absolute expiration.
+  this.entries.delete(key);this.entries.set(key,entry);
   return entry.reply;
  }
  put(key:string,reply:string,now=Date.now()){
