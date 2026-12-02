@@ -675,6 +675,7 @@ export default function Home() {
             tone: prefs.tone,
             temperature: prefs.temperature,
             memoryMode: prefs.memoryMode,
+            openaiMemory: prefs.openaiMemory===true,
             historyRecall: prefs.historyRecall === true,
             smartContext: prefs.smartContext !== false,
             semanticEmbeddings: prefs.semanticEmbeddings===true,
