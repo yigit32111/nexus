@@ -86,7 +86,7 @@ export default function Workspace(){
  <header className="nx-workspace-header nx-no-print">
   <Link href="/" className="nx-workspace-back"><ArrowLeft size={18}/> Sohbetlere dön</Link>
   <NexusWordmark size={34}/>
-  <span className="nx-workspace-version">WORKSPACE · 6.5</span>
+  <span className="nx-workspace-version">NEXUS Workspace 6.5</span>
  </header>
  <div className="nx-workspace-intro nx-no-print"><div><span>NEXUS AI · ÇALIŞMA ALANI</span><h1>Fikirlerini hayata geçir.</h1><p>Projelerden araştırmaya, koddan belgelere tüm çalışma araçların tek bir yerde.</p></div><span className="nx-workspace-count">{workspaceTools.length} araç</span></div>
  <div className="nx-workspace-layout"><aside className="nx-workspace-sidebar nx-no-print"><h2>Çalışma araçları</h2>
