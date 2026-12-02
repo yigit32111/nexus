@@ -13,10 +13,10 @@ export function configured() {
     Boolean(process.env.LEMON_API_KEY && process.env.LEMON_STORE_ID && process.env.LEMON_WEBHOOK_SECRET) &&
     variants.every(v => /^\d+$/.test(v)) && new Set(variants).size === variants.length;
 }
-export function signature(input: string) {
+export function signature(input: string | Uint8Array) {
   return createHmac("sha256", process.env.LEMON_WEBHOOK_SECRET!).update(input).digest("hex");
 }
-export function matches(input: string, supplied: unknown) {
+export function matches(input: string | Uint8Array, supplied: unknown) {
   return typeof supplied === "string" && /^[\da-f]{64}$/.test(supplied) &&
     timingSafeEqual(Buffer.from(signature(input),"hex"), Buffer.from(supplied,"hex"));
 }
