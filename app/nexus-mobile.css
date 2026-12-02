@@ -4,7 +4,7 @@
  .nexus-app{height:var(--nexus-mobile-height,100dvh);max-height:var(--nexus-mobile-height,100dvh);min-height:0;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,Manrope,Arial,sans-serif}
  .nexus-app .workspace-split,.nexus-app .main-area{min-height:0;width:100%;min-width:0}
  .nexus-app .main-area,.nexus-app .main-area.brand-home{display:flex;flex-direction:column;overflow:hidden}
- .nexus-app .topbar{flex:0 0 auto;min-height:calc(56px + env(safe-area-inset-top));height:auto;padding:env(safe-area-inset-top) 10px 0;gap:6px;background:var(--panel);border-bottom:1px solid var(--line-soft)}
+ .nexus-app .topbar{flex:0 0 auto;min-height:calc(56px + env(safe-area-inset-top));height:auto;padding:env(safe-area-inset-top) 10px 0;gap:6px;background:var(--panel);backdrop-filter:none;border-bottom:1px solid var(--line-soft)}
  .nexus-app .topbar .icon-button{width:40px;min-width:40px;height:44px;min-height:44px;border-radius:12px;flex-shrink:0}
  .nexus-app .topbar .topbar-right{gap:2px;min-width:0}
  .nexus-app .topbar-context{flex:1;min-width:0}
@@ -55,9 +55,9 @@
  .nexus-mobile-nav :is(button,a):active,.nexus-mobile-nav button[aria-expanded=true]{color:var(--accent);background:var(--panel-3)}
  .nexus-mobile-nav .mobile-new{color:var(--accent)}
  .mobile-new-icon{width:32px;height:30px;display:grid;place-items:center;border-radius:10px;background:#ffd500;color:#080808}
- .nexus-app .sidebar,.nexus-app.sidebar-hidden .sidebar{width:min(330px,90vw);min-width:0;height:100%;max-height:var(--nexus-mobile-height,100dvh);padding:max(16px,env(safe-area-inset-top)) 13px max(14px,env(safe-area-inset-bottom));overflow-y:auto;overflow-x:hidden;border-right:1px solid var(--line);visibility:hidden;z-index:40}
+ .nexus-app .sidebar,.nexus-app.sidebar-hidden .sidebar{width:min(330px,90vw);min-width:0;height:100%;max-height:var(--nexus-mobile-height,100dvh);padding:max(16px,env(safe-area-inset-top)) 13px max(14px,env(safe-area-inset-bottom));overflow-y:auto;overflow-x:hidden;border-right:1px solid var(--line);visibility:hidden;z-index:29}
  .nexus-app .sidebar.mobile-open,.nexus-app.sidebar-hidden .sidebar.mobile-open{visibility:visible;transform:translateX(0);width:min(330px,90vw);padding:max(16px,env(safe-area-inset-top)) 13px max(14px,env(safe-area-inset-bottom));overflow-y:auto}
- .nexus-app .mobile-scrim{z-index:39;background:#000a;backdrop-filter:blur(3px)}
+ .nexus-app .mobile-scrim{z-index:28;background:#000a;backdrop-filter:blur(3px)}
  .nexus-app .sidebar .sidebar-workspace{min-height:44px}
  .nexus-app .sidebar-search input{font-size:16px}
  .nexus-app .sidebar .gem-list,.nexus-app .sidebar .chat-list{flex:0 0 auto;max-height:none;overflow:visible}
@@ -68,7 +68,7 @@
  .nexus-app.mobile-keyboard .nexus-mobile-nav,.nexus-app.mobile-keyboard .nexus-home-actions{display:none}
  .nexus-app.mobile-keyboard .brand-home .conversation-scroll{justify-content:flex-start}
  .nexus-app.mobile-keyboard .composer-zone{padding-bottom:4px}
- .nexus-app .canvas-panel{min-width:0;max-width:100%;width:100%;z-index:50}
+ .nexus-app .canvas-panel{min-width:0;max-width:100%;width:100%;z-index:35}
 }
 @media(max-width:600px){
  .nexus-app .topbar-context{display:none}
