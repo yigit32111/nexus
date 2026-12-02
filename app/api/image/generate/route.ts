@@ -1,13 +1,12 @@
 import {getCoreAdmin,isCoreOwnerId} from "../../../../lib/core/permissions";
 import {readJsonLimited} from "../../../../lib/core/request-guard";
 import {reserveRequest} from "../../../../lib/core/budget";
-import {FixedWindowRateGate} from "../../../../lib/core/fixed-window-rate-gate";
-import {WorkGate,WorkCapacityError} from "../../../../lib/core/work-gate";
+import {imageGates} from "../../../../lib/providers/image-gates";
+import {WorkCapacityError} from "../../../../lib/core/work-gate";
 import {generateOpenAIImage,parseImageRequest,IMAGE_RESERVATION} from "../../../../lib/providers/openai-image";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
-const rate=new FixedWindowRateGate(2,60000,100);
-const work=new WorkGate(1);
+const {rate,work}=imageGates;
 const headers={"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"};
 const reply=(error:string,status:number)=>Response.json({error},{status,headers});
 export async function POST(req:Request){
