@@ -28,7 +28,14 @@ try {
     } });
   });
 
-  await page.goto(base + "/workspace");
+  await page.goto(base + "/workspace#code");
+  await page.getByRole("button",{name:"Code Lab",exact:true}).waitFor();
+  await page.getByLabel("Sayısal kod").waitFor();
+  assert.equal(await page.getByRole("button",{name:"Code Lab",exact:true}).getAttribute("aria-pressed"),"true");
+  for(const width of [320,390,1280]){
+    await page.setViewportSize({width,height:740});
+    assert.ok(await page.locator(".nx-workspace").evaluate(el=>el.scrollWidth<=el.clientWidth+2));
+  }
   await page.getByRole("button", { name: "Multi-AI" }).click();
   await page.getByLabel("Karşılaştırma sorusu").fill("Örnek konu");
   await page.getByRole("button", { name: "İlk modeli çalıştır" }).click();
@@ -118,7 +125,7 @@ try {
   await page.getByRole("button", {name:"Kaynakları ara"}).click();
   await page.getByRole("link", {name:"Örnek kaynak"}).waitFor();
   await page.getByRole("button", {name:"Workspace’te aç"}).click();
-  await page.waitForURL(base + "/workspace");
+  await page.waitForURL(base + "/workspace#files");
   const researchDocument = page.getByLabel("Dosya içeriği");
   await researchDocument.waitFor();
   const documentText = await researchDocument.inputValue();
@@ -168,6 +175,19 @@ try {
   await page.getByRole("button",{name:"Analiz et",exact:true}).click();
   assert.match(await page.locator(".composer-box textarea").inputValue(),/analiz et/);
   await page.locator(".composer-box textarea").fill("");
+  const toolPicker=page.getByRole("dialog",{name:"Çalışma araçları"});
+  await page.getByRole("button",{name:"Daha fazla",exact:true}).click();
+  await toolPicker.waitFor({state:"visible"});
+  assert.equal(await toolPicker.getByRole("link").count(),8);
+  for(const id of ["projects","research","chart","code","files","compare","agent","workflow"]){
+    assert.equal(await toolPicker.locator('a[href="/workspace#'+id+'"]').count(),1);
+  }
+  await page.keyboard.press("Escape");
+  await toolPicker.waitFor({state:"hidden"});
+  await page.locator(".sidebar").getByRole("button",{name:"Araçlar ve oluştur",exact:true}).click();
+  await toolPicker.waitFor({state:"visible"});
+  await toolPicker.getByRole("button",{name:"Araç menüsünü kapat"}).click();
+  await toolPicker.waitFor({state:"hidden"});
   assert.equal(await page.locator(".nexus-rail a[href=\x27/help\x27]").count(),1);
   for(const [width,height] of [[1366,620],[1280,740],[1536,864]]){
     await page.setViewportSize({width,height});

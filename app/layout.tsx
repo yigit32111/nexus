@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import "./nexus-brand.css";
 import "./nexus-mobile.css";
+import "./nexus-tool-menu.css";
 
 export const metadata: Metadata = {
   title: "NEXUS AI 6.5",
