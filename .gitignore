@@ -12,3 +12,4 @@ pnpm-debug.log*
 .netlify/
 .DS_Store
 Thumbs.db
+/lib/floorplan/generated/
