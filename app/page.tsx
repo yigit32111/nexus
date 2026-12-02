@@ -46,6 +46,7 @@ import { SettingsModal } from "../components/SettingsModal";
 import { LiveVoiceModal } from "../components/LiveVoiceModal";
 import { NexusSplash } from "../components/NexusBrand";
 import {NexusHomeActions,NexusHomeRail} from "../components/NexusHomeActions";
+import {NexusMobileNav} from "../components/NexusMobileNav";
 
 const CHAT_KEY = "nexus_chats_v3";
 const CHAT_CLOUD_FIELDS = "id,user_id,title,messages,updated_at,pinned,archived,project_id";
@@ -1126,6 +1127,7 @@ export default function Home() {
             extraCredit={canUseExtra ? {checked:extraAccount===userId,onChange:(checked:boolean)=>setExtraAccount(checked?userId:"")} : undefined}
           />
           {brandHome&&!canvasDoc&&<NexusHomeActions onPrompt={starter} onFile={()=>fileRef.current?.click()} onMore={()=>router.push("/workspace")}/>}
+          <NexusMobileNav historyOpen={mobileMenu} busy={busy} onHistory={()=>setMobileMenu(v=>!v)} onNew={()=>{setSearch("");createChat();}} onAccount={()=>{setMobileMenu(false);setSettingsTab("account");setShowSettings(true);}}/>
         </section>
         {brandHome&&!canvasDoc&&<NexusHomeRail isAdmin={verifiedAdmin} onSettings={()=>{setSettingsTab("general");setShowSettings(true);}}/>}
 
