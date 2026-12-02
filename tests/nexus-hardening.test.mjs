@@ -47,3 +47,13 @@ test("migration audit flags duplicate versions and untracked legacy names",()=>{
  assert.equal(result.errors.length,2);
  assert.deepEqual(auditMigrationNames(["20261202000000_first.sql"]),{warnings:[],errors:[]});
 });
+
+import {inspectCoreEnv} from "../scripts/check-env.mjs";
+test("environment preflight detects missing values and privileged public credentials",()=>{
+ assert.equal(inspectCoreEnv({}).length,2);
+ const env={NEXT_PUBLIC_SUPABASE_URL:"https://example.supabase.co",NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:"example"};
+ assert.deepEqual(inspectCoreEnv(env),[]);
+ assert.ok(inspectCoreEnv({...env,NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:"sb_secret_placeholder"}).length>0);
+ assert.ok(inspectCoreEnv({...env,NEXT_PUBLIC_SUPABASE_URL:"http://example.com"}).length>0);
+ assert.ok(inspectCoreEnv({...env,NEXT_PUBLIC_TEST_SECRET:"placeholder"}).length>0);
+});
