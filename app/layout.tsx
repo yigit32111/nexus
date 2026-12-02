@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   applicationName: "NEXUS AI 6.5",
   appleWebApp: { capable: true, title: "NEXUS 6.5", statusBarStyle: "black-translucent" },
   manifest: "/manifest.webmanifest",
-  icons: { icon: "/icon.svg" },
+  icons: { icon: [{url:"/icon.svg",type:"image/svg+xml"},{url:"/nexus-app-192-v2.png",sizes:"192x192",type:"image/png"}], apple:[{url:"/nexus-apple-180-v2.png",sizes:"180x180",type:"image/png"}] },
 };
 
 export const viewport: Viewport = {
