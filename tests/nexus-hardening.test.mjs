@@ -39,3 +39,11 @@ test("LRU preserves a frequently read response, never extends its TTL",()=>{
  assert.equal(c.get("a",99),"A");
  assert.equal(c.get("a",100),undefined);
 });
+
+import {auditMigrationNames,legacyMigration} from "../scripts/audit-migrations.mjs";
+test("migration audit flags duplicate versions and untracked legacy names",()=>{
+ const result=auditMigrationNames([legacyMigration,"20261202000000_first.sql","20261202000000_second.sql","bad.sql"]);
+ assert.equal(result.warnings.length,1);
+ assert.equal(result.errors.length,2);
+ assert.deepEqual(auditMigrationNames(["20261202000000_first.sql"]),{warnings:[],errors:[]});
+});
