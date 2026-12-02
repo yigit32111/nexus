@@ -20,16 +20,24 @@ export function NexusHomeActions({onPrompt,onFile,onMore}:{onPrompt:(text:string
 }
 export function NexusHomeRail({isAdmin,onSettings}:{isAdmin:boolean;onSettings:()=>void}){
  return <aside className="nexus-rail" aria-label="Hızlı erişim">
-  <section className="nexus-rail-card"><div className="nexus-rail-head"><ShieldCheck size={27}/><div><h2>{isAdmin?"Yönetici":"Çalışma alanım"}</h2><p>{isAdmin?"NEXUS yönetim araçları":"Hesabını ve araçlarını yönet"}</p></div></div><nav>
-  {isAdmin&&<Link href="/admin"><ShieldCheck size={18}/><span>Admin Center</span><ChevronRight size={15}/></Link>}
-  <Link href="/plans"><Wallet size={18}/><span>Planlar ve üyelik</span><ChevronRight size={15}/></Link>
-  <button type="button" onClick={onSettings}><Settings size={18}/><span>Hesap ayarları</span><ChevronRight size={15}/></button>
-  <Link href="/workspace"><Layers size={18}/><span>Çalışma araçları</span><ChevronRight size={15}/></Link>
-  <Link href="/dashboard"><BarChart3 size={18}/><span>Kullanım ve raporlar</span><ChevronRight size={15}/></Link>
-  </nav></section>
-  <section className="nexus-rail-card"><div className="nexus-rail-head"><HelpCircle size={27}/><div><h2>Yardım ve destek</h2><p>NEXUS'tan en iyi şekilde yararlan</p></div></div>
-   <div className="nexus-rail-copy"><NexusLogo size={56} decorative/><div><strong>NEXUS Yardım Merkezi</strong><p>Rehberler ve insan destekli yardım talepleri.</p></div></div>
-   <Link href="/help" className="nexus-rail-link"><MessageSquare size={16}/> Yardım merkezini görüntüle <ArrowRight size={15}/></Link>
+  <section className="nexus-rail-card nexus-rail-management">
+   <div className="nexus-rail-head"><span className="nexus-rail-icon"><ShieldCheck size={24}/></span><div><h2>{isAdmin?"Yönetici":"Çalışma alanım"}</h2><p>{isAdmin?"NEXUS yönetim araçları":"Hesabını ve araçlarını yönet"}</p></div></div>
+   <nav aria-label="Yönetim ve hesap">
+    {isAdmin&&<Link href="/admin"><span className="nexus-rail-item-icon"><ShieldCheck size={18}/></span><span>Admin Center</span><ChevronRight size={16}/></Link>}
+    <Link href="/plans"><span className="nexus-rail-item-icon"><Wallet size={18}/></span><span>Planlar ve üyelik</span><ChevronRight size={16}/></Link>
+    <button type="button" onClick={onSettings}><span className="nexus-rail-item-icon"><Settings size={18}/></span><span>Hesap ayarları</span><ChevronRight size={16}/></button>
+    <Link href="/workspace"><span className="nexus-rail-item-icon"><Layers size={18}/></span><span>Çalışma araçları</span><ChevronRight size={16}/></Link>
+    <Link href="/dashboard"><span className="nexus-rail-item-icon"><BarChart3 size={18}/></span><span>Kullanım ve raporlar</span><ChevronRight size={16}/></Link>
+   </nav>
+  </section>
+  <section className="nexus-rail-card nexus-rail-support">
+   <div className="nexus-rail-head"><span className="nexus-rail-icon"><HelpCircle size={24}/></span><div><h2>Yardım ve destek</h2><p>NEXUS her adımda yanında</p></div></div>
+   <div className="nexus-rail-copy"><NexusLogo size={52} decorative/><div><strong>NEXUS Yardım Merkezi</strong><p>Rehberler ve insan destekli yardım.</p></div></div>
+   <Link href="/help" className="nexus-rail-link"><MessageSquare size={17}/> <span>Yardım merkezine git</span><ArrowRight size={16}/></Link>
+   <nav className="nexus-rail-support-links" aria-label="Destek kısayolları">
+    <Link href="/help#support-tickets"><span className="nexus-rail-item-icon"><MessageSquare size={17}/></span><span>Destek talepleri</span><ChevronRight size={15}/></Link>
+    <Link href="/help#faq"><span className="nexus-rail-item-icon"><BookOpen size={17}/></span><span>Sık sorulan sorular</span><ChevronRight size={15}/></Link>
+   </nav>
   </section>
  </aside>
 }
