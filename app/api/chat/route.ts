@@ -1,3 +1,5 @@
+import {createChatTimings} from "../../../lib/chat/timings";
+import {parseChatHistory} from "../../../lib/chat/request-history";
 import {FixedWindowRateGate} from "../../../lib/core/fixed-window-rate-gate";
 import {readSseData} from "../../../lib/core/sse-data";
 import {contextBudget} from "../../../lib/core/context-budget";
@@ -31,7 +33,7 @@ import {isolateGreeting,GREETING_INSTRUCTION} from "../../../lib/core/greeting-c
 import {automaticIntelligence,shouldCompressEvidence} from "../../../lib/core/automatic-intelligence";
 import {requestModelDecision,applyModelDecision,plannerInstruction,parseModelDecision,type PlannerFailure} from "../../../lib/core/model-intelligence";
 import {compressEvidence,followupQuery,mergeEvidence,searchEvidenceCache} from "../../../lib/core/research-intelligence";
-import { responseMetrics, unexpectedFreeCost, type StageMs, type StageKey } from "../../../lib/core/response-metrics";
+import { responseMetrics, unexpectedFreeCost } from "../../../lib/core/response-metrics";
 import { estimateTokens } from "../../../lib/nexus-utils";
 import { canRetryFreeModel, thinkingProfile, retryAfterSeconds, completionTokenLimit, providerRateScope, completionNotice } from "../../../lib/core/chat-profiles";
 import { routeModel, getFreeCatalog, noteFreeRateLimit, noteUnexpectedFreeCost } from "../../../lib/core/model-router";
@@ -60,48 +62,31 @@ function fail(message: string, status = 400) {
 
 export async function POST(req: NextRequest) {
   const requestStarted=Date.now();
-  const stageMs:StageMs={};
-  const addStage=(stage:StageKey,ms:number)=>{stageMs[stage]=(stageMs[stage]??0)+Math.max(0,ms);};
-  async function timed<T>(stage:StageKey,work:()=>Promise<T>){const start=Date.now();try{return await work();}finally{addStage(stage,Date.now()-start);}}
+  const {stageMs,addStage,timed}=createChatTimings();
   try {
     const supabase = await createClient();
     const {
       data: { user },
       error: authError,
-    } = await supabase.auth.getUser();
+    } = await timed("auth",()=>supabase.auth.getUser());
     if (authError || !user) return fail("Devam etmek için hesabına giriş yap.", 401);
 
     if (!checkRateLimit(user.id)) {
       return fail("Çok fazla istek gönderildi. Lütfen bir dakika bekleyip tekrar dene.", 429);
     }
 
-    const parsedBody=await readJsonLimited(req,25165824);
+    const parsedBody=await timed("requestBody",()=>readJsonLimited(req,25165824));
     if(!parsedBody.ok)return NextResponse.json({error:parsedBody.error},{status:parsedBody.status});
     const body=parsedBody.value;
     if (!body || typeof body !== "object" || Array.isArray(body)) {
       return fail("İstek biçimi geçersiz.");
     }
 
-    if (!Array.isArray(body.messages) || body.messages.length === 0 || body.messages.length > 50) {
-      return fail("Mesaj geçmişi geçersiz. En fazla 50 mesaj gönderilebilir.");
-    }
-
-    let messages: SafeMessage[];
-    try {
-      messages = body.messages.slice(-32).map((m: any) => {
-        if (!m || !["user", "assistant"].includes(m.role) || typeof m.content !== "string") {
-          throw new Error("Mesaj geçmişinde geçersiz bir kayıt var.");
-        }
-        return { role: m.role, content: m.content.slice(0, 24000) };
-      });
-    } catch (e: any) {
-      return fail(e?.message || "Mesaj geçmişi okunamadı.", 400);
-    }
-
-    const lastUser = [...messages].reverse().findIndex((m) => m.role === "user");
-    if (lastUser < 0) return fail("En az bir kullanıcı mesajı gerekli.");
-    let lastUserIndex = messages.length - 1 - lastUser;
-    const latestUserQuery = String(messages[lastUserIndex].content || "");
+    const history=parseChatHistory(body.messages);
+    if(!history.ok)return fail(history.error,history.status);
+    let messages:SafeMessage[]=history.messages;
+    let lastUserIndex=history.lastUserIndex;
+    const latestUserQuery=history.latestUserQuery;
 
     const attachments: Attachment[] = Array.isArray(body.attachments) ? body.attachments : [];
     if (attachments.length > MAX_ATTACHMENTS) {
@@ -122,7 +107,7 @@ export async function POST(req: NextRequest) {
     let intelligence=greeting?{...fallback,thinking:"fast" as const}:fallback;
     const key = process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY;
     if (!key) return fail("Yapay zekâ sağlayıcısı sunucuda yapılandırılmamış.", 503);
-    const ownerChat=await hasOwnerChatAccess(user.id);
+    const ownerChat=await timed("ownerAccess",()=>hasOwnerChatAccess(user.id));
     let plannerMode:"model"|"fallback"|"skipped"|"cached"="skipped",plannerMs=0,plannerModel:string|undefined,plannerFailure:PlannerFailure|undefined;
     const definition=definitionIntent(latestUserQuery);
     const plannerCacheKey=definition&&fallback.exactCache&&!refinement&&!scope.attachments&&!scope.comparison&&!scope.live&&preferences.memoryMode==="off"&&!preferences.systemPrompt&&!preferences.gemId&&!preferences.gemInstruction&&!body.projectId&&!preferences.webSearch&&!preferences.skipResponseCache&&messages.filter(m=>m.role==="user").length===1&&lastUserIndex===messages.length-1?privatePlannerCache.key(user.id,JSON.stringify([definition,preferences.thinkingMode,preferences.webAccess])):undefined;
@@ -163,7 +148,7 @@ export async function POST(req: NextRequest) {
     let freeSearchReserved = false;
 
     const contextStarted=Date.now();
-    const preparedAttachments=await prepareChatAttachments(attachments,extractPdfText);
+    const preparedAttachments=await timed("attachments",()=>prepareChatAttachments(attachments,extractPdfText));
     if(!preparedAttachments.ok)return fail(preparedAttachments.error,preparedAttachments.status);
     const {imageParts,extractedTexts,pdfs}=preparedAttachments;
 
