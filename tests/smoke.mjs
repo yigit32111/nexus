@@ -61,3 +61,15 @@ if(new URL(base).hostname!=="nexus-ifn5.onrender.com"){
  assert.equal((await fetch(base+"/.well-known/oauth-authorization-server",{redirect:"manual"})).status,404);
  console.log("OK developer access disabled without OAuth and owner session");
 }
+
+// Candidate native icons must resolve anonymously, never redirect to sign-in.
+if(!live){
+ for(const [path,size] of [["/nexus-app-192-v2.png",192],["/nexus-app-512-v2.png",512],["/nexus-apple-180-v2.png",180]]){
+  const r=await fetch(base+path,{redirect:"manual"});
+  assert.equal(r.status,200,path);
+  assert.match(r.headers.get("content-type")||"",/^image\/png/);
+  const png=Buffer.from(await r.arrayBuffer());
+  assert.equal(png.readUInt32BE(16),size);assert.equal(png.readUInt32BE(20),size);
+ }
+ console.log("OK anonymous desktop and Apple install icons");
+}
