@@ -78,7 +78,6 @@ export async function POST(req: NextRequest) {
     const parsedBody=await readJsonLimited(req,25165824);
     if(!parsedBody.ok)return NextResponse.json({error:parsedBody.error},{status:parsedBody.status});
     const body=parsedBody.value;
-    const ownerChat=await hasOwnerChatAccess(user.id);
     if (!body || typeof body !== "object" || Array.isArray(body)) {
       return fail("İstek biçimi geçersiz.");
     }
@@ -123,6 +122,7 @@ export async function POST(req: NextRequest) {
     let intelligence=greeting?{...fallback,thinking:"fast" as const}:fallback;
     const key = process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY;
     if (!key) return fail("Yapay zekâ sağlayıcısı sunucuda yapılandırılmamış.", 503);
+    const ownerChat=await hasOwnerChatAccess(user.id);
     let plannerMode:"model"|"fallback"|"skipped"|"cached"="skipped",plannerMs=0,plannerModel:string|undefined,plannerFailure:PlannerFailure|undefined;
     const definition=definitionIntent(latestUserQuery);
     const plannerCacheKey=definition&&fallback.exactCache&&!refinement&&!scope.attachments&&!scope.comparison&&!scope.live&&preferences.memoryMode==="off"&&!preferences.systemPrompt&&!preferences.gemId&&!preferences.gemInstruction&&!body.projectId&&!preferences.webSearch&&!preferences.skipResponseCache&&messages.filter(m=>m.role==="user").length===1&&lastUserIndex===messages.length-1?privatePlannerCache.key(user.id,JSON.stringify([definition,preferences.thinkingMode,preferences.webAccess])):undefined;
