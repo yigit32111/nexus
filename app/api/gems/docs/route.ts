@@ -1,3 +1,4 @@
+import {WorkCapacityError} from "../../../../lib/core/work-gate";
 import {validDocumentId} from "../../../../lib/core/document-id";
 import { extractPdfText } from "../../../../lib/core/pdf-text";
 import {readJsonLimited} from "../../../../lib/core/request-guard";
@@ -46,7 +47,8 @@ export async function POST(req: NextRequest) {
       if(buffer.subarray(0,5).toString()!=="%PDF-")return NextResponse.json({error:"Geçersiz PDF."},{status:400});
       try {
         fullText = await extractPdfText(buffer);
-      } catch {
+      } catch (error) {
+        if(error instanceof WorkCapacityError)return NextResponse.json({error:"PDF işleme kapasitesi dolu. Biraz sonra tekrar dene."},{status:503,headers:{"Retry-After":"5"}});
         return NextResponse.json({ error: "PDF okunamadı." }, { status: 422 });
       }
     } else {
