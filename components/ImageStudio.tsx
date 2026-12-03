@@ -22,7 +22,19 @@ export function ImageStudio({enabled}:{enabled:boolean}){
    }
    if(controller.signal.aborted)return;
    const res=await fetch(mode==="edit"?"/api/image/edit":"/api/image/generate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt,size,...(inputImage?{image:inputImage}:{})}),cache:"no-store",signal:controller.signal});
-   if(!res.ok){setError(errors[res.status]||"Görsel oluşturulamadı.");return;}
+   if(!res.ok){
+    const body=await res.json().catch(()=>null);
+    if(res.status===429){
+     setError(body?.error==="rate_limited"?"NEXUS istek sınırı: Bir dakika sonra tekrar deneyebilirsin.":body?.error==="provider_unavailable"?"OpenAI API istek veya kullanım kotası dolu. OpenAI proje limitlerini ve bakiyesini kontrol et.":"İstek sınırına ulaşıldı. Bir dakika sonra tekrar dene.");
+    }else if(body?.error==="busy"){
+     setError("Başka bir görsel işlemi devam ediyor. İşlem tamamlandıktan sonra tekrar dene.");
+    }else if(body?.error==="budget_unavailable"){
+     setError("NEXUS günlük görsel kotası veya bütçesi yetersiz.");
+    }else{
+     setError(errors[res.status]||"Görsel oluşturulamadı.");
+    }
+    return;
+   }
    if(res.headers.get("content-type")!=="image/jpeg")throw Error("invalid response");
    const blob=await res.blob();
    if(!blob.size||blob.size>7*1024*1024)throw Error("invalid image");
