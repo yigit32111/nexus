@@ -1,0 +1,27 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+test("chat image button sends the draft directly to the existing image endpoint",()=>{
+ const page=read("app/page.tsx"),composer=read("components/Composer.tsx"),menu=read("components/WorkspaceToolMenu.tsx");
+ assert.match(composer,/onClick=\{onGenerateImage\}/);
+ assert.match(page,/onGenerateImage=\{\(\)=>void generateChatImage\(\)\}/);
+ assert.match(page,/if\(imageMode\)\{void generateChatImage\(\);return;\}/);
+ assert.match(page,/const prompt=input\.trim\(\)/);
+ assert.match(page,/fetch\("\/api\/image\/generate"/);
+ assert.match(page,/JSON\.stringify\(\{prompt,size:"1024x1024"\}\)/);
+ assert.match(menu,/e\.preventDefault\(\);onGenerateImage\(\)/);
+});
+test("chat preview stays in the session and requires the authorized account and explicit action",()=>{
+ const page=read("app/page.tsx"),route=read("app/api/image/generate/route.ts");
+ const fn=page.slice(page.indexOf("async function generateChatImage()"),page.indexOf("const openMessageCanvas"));
+ assert.match(fn,/imageStudioAccountId!==userId/);
+ assert.match(fn,/abortRef\.current/);
+ assert.match(fn,/URL\.createObjectURL\(blob\)/);
+ assert.match(fn,/while\(next\.length>6\)/);
+ assert.doesNotMatch(fn,/imageUrl:/);
+ assert.match(page,/p\.accountId===userId&&p\.chatId===activeChat\.id&&p\.messageId===m\.id/);
+ assert.match(route,/!isCoreOwnerId\(user.id\)/);
+ assert.match(route,/reserveRequest\(user.id,"image"/);
+ assert.match(read("components/Composer.tsx"),/imageReservation\} rezerv/);
+});
