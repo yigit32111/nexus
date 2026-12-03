@@ -3,7 +3,7 @@ import {readJsonLimited} from "../../../../lib/core/request-guard";
 import {reserveRequest} from "../../../../lib/core/budget";
 import {imageGates} from "../../../../lib/providers/image-gates";
 import {WorkCapacityError} from "../../../../lib/core/work-gate";
-import {imageProviderConfig,requestProviderImage} from "../../../../lib/providers/image-provider";
+import {imageProviderConfig,requestProviderImage,OPENROUTER_GENERATION_RESERVATION} from "../../../../lib/providers/image-provider";
 import {parseImageRequest,IMAGE_RESERVATION} from "../../../../lib/providers/openai-image";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -24,7 +24,7 @@ export async function POST(req:Request){
  if(!rate.allow(user.id))return reply("rate_limited",429);
  try{
   return await work.run(async()=>{
-   if(!await reserveRequest(user.id,"image",IMAGE_RESERVATION))return reply("budget_unavailable",402);
+   if(!await reserveRequest(user.id,"image",provider.name==="openrouter"?OPENROUTER_GENERATION_RESERVATION:IMAGE_RESERVATION))return reply("budget_unavailable",402);
    if(req.signal.aborted)return reply("cancelled",499);
    const result=await requestProviderImage(request,provider,req.signal);
    if(!result.ok)return reply(result.status===402?"provider_credit": "provider_unavailable",result.status);
