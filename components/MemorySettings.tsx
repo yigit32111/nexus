@@ -1,7 +1,7 @@
 "use client";
 
 import {useState} from "react";
-import {MEMORY_RECORD_LIMIT} from "../lib/workspace/memory-records";
+import {MEMORY_RECORD_LIMIT,addMemoryRecord,memoryConflicts,approveMemoryRecord,editMemoryRecord} from "../lib/workspace/memory-records";
 import {Check, Pencil, Plus, Trash2, X} from "lucide-react";
 import type {MemoryCategory, Prefs} from "../types/nexus";
 
@@ -21,6 +21,7 @@ const categories: MemoryCategory[] = ["Profil", "Tercih", "Hedef", "Proje", "Di�
 export function MemorySettings({prefs, onUpdate, onAdd}: MemorySettingsProps) {
   const [view, setView] = useState<"saved" | "pending">("saved");
   const [draft, setDraft] = useState("");
+  const [reviewNotice,setReviewNotice]=useState("");
   const [category, setCategory] = useState<MemoryCategory>("Diğer");
   const [edit, setEdit] = useState<{id: string; text: string} | null>(null);
   const savedCount = prefs.memoryItems.filter(item => item.approved).length;
@@ -33,7 +34,16 @@ export function MemorySettings({prefs, onUpdate, onAdd}: MemorySettingsProps) {
     if (!edit) return;
     const text = edit.text.trim().replace(/\s+/g, " ");
     if (!text) return;
-    onUpdate(p => ({...p, memoryItems: p.memoryItems.map(item => item.id === edit.id ? {...item, text} : item)}));
+    const target=prefs.memoryItems.find(item=>item.id===edit.id);
+    if(!target)return;
+    if(target.approved&&memoryConflicts(prefs.memoryItems,{...target,text}).length){
+      setReviewNotice("Bu bilgi başka bir onaylı profil kaydıyla çelişiyor. Önce ilgili kaydı düzenle veya kaldır.");return;
+    }
+    if(editMemoryRecord(prefs.memoryItems,edit.id,text)===prefs.memoryItems){
+      setReviewNotice("Kayıt değiştirilemedi; aynı metin zaten mevcut olabilir.");return;
+    }
+    onUpdate(p=>({...p,memoryItems:editMemoryRecord(p.memoryItems,edit.id,text)}));
+    setReviewNotice("");
     setEdit(null);
   }
 
@@ -78,6 +88,14 @@ export function MemorySettings({prefs, onUpdate, onAdd}: MemorySettingsProps) {
       <form className="memory-form" onSubmit={e => {
         e.preventDefault();
         if (!draft.trim()) return;
+        const candidate={id:"",text:draft,category,approved:true,createdAt:0};
+        if(memoryConflicts(prefs.memoryItems,candidate).length){
+          setReviewNotice("Yeni bilgi mevcut onaylı profil kaydıyla çelişiyor. Önce ilgili kaydı düzenle veya kaldır.");return;
+        }
+        if(addMemoryRecord(prefs.memoryItems,candidate)===prefs.memoryItems){
+          setReviewNotice("Yeni kayıt eklenemedi: hafıza dolu veya bilgi zaten kayıtlı.");return;
+        }
+        setReviewNotice("");
         onAdd(draft, category, true);
         setDraft("");
         setView("saved");
@@ -92,6 +110,7 @@ export function MemorySettings({prefs, onUpdate, onAdd}: MemorySettingsProps) {
         </select></label>
         <button type="submit" className="memory-primary" disabled={!draft.trim()}><Plus size={16}/> Ekle</button>
       </form>
+      {reviewNotice&&<p role="status">{reviewNotice}</p>}
       <div className="segmented memory-views" role="group" aria-label="Hafıza kayıtlarını filtrele">
         <button type="button" className={view === "saved" ? "active" : ""} aria-pressed={view === "saved"}
           onClick={() => setView("saved")}>Onaylı ({savedCount})</button>
@@ -113,14 +132,19 @@ export function MemorySettings({prefs, onUpdate, onAdd}: MemorySettingsProps) {
                 if (e.key === "Escape") { e.stopPropagation(); setEdit(null); }
               }}/> : <p>{item.text}</p>}
           </div>
+          {memoryConflicts(prefs.memoryItems,item).length>0&&<p role="status">Onaylı profil bilgisiyle çelişiyor. İlgili kayıtları gözden geçir.</p>}
           <div className="memory-actions">
             {edit?.id === item.id ? <>
               <button type="button" onClick={saveEdit} disabled={!edit.text.trim()}><Check size={14}/> Kaydet</button>
               <button type="button" onClick={() => setEdit(null)}><X size={14}/> Vazgeç</button>
             </> : <>
-              {!item.approved && <button type="button" onClick={() => onUpdate(p => ({
-                ...p, memoryItems: p.memoryItems.map(entry => entry.id === item.id ? {...entry, approved: true} : entry),
-              }))}><Check size={14}/> Onayla</button>}
+              {!item.approved && <button type="button" disabled={memoryConflicts(prefs.memoryItems,item).length>0} onClick={() => {
+                if(approveMemoryRecord(prefs.memoryItems,item.id)===prefs.memoryItems){
+                  setReviewNotice("Öneri onaylanamadı. Aynı bilgi zaten kayıtlı olabilir.");return;
+                }
+                onUpdate(p=>({...p,memoryItems:approveMemoryRecord(p.memoryItems,item.id)}));
+                setReviewNotice("");
+              }}><Check size={14}/> Onayla</button>}
               <button type="button" onClick={() => setEdit({id: item.id, text: item.text})}><Pencil size={14}/> Düzenle</button>
               <button type="button" className="memory-remove" onClick={() => onUpdate(p => ({
                 ...p, memoryItems: p.memoryItems.filter(entry => entry.id !== item.id),
