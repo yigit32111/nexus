@@ -1,3 +1,4 @@
+import {boundedHistoryText} from "./completion-state.ts";
 /** Chat request boundary. Only the most recent 32 text messages are forwarded.
  * Do not trust client-supplied system or tool roles.
  */
@@ -12,7 +13,7 @@ export function parseChatHistory(value:unknown):ValidChatHistory|InvalidChatHist
  for(const item of value.slice(-32)){
   if(!item||typeof item!=="object"||(item.role!=="user"&&item.role!=="assistant")||typeof item.content!=="string")return invalid("Mesaj geçmişinde geçersiz bir kayıt var.");
   if(item.role==="user")lastUserIndex=messages.length;
-  messages.push({role:item.role,content:item.content.slice(0,24000)});
+  messages.push({role:item.role,content:boundedHistoryText(item.role,item.content)});
  }
  if(lastUserIndex<0)return invalid("En az bir kullanıcı mesajı gerekli.");
  return {ok:true,messages,lastUserIndex,latestUserQuery:messages[lastUserIndex].content};
