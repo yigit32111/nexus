@@ -275,7 +275,7 @@ export function MessageList({
                           <span>{cleanContent}</span>
                           <a
                             href={message.imageUrl}
-                            download="nexus-gorsel.png"
+                            download="nexus-gorsel.jpg"
                             target="_blank"
                             rel="noopener noreferrer"
                             className="icon-button"
