@@ -15,7 +15,7 @@ test("greeting isolation respects custom instruction, project, Gem, attachments 
 test("greeting route preserves model execution and suppresses only irrelevant context",()=>{
  const src=readFileSync(new URL("../app/api/chat/route.ts",import.meta.url),"utf8");
  assert.match(src,/if\(greeting\)\{messages=\[messages\[lastUserIndex\]\];lastUserIndex=0;\}/);
- assert.match(src,/recallEnabled=!greeting/);
+ assert.match(src,/recallEnabled=!cloudSelected&&!greeting/);
  assert.match(src,/!greeting && !projectId && memoryMode/);
  assert.match(src,/oldHistory=!greeting/);
  assert.match(src,/canResearch=!greeting/);
