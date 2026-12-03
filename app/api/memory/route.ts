@@ -18,8 +18,8 @@ export async function GET(req:Request){
  if(!reads.allow(user.id))return reply({error:"rate_limited"},429);
  try{
   const {data,error}=await createAdminClient().from("nexus_memory_snapshots")
-   .select("revision,records").eq("user_id",user.id).maybeSingle()
-   .abortSignal(AbortSignal.any([req.signal,AbortSignal.timeout(5000)]));
+   .select("revision,records").eq("user_id",user.id)
+   .abortSignal(AbortSignal.any([req.signal,AbortSignal.timeout(5000)])).maybeSingle();
   if(error)return reply({error:"memory_unavailable"},503);
   if(data===null)return reply({revision:0,records:[]});
   const snapshot=parseStoredMemorySnapshot(data);
