@@ -1,3 +1,4 @@
+import {imageProviderConfig} from "../../../lib/providers/image-provider";
 import { NextResponse } from "next/server";
 import { createClient } from "../../../utils/supabase/server";
 import { validProviderBase,OPENROUTER_BASE } from "../../../lib/core/free-catalog";
@@ -46,7 +47,7 @@ export async function GET() {
     paymentsEnabled: billing.paymentsEnabled,
     provider,
     isAdmin: adminPro,
-    imageStudioEnabled: isCoreOwnerId(user.id)&&process.env.NEXUS_IMAGE_ENABLED==="true"&&process.env.NEXUS_OPENAI_SPECIAL_ENABLED==="true"&&Boolean(process.env.OPENAI_API_KEY?.trim()),
+    imageStudioEnabled: isCoreOwnerId(user.id)&&Boolean(imageProviderConfig()),
     accountId: user.id,
     configured: Boolean((process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY)
       && validProviderBase(process.env.AI_BASE_URL||OPENROUTER_BASE)),
