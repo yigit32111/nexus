@@ -1,6 +1,6 @@
 "use client";
 
-import {canContinue,CONTINUATION_PROMPT,sanitizeCompletionStatus,transportCompletionStatus,type CompletionStatus} from "../lib/chat/completion-state";
+import {canContinue,CONTINUATION_PROMPT} from "../lib/chat/completion-state";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
@@ -17,7 +17,6 @@ import {
   Message,
   ModelInfo,
   Prefs,
-  RagSource,
   UploadAttachment,
 } from "../types/nexus";
 import {
@@ -33,14 +32,13 @@ import {
   uid,
 } from "../lib/nexus-utils";
 import { speechError, speechText } from "../lib/core/speech";
-import {sanitizeMetrics,type ResponseMetrics} from "../lib/core/response-metrics";
 import {withoutInlineWebCitations} from "../lib/core/inline-web-citations";
-import {sanitizeWebSources,type WebSource} from "../lib/core/web-source";
+import {sanitizeWebSources} from "../lib/core/web-source";
 import { Sidebar } from "../components/Sidebar";
 import { TopBar } from "../components/TopBar";
 import { MessageList } from "../components/MessageList";
 import {createStreamBatcher} from "../lib/core/stream-batcher";
-import {readSseData} from "../lib/core/sse-data";
+import {newChatResponseState,consumeChatResponse} from "../lib/chat/response-transport";
 import { Composer } from "../components/Composer";
 
 
@@ -648,19 +646,12 @@ export default function Home() {
     const controller = new AbortController();
     abortRef.current = controller;
 
-    let accumulatedContent = "";
-    let accumulatedReasoning = "";
-    let receivedSources: RagSource[] = [];
-    let receivedWebSources: WebSource[] = [];
-    let metrics: ResponseMetrics | undefined;
-    let routedModel: string | undefined;
-    let completionStatus:CompletionStatus|undefined;
-    let receivedDone=false;
+    const state=newChatResponseState();
     const batcher=createStreamBatcher(()=>{
       // Snapshot before enqueueing React state; never read mutable stream variables inside an updater.
-      const patch={content:accumulatedContent,reasoning:accumulatedReasoning,
-        ragSources:receivedSources.length?receivedSources:undefined,
-        webSources:receivedWebSources.length?receivedWebSources:undefined,modelId:routedModel,metrics};
+      const patch={content:state.content,reasoning:state.reasoning,
+        ragSources:state.ragSources.length?state.ragSources:undefined,
+        webSources:state.webSources.length?state.webSources:undefined,modelId:state.model,metrics:state.metrics};
       const updatedAt=Date.now();
       setChats(prev=>prev.map(c=>c.id!==targetChatId?c:{...c,updatedAt,messages:c.messages.map(m=>m.id===assistantId?{...m,...patch}:m)}));
     });
@@ -708,73 +699,15 @@ export default function Home() {
         }),
       });
 
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.error || "İstek başarısız oldu.");
-      }
-
-      const pdfNotice = res.headers.get("X-Nexus-Pdf-Notice");
-      if (pdfNotice) {
-        try {
-          setNotice(decodeURIComponent(pdfNotice));
-        } catch {
-          setNotice("PDF kapsamı bilgisi okunamadı.");
-        }
-      }
-      const contentType = res.headers.get("content-type") || "";
-      if (contentType.includes("text/event-stream") && res.body) {
-        for await (const payloadStr of readSseData(res.body)) {
-            if (payloadStr === "[DONE]") {receivedDone=true;continue;}
-
-            try {
-              const evt = JSON.parse(payloadStr);
-              if(evt.type==="response_model"&&typeof evt.model==="string"&&evt.model.length<=180){routedModel=evt.model;}
-              else if(evt.type==="completion_status"){completionStatus=sanitizeCompletionStatus(evt.status);}
-              else if (evt.type === "sources" && Array.isArray(evt.sources)) {
-                receivedSources = evt.sources;
-              } else if(evt.type==="web_sources") {
-                receivedWebSources = sanitizeWebSources(evt.sources);
-              } else if(evt.type==="completion_notice" && typeof evt.text==="string") {
-                setNotice(evt.text.slice(0,300));
-              } else if (evt.type === "reasoning" && typeof evt.text==="string") {
-                accumulatedReasoning += evt.text;
-              } else if (evt.type === "content" && typeof evt.text==="string") {
-                accumulatedContent += evt.text;
-              } else if (evt.type === "usage" && evt.usage) {
-                metrics = sanitizeMetrics(evt.usage);
-                routedModel = typeof evt.usage.model === "string" && evt.usage.model.length <= 180 ? evt.usage.model : undefined;
-                recordUsage(
-                  routedModel || requestModel || "default",
-                  Number(evt.usage.promptTokens) || 0,
-                  Number(evt.usage.completionTokens) || 0
-                );
-              }
-
-              batcher.push();
-            } catch {
-              /* ignore malformed data frame */
-            }
-        }
-      }
-
-      if (contentType.includes("application/json")) {
-        const answer=await res.json();
-        accumulatedContent=answer.reply || "";
-        accumulatedReasoning=answer.reasoning || "";
-        routedModel=answer.model;
-        completionStatus=sanitizeCompletionStatus(answer.completionStatus);
-        receivedDone=true;
-        receivedSources=answer.ragSources || [];
-        receivedWebSources=sanitizeWebSources(answer.webSources);
-        metrics=sanitizeMetrics(answer.usage);
-        if(metrics)recordUsage(routedModel || requestModel || "default",metrics.promptTokens,metrics.completionTokens);
-        if(typeof answer.completionNotice==="string")setNotice(answer.completionNotice.slice(0,300));
-      }
-      completionStatus=transportCompletionStatus(completionStatus,receivedDone);
-      if(completionStatus==="interrupted"&&accumulatedContent.trim())setNotice("Yanıt kesildi. Alınan bölüm korundu.");
+      await consumeChatResponse(res,state,{
+        onUpdate:()=>batcher.push(),
+        onNotice:setNotice,
+        onUsage:(model,metrics)=>recordUsage(model||requestModel||"default",metrics.promptTokens,metrics.completionTokens),
+      });
+      if(state.completionStatus==="interrupted"&&state.content.trim())setNotice("Yanıt kesildi. Alınan bölüm korundu.");
       batcher.cancel(); // final update carries every received chunk and metadata
-      if (!accumulatedContent.trim()) {
-        accumulatedContent = "Yanıt alınamadı. Modeli değiştirip tekrar dene.";
+      if (!state.content.trim()) {
+        state.content = "Yanıt alınamadı. Modeli değiştirip tekrar dene.";
       }
 
       updateChat(targetChatId, (c) => ({
@@ -785,13 +718,13 @@ export default function Home() {
           m.id === assistantId
             ? {
                 ...m,
-                content: accumulatedContent,
-                reasoning: accumulatedReasoning,
-                ragSources: receivedSources.length ? receivedSources : undefined,
-                            webSources: receivedWebSources.length ? receivedWebSources : undefined,
-                            modelId: routedModel,
-                            completionStatus,
-                            metrics,
+                content: state.content,
+                reasoning: state.reasoning,
+                ragSources: state.ragSources.length ? state.ragSources : undefined,
+                            webSources: state.webSources.length ? state.webSources : undefined,
+                            modelId: state.model,
+                            completionStatus:state.completionStatus,
+                            metrics:state.metrics,
               }
             : m
         ),
@@ -799,25 +732,25 @@ export default function Home() {
 
       if (prefs.voiceResponses && !opts?.liveVoice && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
-        const utterance = new SpeechSynthesisUtterance(withoutInlineWebCitations(accumulatedContent,receivedWebSources.length));
+        const utterance = new SpeechSynthesisUtterance(withoutInlineWebCitations(state.content,state.webSources.length));
         utterance.lang = "tr-TR";
         window.speechSynthesis.speak(utterance);
       }
 
-      return accumulatedContent;
+      return state.content;
     } catch (error: any) {
       if (error?.name === "AbortError") {
         batcher.flush();
         batcher.cancel();
-        if(accumulatedContent.trim())updateChat(targetChatId,c=>({...c,messages:c.messages.map(m=>m.id===assistantId?{...m,content:accumulatedContent,reasoning:accumulatedReasoning,modelId:routedModel,completionStatus:"stopped"}:m)}));
-        if(!accumulatedContent.trim()&&!receivedSources.length&&!receivedWebSources.length){
+        if(state.content.trim())updateChat(targetChatId,c=>({...c,messages:c.messages.map(m=>m.id===assistantId?{...m,content:state.content,reasoning:state.reasoning,modelId:state.model,completionStatus:"stopped"}:m)}));
+        if(!state.content.trim()&&!state.ragSources.length&&!state.webSources.length){
           updateChat(targetChatId,c=>({...c,messages:c.messages.filter(m=>m.id!==assistantId)}));
         }
         setNotice("Yanıt oluşturma durduruldu.");
       } else {
         batcher.cancel();
         const message = error instanceof Error ? error.message : "Bilinmeyen hata";
-        if(accumulatedContent.trim())setNotice("Bağlantı kesildi. Alınan yanıt korundu.");
+        if(state.content.trim())setNotice("Bağlantı kesildi. Alınan yanıt korundu.");
         updateChat(targetChatId, (c) => ({
           ...c,
           updatedAt: Date.now(),
@@ -825,9 +758,9 @@ export default function Home() {
             m.id === assistantId
               ? {
                   ...m,
-                  content: accumulatedContent.trim()?accumulatedContent:`**İstek tamamlanamadı**\n${message}`,
-                  reasoning:accumulatedReasoning,
-                  modelId:routedModel,
+                  content: state.content.trim()?state.content:`**İstek tamamlanamadı**\n${message}`,
+                  reasoning:state.reasoning,
+                  modelId:state.model,
                   completionStatus:"interrupted",
                 }
               : m
