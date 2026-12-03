@@ -23,5 +23,8 @@ select 'routines_service_only',coalesce(bool_and(case when r.oid is null then fa
  and has_function_privilege('service_role',r.oid,'EXECUTE') end),false)
  from routines r left join pg_catalog.pg_proc p on p.oid=r.oid
 union all
+select 'inventory_chat_columns',has_column_privilege('service_role','public.nexus_chats','user_id','SELECT')
+ and has_column_privilege('service_role','public.nexus_chats','messages','SELECT')
+union all
 select 'private_jpeg_bucket',exists(select 1 from storage.buckets where id='nexus-private-images'
  and public=false and file_size_limit=7340032 and allowed_mime_types=array['image/jpeg']::text[]);
