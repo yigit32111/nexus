@@ -1,6 +1,7 @@
 "use client";
 
 import {useState} from "react";
+import {MEMORY_RECORD_LIMIT} from "../lib/workspace/memory-records";
 import {Check, Pencil, Plus, Trash2, X} from "lucide-react";
 import type {MemoryCategory, Prefs} from "../types/nexus";
 
@@ -72,7 +73,8 @@ export function MemorySettings({prefs, onUpdate, onAdd}: MemorySettingsProps) {
     </section>
 
     <section className="memory-panel" aria-labelledby="memory-records-title">
-      <h3 id="memory-records-title">Hafıza kayıtları</h3>
+      <h3 id="memory-records-title">Hafıza kayıtları ({prefs.memoryItems.length}/{MEMORY_RECORD_LIMIT})</h3>
+      {prefs.memoryItems.length>=MEMORY_RECORD_LIMIT&&<p role="status">Hafıza dolu. Yeni kayıt için bir kaydı sil veya mevcut öneriyi onayla. Mevcut kayıtlar otomatik olarak silinmez.</p>}
       <form className="memory-form" onSubmit={e => {
         e.preventDefault();
         if (!draft.trim()) return;
