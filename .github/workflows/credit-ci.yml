@@ -76,3 +76,13 @@ jobs:
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
         run: bash tests/image-storage-concurrency.sh
+
+      - name: Image reference inventory and ownership checks
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          {
+            cat tests/image-storage-inventory-fixture.sql
+            cat supabase/manual/07_image_storage_inventory_draft.sql
+            cat tests/image-storage-inventory.sql
+          } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
