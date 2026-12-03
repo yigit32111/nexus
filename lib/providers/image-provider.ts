@@ -25,5 +25,5 @@ export async function requestProviderImage(request:ImageRequest|EditRequest,conf
   signal:AbortSignal.any([signal,AbortSignal.timeout(120000)]),
   body:JSON.stringify({model:OPENROUTER_IMAGE_MODEL,prompt:request.prompt,aspect_ratio,n:1,output_format:"jpeg",...(input_references?{input_references}:{})})
  });
- return readImageResponse(response);
+ return readImageResponse(response,true);
 }
