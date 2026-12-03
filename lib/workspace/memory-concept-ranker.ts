@@ -1,0 +1,55 @@
+import type {MemoryItem} from "../../types/nexus";
+/** Bounded, local concept ranking; no embeddings or external requests. */
+const normalize=(s:string)=>s.normalize("NFKC").toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"");
+const words=(s:string)=>[...new Set(normalize(s.slice(0,2048)).match(/[\p{L}\p{N}]{3,}/gu)||[])].slice(0,48);
+const aliases=[
+ ["name","adim","adimi","adin","isim","ismim","ismimi","name"],
+ ["age","yas","yasim","yasimi","yasinda","yasindayim","age","aged"],
+ ["sport","spor","sporum","sporu","sporunu","brans","bransim","sport","sports"],
+ ["taekwondo","tekvando","taekwondo"],
+ ["football","futbol","football","soccer"],
+ ["tennis","tenis","tennis"],
+ ["basketball","basketbol","basketball"],
+ ["swimming","yuzme","swimming"],
+ ["project","proje","projem","projemin","projelerim","project","projects"],
+ ["goal","hedef","hedefim","hedeflerim","amac","amacim","goal","goals"],
+ ["preference","tercih","tercihim","tercihlerim","preference","preferences"],
+ ["concise","kisa","kisaca","ozlu","concise","brief"],
+ ["exam","sinav","sinavim","imtihan","exam"],
+ ["software","yazilim","software"],
+ ["car","araba","otomobil","car"],
+ ["travel","seyahat","gezi","travel"],
+ ["book","kitap","kitabim","kitaplar","book","books"],
+ ["computer","bilgisayar","bilgisayarim","computer"],
+ ["phone","telefon","telefonum","phone"],
+ ["student","ogrenci","ogrenciyim","student"],
+] as const;
+const concepts=new Map<string,string>(aliases.flatMap(group=>group.map(w=>[w,group[0]] as const)));
+const sports=new Set(["taekwondo","football","tennis","basketball","swimming"]);
+const stop=new Set(["bir","icin","olan","ile","bunu","bana","cok","daha","simdi","what","the","and","for","this","that","you","nasil","kac","nedir","benim","hangi","yapiyorum","yapiyordum","ederim","musun","misin","hakkimda","biliyor","hatirliyor","hatirla","biliyorsun","seviyorum","severim","sevdigim","seviyor","about","know","how","old"]);
+export function rankCloudMemory(records:readonly MemoryItem[],query:string):string{
+ const q=words(query).filter(w=>!stop.has(w));
+ if(/\bhow old am i\b/i.test(query))q.push("age");
+ const overview=/^(beni hatirliyor musun|benim hakkimda ne biliyorsun|hakkimda ne biliyorsun|what do you know about me)[?.!\s]*$/u.test(normalize(query.trim()));
+ if(!q.length&&!overview)return "";
+ const ranked=records.slice(0,100).filter(r=>r.approved).map((r,i)=>{
+  const tokens=words(r.text),meanings=new Set(tokens.map(w=>concepts.get(w)).filter(Boolean));
+  if([...meanings].some(c=>c&&sports.has(c)))meanings.add("sport");
+  let score=0;
+  for(const term of q){
+   if(tokens.includes(term))score+=4;
+   else if(concepts.has(term)&&meanings.has(concepts.get(term)))score+=3;
+  }
+  if(overview&&(["Profil","Tercih","Hedef","Proje"].includes(r.category)||["name","age","sport","student","project","goal","preference"].some(c=>meanings.has(c))))score+=4;
+  return {r,score,i};
+ }).filter(x=>x.score>0).sort((a,b)=>b.score-a.score||a.i-b.i);
+ const seen=new Set<string>(),lines:string[]=[];
+ for(const {r} of ranked){
+  const key=normalize(r.text.replace(/\s+/gu," ").trim());
+  if(seen.has(key))continue;
+  const line="• ["+r.category+"] "+r.text.replace(/\s+/gu," ").trim();
+  if(lines.join("\n").length+line.length+1>3000)continue;
+  seen.add(key);lines.push(line);if(lines.length>=8)break;
+ }
+ return lines.join("\n");
+}
