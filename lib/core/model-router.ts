@@ -2,7 +2,7 @@ import "server-only";
 import {modelHealth} from "./model-health";
 import {refreshPersistentHealth,persistentHealthScore} from "./persistent-model-health";
 export {modelHealth} from "./model-health";
-import {affordableOutput,chooseModel,estimateReservation} from "./model-policy";
+import {affordableOutput,chooseModel,estimateReservation,modelOutputLimit} from "./model-policy";
 import {OPENROUTER_BASE,parseFreeCatalog,validProviderBase,type FreeCatalogModel} from "./free-catalog";
 import {premiumCatalog} from "../billing/premium";
 import {FEATURED_PRO_MODELS} from "./plans";
@@ -55,8 +55,9 @@ export async function routeModel(args:{base:string;key:string;requested:string;d
  const catalog=args.freeOnly===false && args.requested!=="auto" ? [...free,...await getPremiumCatalog(args.base,args.key)] : free;
  const model=chooseModel(catalog.filter(m=>m.id!==args.exclude&&(args.freeOnly===false||costSafe(m.id))&&(args.requested!=="auto"||(availableFree(m.id)&&modelHealth.available(m.id)))),args.requested,args.defaultId,args.query,args.images,args.inputTokens,id=>modelHealth.score(id)+persistentHealthScore(id),args.purpose);
  if(!model)throw new Error(args.requested==="auto"&&free.some(m=>!availableFree(m.id)||!modelHealth.available(m.id)||!costSafe(m.id))?"CORE_COOLDOWN":"CORE_MODEL");
- const maxCompletionTokens = args.budget === undefined ? args.maxCompletionTokens
-   : affordableOutput(model, args.inputTokens, args.maxCompletionTokens, args.budget);
+ const desired=modelOutputLimit(model,args.inputTokens,args.maxCompletionTokens);
+ const maxCompletionTokens = args.budget === undefined ? desired
+   : affordableOutput(model, args.inputTokens, desired, args.budget);
  if (!maxCompletionTokens) throw new Error("CORE_BUDGET");
  return {model,maxCompletionTokens,reserve:estimateReservation(model,args.inputTokens,args.images,false,maxCompletionTokens),maxPrice:{prompt:model.prompt*1e6,completion:model.completion*1e6,request:0,image:0}};
 }
