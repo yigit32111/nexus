@@ -95,3 +95,12 @@ jobs:
             cat supabase/manual/07_image_storage_delete_draft.sql
             cat tests/image-storage-delete.sql
           } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
+
+      - name: Empty image storage account erasure
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          {
+            cat supabase/manual/07_image_storage_account_erasure_draft.sql
+            cat tests/image-storage-account-erasure.sql
+          } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
