@@ -673,6 +673,7 @@ export default function Home() {
             temperature: prefs.temperature,
             memoryMode: prefs.memoryMode,
             cloudMemory: prefs.cloudMemory===true,
+            cloudMemoryAccountId: userId,
             openaiMemory: prefs.openaiMemory===true,
             historyRecall: prefs.historyRecall === true,
             smartContext: prefs.smartContext !== false,
@@ -1190,7 +1191,7 @@ export default function Home() {
         />
       )}
 
-      {showSettings && (
+      {showSettings && !loading && prefsLoaded && userId && (
         <SettingsModal
           accountId={userId}
           isAdmin={Boolean(userId && adminAccountId === userId)}
