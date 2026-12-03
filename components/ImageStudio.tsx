@@ -1,8 +1,8 @@
 "use client";
+import {imageErrorMessage} from "../lib/providers/image-errors";
 import {useEffect,useState,useRef} from "react";
 import Image from "next/image";
 type Size="1024x1024"|"1536x1024"|"1024x1536";
-const errors:Record<number,string>={400:"Görsel isteği doğrulanamadı veya sağlayıcı tarafından reddedildi.",401:"Bu araca erişim iznin yok.",402:"Günlük görsel kotası veya bütçe yetersiz.",429:"İstek sınırına ulaşıldı.",503:"Görsel aracı şu anda kullanılamıyor."};
 export function ImageStudio({enabled,provider="OpenAI",quotaDisabled=false}:{enabled:boolean;provider?:"OpenAI"|"OpenRouter";quotaDisabled?:boolean}){
  const [prompt,setPrompt]=useState(""),[size,setSize]=useState<Size>("1024x1024"),[consent,setConsent]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(""),[image,setImage]=useState("");
  const [mode,setMode]=useState<"generate"|"edit">("generate"),[source,setSource]=useState<File|null>(null);
@@ -24,17 +24,7 @@ export function ImageStudio({enabled,provider="OpenAI",quotaDisabled=false}:{ena
    const res=await fetch(mode==="edit"?"/api/image/edit":"/api/image/generate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt,size,...(inputImage?{image:inputImage}:{})}),cache:"no-store",signal:controller.signal});
    if(!res.ok){
     const body=await res.json().catch(()=>null);
-    if(res.status===429){
-     setError(body?.error==="rate_limited"?"NEXUS istek sınırı: Bir dakika sonra tekrar deneyebilirsin.":body?.error==="provider_unavailable"?`${provider} API istek veya kullanım kotası dolu. Sağlayıcı limitlerini ve bakiyesini kontrol et.`:"İstek sınırına ulaşıldı. Bir dakika sonra tekrar dene.");
-    }else if(body?.error==="provider_credit"){
-     setError(`${provider} API bakiyesi veya sağlayıcı bütçesi yetersiz.`);
-    }else if(body?.error==="busy"){
-     setError("Başka bir görsel işlemi devam ediyor. İşlem tamamlandıktan sonra tekrar dene.");
-    }else if(body?.error==="budget_unavailable"){
-     setError("NEXUS günlük görsel kotası veya bütçesi yetersiz.");
-    }else{
-     setError(errors[res.status]||"Görsel oluşturulamadı.");
-    }
+    setError(imageErrorMessage(body?.error,res.status));
     return;
    }
    if(res.headers.get("content-type")!=="image/jpeg")throw Error("invalid response");

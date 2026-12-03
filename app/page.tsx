@@ -1,4 +1,5 @@
 "use client";
+import {imageErrorMessage} from "../lib/providers/image-errors";
 
 import {canContinue,CONTINUATION_PROMPT} from "../lib/chat/completion-state";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -798,25 +799,21 @@ export default function Home() {
       if(!response.ok){
         const body=await response.json().catch(()=>null);
         const code=body?.error;
-        const message=code==="budget_unavailable"?"NEXUS günlük görsel kotası veya bütçesi yetersiz.":
-          code==="provider_credit"?"Görsel sağlayıcısının bakiyesi yetersiz.":
-          code==="rate_limited"?"NEXUS istek sınırı doldu. Bir dakika sonra tekrar deneyebilirsin.":
-          response.status===429?"Görsel sağlayıcısının istek sınırı doldu.":
-          code==="busy"?"Başka bir görsel işlemi sürüyor.":response.status===401?"Görsel üretimine erişim iznin yok.":"Görsel oluşturulamadı.";
+        const message=imageErrorMessage(code,response.status);
         if(!controller.signal.aborted)finish(message);
         return;
       }
-      if(response.headers.get("content-type")!=="image/jpeg")throw Error("invalid image response");
+      if(response.headers.get("content-type")!=="image/jpeg")throw Error("invalid_response");
       const blob=await response.blob();
-      if(!blob.size||blob.size>7*1024*1024)throw Error("invalid image");
+      if(!blob.size||blob.size>7*1024*1024)throw Error("invalid_response");
       if(controller.signal.aborted||removedIds.current.has(targetChatId))return;
       const url=URL.createObjectURL(blob);
       const next=[...imagePreviewsRef.current,{accountId,chatId:targetChatId,messageId:assistantId,url}];
       while(next.length>6){const old=next.shift();if(old)URL.revokeObjectURL(old.url);}
       imagePreviewsRef.current=next;setImagePreviews(next);
       finish("Görsel oluşturuldu. Bu oturumda görüntülenebilir; saklamak için indir.");
-    }catch{
-      if(!controller.signal.aborted)finish("Görsel oluşturulamadı. Tekrar deneyebilirsin.");
+    }catch(error){
+      if(!controller.signal.aborted)finish(imageErrorMessage(error instanceof Error&&error.message==="invalid_response"?"invalid_response":undefined,0));
     }finally{
       if(controller.signal.aborted&&!removedIds.current.has(targetChatId))finish("Görsel oluşturma durduruldu.");
       if(abortRef.current===controller){abortRef.current=null;setBusy(false);setStreamingMessageId(null);}
