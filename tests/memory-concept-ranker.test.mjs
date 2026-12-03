@@ -25,3 +25,15 @@ test("normalization deduplicates and output remains bounded to eight complete re
  assert.equal(result.split("\n").length,8);assert.ok(result.length<=3000);
  assert.equal(rankCloudMemory([row("1","Adım Deniz"),row("2","Adim Deniz")],"isim").split("\n").length,1);
 });
+
+test("UTF-8 memory context is bounded for every thinking mode and never clips a record",()=>{
+ const rows=[row("long","Proje "+"界".repeat(225),"Proje"),row("short","Proje teslim planı","Proje")];
+ assert.equal(rankCloudMemory(rows,"proje",80),"• [Proje] Proje teslim planı");
+ for(const budget of [100,1400,2200,9999]){
+  const many=Array.from({length:12},(_,i)=>row(String(i),"Proje "+i+" "+"界".repeat(225),"Proje"));
+  const text=rankCloudMemory(many,"proje",budget);
+  assert.ok(new TextEncoder().encode(text).length<=Math.min(budget,2200));
+  for(const line of text.split("\n").filter(Boolean))assert.ok(many.some(r=>line==="• [Proje] "+r.text));
+ }
+ assert.equal(rankCloudMemory(rows,"proje",0),"");
+});

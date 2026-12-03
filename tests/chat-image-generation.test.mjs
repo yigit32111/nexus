@@ -26,3 +26,14 @@ test("chat preview stays in the session and requires the authorized account and 
  assert.match(route,/reserveRequest\(user.id,"image"/);
  assert.match(read("components/Composer.tsx"),/imageReservation\?"?/);
 });
+
+test("a stale persistence account is refused before budget work or generation",()=>{
+ const page=read("app/page.tsx"),route=read("app/api/image/generate/route.ts");
+ assert.match(page,/"X-Nexus-Persist-Image":"true","X-Nexus-Image-Account":accountId/);
+ const accountGuard=route.indexOf('if(persist&&!matchesImageAccount(user.id,req.headers.get("X-Nexus-Image-Account")))');
+ assert.ok(accountGuard>=0&&accountGuard<route.indexOf("await reserveRequest("));
+ assert.match(route,/reply\("account_changed",409\)/);
+ assert.match(route,/!isCoreOwnerId\(user.id\)/);
+ assert.match(route,/NEXUS_IMAGE_STORAGE_WRITE_ENABLED==="true"&&persist/);
+ assert.match(read("components/Composer.tsx"),/hesabına özel sohbet geçmişine kaydedilir/);
+});

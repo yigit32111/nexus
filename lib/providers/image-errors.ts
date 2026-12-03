@@ -23,6 +23,7 @@ export function imageErrorMessage(code:unknown,status:number){
   case "invalid_response":return "Sağlayıcıdan gelen görsel biçimi doğrulanamadı.";
   case "busy":return "Başka bir görsel işlemi devam ediyor.";
   case "disabled":return "Görsel üretimi şu anda etkin değil.";
+  case "account_changed":return "Etkin hesap değişti. Sohbeti yeniden aç; bu istek işlenmedi.";
   case "invalid_request":return "Görsel isteği geçersiz.";
   case "unauthorized":case "invalid_origin":return "Görsel üretimine erişim iznin yok.";
   case "cancelled":return "Görsel isteği iptal edildi.";

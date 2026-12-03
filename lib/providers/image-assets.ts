@@ -1,3 +1,4 @@
+import {alpha4CanaryAccountAllowed} from "../core/alpha4-canary.ts";
 /** Private generated-image object identifiers; no arbitrary paths or public URLs. */
 export const IMAGE_ASSET_BUCKET="nexus-private-images";
 export const MAX_STORED_IMAGE_BYTES=7*1024*1024;
@@ -18,4 +19,13 @@ export function validStoredImage(bytes:Uint8Array):boolean{
 }
 export function imageStorageEnabled(env:Record<string,string|undefined>){
  return env.NEXUS_IMAGE_STORAGE_ENABLED==="true";
+}
+
+/** Reading previously saved images is not the right to generate images. */
+export function imageHistoryAccessAllowed(env:Record<string,string|undefined>,verifiedId:unknown,owner:boolean,anonymous:boolean){
+ return imageStorageEnabled(env)&&Boolean(imageAssetId(verifiedId))&&!anonymous&&(owner||env.NEXUS_IMAGE_STORAGE_ALL_USERS_READ_ENABLED==="true"||alpha4CanaryAccountAllowed(env,verifiedId));
+}
+/** A stale chat must never request a write or provider charge for a different account. */
+export function matchesImageAccount(verifiedId:string,expected:unknown){
+ return Boolean(imageAssetId(verifiedId))&&typeof expected==="string"&&expected===verifiedId;
 }

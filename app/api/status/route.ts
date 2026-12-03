@@ -1,3 +1,4 @@
+import {imageHistoryAccessAllowed} from "../../../lib/providers/image-assets";
 import {ownerImageQuotaDisabled,imageProviderConfig,OPENROUTER_GENERATION_RESERVATION} from "../../../lib/providers/image-provider";
 import { NextResponse } from "next/server";
 import { createClient } from "../../../utils/supabase/server";
@@ -50,6 +51,7 @@ export async function GET() {
     imageQuotaDisabled: isCoreOwnerId(user.id)&&ownerImageQuotaDisabled(imageProviderConfig()),
     imageGenerationReservation: isCoreOwnerId(user.id)&&imageProviderConfig()?.name==="openrouter"?OPENROUTER_GENERATION_RESERVATION:250000,
     imageStudioEnabled: isCoreOwnerId(user.id)&&Boolean(imageProviderConfig()),
+    imageHistoryEnabled: imageHistoryAccessAllowed(process.env,user.id,isCoreOwnerId(user.id),user.is_anonymous===true),
     accountId: user.id,
     configured: Boolean((process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY)
       && validProviderBase(process.env.AI_BASE_URL||OPENROUTER_BASE)),

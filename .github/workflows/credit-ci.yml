@@ -141,6 +141,12 @@ jobs:
         run: |
           {
             cat tests/knowledge-jobs-fixture.sql
-            cat supabase/manual/07_knowledge_jobs_draft.sql
+            echo 'begin;'
+            cat supabase/migrations/20261203184804_nexus_70_alpha4_knowledge_job_queue.sql
+            echo 'commit;'
             cat tests/knowledge-jobs.sql
+            echo 'begin;'
+            cat supabase/migrations/20261203184830_nexus_70_alpha4_knowledge_job_execution.sql
+            echo 'commit;'
+            cat tests/knowledge-jobs-execution.sql
           } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1

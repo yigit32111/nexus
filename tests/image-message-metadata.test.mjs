@@ -15,8 +15,14 @@ test("chat stores asset identifier separately from transient object URL",()=>{
  const page=read("app/page.tsx");
  assert.match(page,/imageAssetId\(response.headers.get\("X-Nexus-Image-Asset"\)\)/);
  assert.match(page,/imageAssetId:assetId/);
- assert.match(page,/imageStudioAccountId===userId&&m.role==="assistant"\?imageAssetUrl\(m.imageAssetId\)/);
+ assert.match(page,/imageHistoryAccountId===userId&&m.role==="assistant"\?imageAssetUrl\(m.imageAssetId\)/);
  assert.match(page,/return preview\?\{...m,imageUrl:preview.url\}/);
+ assert.match(page,/s.imageHistoryEnabled===true&&s.accountId===id\?id:""/);
+ assert.match(page,/setImageHistoryAccountId\(""\)/);
+ const renderer=read("components/MessageList.tsx");
+ assert.match(renderer,/onError=\{\(\)=>setFailed\(true\)\}/);
+ assert.match(renderer,/Kaydedilmiş görsel şu anda görüntülenemiyor/);
+ assert.match(renderer,/caption=\{cleanContent\}/);
 });
 test("public share payload excludes private image identifiers",()=>{
  const share=read("app/api/share/route.ts");
