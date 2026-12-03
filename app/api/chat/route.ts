@@ -389,7 +389,7 @@ export async function POST(req: NextRequest) {
       query: latestUserQuery + profile.routingHint,
       images: imageParts.length,
       inputTokens: Buffer.byteLength(textOnly) + imageAllowance,
-      maxCompletionTokens: completionTokenLimit(intelligence.thinking,preferences.style,webSources.length>0),
+      maxCompletionTokens: completionTokenLimit(intelligence.thinking,preferences.style,webSources.length>0,latestUserQuery,isLiveVoice),
       budget: paidBudget,
       web: false, // external source retrieval, not paid provider-native search
       freeOnly: !paidChoice,
@@ -409,7 +409,8 @@ export async function POST(req: NextRequest) {
       "HTTP-Referer": process.env.NEXT_PUBLIC_APP_URL || "https://nexus-ifn5.onrender.com",
       "X-Title": "NEXUS",
     };
-    const signal = AbortSignal.any([req.signal, AbortSignal.timeout(120000)]);
+    const completionTimeout=routing.maxCompletionTokens>4096?240000:120000;
+    const signal = AbortSignal.any([req.signal, AbortSignal.timeout(completionTimeout)]);
     let providerStarted=0;
     async function complete(route: Awaited<ReturnType<typeof routeModel>>,retry=false) {
       if(freeSearchReserved&&!retry){ /* search already reserved this free request */ }
@@ -450,7 +451,7 @@ export async function POST(req: NextRequest) {
           usage: { include: true },
           ...(route.model.supported.includes("temperature") ? { temperature } : {}),
         }),
-      }), paidChoice ? AbortSignal.timeout(120000) : signal);
+      }), paidChoice ? AbortSignal.timeout(completionTimeout) : signal);
       stageMs.providerHeaders=Math.max(0,Date.now()-providerStarted);
       return providerResponse;
     }

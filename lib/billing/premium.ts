@@ -35,6 +35,6 @@ export function premiumCatalog(entries:unknown, allow?: readonly string[], expan
     if (p.overrides != null && (!Array.isArray(p.overrides) || !p.overrides.every(tierOutsideContext))) return [];
     const cachedInputCeiling = inputCeiling(p, prompt);
     if (cachedInputCeiling === null || (m.expiration_date != null && !(Date.parse(m.expiration_date) > Date.now()))) return [];
-    return [{created:typeof m.created==="number"&&Number.isFinite(m.created)?m.created:0,description:typeof m.description==="string"?m.description.slice(0,600):"",id:m.id,name:String(m.name||m.id),context:m.context_length,vision:false,prompt,completion,request:0,image:0,cachedInputCeiling,supported:Array.isArray(m.supported_parameters)?m.supported_parameters:[]}];
+    return [{created:typeof m.created==="number"&&Number.isFinite(m.created)?m.created:0,description:typeof m.description==="string"?m.description.slice(0,600):"",id:m.id,name:String(m.name||m.id),context:m.context_length,maxCompletionTokens:Number.isSafeInteger(m.top_provider?.max_completion_tokens)&&m.top_provider.max_completion_tokens>0?m.top_provider.max_completion_tokens:undefined,vision:false,prompt,completion,request:0,image:0,cachedInputCeiling,supported:Array.isArray(m.supported_parameters)?m.supported_parameters:[]}];
   });
 }

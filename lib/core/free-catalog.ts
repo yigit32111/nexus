@@ -26,7 +26,7 @@ export function parseFreeCatalog(payload:unknown,now=Date.now(),includeZeroPrice
   const context=Number(m.context_length);
   if(!Number.isSafeInteger(context)||context<4096)continue;
   seen.add(m.id);
-  result.push({created:typeof m.created==="number"&&Number.isFinite(m.created)?m.created:0,description:typeof m.description==="string"?m.description.slice(0,600):"",id:m.id,name:typeof m.name==="string"?m.name.slice(0,180):m.id,context,vision:strings(m.architecture.input_modalities).includes("image"),prompt:0,completion:0,request:0,image:0,supported:strings(m.supported_parameters)});
+  result.push({created:typeof m.created==="number"&&Number.isFinite(m.created)?m.created:0,description:typeof m.description==="string"?m.description.slice(0,600):"",id:m.id,name:typeof m.name==="string"?m.name.slice(0,180):m.id,context,maxCompletionTokens:record(m.top_provider)&&typeof m.top_provider.max_completion_tokens==="number"&&Number.isSafeInteger(m.top_provider.max_completion_tokens)&&m.top_provider.max_completion_tokens>0?m.top_provider.max_completion_tokens:undefined,vision:strings(m.architecture.input_modalities).includes("image"),prompt:0,completion:0,request:0,image:0,supported:strings(m.supported_parameters)});
  }
  return result;
 }

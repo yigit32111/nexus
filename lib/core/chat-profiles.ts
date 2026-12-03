@@ -25,8 +25,13 @@ export function retryAfterSeconds(value: unknown): string | undefined {
   return n >= 1 && n <= 3600 ? String(n) : undefined;
 }
 
-export function completionTokenLimit(mode:unknown,style:unknown,web:boolean){
+export function completionTokenLimit(mode:unknown,style:unknown,web:boolean,query="",live=false){
  const profile=thinkingProfile(mode);
+ // Code must remain complete even when the user prefers concise prose.
+ const normalized=query.toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"");
+ if(!live&&/\b(?:kod\w*|code|python|typescript|javascript|html|css|debug|programla\w*|yazilim\w*|algoritma\w*|devam et|continue|kaldigin yerden)\b/u.test(normalized))return 16384;
+ if(query.trim()&&!live&&mode==="deep")return 16384;
+ if(query.trim()&&!live&&mode!=="fast"&&style!=="concise")return 8192;
  return web?Math.max(2048,profile.maxTokens):mode!=="deep"&&style==="concise"?Math.min(profile.maxTokens,512):profile.maxTokens;
 }
 export function providerRateScope(payload:unknown):"account"|"model"|"unknown"{
