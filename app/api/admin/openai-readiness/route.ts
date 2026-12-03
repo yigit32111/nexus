@@ -13,5 +13,5 @@ export async function POST(req:Request){
  if(site&&site!=="same-origin"&&site!=="none")return reply({error:"invalid_origin"},403);
  if(!validSpecialOrigin(req,{NEXT_PUBLIC_APP_URL:process.env.NEXT_PUBLIC_APP_URL,RENDER_EXTERNAL_URL:process.env.RENDER_EXTERNAL_URL}))return reply({error:"invalid_origin"},403);
  if(!gate.allow(user.id))return reply({error:"rate_limited"},429);
- return reply(await checkOpenAIReadiness(process.env.OPENAI_API_KEY));
+ return reply({...await checkOpenAIReadiness(process.env.OPENAI_API_KEY),features:{special:process.env.NEXUS_OPENAI_SPECIAL_ENABLED==="true",memory:process.env.NEXUS_MEMORY_ENABLED==="true",image:process.env.NEXUS_IMAGE_ENABLED==="true"}});
 }
