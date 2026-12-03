@@ -3,7 +3,7 @@ import {createAdminClient} from "../../utils/supabase/admin";
 import {isCoreOwnerId} from "../core/permissions";
 import {IMAGE_ASSET_BUCKET,MAX_STORED_IMAGE_BYTES} from "./image-assets";
 import {runStorageProbe,storageDiagnosticPath} from "./image-storage-probe";
-const JPEG=Buffer.from("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAAAP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/ALkAH//Z","base64");
+export const SYNTHETIC_STORAGE_JPEG=Buffer.from("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAAAP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/ALkAH//Z","base64");
 const boundedFetch:typeof fetch=(input,init)=>{
  const signals=[AbortSignal.timeout(5000)];
  if(input instanceof Request)signals.push(input.signal);
@@ -23,10 +23,10 @@ export async function probePrivateImageStorage(verifiedOwnerId:string){
  const store=admin.storage.from(IMAGE_ASSET_BUCKET);
  const split=path.lastIndexOf("/"),folder=path.slice(0,split),filename=path.slice(split+1);
  const result=await runStorageProbe({
-  upload:async()=>!(await store.upload(path,Uint8Array.from(JPEG),{contentType:"image/jpeg",upsert:false,cacheControl:"0"})).error,
+  upload:async()=>!(await store.upload(path,Uint8Array.from(SYNTHETIC_STORAGE_JPEG),{contentType:"image/jpeg",upsert:false,cacheControl:"0"})).error,
   downloadMatches:async()=>{
    const {data,error}=await store.download(path);
-   return !error&&!!data&&data.size===JPEG.length&&Buffer.from(await data.arrayBuffer()).equals(JPEG);
+   return !error&&!!data&&data.size===SYNTHETIC_STORAGE_JPEG.length&&Buffer.from(await data.arrayBuffer()).equals(SYNTHETIC_STORAGE_JPEG);
   },
   anonymousDenied:async()=>{
    const url=base.replace(/\/+$/,"")+"/storage/v1/object/public/"+IMAGE_ASSET_BUCKET+"/"+path;
