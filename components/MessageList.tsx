@@ -1,5 +1,7 @@
 "use client";
 
+import {canContinue} from "../lib/chat/completion-state";
+
 import { RefObject } from "react";
 import {
   BookOpen,
@@ -47,6 +49,7 @@ type MessageListProps = {
   onSpeakText: (text: string) => void;
   onRegenerate: () => void;
   onQuickRefine: (instruction: string) => void;
+  onContinue: (message:Message) => void;
   onForkMessage: (message: Message) => void;
   onFeedback: (message: Message, vote: "up" | "down") => void;
   onOpenCanvas: (doc: CanvasDoc) => void;
@@ -66,6 +69,7 @@ export function MessageList({
   onSpeakText,
   onRegenerate,
   onQuickRefine,
+  onContinue,
   onForkMessage,
   onFeedback,
   onOpenCanvas,
@@ -339,6 +343,7 @@ export function MessageList({
                         </div>
                       </details>
                     )}
+                    {!isStreaming&&message.completionStatus&&message.completionStatus!=="complete"&&!message.imageUrl&&<div className="refine-pills" role="status"><span>{message.completionStatus==="length"?"Yanıt çıktı sınırında kesildi.":message.completionStatus==="stopped"?"Yanıt durduruldu.":message.completionStatus==="filtered"?"Yanıt sağlayıcı tarafından sınırlandırıldı.":"Yanıt tamamlanamadı."}</span>{isLastAssistant&&!busy&&canContinue(message.completionStatus,message.modelId,message.content)&&<button type="button" onClick={()=>onContinue(message)}>Aynı modelle devam et</button>}</div>}
                     {!isStreaming && (cleanContent || message.imageUrl) && (
                       <>
                         <div className="message-toolbar">
