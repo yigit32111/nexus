@@ -48,7 +48,7 @@ import { Composer } from "../components/Composer";
 
 import { LiveVoiceModal } from "../components/LiveVoiceModal";
 import { NexusSplash } from "../components/NexusBrand";
-import {NexusHomeActions,NexusHomeRail} from "../components/NexusHomeActions";
+import {NexusHomeActions} from "../components/NexusHomeActions";
 import {NexusMobileNav} from "../components/NexusMobileNav";
 
 const CHAT_KEY = "nexus_chats_v3";
@@ -1149,7 +1149,7 @@ export default function Home() {
           {brandHome&&!canvasDoc&&<NexusHomeActions imageEnabled={Boolean(userId&&imageStudioAccountId===userId)} imageReservation={imageReservation} onGenerateImage={()=>void generateChatImage()} onPrompt={starter} onFile={()=>fileRef.current?.click()}/>}
           <NexusMobileNav historyOpen={mobileMenu} busy={busy} onHistory={()=>setMobileMenu(v=>!v)} onNew={()=>{setSearch("");setMobileMenu(false);createChat();}} onAccount={()=>{setMobileMenu(false);setSettingsTab("account");setShowSettings(true);}}/>
         </section>
-        {brandHome&&!canvasDoc&&<NexusHomeRail isAdmin={verifiedAdmin} onSettings={()=>{setSettingsTab("general");setShowSettings(true);}}/>}
+
 
         {canvasDoc && (
           <CanvasPanel
@@ -1191,6 +1191,7 @@ export default function Home() {
 
       {showSettings && (
         <SettingsModal
+          accountId={userId}
           isAdmin={Boolean(userId && adminAccountId === userId)}
           accountPlan={planStatus?.accountId===userId ? planStatus.plan : null}
           tab={settingsTab}
