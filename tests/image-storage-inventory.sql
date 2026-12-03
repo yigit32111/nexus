@@ -1,6 +1,12 @@
 -- Inventory is read-only and owner-scoped; incomplete snapshots report unknown counts.
 do $$
 begin
+ if not has_column_privilege('service_role','public.nexus_chats','user_id','SELECT')
+ or not has_column_privilege('service_role','public.nexus_chats','messages','SELECT')
+ or has_table_privilege('service_role','public.nexus_chats','SELECT')
+ or has_column_privilege('service_role','public.nexus_chats','id','SELECT') then
+  raise exception 'inventory grants must match production column scope';
+ end if;
  if has_function_privilege('anon','public.nexus_image_storage_inventory(uuid)','EXECUTE')
  or has_function_privilege('authenticated','public.nexus_image_storage_inventory(uuid)','EXECUTE') then
   raise exception 'inventory privilege leak';
