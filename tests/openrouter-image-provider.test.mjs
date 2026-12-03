@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {imageProviderConfig,requestProviderImage,OPENROUTER_IMAGE_MODEL} from "../lib/providers/image-provider.ts";
+import {ownerImageQuotaDisabled,imageProviderConfig,requestProviderImage,OPENROUTER_IMAGE_MODEL} from "../lib/providers/image-provider.ts";
 const signal=new AbortController().signal;
 const bytes=Buffer.from([255,216,255,224,255,217]);
 test("image provider is explicitly selected, disabled by default, and credentials stay provider-specific",()=>{
@@ -34,4 +34,12 @@ test("OpenRouter errors and malformed response are handled without automatic pai
  }
  const result=await requestProviderImage({prompt:"A forest",size:"1024x1024"},{name:"openrouter",key:"fixture"},signal,async()=>Response.json({data:[{b64_json:"YWJj"}]}));
  assert.deepEqual(result,{ok:false,status:502});
+});
+
+test("owner image quota exemption is explicit and limited to OpenRouter",()=>{
+ const config={name:"openrouter",key:"fixture"};
+ assert.equal(ownerImageQuotaDisabled(config,{}),false);
+ assert.equal(ownerImageQuotaDisabled(config,{NEXUS_OWNER_IMAGE_QUOTA_DISABLED:"true"}),true);
+ assert.equal(ownerImageQuotaDisabled({name:"openai",key:"fixture"},{NEXUS_OWNER_IMAGE_QUOTA_DISABLED:"true"}),false);
+ assert.equal(ownerImageQuotaDisabled(null,{NEXUS_OWNER_IMAGE_QUOTA_DISABLED:"true"}),false);
 });
