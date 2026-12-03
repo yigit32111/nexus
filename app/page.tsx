@@ -609,7 +609,7 @@ export default function Home() {
 
     const userText = rawContent || "Eklediğim dosyaları incele ve açıkla.";
 
-    if (!opts?.regenerateFrom && prefs.memoryMode === "hybrid" && !activeChat.projectId) {
+    if (!opts?.regenerateFrom && prefs.cloudMemory!==true && prefs.memoryMode === "hybrid" && !activeChat.projectId) {
       const candidates = detectMemoryCandidates(userText, prefs.autoMemoryExtract);
       for (const c of candidates) {
         addMemory(c.text, c.category, false);
@@ -658,7 +658,7 @@ export default function Home() {
         body: JSON.stringify({
           stream: true,
           messages: outgoing.filter(m=>m.role==="user"||(m.id!=="intro"&&m.content.replace(/[\u200B-\u200D\uFEFF]/g,"").trim().length>0)).slice(-50).map((m) => ({ role: m.role, content: m.content })),
-          memory: prefs.memoryMode !== "off" && !activeChat.projectId ? approvedMemory.map((m) => `• [${m.category}] ${m.text}`).join("\n") : "",
+          memory: prefs.cloudMemory!==true && prefs.memoryMode !== "off" && !activeChat.projectId ? approvedMemory.map((m) => `• [${m.category}] ${m.text}`).join("\n") : "",
           projectId: activeChat.projectId,
           chatId: activeChat.id,
           model: requestModel || undefined,
@@ -672,6 +672,7 @@ export default function Home() {
             tone: prefs.tone,
             temperature: prefs.temperature,
             memoryMode: prefs.memoryMode,
+            cloudMemory: prefs.cloudMemory===true,
             openaiMemory: prefs.openaiMemory===true,
             historyRecall: prefs.historyRecall === true,
             smartContext: prefs.smartContext !== false,

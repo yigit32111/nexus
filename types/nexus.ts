@@ -113,6 +113,7 @@ export type Prefs = {
   memoryItems: MemoryItem[];
   memoryMode: "hybrid" | "manual" | "off";
   autoMemoryExtract: boolean;
+  cloudMemory?: boolean;
   openaiMemory?: boolean;
   historyRecall: boolean;
   smartContext?: boolean;
@@ -191,6 +192,7 @@ export const DEFAULT_PREFS: Prefs = {
   memoryItems: [],
   memoryMode: "hybrid",
   autoMemoryExtract: true,
+  cloudMemory: false,
   openaiMemory: false,
   historyRecall: false,
   smartContext: true,
