@@ -3,7 +3,7 @@ import {useEffect,useState,useRef} from "react";
 import Image from "next/image";
 type Size="1024x1024"|"1536x1024"|"1024x1536";
 const errors:Record<number,string>={400:"Görsel isteği doğrulanamadı veya sağlayıcı tarafından reddedildi.",401:"Bu araca erişim iznin yok.",402:"Günlük görsel kotası veya bütçe yetersiz.",429:"İstek sınırına ulaşıldı.",503:"Görsel aracı şu anda kullanılamıyor."};
-export function ImageStudio({enabled,provider="OpenAI"}:{enabled:boolean;provider?:"OpenAI"|"OpenRouter"}){
+export function ImageStudio({enabled,provider="OpenAI",quotaDisabled=false}:{enabled:boolean;provider?:"OpenAI"|"OpenRouter";quotaDisabled?:boolean}){
  const [prompt,setPrompt]=useState(""),[size,setSize]=useState<Size>("1024x1024"),[consent,setConsent]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(""),[image,setImage]=useState("");
  const [mode,setMode]=useState<"generate"|"edit">("generate"),[source,setSource]=useState<File|null>(null);
  const requestRef=useRef<AbortController|null>(null);
@@ -53,8 +53,8 @@ export function ImageStudio({enabled,provider="OpenAI"}:{enabled:boolean;provide
    {mode==="edit"&&<label>Kaynak görsel (PNG/JPEG, en fazla 2 MB)<input type="file" accept="image/png,image/jpeg" disabled={busy} onChange={e=>{const file=e.target.files?.[0];setConsent(false);if(!file||!["image/png","image/jpeg"].includes(file.type)||file.size>2*1024*1024||file.size===0){setSource(null);setError("PNG veya JPEG biçiminde, en fazla 2 MB boyutunda görsel seç.");return;}setSource(file);setError("");}}/></label>}
    <label>Görsel açıklaması<textarea rows={5} value={prompt} maxLength={800} disabled={busy} onChange={e=>setPrompt(e.target.value)} placeholder="Örn. Geleceğin İstanbul'unu gösteren bilim kurgu illüstrasyonu" style={{display:"block",width:"100%",boxSizing:"border-box"}}/></label>
    <label>Boyut <select value={size} onChange={e=>setSize(e.target.value as Size)} disabled={busy}><option value="1024x1024">Kare · 1:1</option><option value="1536x1024">Yatay · 3:2</option><option value="1024x1536">Dikey · 2:3</option></select></label>
-   <p>Tek görsel. İstek başına günlük bütçe rezervi {provider==="OpenRouter"&&mode==="generate"?"$0.10":"$0.25"}; bu sağlayıcı faturası değildir ve otomatik iade edilmez. Açıklaman ve düzenleme için seçtiğin görsel {provider} ve ilgili model sağlayıcısına iletilir. Yalnızca paylaşma hakkına sahip olduğun görselleri kullan.</p>
-   <label><input type="checkbox" checked={consent} disabled={busy} onChange={e=>setConsent(e.target.checked)}/> İstek ve bütçe rezervini onaylıyorum.</label>
+   <p>Tek görsel. {quotaDisabled?"NEXUS günlük görsel kotası kapalı. OpenRouter kredisi kullanılır.":`İstek başına günlük bütçe rezervi ${provider==="OpenRouter"&&mode==="generate"?"$0.10":"$0.25"}; bu sağlayıcı faturası değildir ve otomatik iade edilmez.`} Açıklaman ve düzenleme için seçtiğin görsel {provider} ve ilgili model sağlayıcısına iletilir. Yalnızca paylaşma hakkına sahip olduğun görselleri kullan.</p>
+   <label><input type="checkbox" checked={consent} disabled={busy} onChange={e=>setConsent(e.target.checked)}/> {quotaDisabled?"İsteği ve OpenRouter kredi kullanımını onaylıyorum.":"İstek ve bütçe rezervini onaylıyorum."}</label>
    <button type="button" disabled={busy||!consent||!prompt.trim()||(mode==="edit"&&!source)} onClick={()=>void generate()}>{busy?"Görsel oluşturuluyor…":mode==="edit"?"Görsel düzenle":"Görsel üret"}</button>
    {error&&<p role="status">{error}</p>}
    {image&&<div style={{display:"grid",gap:12}}><Image src={image} width={size==="1024x1536"?1024:size==="1536x1024"?1536:1024} height={size==="1024x1536"?1536:1024} alt="Yapay zekâ ile oluşturulan görsel" unoptimized style={{width:"100%",height:"auto",maxWidth:720,borderRadius:14}}/><a href={image} download="nexus-image.jpg">Görseli indir</a></div>}
