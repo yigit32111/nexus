@@ -1,0 +1,65 @@
+-- Experimental, service-only image storage reservations.
+-- Apply only after isolated CI and an explicit production rollout review.
+begin;
+create table public.nexus_image_storage_accounts (
+ user_id uuid primary key references auth.users(id) on delete restrict
+);
+create table public.nexus_image_storage_assets (
+ id uuid primary key,
+ user_id uuid not null references public.nexus_image_storage_accounts(user_id) on delete restrict,
+ state text not null check(state in ('reserved','stored','orphaned','deleting')),
+ bytes bigint not null check(bytes between 1 and 7340032),
+ created_at timestamptz not null default now(),
+ stored_at timestamptz,
+ check((state='reserved' and stored_at is null) or (state<>'reserved' and stored_at is not null))
+);
+create index nexus_image_storage_assets_user_idx on public.nexus_image_storage_assets(user_id);
+alter table public.nexus_image_storage_accounts enable row level security;
+alter table public.nexus_image_storage_assets enable row level security;
+revoke all on public.nexus_image_storage_accounts,public.nexus_image_storage_assets from public,anon,authenticated;
+grant select,insert,update,delete on public.nexus_image_storage_accounts,public.nexus_image_storage_assets to service_role;
+
+create function public.nexus_image_storage_reserve(p_user uuid,p_asset uuid,p_bytes bigint)
+returns boolean language plpgsql security invoker set search_path='' as $$
+declare total_bytes bigint; total_objects bigint;
+begin
+ if p_user is null or p_asset is null or p_bytes is null or p_bytes<1 or p_bytes>7340032 then return false; end if;
+ insert into public.nexus_image_storage_accounts(user_id) values(p_user) on conflict do nothing;
+ perform 1 from public.nexus_image_storage_accounts where user_id=p_user for update;
+ if exists(select 1 from public.nexus_image_storage_assets where id=p_asset) then return false; end if;
+ select coalesce(sum(bytes),0),count(*) into total_bytes,total_objects
+ from public.nexus_image_storage_assets where user_id=p_user;
+ if total_bytes+p_bytes>104857600 or total_objects>=50 then return false; end if;
+ insert into public.nexus_image_storage_assets(id,user_id,state,bytes) values(p_asset,p_user,'reserved',p_bytes)
+ on conflict do nothing;
+ return found;
+end $$;
+
+create function public.nexus_image_storage_commit(p_user uuid,p_asset uuid,p_bytes bigint)
+returns boolean language plpgsql security invoker set search_path='' as $$
+begin
+ if p_bytes is null or p_bytes<1 or p_bytes>7340032 then return false; end if;
+ perform 1 from public.nexus_image_storage_accounts where user_id=p_user for update;
+ if not found then return false; end if;
+ update public.nexus_image_storage_assets set state='stored',bytes=p_bytes,stored_at=now()
+ where id=p_asset and user_id=p_user and state='reserved' and bytes>=p_bytes;
+ return found;
+end $$;
+
+-- Use only before any upload attempt, or after authoritative confirmation that no object exists.
+-- Ambiguous upload outcomes must retain their hold for reconciliation.
+create function public.nexus_image_storage_release_unused(p_user uuid,p_asset uuid)
+returns boolean language plpgsql security invoker set search_path='' as $$
+begin
+ perform 1 from public.nexus_image_storage_accounts where user_id=p_user for update;
+ if not found then return false; end if;
+ delete from public.nexus_image_storage_assets where id=p_asset and user_id=p_user and state='reserved';
+ return found;
+end $$;
+revoke all on function public.nexus_image_storage_reserve(uuid,uuid,bigint),
+ public.nexus_image_storage_commit(uuid,uuid,bigint),
+ public.nexus_image_storage_release_unused(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.nexus_image_storage_reserve(uuid,uuid,bigint),
+ public.nexus_image_storage_commit(uuid,uuid,bigint),
+ public.nexus_image_storage_release_unused(uuid,uuid) to service_role;
+commit;

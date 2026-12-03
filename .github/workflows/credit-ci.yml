@@ -61,3 +61,18 @@ jobs:
             cat supabase/setup/gift-pro-v1.sql
             cat tests/gift-pro.sql
           } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
+
+      - name: Image storage reservation quotas and access
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          {
+            echo "reset role;"
+            cat supabase/manual/07_image_storage_reservations_draft.sql
+            cat tests/image-storage-reservations.sql
+          } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
+
+      - name: Concurrent image storage reservations
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash tests/image-storage-concurrency.sh
