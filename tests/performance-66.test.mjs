@@ -49,7 +49,9 @@ test("6.6 paid stream remains opt-in and missing usage never settles as zero",as
  const source=readFileSync(new URL("../app/api/chat/route.ts",import.meta.url),"utf8");
  assert.match(source,/NEXUS_PAID_STREAMING_ENABLED === "true"/);
  const stream=source.slice(source.indexOf("let clientCancelled=false;"),source.indexOf('responseHeaders.set("Content-Type", "text/event-stream;'));
- assert.match(stream,/if\(clientCancelled&&!paidChoice\)break/);
+ assert.match(stream,/shouldStop:\(\)=>clientCancelled&&!paidChoice/);
+ const parser=readFileSync(new URL("../lib/chat/provider-stream.ts",import.meta.url),"utf8");
+ assert.match(parser,/if\(observer.shouldStop\(\)\)break/);
  assert.match(stream,/paidChoice\?await settle\(reportedCost\(providerUsage\)\)/);
  assert.ok(stream.indexOf("await settle(reportedCost(providerUsage))")<stream.indexOf('type: "usage"'));
 });
