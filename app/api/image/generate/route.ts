@@ -36,8 +36,12 @@ export async function POST(req:Request){
    if(req.signal.aborted)return reply("cancelled",499);
    const ops=process.env.NEXUS_IMAGE_STORAGE_WRITE_ENABLED==="true"&&req.headers.get("X-Nexus-Persist-Image")==="true"?imagePersistenceOps(user.id):undefined;
    const persistence=await generateWithPersistence(ops?crypto.randomUUID():undefined,ops,async()=>{
-    const result=await requestProviderImage(request,provider,req.signal);
-    await writeUsageLog(imageUsageRow(user.id,provider.name,provider.name==="openrouter"?OPENROUTER_IMAGE_MODEL:IMAGE_MODEL,"image",result.costMicrousd));
+    const operationId=crypto.randomUUID();
+    const result=await requestProviderImage(request,provider,req.signal).catch(async error=>{
+     await writeUsageLog(imageUsageRow(user.id,provider.name,provider.name==="openrouter"?OPENROUTER_IMAGE_MODEL:IMAGE_MODEL,"image",undefined,operationId));
+     throw error;
+    });
+    await writeUsageLog(imageUsageRow(user.id,provider.name,provider.name==="openrouter"?OPENROUTER_IMAGE_MODEL:IMAGE_MODEL,"image",result.costMicrousd,operationId));
     return result;
    },req.signal);
    const {result,assetId}=persistence;
