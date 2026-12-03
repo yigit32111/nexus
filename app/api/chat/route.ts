@@ -562,6 +562,7 @@ export async function POST(req: NextRequest) {
             // Emit final metrics before bounded telemetry I/O; still await persistence before closing.
             if(recordHealth&&!clientCancelled)await observeModelHealth(effectiveModel,Boolean(fullReply.trim())&&!costAnomaly&&(finishReason==="stop"||finishReason==="length"),observedLatency);
             try { await writeUsageLog({
+              id:requestId,
               user_id: user.id,
               model: effectiveModel,
               provider: "OPENROUTER",
@@ -589,6 +590,7 @@ export async function POST(req: NextRequest) {
     if(!req.signal.aborted)await observeModelHealth(effectiveModel,Boolean(reply)&&!costAnomaly&&(choice?.finish_reason==="stop"||choice?.finish_reason==="length"),Date.now()-attemptStarted);
     if(!costAnomaly&&responseCacheKey&&effectiveModel===first.model.id&&!req.signal.aborted&&choice?.finish_reason==="stop")privateResponseCache.put(responseCacheKey,reply);
     await writeUsageLog({
+      id:requestId,
       user_id: user.id,
       model: effectiveModel,
       provider: "OPENROUTER",
