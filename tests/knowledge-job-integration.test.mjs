@@ -16,6 +16,7 @@ test("knowledge endpoint is explicit, account scoped and retains existing budget
  assert.match(src,/NEXUS_DURABLE_KNOWLEDGE_ENABLED!=="true"/);
  assert.match(src,/validSpecialOrigin\(req,/);
  assert.match(src,/auth\.auth\.getUser\(\)/);
+ assert.match(src,/user\.is_anonymous===true/);
  assert.match(src,/X-Nexus-Knowledge-Account"\)!==user.id/);
  assert.match(src,/prefs\?\.prefs\?\.semanticEmbeddings!==true/);
  assert.match(src,/freeEmbeddingAvailable/);
