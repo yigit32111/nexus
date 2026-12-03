@@ -19,6 +19,7 @@ test("records reject duplicate IDs, unexpected fields and invalid types",()=>{
 test("memory API remains gated, authenticated and owner scoped",()=>{
  const src=readFileSync(new URL("../app/api/memory/route.ts",import.meta.url),"utf8");
  assert.match(src,/auth\.getUser\(\)/);
+ assert.equal(src.match(/req\.headers\.get\("X-Nexus-Memory-Account"\)!==user\.id/g)?.length,2);
  assert.match(src,/\.eq\("user_id",user\.id\)/);
  assert.match(src,/p_user:user\.id,p_expected:snapshot\.revision/);
  assert.match(src,/NEXUS_DURABLE_MEMORY_ENABLED!=="true"/);
