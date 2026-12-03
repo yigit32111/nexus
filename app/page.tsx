@@ -1191,6 +1191,7 @@ export default function Home() {
 
       {showSettings && (
         <SettingsModal
+          accountId={userId}
           isAdmin={Boolean(userId && adminAccountId === userId)}
           accountPlan={planStatus?.accountId===userId ? planStatus.plan : null}
           tab={settingsTab}
