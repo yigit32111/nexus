@@ -1,3 +1,4 @@
+import {imageProviderError,imageException} from "../../../../lib/providers/image-errors";
 import {getCoreAdmin,isCoreOwnerId} from "../../../../lib/core/permissions";
 import {readJsonLimited} from "../../../../lib/core/request-guard";
 import {reserveRequest} from "../../../../lib/core/budget";
@@ -27,8 +28,8 @@ export async function POST(req:Request){
    if(!ownerImageQuotaDisabled(provider)&&!await reserveRequest(user.id,"image",IMAGE_RESERVATION))return reply("budget_unavailable",402);
    if(req.signal.aborted)return reply("cancelled",499);
    const result=await requestProviderImage(request,provider,req.signal);
-   if(!result.ok)return reply(result.status===402?"provider_credit": "provider_unavailable",result.status);
+   if(!result.ok)return reply(imageProviderError(result.status),result.status);
    return new Response(Uint8Array.from(result.bytes),{headers:{...headers,"Content-Type":"image/jpeg","Content-Disposition":'inline; filename="nexus-image.jpg"'}});
   });
- }catch(error){return reply(error instanceof WorkCapacityError?"busy":"provider_unavailable",503);}
+ }catch(error){if(error instanceof WorkCapacityError)return reply("busy",503);const failure=imageException(error,req.signal.aborted);return reply(failure.code,failure.status);}
 }
