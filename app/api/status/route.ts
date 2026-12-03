@@ -1,4 +1,4 @@
-import {imageProviderConfig} from "../../../lib/providers/image-provider";
+import {imageProviderConfig,OPENROUTER_GENERATION_RESERVATION} from "../../../lib/providers/image-provider";
 import { NextResponse } from "next/server";
 import { createClient } from "../../../utils/supabase/server";
 import { validProviderBase,OPENROUTER_BASE } from "../../../lib/core/free-catalog";
@@ -47,6 +47,7 @@ export async function GET() {
     paymentsEnabled: billing.paymentsEnabled,
     provider,
     isAdmin: adminPro,
+    imageGenerationReservation: isCoreOwnerId(user.id)&&imageProviderConfig()?.name==="openrouter"?OPENROUTER_GENERATION_RESERVATION:250000,
     imageStudioEnabled: isCoreOwnerId(user.id)&&Boolean(imageProviderConfig()),
     accountId: user.id,
     configured: Boolean((process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY)

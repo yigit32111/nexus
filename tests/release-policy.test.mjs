@@ -12,7 +12,11 @@ test("retired image route has no provider integration",()=>{
  const image=read("app/api/image/route.ts");
  assert.match(image,/status:410/);
  assert.doesNotMatch(image,/fetch\(|process\.env|HF_TOKEN|reserveRequest|writeUsageLog/);
- assert.doesNotMatch(read("app/page.tsx"),/fetch\(["']\/api\/image/);
+ assert.doesNotMatch(read("app/page.tsx"),/fetch\(\s*["']\/api\/image["']/);
+ assert.match(read("app/page.tsx"),/fetch\(\s*["']\/api\/image\/generate["']/);
+ const generate=read("app/api/image/generate/route.ts");
+ assert.match(generate,/!isCoreOwnerId\(user\.id\)/);
+ assert.match(generate,/await reserveRequest\(user\.id,"image",/);
 });
 test("release manifest and package lock versions match",()=>{
  const pkg=JSON.parse(read("package.json")),lock=JSON.parse(read("package-lock.json"));

@@ -115,6 +115,11 @@ export default function Home() {
   const [configured, setConfigured] = useState(false);
   const [adminAccountId, setAdminAccountId] = useState("");
   const [imageStudioAccountId,setImageStudioAccountId]=useState("");
+  const [imageMode,setImageMode]=useState(false);
+  const [imageReservation,setImageReservation]=useState("$0.25");
+  const imagePreviewsRef=useRef<{accountId:string;chatId:string;messageId:string;url:string}[]>([]);
+  const [imagePreviews,setImagePreviews]=useState<typeof imagePreviewsRef.current>([]);
+  useEffect(()=>()=>{for(const preview of imagePreviewsRef.current)URL.revokeObjectURL(preview.url);imagePreviewsRef.current=[];},[]);
   const [planStatus, setPlanStatus] = useState<{accountId:string;plan:"free"|"pro";hasExtraCredits:boolean}|null>(null);
   const [projects, setProjects] = useState<{id:string;name:string}[]>([]);
   const [projectFilter, setProjectFilter] = useState("");
@@ -193,6 +198,8 @@ export default function Home() {
       abortRef.current?.abort();
       setLoading(true);
       setUserId("");
+      for(const preview of imagePreviewsRef.current)URL.revokeObjectURL(preview.url);
+      imagePreviewsRef.current=[];setImagePreviews([]);
       setChats([]);
       window.location.replace(session ? "/" : "/login");
     });
@@ -301,6 +308,7 @@ export default function Home() {
         setConfigured(Boolean(s.configured));
         setAdminAccountId(s.isAdmin === true ? String(s.accountId || "") : "");
         setImageStudioAccountId(s.imageStudioEnabled===true&&s.accountId===id?id:"");
+        setImageReservation(s.imageGenerationReservation===100000?"$0.10":"$0.25");
         setPlanStatus(typeof s.accountId === "string" && (s.plan === "pro" || s.plan === "free")
           ? {accountId: s.accountId, plan: s.plan, hasExtraCredits:s.wallet?.pro===true && Number(s.wallet?.extra)>0} : null);
         if (!hydrated.model && s.model) setPrefs((p) => ({ ...p, model: String(s.model) }));
@@ -455,6 +463,7 @@ export default function Home() {
       setActiveId(c.id);
       setInput("");
       setFiles([]);
+      setImageMode(false);
       setEditingMessageId(null);
       setArchiveView(false);
       if (window.innerWidth < 820) {
@@ -578,7 +587,7 @@ export default function Home() {
 
     const targetChatId = activeChat.id;
     if (/^\/(?:ciz|çiz|imagine|image)(?:\s|$)/i.test(rawContent)) {
-      setNotice("Görsel üretimi 5.0'da kapalı. Görsel yükleyip analiz ettirebilirsin.");
+      setNotice("Görsel oluşturmak için sohbet kutusundaki Görsel üret düğmesini kullan.");
       return "";
     }
 
@@ -818,11 +827,60 @@ export default function Home() {
     }
   }
 
+  async function generateChatImage(){
+    if(!userId||imageStudioAccountId!==userId||busy||abortRef.current||!activeChat)return;
+    const prompt=input.trim();
+    if(!prompt){setImageMode(true);textareaRef.current?.focus();return;}
+    if(prompt.length>800){setNotice("Görsel açıklaması en fazla 800 karakter olabilir.");return;}
+    if(files.length||editingMessageId){setNotice("Yeni görsel oluşturmak için dosyaları kaldır ve mesaj düzenlemesini bitir.");return;}
+    const targetChatId=activeChat.id,accountId=userId,assistantId=uid();
+    const controller=new AbortController();
+    abortRef.current=controller;
+    setBusy(true);setStreamingMessageId(assistantId);setNotice("");setInput("");setImageMode(false);
+    patchMessages(targetChatId,[...activeChat.messages,
+      {id:uid(),role:"user",content:prompt,createdAt:Date.now()},
+      {id:assistantId,role:"assistant",content:"Görsel oluşturuluyor…",createdAt:Date.now()}]);
+    function finish(content:string){
+      updateChat(targetChatId,c=>({...c,title:c.title==="Yeni sohbet"?titleFrom(prompt):c.title,updatedAt:Date.now(),
+        messages:c.messages.map(m=>m.id===assistantId?{...m,content}:m)}));
+    }
+    try{
+      const response=await fetch("/api/image/generate",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({prompt,size:"1024x1024"}),cache:"no-store",signal:controller.signal});
+      if(!response.ok){
+        const body=await response.json().catch(()=>null);
+        const code=body?.error;
+        const message=code==="budget_unavailable"?"NEXUS günlük görsel kotası veya bütçesi yetersiz.":
+          code==="provider_credit"?"Görsel sağlayıcısının bakiyesi yetersiz.":
+          code==="rate_limited"?"NEXUS istek sınırı doldu. Bir dakika sonra tekrar deneyebilirsin.":
+          response.status===429?"Görsel sağlayıcısının istek sınırı doldu.":
+          code==="busy"?"Başka bir görsel işlemi sürüyor.":response.status===401?"Görsel üretimine erişim iznin yok.":"Görsel oluşturulamadı.";
+        if(!controller.signal.aborted)finish(message);
+        return;
+      }
+      if(response.headers.get("content-type")!=="image/jpeg")throw Error("invalid image response");
+      const blob=await response.blob();
+      if(!blob.size||blob.size>7*1024*1024)throw Error("invalid image");
+      if(controller.signal.aborted||removedIds.current.has(targetChatId))return;
+      const url=URL.createObjectURL(blob);
+      const next=[...imagePreviewsRef.current,{accountId,chatId:targetChatId,messageId:assistantId,url}];
+      while(next.length>6){const old=next.shift();if(old)URL.revokeObjectURL(old.url);}
+      imagePreviewsRef.current=next;setImagePreviews(next);
+      finish("Görsel oluşturuldu. Bu oturumda görüntülenebilir; saklamak için indir.");
+    }catch{
+      if(!controller.signal.aborted)finish("Görsel oluşturulamadı. Tekrar deneyebilirsin.");
+    }finally{
+      if(controller.signal.aborted&&!removedIds.current.has(targetChatId))finish("Görsel oluşturma durduruldu.");
+      if(abortRef.current===controller){abortRef.current=null;setBusy(false);setStreamingMessageId(null);}
+    }
+  }
+
   const openMessageCanvas=useCallback((doc:CanvasDoc)=>setCanvasDoc({
     ...doc,versions:[{id:uid(),label:"v1",content:doc.content,createdAt:Date.now()}],activeVersionIndex:0,
   }),[]);
 
   function submitComposer() {
+    if(imageMode){void generateChatImage();return;}
     if (editingMessageId && activeChat) {
       const idx = activeChat.messages.findIndex((m) => m.id === editingMessageId);
       if (idx >= 0) {
@@ -921,6 +979,7 @@ export default function Home() {
         activeId={activeId}
         onSelectChat={(id) => {
           setActiveId(id);
+          setImageMode(false);
           if (window.innerWidth <= 820) setMobileMenu(false);
         }}
         onRenameChat={(chat) => {
@@ -933,6 +992,8 @@ export default function Home() {
         onDeleteChat={(id) => {
           if (!window.confirm("Bu sohbet silinsin mi?")) return;
           removedIds.current.add(id);
+          for(const preview of imagePreviewsRef.current.filter(p=>p.chatId===id))URL.revokeObjectURL(preview.url);
+          imagePreviewsRef.current=imagePreviewsRef.current.filter(p=>p.chatId!==id);setImagePreviews(imagePreviewsRef.current);
           chatWrites.current = chatWrites.current.then(async () => {
             const { error } = await supabase.from("nexus_chats").delete().eq("id", id).eq("user_id", userId);
             if (error) {
@@ -1051,7 +1112,10 @@ export default function Home() {
             {projects.length > 0 && activeChat&&<select aria-label="Aktif sohbetin projesi" disabled={busy} value={activeChat.projectId||""} onChange={e=>{const projectId=e.target.value;updateChat(activeChat.id,c=>({...c,projectId:projectId||undefined,updatedAt:Date.now()}))}}><option value="">Projeye bağla</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>}
           </div>}
           <MessageList
-            activeChat={activeChat}
+            activeChat={activeChat?{...activeChat,messages:activeChat.messages.map(m=>{
+              const preview=imagePreviews.find(p=>p.accountId===userId&&p.chatId===activeChat.id&&p.messageId===m.id);
+              return preview?{...m,imageUrl:preview.url}:m;
+            })}:null}
             activeGem={activeGem}
             email={email}
             busy={busy}
@@ -1101,6 +1165,11 @@ export default function Home() {
             input={input}
             onInputChange={setInput}
             onSubmit={submitComposer}
+            imageEnabled={Boolean(userId&&imageStudioAccountId===userId)}
+            imageMode={imageMode}
+            imageReservation={imageReservation}
+            onGenerateImage={()=>void generateChatImage()}
+            onCancelImage={()=>setImageMode(false)}
             onStop={stopGeneration}
             busy={busy}
             notice={notice}
@@ -1134,7 +1203,7 @@ export default function Home() {
             modelLabel={effectiveModelId}
             extraCredit={canUseExtra ? {checked:extraAccount===userId,onChange:(checked:boolean)=>setExtraAccount(checked?userId:"")} : undefined}
           />
-          {brandHome&&!canvasDoc&&<NexusHomeActions imageEnabled={Boolean(userId&&imageStudioAccountId===userId)} onPrompt={starter} onFile={()=>fileRef.current?.click()}/>}
+          {brandHome&&!canvasDoc&&<NexusHomeActions imageEnabled={Boolean(userId&&imageStudioAccountId===userId)} imageReservation={imageReservation} onGenerateImage={()=>void generateChatImage()} onPrompt={starter} onFile={()=>fileRef.current?.click()}/>}
           <NexusMobileNav historyOpen={mobileMenu} busy={busy} onHistory={()=>setMobileMenu(v=>!v)} onNew={()=>{setSearch("");setMobileMenu(false);createChat();}} onAccount={()=>{setMobileMenu(false);setSettingsTab("account");setShowSettings(true);}}/>
         </section>
         {brandHome&&!canvasDoc&&<NexusHomeRail isAdmin={verifiedAdmin} onSettings={()=>{setSettingsTab("general");setShowSettings(true);}}/>}

@@ -3,14 +3,14 @@ import Link from "next/link";
 import {ArrowRight,BarChart3,BookOpen,ChevronRight,Code2,FileText,HelpCircle,Layers,MessageSquare,Settings,ShieldCheck,Sparkles,Wallet,Zap} from "lucide-react";
 import {NexusLogo} from "./NexusBrand";
 import {WorkspaceToolMenu} from "./WorkspaceToolMenu";
-export function NexusHomeActions({onPrompt,onFile,imageEnabled=false}:{onPrompt:(text:string)=>void;onFile:()=>void;imageEnabled?:boolean}){
+export function NexusHomeActions({onPrompt,onFile,imageEnabled=false,onGenerateImage,imageReservation}:{onPrompt:(text:string)=>void;onFile:()=>void;imageEnabled?:boolean;onGenerateImage?:()=>void;imageReservation?:string}){
  return <div className="nexus-home-actions">
   <div className="nexus-action-chips" aria-label="Hızlı işlemler">
    <button type="button" onClick={()=>onPrompt("Bu konuyu ayrıntılı olarak analiz et: ")}><Sparkles size={16}/> Analiz et</button>
    <button type="button" onClick={()=>onPrompt("Şu metni özetle: ")}><FileText size={16}/> Özetle</button>
    <button type="button" onClick={onFile}><BookOpen size={16}/> Dosya incele</button>
    <button type="button" onClick={()=>onPrompt("Şu görev için açıklamalı kod yaz: ")}><Code2 size={16}/> Kod yaz</button>
-   <WorkspaceToolMenu imageEnabled={imageEnabled}><Layers size={16}/> Daha fazla</WorkspaceToolMenu>
+   <WorkspaceToolMenu imageEnabled={imageEnabled} onGenerateImage={onGenerateImage} imageReservation={imageReservation}><Layers size={16}/> Daha fazla</WorkspaceToolMenu>
   </div>
   <section className="nexus-start"><h2>NEXUS ile hemen başlayın</h2><div className="nexus-start-grid">
    <button type="button" className="nexus-start-card" onClick={()=>onPrompt("Bir fikri geliştirmek istiyorum. Bana yaratıcı başlangıç önerileri sun.")}><Zap size={23}/><span><b>Fikir geliştir</b><small>Yaratıcı seçenekleri keşfet</small></span><ArrowRight size={16}/></button>
