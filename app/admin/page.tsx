@@ -1,5 +1,6 @@
 import {OpenAISpecialTools} from "../../components/OpenAISpecialTools";
 import {OpenAIReadiness} from "../../components/OpenAIReadiness";
+import {ImageStorageReadiness} from "../../components/ImageStorageReadiness";
 import Link from "next/link";
 import {notFound} from "next/navigation";
 import {configured} from "../../lib/billing/server";
@@ -59,7 +60,7 @@ export default async function AdminPage(){
         <div className="n51-card"><h3>Üyelik ve ödeme</h3><p>Ödeme ortamı · {configured()?process.env.NEXUS_BILLING_MODE:"Kapalı"}</p><Link href="/plans">Planlar ve kullanım limitleri</Link></div>
       </section>
       <section className="n51-section"><div className="n51-card"><h2>Destek yönetimi</h2><p>Yardım merkezinden gelen talepleri ayrı destek panelinde incele ve yanıtla.</p><Link href="/admin/support">Destek taleplerini aç →</Link></div></section>
-      {isCoreOwnerId(admin.id)&&<OpenAIReadiness/>}
+      {isCoreOwnerId(admin.id)&&<><OpenAIReadiness/><ImageStorageReadiness/></>}
       {isCoreOwnerId(admin.id)&&<section className="n51-section"><div className="n51-card"><h2>Görsel Stüdyosu</h2><p>OpenAI görsel üretimi ayrı kota ve bütçeye tabidir.</p><Link href="/studio/images">Görsel Stüdyosunu aç →</Link></div></section>}
       {isCoreOwnerId(admin.id)&&<OpenAISpecialTools enabled={process.env.NEXUS_OPENAI_SPECIAL_ENABLED==="true"&&Boolean(process.env.OPENAI_API_KEY?.trim())}/>}
       {isCoreOwnerId(admin.id)&&<><CommercialReadiness/><GiftProAdmin enabled={giftEnabled()}/></>}
