@@ -214,7 +214,7 @@ export async function POST(req: NextRequest) {
     if(allowCloudRecall({selected:cloudSelected,off:memoryMode==="off",greeting,project:Boolean(projectId),gem:Boolean(gemId||gemInstruction),attachments:attachments.length>0,research:Boolean(research),live:isLiveVoice,comparison:body.comparison===true})&&memoryAccessAllowed(process.env,user.id,isCoreOwnerId(user.id))&&matchesMemoryAccount(user.id,preferences.cloudMemoryAccountId)&&!req.signal.aborted){
       try{
         const {data,error}=await createAdminClient().from("nexus_memory_snapshots").select("revision,records").eq("user_id",user.id).abortSignal(AbortSignal.any([req.signal,AbortSignal.timeout(3000)])).maybeSingle();
-        if(!error&&data)memory=recallCloudMemory(data,latestUserQuery);
+        if(!error&&data)memory=recallCloudMemory(data,latestUserQuery,contextBudget(intelligence.thinking).referenceBytes);
       }catch{/* Cloud memory unavailable: do not resurrect old client or history records. */}
     }
     // Separate paid memory opt-in. No document, project, Gem, web or live-voice context is transmitted.

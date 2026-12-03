@@ -1,4 +1,5 @@
 import type {MemoryItem} from "../../types/nexus";
+import {utf8Bytes} from "../core/context-budget.ts";
 /** Bounded, local concept ranking; no embeddings or external requests. */
 const normalize=(s:string)=>s.normalize("NFKC").toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"");
 const words=(s:string)=>[...new Set(normalize(s.slice(0,2048)).match(/[\p{L}\p{N}]{3,}/gu)||[])].slice(0,48);
@@ -27,7 +28,7 @@ const aliases=[
 const concepts=new Map<string,string>(aliases.flatMap(group=>group.map(w=>[w,group[0]] as const)));
 const sports=new Set(["taekwondo","football","tennis","basketball","swimming"]);
 const stop=new Set(["bir","icin","olan","ile","bunu","bana","cok","daha","simdi","what","the","and","for","this","that","you","nasil","kac","nedir","benim","hangi","yapiyorum","yapiyordum","ederim","musun","misin","hakkimda","biliyor","hatirliyor","hatirla","biliyorsun","seviyorum","severim","sevdigim","seviyor","about","know","how","old"]);
-export function rankCloudMemory(records:readonly MemoryItem[],query:string):string{
+export function rankCloudMemory(records:readonly MemoryItem[],query:string,maxBytes=2200):string{
  const q=words(query).filter(w=>!stop.has(w));
  if(/\bhow old am i\b/i.test(query))q.push("age");
  const overview=/^(beni hatirliyor musun|benim hakkimda ne biliyorsun|hakkimda ne biliyorsun|what do you know about me)[?.!\s]*$/u.test(normalize(query.trim()));
@@ -43,13 +44,16 @@ export function rankCloudMemory(records:readonly MemoryItem[],query:string):stri
   if(overview&&(["Profil","Tercih","Hedef","Proje"].includes(r.category)||["name","age","sport","student","project","goal","preference"].some(c=>meanings.has(c))))score+=4;
   return {r,score,i};
  }).filter(x=>x.score>0).sort((a,b)=>b.score-a.score||a.i-b.i);
+ const budget=Number.isFinite(maxBytes)?Math.max(0,Math.min(2200,maxBytes)):0;
  const seen=new Set<string>(),lines:string[]=[];
+ let used=0;
  for(const {r} of ranked){
   const key=normalize(r.text.replace(/\s+/gu," ").trim());
   if(seen.has(key))continue;
   const line="• ["+r.category+"] "+r.text.replace(/\s+/gu," ").trim();
-  if(lines.join("\n").length+line.length+1>3000)continue;
-  seen.add(key);lines.push(line);if(lines.length>=8)break;
+  const bytes=utf8Bytes(line)+(lines.length?1:0);
+  if(used+bytes>budget)continue;
+  used+=bytes;seen.add(key);lines.push(line);if(lines.length>=8)break;
  }
  return lines.join("\n");
 }

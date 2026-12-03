@@ -11,6 +11,8 @@ test("memory preview is explicit and account-keyed, never auto-imported",()=>{
  assert.match(preview,/Eski kayıtlar otomatik aktarılmaz/);
  assert.match(preview,/onRecall\(e.target.checked\)/);
  assert.match(preview,/snapshot.records.filter\(r=>r.id!==item.id\)/);
+ assert.match(preview,/editMemoryRecord\(snapshot.records,edit.id,edit.text\)/);
+ assert.match(preview,/approveMemoryRecord\(snapshot.records,id\)/);
  assert.match(read("components/SettingsModal.tsx"),/<MemoryCloudPreview key=\{accountId\} accountId=\{accountId\}/);
  assert.match(read("app/page.tsx"),/<SettingsModal\s+accountId=\{userId\}/);
 });

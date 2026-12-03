@@ -377,6 +377,38 @@ try {
   await settings.getByRole("button", {name:/Öneriler \(0\)/}).click();
   await settings.getByText("Onay bekleyen öneri yok.").waitFor();
   console.log("OK accessible memory modes, add, edit, remove and suggestion filter");
+  // Fixture-only cloud endpoint; no real account, provider, or stored user data is touched.
+  let cloudMemory={revision:1,records:[{id:"pending",text:"Deneme projesi",category:"Proje",approved:false,createdAt:1}]};
+  await page.route(base+"/api/memory",route=>{
+    const req=route.request();
+    assert.equal(req.headers()["x-nexus-memory-account"],user.id);
+    if(req.method()==="GET")return route.fulfill({json:cloudMemory});
+    const payload=req.postDataJSON();
+    assert.equal(payload.revision,cloudMemory.revision);
+    cloudMemory={revision:payload.revision+1,records:payload.records};
+    return route.fulfill({json:{revision:cloudMemory.revision}});
+  });
+  const cloudPanel=settings.getByRole("region",{name:"Kalıcı bulut hafızası"});
+  await cloudPanel.getByRole("button",{name:"Bulut durumunu kontrol et"}).click();
+  await cloudPanel.getByText("Deneme projesi",{exact:true}).waitFor();
+  const acceptCloudDialog=dialog=>dialog.accept();
+  page.on("dialog",acceptCloudDialog);
+  await cloudPanel.getByRole("button",{name:"Onayla",exact:true}).click();
+  await cloudPanel.getByText("Bulut önerisi onaylandı.",{exact:true}).waitFor();
+  assert.equal(cloudMemory.records[0].approved,true);
+  await cloudPanel.getByRole("button",{name:"Düzenle",exact:true}).click();
+  await cloudPanel.getByRole("textbox",{name:"Bulut kayıt metni"}).fill("Güncel proje");
+  await cloudPanel.getByRole("button",{name:"Kaydet",exact:true}).click();
+  await cloudPanel.getByText("Güncel proje",{exact:true}).waitFor();
+  await cloudPanel.getByRole("button",{name:"Bulut kopyasını temizle",exact:true}).click();
+  await cloudPanel.getByText("Bulut hafızası temizlendi.",{exact:true}).waitFor();
+  assert.deepEqual(cloudMemory,{revision:4,records:[]});
+  assert.equal(await cloudPanel.getByRole("button",{name:"İlk kopyayı oluştur",exact:true}).count(),0);
+  await cloudPanel.getByRole("button",{name:"Bulut durumunu kontrol et"}).click();
+  await cloudPanel.getByText("Bulut sürümü: 4 · 0 kayıt",{exact:true}).waitFor();
+  await page.unroute(base+"/api/memory");
+  page.off("dialog",acceptCloudDialog);
+  console.log("OK cloud memory browser fixture: approve, edit, clear, reload and no stale import");
   await page.getByRole("button",{name:"Hesap ve veri"}).click();
   await page.getByText("Free",{exact:true}).first().waitFor();
   await page.getByRole("button",{name:"Üyelik ve kullanım"}).click();
