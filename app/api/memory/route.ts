@@ -1,4 +1,5 @@
 import {isCoreOwnerId} from "../../../lib/core/permissions";
+import {memoryAccessAllowed,matchesMemoryAccount} from "../../../lib/workspace/memory-access";
 import {createClient} from "../../../utils/supabase/server";
 import {createAdminClient} from "../../../utils/supabase/admin";
 import {validSpecialOrigin} from "../../../lib/providers/special-origin";
@@ -16,9 +17,9 @@ export async function GET(req:Request){
  if(process.env.NEXUS_DURABLE_MEMORY_ENABLED!=="true")return reply({error:"disabled"},503);
  const user=await verifiedUser();
  if(!user)return reply({error:"unauthorized"},401);
- if(!isCoreOwnerId(user.id))return reply({error:"disabled"},503);
+ if(!memoryAccessAllowed(process.env,user.id,isCoreOwnerId(user.id)))return reply({error:"disabled"},503);
  // Expected account is a stale-client guard, never an authorization credential.
- if(req.headers.get("X-Nexus-Memory-Account")!==user.id)return reply({error:"account_changed"},409);
+ if(!matchesMemoryAccount(user.id,req.headers.get("X-Nexus-Memory-Account")))return reply({error:"account_changed"},409);
  if(!reads.allow(user.id))return reply({error:"rate_limited"},429);
  try{
   const {data,error}=await createAdminClient().from("nexus_memory_snapshots")
@@ -34,9 +35,9 @@ export async function POST(req:Request){
  if(process.env.NEXUS_DURABLE_MEMORY_ENABLED!=="true")return reply({error:"disabled"},503);
  const user=await verifiedUser();
  if(!user)return reply({error:"unauthorized"},401);
- if(!isCoreOwnerId(user.id))return reply({error:"disabled"},503);
+ if(!memoryAccessAllowed(process.env,user.id,isCoreOwnerId(user.id)))return reply({error:"disabled"},503);
  // Expected account is a stale-client guard, never an authorization credential.
- if(req.headers.get("X-Nexus-Memory-Account")!==user.id)return reply({error:"account_changed"},409);
+ if(!matchesMemoryAccount(user.id,req.headers.get("X-Nexus-Memory-Account")))return reply({error:"account_changed"},409);
  if(!validSpecialOrigin(req,{NEXT_PUBLIC_APP_URL:process.env.NEXT_PUBLIC_APP_URL,RENDER_EXTERNAL_URL:process.env.RENDER_EXTERNAL_URL}))return reply({error:"invalid_origin"},403);
  if(!writes.allow(user.id))return reply({error:"rate_limited"},429);
  const body=await readJsonLimited(req,MEMORY_SNAPSHOT_MAX_BYTES,5000);
