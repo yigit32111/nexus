@@ -24,8 +24,8 @@ export async function generateOpenAIImage(request:ImageRequest,key:string,signal
  });
  return readImageResponse(response);
 }
-async function readImageResponse(response:Response){
- if(!response.ok){void response.body?.cancel().catch(()=>{});return {ok:false as const,status:response.status===429?429:response.status===400?400:502};}
+export async function readImageResponse(response:Response){
+ if(!response.ok){void response.body?.cancel().catch(()=>{});return {ok:false as const,status:response.status===429?429:response.status===402?402:response.status===400?400:502};}
  const data=await boundedJSON(response,10*1024*1024);
  const b64=data?.data?.[0]?.b64_json;
  if(!Array.isArray(data?.data)||data.data.length!==1||typeof b64!=="string"||b64.length>9*1024*1024||! /^[A-Za-z0-9+/]+={0,2}$/.test(b64))return {ok:false as const,status:502};
