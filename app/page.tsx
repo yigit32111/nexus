@@ -1,4 +1,5 @@
 "use client";
+import {addMemoryRecord} from "../lib/workspace/memory-records";
 import {imageAssetId,imageAssetUrl} from "../lib/providers/image-assets";
 import {imageErrorMessage} from "../lib/providers/image-errors";
 
@@ -485,23 +486,10 @@ export default function Home() {
   }
 
   function addMemory(text: string, category: MemoryCategory, approved = true) {
-    const clean = text.trim().replace(/\s+/g, " ").slice(0, 240);
-    if (!clean) return;
-    setPrefs((p) => {
-      if (
-        p.memoryItems.some(
-          (m) => m.text.toLocaleLowerCase("tr-TR") === clean.toLocaleLowerCase("tr-TR")
-        )
-      ) {
-        return p;
-      }
-      return {
-        ...p,
-        memoryItems: [
-          { id: uid(), text: clean, category, createdAt: Date.now(), approved },
-          ...p.memoryItems,
-        ].slice(0, 100),
-      };
+    const candidate={id:uid(),text,category,createdAt:Date.now(),approved};
+    setPrefs(p=>{
+      const memoryItems=addMemoryRecord(p.memoryItems,candidate);
+      return memoryItems===p.memoryItems?p:{...p,memoryItems};
     });
   }
 
