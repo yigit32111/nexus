@@ -1,3 +1,7 @@
+import {writeUsageLog} from "../../../../utils/supabase/admin";
+import {imageUsageRow} from "../../../../lib/providers/image-usage";
+import {IMAGE_MODEL} from "../../../../lib/providers/openai-image";
+import {OPENROUTER_IMAGE_MODEL} from "../../../../lib/providers/image-provider";
 import {imageProviderError,imageException} from "../../../../lib/providers/image-errors";
 import {getCoreAdmin,isCoreOwnerId} from "../../../../lib/core/permissions";
 import {readJsonLimited} from "../../../../lib/core/request-guard";
@@ -28,6 +32,7 @@ export async function POST(req:Request){
    if(!ownerImageQuotaDisabled(provider)&&!await reserveRequest(user.id,"image",provider.name==="openrouter"?OPENROUTER_GENERATION_RESERVATION:IMAGE_RESERVATION))return reply("budget_unavailable",402);
    if(req.signal.aborted)return reply("cancelled",499);
    const result=await requestProviderImage(request,provider,req.signal);
+   await writeUsageLog(imageUsageRow(user.id,provider.name,provider.name==="openrouter"?OPENROUTER_IMAGE_MODEL:IMAGE_MODEL,"image",result.costMicrousd));
    if(!result.ok)return reply(imageProviderError(result.status),result.status);
    return new Response(Uint8Array.from(result.bytes),{headers:{...headers,"Content-Type":"image/jpeg","Content-Disposition":'inline; filename="nexus-image.jpg"'}});
   });

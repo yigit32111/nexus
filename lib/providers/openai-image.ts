@@ -1,3 +1,4 @@
+import {imageCostMicrousd} from "./image-usage.ts";
 export const IMAGE_MODEL="gpt-image-2.6-flare";
 export const IMAGE_RESERVATION=250000;
 export const IMAGE_SIZES=["1024x1024","1536x1024","1024x1536"] as const;
@@ -24,14 +25,17 @@ export async function generateOpenAIImage(request:ImageRequest,key:string,signal
  });
  return readImageResponse(response);
 }
-export async function readImageResponse(response:Response){
+export type ImageResult=({ok:true;bytes:Buffer}|{ok:false;status:number})&{costMicrousd?:number};
+export async function readImageResponse(response:Response,trackCost=false):Promise<ImageResult>{
  if(!response.ok){void response.body?.cancel().catch(()=>{});return {ok:false as const,status:response.status===429?429:response.status===402?402:response.status===400?400:502};}
  const data=await boundedJSON(response,10*1024*1024);
+ const cost=trackCost?imageCostMicrousd(data?.usage):undefined;
+ const usage=cost===undefined?{}:{costMicrousd:cost};
  const b64=data?.data?.[0]?.b64_json;
- if(!Array.isArray(data?.data)||data.data.length!==1||typeof b64!=="string"||b64.length>9*1024*1024||! /^[A-Za-z0-9+/]+={0,2}$/.test(b64))return {ok:false as const,status:502};
+ if(!Array.isArray(data?.data)||data.data.length!==1||typeof b64!=="string"||b64.length>9*1024*1024||! /^[A-Za-z0-9+/]+={0,2}$/.test(b64))return {ok:false as const,status:502,...usage};
  const bytes=Buffer.from(b64,"base64");
- if(bytes.length<4||bytes[0]!==255||bytes[1]!==216||bytes[2]!==255||bytes.at(-2)!==255||bytes.at(-1)!==217)return {ok:false as const,status:502};
- return {ok:true as const,bytes};
+ if(bytes.length<4||bytes[0]!==255||bytes[1]!==216||bytes[2]!==255||bytes.at(-2)!==255||bytes.at(-1)!==217)return {ok:false as const,status:502,...usage};
+ return {ok:true as const,bytes,...usage};
 }
 
 export const MAX_EDIT_BYTES=2*1024*1024;
