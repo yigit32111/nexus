@@ -1,0 +1,62 @@
+import {sanitizeCompletionStatus,transportCompletionStatus,type CompletionStatus} from "./completion-state.ts";
+import {sanitizeMetrics,type ResponseMetrics} from "../core/response-metrics.ts";
+import {sanitizeWebSources,type WebSource} from "../core/web-source.ts";
+import {readSseData} from "../core/sse-data.ts";
+import type {RagSource} from "../../types/nexus";
+export type ChatResponseState={content:string;reasoning:string;ragSources:RagSource[];webSources:WebSource[];metrics?:ResponseMetrics;model?:string;completionStatus?:CompletionStatus;done:boolean};
+export function newChatResponseState():ChatResponseState{return {content:"",reasoning:"",ragSources:[],webSources:[],done:false};}
+type Observers={onUpdate:()=>void;onNotice:(text:string)=>void;onUsage:(model:string|undefined,metrics:ResponseMetrics)=>void};
+const object=(value:unknown):value is Record<string,unknown>=>Boolean(value&&typeof value==="object"&&!Array.isArray(value));
+const modelId=(v:unknown)=>typeof v==="string"&&v.length<=180&&/^[a-zA-Z0-9._/-]+(?::[a-zA-Z0-9._-]+)?$/.test(v)?v:undefined;
+function ragSources(value:unknown):RagSource[]{
+ return Array.isArray(value)?value.slice(0,6).flatMap(x=>object(x)&&typeof x.fileName==="string"&&typeof x.snippet==="string"?[{fileName:x.fileName.slice(0,240),snippet:x.snippet.slice(0,2000)}]:[]):[];
+}
+function notice(value:unknown,observer:Observers){if(typeof value==="string")observer.onNotice(value.slice(0,300));}
+function usage(value:unknown,state:ChatResponseState,observer:Observers){
+ if(!object(value))return;
+ const metrics=sanitizeMetrics(value);
+ state.model=modelId(value.model)??state.model;
+ if(metrics){state.metrics=metrics;observer.onUsage(state.model,metrics);}
+}
+export function applyChatFrame(raw:string,state:ChatResponseState,observer:Observers){
+ if(state.done)return;
+ if(raw==="[DONE]"){state.done=true;return;}
+ let frame:unknown;try{frame=JSON.parse(raw);}catch{return;}
+ if(!object(frame))return;
+ switch(frame.type){
+  case "response_model":state.model=modelId(frame.model)??state.model;break;
+  case "completion_status":state.completionStatus=sanitizeCompletionStatus(frame.status)??state.completionStatus;break;
+  case "sources":state.ragSources=ragSources(frame.sources);break;
+  case "web_sources":state.webSources=sanitizeWebSources(frame.sources);break;
+  case "completion_notice":notice(frame.text,observer);break;
+  case "reasoning":if(typeof frame.text==="string")state.reasoning+=frame.text;break;
+  case "content":if(typeof frame.text==="string")state.content+=frame.text;break;
+  case "usage":usage(frame.usage,state,observer);break;
+  default:return;
+ }
+ observer.onUpdate();
+}
+export async function consumeChatResponse(response:Response,state:ChatResponseState,observer:Observers){
+ if(!response.ok){
+  const error:unknown=await response.json().catch(()=>null);
+  throw Error(object(error)&&typeof error.error==="string"?error.error.slice(0,500):"İstek başarısız oldu.");
+ }
+ const pdf=response.headers.get("X-Nexus-Pdf-Notice");
+ if(pdf){try{observer.onNotice(decodeURIComponent(pdf));}catch{observer.onNotice("PDF kapsamı bilgisi okunamadı.");}}
+ const type=response.headers.get("content-type")||"";
+ if(type.includes("text/event-stream")&&response.body){
+  for await(const frame of readSseData(response.body))applyChatFrame(frame,state,observer);
+ }else if(type.includes("application/json")){
+  const answer:unknown=await response.json();
+  if(!object(answer))throw Error("Geçersiz model yanıtı.");
+  state.content=typeof answer.reply==="string"?answer.reply:"";
+  state.reasoning=typeof answer.reasoning==="string"?answer.reasoning:"";
+  state.model=modelId(answer.model);
+  state.completionStatus=sanitizeCompletionStatus(answer.completionStatus);
+  state.ragSources=ragSources(answer.ragSources);state.webSources=sanitizeWebSources(answer.webSources);
+  usage(answer.usage,state,observer);notice(answer.completionNotice,observer);
+  state.done=true;observer.onUpdate();
+ }else throw Error("Desteklenmeyen yanıt biçimi.");
+ state.completionStatus=transportCompletionStatus(state.completionStatus,state.done);
+ return state;
+}
