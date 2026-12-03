@@ -5,7 +5,7 @@ import {parseChatTarget} from "../../../lib/chat/request-target";
 import {createChatTimings} from "../../../lib/chat/timings";
 import {parseChatHistory} from "../../../lib/chat/request-history";
 import {FixedWindowRateGate} from "../../../lib/core/fixed-window-rate-gate";
-import {readSseData} from "../../../lib/core/sse-data";
+import {newProviderStreamState,consumeProviderStream} from "../../../lib/chat/provider-stream";
 import {contextBudget} from "../../../lib/core/context-budget";
 import {prepareChatAttachments,MAX_ATTACHMENTS,MAX_TEXT_LENGTH,type Attachment} from "../../../lib/core/chat-attachments";
 import {resolveChatPreferences,buildChatSystem} from "../../../lib/core/chat-system-prompt";
@@ -520,10 +520,6 @@ export async function POST(req: NextRequest) {
         async start(controller) {
           // A cancelled client must not interrupt draining a charged provider response or settlement.
           const emit=(data:Uint8Array)=>{if(!clientCancelled)try{controller.enqueue(data);}catch{clientCancelled=true;}};
-          let fullReply = "";
-          let providerUsage:any;
-          let finishReason:unknown;
-          let receivedDone=false;
           let firstTokenMs:number|undefined;
 
           emit(encoder.encode(`data: ${JSON.stringify({type:"response_model",model:effectiveModel})}\n\n`));
@@ -539,49 +535,18 @@ export async function POST(req: NextRequest) {
             );
           }
 
+          const providerState=newProviderStreamState();
           try {
-            for await (const dataStr of readSseData(response.body!)) {
-                if (dataStr === "[DONE]") {receivedDone=true;continue;}
-                if(clientCancelled&&!paidChoice)break;
-
-                try {
-                  const parsed = JSON.parse(dataStr);
-                  if(parsed?.usage)providerUsage=parsed.usage;
-                  if(parsed?.choices?.[0]?.finish_reason)finishReason=parsed.choices[0].finish_reason;
-                  if(parsed?.error)finishReason="error";
-                  const delta = parsed?.choices?.[0]?.delta;
-                  const reasoningPiece =
-                    typeof delta?.reasoning === "string"
-                      ? delta.reasoning
-                      : typeof delta?.reasoning_content === "string"
-                      ? delta.reasoning_content
-                      : "";
-                  const contentPiece =
-                    typeof delta?.content === "string" ? delta.content : "";
-
-                  if (reasoningPiece && !greeting) {
-                    emit(
-                      encoder.encode(
-                        `data: ${JSON.stringify({ type: "reasoning", text: reasoningPiece })}\n\n`
-                      )
-                    );
-                  }
-                  if (contentPiece) {
-                    if(firstTokenMs===undefined){firstTokenMs=Date.now()-requestStarted;stageMs.providerFirstContent=Math.max(0,Date.now()-providerStarted);}
-                    fullReply += contentPiece;
-                    emit(
-                      encoder.encode(
-                        `data: ${JSON.stringify({ type: "content", text: contentPiece })}\n\n`
-                      )
-                    );
-                  }
-                } catch {
-                  /* ignore malformed frame */
-                }
-            }
-          } catch {
-            finishReason="error";
+            await consumeProviderStream(response.body!,providerState,{
+              shouldStop:()=>clientCancelled&&!paidChoice,
+              onReasoning:text=>{if(!greeting)emit(encoder.encode(`data: ${JSON.stringify({type:"reasoning",text})}\n\n`));},
+              onContent:text=>{
+                if(firstTokenMs===undefined){firstTokenMs=Date.now()-requestStarted;stageMs.providerFirstContent=Math.max(0,Date.now()-providerStarted);}
+                emit(encoder.encode(`data: ${JSON.stringify({type:"content",text})}\n\n`));
+              }
+            });
           } finally {
+            const {fullReply,providerUsage,finishReason,receivedDone}=providerState;
             stageMs.providerBody=Math.max(0,Date.now()-providerStarted);
             const settlement=paidChoice?await settle(reportedCost(providerUsage)):undefined;
             const costAnomaly=checkUnexpectedCost(providerUsage);
