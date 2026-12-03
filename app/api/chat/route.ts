@@ -111,8 +111,9 @@ export async function POST(req: NextRequest) {
     const scope={attachments:attachments.length>0,comparison:body.comparison===true,live:preferences.liveVoice===true};
     const fallback=automaticIntelligence(latestUserQuery,{...preferences,intelligenceMode:"auto",multiStepResearch:false,compressWebContext:false,searchCache:false,responseCache:false},scope);
     let intelligence=greeting?{...fallback,thinking:"fast" as const}:fallback;
-    const key = process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY;
-    if (!key) return fail("Yapay zekâ sağlayıcısı sunucuda yapılandırılmamış.", 503);
+    const configuredKey = process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY;
+    if (!configuredKey) return fail("Yapay zekâ sağlayıcısı sunucuda yapılandırılmamış.", 503);
+    const key:string=configuredKey;
     const ownerChat=await timed("ownerAccess",()=>hasOwnerChatAccess(user.id));
     let plannerMode:"model"|"fallback"|"skipped"|"cached"="skipped",plannerMs=0,plannerModel:string|undefined,plannerFailure:PlannerFailure|undefined;
     const definition=definitionIntent(latestUserQuery);
