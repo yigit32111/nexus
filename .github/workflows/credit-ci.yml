@@ -83,6 +83,7 @@ jobs:
         run: |
           {
             cat tests/image-storage-inventory-fixture.sql
+            cat supabase/migrations/20261203154240_nexus_70_alpha3_inventory_column_grants.sql
             cat supabase/manual/07_image_storage_inventory_draft.sql
             cat tests/image-storage-inventory.sql
           } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
