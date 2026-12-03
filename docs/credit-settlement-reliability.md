@@ -11,3 +11,7 @@ The live read-only audit found 50 tracked core holds, zero unsettled core or wal
 
 ## Applied Alpha 3 ledger correction
 PR #141 passed four CI workflows; production migration 20261203160457 was applied and verified to remove the zero-cost stale sweep while preserving service-only invoker permissions. No existing balance or grant was rewritten. The aggregate read-only audit (`supabase/manual/07_alpha3_ledger_audit.sql`) found 50 tracked core holds, no pending holds, wallet/gift conflicts, dual funding, usage-owner conflicts, known-cost conflicts, or stale wallet holds. Only 3 of 50 holds matched a usage log by operation ID; 47 lacked that correlation, including historical records predating operation ID logging. Do not fabricate correlations or treat missing usage as zero. Provider invoices and external generation IDs remain necessary for independent reconciliation. This is not a release sign-off.
+
+## Provider generation correlation draft
+OpenRouter completion responses expose generation IDs usable with its read-only generation metadata endpoint. Validate and record consistent `gen-` identifiers with operation-linked usage rows, without exposing them in chat responses. The additive nullable unique column is a SQL draft; logging stays off until migration review and validation. Conflicting stream IDs are omitted. No past correlations are manufactured. This does not independently reconcile provider costs, cover images, or guarantee telemetry persistence on process failure.
+Reference: https://openrouter.ai/docs/api/api-reference/generations/get-generation
