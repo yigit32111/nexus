@@ -1,3 +1,4 @@
+import {imageAssetId} from "./providers/image-assets";
 import {sanitizeCompletionStatus} from "./chat/completion-state";
 import { Chat, MemoryCategory, Message, INTRO_MESSAGE } from "../types/nexus";
 import {sanitizeMetrics} from "./core/response-metrics";
@@ -65,6 +66,7 @@ export function safeMessageList(value: unknown): Message[] {
       reasoning: typeof m.reasoning === "string" ? m.reasoning.slice(0, 40000) : undefined,
       completionStatus: m.role==="assistant"?sanitizeCompletionStatus(m.completionStatus):undefined,
       imageUrl: typeof m.imageUrl === "string" ? m.imageUrl : undefined,
+      imageAssetId: m.role==="assistant"?imageAssetId(m.imageAssetId):undefined,
       ragSources: Array.isArray(m.ragSources) ? m.ragSources.slice(0, 6) : undefined,
       webSources: sanitizeWebSources(m.webSources),
        metrics: sanitizeMetrics(m.metrics),
