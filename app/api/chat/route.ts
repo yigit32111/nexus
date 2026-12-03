@@ -1,3 +1,4 @@
+import {providerCompletionStatus,isContinuationPrompt} from "../../../lib/chat/completion-state";
 import {semanticMemory} from "../../../lib/providers/openai-memory";
 import {isCoreOwnerId} from "../../../lib/core/permissions";
 import {parseChatTarget} from "../../../lib/chat/request-target";
@@ -302,7 +303,7 @@ export async function POST(req: NextRequest) {
       return anomaly;
     }
     const costWarning="Ücretsiz model beklenmedik ücret bildirdi. Model geçici olarak devre dışı bırakıldı; sağlayıcı kullanım kaydı kontrol edilmeli.";
-    if(refinement)completionSystem+="\nKullanıcı önceki asistan yanıtını düzenlemek istiyor. Önceki yanıtı ve asıl konuyu kullan; istenen biçimde yeniden anlat. Yeni web araştırması yapıldığını iddia etme.";
+    if(refinement)completionSystem+=isContinuationPrompt(latestUserQuery)?"\nÖnceki yanıtın bittiği yerden devam et; mevcut içeriği yeniden yazma. Eksik kodu veya açıklamayı tamamla.": "\nKullanıcı önceki asistan yanıtını düzenlemek istiyor. Önceki yanıtı ve asıl konuyu kullan; istenen biçimde yeniden anlat. Yeni web araştırması yapıldığını iddia etme.";
     if (research) {
       const researchStarted=Date.now();
       // Search uses existing authenticated quota; paid model usage is still separately reserved.
@@ -525,6 +526,7 @@ export async function POST(req: NextRequest) {
           let receivedDone=false;
           let firstTokenMs:number|undefined;
 
+          emit(encoder.encode(`data: ${JSON.stringify({type:"response_model",model:effectiveModel})}\n\n`));
           if(webSources.length) emit(encoder.encode(`data: ${JSON.stringify({type:"web_sources",sources:webSources})}\n\n`));
           if (ragSources.length > 0) {
             const uniqueSources = Array.from(
@@ -589,6 +591,7 @@ export async function POST(req: NextRequest) {
             const completionTokensEst = estimateTokens(fullReply);
             const notice=(costAnomaly?costWarning:undefined)||(settlement&&settlement!=="settled"?"Bu isteğin maliyet mutabakatı henüz doğrulanamadı; rezervasyon beklemede olabilir.":undefined)||completionNotice(finishReason)||(!finishReason&&!receivedDone?"Model bağlantısı yanıt tamamlanmadan kapandı.":undefined);
             try {
+            emit(encoder.encode(`data: ${JSON.stringify({type:"completion_status",status:providerCompletionStatus(finishReason)})}\n\n`));
             if(notice)emit(encoder.encode(`data: ${JSON.stringify({type:"completion_notice",text:notice})}\n\n`));
             emit(
               encoder.encode(
@@ -643,6 +646,7 @@ export async function POST(req: NextRequest) {
     });
     return NextResponse.json({
       reply,
+      completionStatus:providerCompletionStatus(payload?.error?"error":choice?.finish_reason),
       completionNotice: (costAnomaly?costWarning:undefined)||(settlement&&settlement!=="settled"?"Bu isteğin maliyet mutabakatı henüz doğrulanamadı; rezervasyon beklemede olabilir.":undefined)||completionNotice(choice?.finish_reason)||(payload?.error?"Model yanıtı tamamlanamadı.":undefined),
       reasoning: greeting?"":choice?.message?.reasoning || "",
       model: effectiveModel,

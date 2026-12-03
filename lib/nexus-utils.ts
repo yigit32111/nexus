@@ -1,3 +1,4 @@
+import {sanitizeCompletionStatus} from "./chat/completion-state";
 import { Chat, MemoryCategory, Message, INTRO_MESSAGE } from "../types/nexus";
 import {sanitizeMetrics} from "./core/response-metrics";
 import {sanitizeWebSources} from "./core/web-source";
@@ -57,12 +58,12 @@ export function safeMessageList(value: unknown): Message[] {
       (m: any) =>
         m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string"
     )
-    .slice(0, 500)
     .map((m: any) => ({
       id: typeof m.id === "string" ? m.id : uid(),
       role: m.role as "user" | "assistant",
       content: m.content.slice(0, 80000),
       reasoning: typeof m.reasoning === "string" ? m.reasoning.slice(0, 40000) : undefined,
+      completionStatus: m.role==="assistant"?sanitizeCompletionStatus(m.completionStatus):undefined,
       imageUrl: typeof m.imageUrl === "string" ? m.imageUrl : undefined,
       ragSources: Array.isArray(m.ragSources) ? m.ragSources.slice(0, 6) : undefined,
       webSources: sanitizeWebSources(m.webSources),

@@ -1,3 +1,4 @@
+import type {CompletionStatus} from "../lib/chat/completion-state";
 import type {ResponseMetrics} from "../lib/core/response-metrics";
 import type {WebSource} from "../lib/core/web-source";
 export type AttachmentMeta = {
@@ -21,6 +22,7 @@ export type Message = {
   content: string;
   reasoning?: string;
   modelId?: string;
+  completionStatus?: CompletionStatus;
   imageUrl?: string;
   ragSources?: RagSource[];
   webSources?: WebSource[];

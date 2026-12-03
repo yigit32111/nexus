@@ -1,5 +1,6 @@
 "use client";
 
+import {canContinue,CONTINUATION_PROMPT,sanitizeCompletionStatus,transportCompletionStatus,type CompletionStatus} from "../lib/chat/completion-state";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
@@ -572,18 +573,18 @@ export default function Home() {
   function stopGeneration() {
     if (abortRef.current) {
       abortRef.current.abort();
-      abortRef.current = null;
+    } else {
+      setBusy(false);
+      setStreamingMessageId(null);
     }
-    setBusy(false);
-    setStreamingMessageId(null);
   }
 
   async function send(
     text?: string,
-    opts?: { regenerateFrom?: Message[]; editIndex?: number; liveVoice?: boolean; quickRefine?: boolean }
+    opts?: { regenerateFrom?: Message[]; editIndex?: number; liveVoice?: boolean; quickRefine?: boolean; continuationModel?:string }
   ): Promise<string> {
     const rawContent = (text ?? input).trim();
-    if ((!rawContent && !files.length && !opts?.regenerateFrom) || busy || !activeChat) return "";
+    if ((!rawContent && !files.length && !opts?.regenerateFrom) || busy || abortRef.current || !activeChat) return "";
 
     const targetChatId = activeChat.id;
     if (/^\/(?:ciz|çiz|imagine|image)(?:\s|$)/i.test(rawContent)) {
@@ -591,6 +592,8 @@ export default function Home() {
       return "";
     }
 
+    const requestModel=opts?.continuationModel||effectiveModelId;
+    const requestModelInfo=models.find(m=>m.id===requestModel);
     const selectedFiles = [...files];
     const meta = selectedFiles.map(({ name, type, size }) => ({ name, type, size }));
     const baseMessages = opts?.regenerateFrom || activeChat.messages;
@@ -651,6 +654,8 @@ export default function Home() {
     let receivedWebSources: WebSource[] = [];
     let metrics: ResponseMetrics | undefined;
     let routedModel: string | undefined;
+    let completionStatus:CompletionStatus|undefined;
+    let receivedDone=false;
     const batcher=createStreamBatcher(()=>{
       // Snapshot before enqueueing React state; never read mutable stream variables inside an updater.
       const patch={content:accumulatedContent,reasoning:accumulatedReasoning,
@@ -662,8 +667,8 @@ export default function Home() {
 
     try {
       const supportsTemp =
-        !selectedModel?.supportedParameters?.length ||
-        selectedModel.supportedParameters.includes("temperature");
+        !requestModelInfo?.supportedParameters?.length ||
+        requestModelInfo.supportedParameters.includes("temperature");
 
       const res = await fetch("/api/chat", {
         method: "POST",
@@ -675,10 +680,10 @@ export default function Home() {
           memory: prefs.memoryMode !== "off" && !activeChat.projectId ? approvedMemory.map((m) => `• [${m.category}] ${m.text}`).join("\n") : "",
           projectId: activeChat.projectId,
           chatId: activeChat.id,
-          model: effectiveModelId || undefined,
-          useExtra: canUseExtra && extraAccount===userId,
+          model: requestModel || undefined,
+          useExtra: Boolean(requestModelInfo&&!requestModelInfo.free&&planStatus?.accountId===userId&&planStatus.hasExtraCredits&&extraAccount===userId),
           modelSupportsVision:
-            selectedModel?.vision === true || VISION_ID_RE.test(effectiveModelId),
+            requestModelInfo?.vision === true || VISION_ID_RE.test(requestModel),
           modelSupportsTemperature: supportsTemp,
           preferences: {
             thinkingMode: prefs.thinkingMode,
@@ -719,11 +724,13 @@ export default function Home() {
       const contentType = res.headers.get("content-type") || "";
       if (contentType.includes("text/event-stream") && res.body) {
         for await (const payloadStr of readSseData(res.body)) {
-            if (payloadStr === "[DONE]") continue;
+            if (payloadStr === "[DONE]") {receivedDone=true;continue;}
 
             try {
               const evt = JSON.parse(payloadStr);
-              if (evt.type === "sources" && Array.isArray(evt.sources)) {
+              if(evt.type==="response_model"&&typeof evt.model==="string"&&evt.model.length<=180){routedModel=evt.model;}
+              else if(evt.type==="completion_status"){completionStatus=sanitizeCompletionStatus(evt.status);}
+              else if (evt.type === "sources" && Array.isArray(evt.sources)) {
                 receivedSources = evt.sources;
               } else if(evt.type==="web_sources") {
                 receivedWebSources = sanitizeWebSources(evt.sources);
@@ -737,7 +744,7 @@ export default function Home() {
                 metrics = sanitizeMetrics(evt.usage);
                 routedModel = typeof evt.usage.model === "string" && evt.usage.model.length <= 180 ? evt.usage.model : undefined;
                 recordUsage(
-                  routedModel || effectiveModelId || "default",
+                  routedModel || requestModel || "default",
                   Number(evt.usage.promptTokens) || 0,
                   Number(evt.usage.completionTokens) || 0
                 );
@@ -755,12 +762,16 @@ export default function Home() {
         accumulatedContent=answer.reply || "";
         accumulatedReasoning=answer.reasoning || "";
         routedModel=answer.model;
+        completionStatus=sanitizeCompletionStatus(answer.completionStatus);
+        receivedDone=true;
         receivedSources=answer.ragSources || [];
         receivedWebSources=sanitizeWebSources(answer.webSources);
         metrics=sanitizeMetrics(answer.usage);
-        if(metrics)recordUsage(routedModel || effectiveModelId || "default",metrics.promptTokens,metrics.completionTokens);
+        if(metrics)recordUsage(routedModel || requestModel || "default",metrics.promptTokens,metrics.completionTokens);
         if(typeof answer.completionNotice==="string")setNotice(answer.completionNotice.slice(0,300));
       }
+      completionStatus=transportCompletionStatus(completionStatus,receivedDone);
+      if(completionStatus==="interrupted"&&accumulatedContent.trim())setNotice("Yanıt kesildi. Alınan bölüm korundu.");
       batcher.cancel(); // final update carries every received chunk and metadata
       if (!accumulatedContent.trim()) {
         accumulatedContent = "Yanıt alınamadı. Modeli değiştirip tekrar dene.";
@@ -779,6 +790,7 @@ export default function Home() {
                 ragSources: receivedSources.length ? receivedSources : undefined,
                             webSources: receivedWebSources.length ? receivedWebSources : undefined,
                             modelId: routedModel,
+                            completionStatus,
                             metrics,
               }
             : m
@@ -797,6 +809,7 @@ export default function Home() {
       if (error?.name === "AbortError") {
         batcher.flush();
         batcher.cancel();
+        if(accumulatedContent.trim())updateChat(targetChatId,c=>({...c,messages:c.messages.map(m=>m.id===assistantId?{...m,content:accumulatedContent,reasoning:accumulatedReasoning,modelId:routedModel,completionStatus:"stopped"}:m)}));
         if(!accumulatedContent.trim()&&!receivedSources.length&&!receivedWebSources.length){
           updateChat(targetChatId,c=>({...c,messages:c.messages.filter(m=>m.id!==assistantId)}));
         }
@@ -804,6 +817,7 @@ export default function Home() {
       } else {
         batcher.cancel();
         const message = error instanceof Error ? error.message : "Bilinmeyen hata";
+        if(accumulatedContent.trim())setNotice("Bağlantı kesildi. Alınan yanıt korundu.");
         updateChat(targetChatId, (c) => ({
           ...c,
           updatedAt: Date.now(),
@@ -811,7 +825,10 @@ export default function Home() {
             m.id === assistantId
               ? {
                   ...m,
-                  content: `**İstek tamamlanamadı**\n${message}`,
+                  content: accumulatedContent.trim()?accumulatedContent:`**İstek tamamlanamadı**\n${message}`,
+                  reasoning:accumulatedReasoning,
+                  modelId:routedModel,
+                  completionStatus:"interrupted",
                 }
               : m
           ),
@@ -820,9 +837,7 @@ export default function Home() {
       return "";
     } finally {
       batcher.cancel();
-      abortRef.current = null;
-      setBusy(false);
-      setStreamingMessageId(null);
+      if(abortRef.current===controller){abortRef.current=null;setBusy(false);setStreamingMessageId(null);}
       markDirty(targetChatId);
     }
   }
@@ -1144,6 +1159,13 @@ export default function Home() {
               if (!activeChat || busy) return;
               const idx = activeChat.messages.map((m) => m.role).lastIndexOf("user");
               if (idx >= 0) void send(undefined, { regenerateFrom: activeChat.messages.slice(0, idx + 1) });
+            }}
+            onContinue={(message)=>{
+              if(busy||abortRef.current||!canContinue(message.completionStatus,message.modelId,message.content)||activeChat?.messages.at(-1)?.id!==message.id)return;
+              if(input.trim()||files.length||editingMessageId){setNotice("Devam etmeden önce mevcut taslağı gönder veya temizle.");return;}
+              const original=models.find(m=>m.id===message.modelId&&m.available!==false&&(m.free===true||(planStatus?.accountId===userId&&planStatus?.plan==="pro")));
+              if(!original){setNotice("Önceki model şu anda erişilebilir değil; otomatik olarak başka modele geçilmedi.");return;}
+              void send(CONTINUATION_PROMPT,{quickRefine:true,continuationModel:original.id});
             }}
             onQuickRefine={(inst) => void send(inst,{quickRefine:true})}
             onForkMessage={(message) => {
