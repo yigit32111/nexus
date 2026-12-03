@@ -125,3 +125,12 @@ jobs:
             cat supabase/manual/07_provider_generation_id_draft.sql
             cat tests/provider-generation-links.sql
           } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
+
+      - name: Alpha 4 private memory snapshot revision checks
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          {
+            cat supabase/manual/07_memory_snapshot_draft.sql
+            cat tests/memory-snapshot.sql
+          } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
