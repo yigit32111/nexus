@@ -45,7 +45,7 @@ test("image adapter only accepts fixed safe parameters and validates response",a
 });
 test("paid feature gates and account scope precede external provider calls",()=>{
  const image=read("app/api/image/generate/route.ts"),chat=read("app/api/chat/route.ts"),call=image.indexOf("await requestProviderImage(");
- for(const marker of ["!isCoreOwnerId(user.id)",'if(!provider)','await reserveRequest(user.id,"image",IMAGE_RESERVATION)'])assert.ok(image.indexOf(marker)>=0&&image.indexOf(marker)<call,marker);
+ for(const marker of ["!isCoreOwnerId(user.id)",'if(!provider)','await reserveRequest(user.id,"image",provider.name==="openrouter"?OPENROUTER_GENERATION_RESERVATION:IMAGE_RESERVATION)'])assert.ok(image.indexOf(marker)>=0&&image.indexOf(marker)<call,marker);
  assert.ok(chat.includes('data.prefs.openaiMemory===true'));
  assert.ok(chat.includes('.eq("user_id",user.id).abortSignal'));
  assert.ok(chat.includes('preferences.openaiMemory===true&&isCoreOwnerId(user.id)'));
