@@ -1,4 +1,4 @@
-import type {MemoryItem} from "../../types/nexus";
+import type {MemoryItem,MemoryCategory} from "../../types/nexus";
 export const MEMORY_SNAPSHOT_MAX_BYTES=65536;
 const categories=new Set(["Profil","Tercih","Hedef","Proje","Diğer"]);
 const recordKeys=["id","text","category","approved","createdAt"];
@@ -18,7 +18,7 @@ export function parseMemoryRecords(value:unknown):MemoryItem[]|null{
    ||typeof text!=="string"||!text.trim()||text.length>240||text.includes("\0")
    ||typeof category!=="string"||!categories.has(category)||typeof approved!=="boolean"
    ||typeof createdAt!=="number"||!Number.isSafeInteger(createdAt)||createdAt<0||createdAt>9999999999999)return null;
-  ids.add(id);records.push({id,text,category,approved,createdAt});
+  ids.add(id);records.push({id,text,category:category as MemoryCategory,approved,createdAt});
  }
  if(new TextEncoder().encode(JSON.stringify(records)).byteLength>MEMORY_SNAPSHOT_MAX_BYTES-256)return null;
  return records;
