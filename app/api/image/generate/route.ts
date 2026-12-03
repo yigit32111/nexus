@@ -1,3 +1,4 @@
+import {validSpecialOrigin} from "../../../../lib/providers/special-origin";
 import {writeUsageLog} from "../../../../utils/supabase/admin";
 import {imageUsageRow} from "../../../../lib/providers/image-usage";
 import {IMAGE_MODEL} from "../../../../lib/providers/openai-image";
@@ -18,7 +19,7 @@ const reply=(error:string,status:number)=>Response.json({error},{status,headers}
 export async function POST(req:Request){
  const user=await getCoreAdmin().catch(()=>null);
  if(!user||!isCoreOwnerId(user.id))return reply("unauthorized",401);
- if(req.headers.get("origin")!==new URL(process.env.NEXT_PUBLIC_APP_URL||req.url).origin)return reply("invalid_origin",403);
+ if(!validSpecialOrigin(req,{NEXT_PUBLIC_APP_URL:process.env.NEXT_PUBLIC_APP_URL,RENDER_EXTERNAL_URL:process.env.RENDER_EXTERNAL_URL}))return reply("invalid_origin",403);
  const provider=imageProviderConfig();
  if(!provider)return reply("disabled",503);
  const body=await readJsonLimited(req,8192,5000);
