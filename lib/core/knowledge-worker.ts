@@ -25,7 +25,7 @@ function validDoc(doc:Doc|null,claim:Claim):doc is Doc{
 /** One claimed job, bounded, never repeats an ambiguous external operation.
  * Adapter must enforce free-only catalog/rate/quota and atomic version-checked writes.
  * The finish adapter must use a separate short deadline and verify the claim token.
- * No production adapter or scheduler is supplied here.
+ * The explicit request-bound Gem index route supplies the gated adapter; no background scheduler.
  */
 export async function runClaimedKnowledgeJob(claim:Claim,ops:Ops,signal:AbortSignal){
  let batches=0,completed=false,reason="unavailable";
