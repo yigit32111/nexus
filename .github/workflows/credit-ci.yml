@@ -86,3 +86,12 @@ jobs:
             cat supabase/manual/07_image_storage_inventory_draft.sql
             cat tests/image-storage-inventory.sql
           } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
+
+      - name: Explicit image deletion claim and quota settlement
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          {
+            cat supabase/manual/07_image_storage_delete_draft.sql
+            cat tests/image-storage-delete.sql
+          } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
