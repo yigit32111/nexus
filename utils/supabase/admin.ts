@@ -12,7 +12,7 @@ export function createAdminClient(fetcher?:typeof fetch) {
 // Usage analytics are not a financial ledger.
 export async function writeUsageLog(row: {
   id?:string; user_id: string; model: string; provider: string; feature: string;
-  prompt_tokens: number; completion_tokens: number; cost_microusd?:number;
+  prompt_tokens: number; completion_tokens: number; cost_microusd?:number; provider_generation_id?:string;
 }) {
   try {
     const table=createAdminClient().from("nexus_usage_logs");
