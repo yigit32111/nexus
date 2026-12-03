@@ -26,5 +26,5 @@ test("chat uses verified account and excludes alternate recall when cloud select
  assert.match(src,/!cloudSelected && !greeting/);
  assert.match(src,/!cloudSelected&&!greeting&&!projectId&&!gemId/);
  assert.match(src,/nexus_memory_snapshots"\)\.select\("revision,records"\)\.eq\("user_id",user.id\)/);
- assert.match(src,/isCoreOwnerId\(user.id\)&&process.env.NEXUS_DURABLE_MEMORY_ENABLED==="true"/);
+ assert.match(src,/memoryAccessAllowed\(process.env,user.id,isCoreOwnerId\(user.id\)\)&&matchesMemoryAccount\(user.id,preferences.cloudMemoryAccountId\)/);
 });
