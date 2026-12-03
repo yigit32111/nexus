@@ -10,7 +10,7 @@ function fixture(env=flags){
  let account=null,failRead=false,failWrite=false;
  const data=new Map(),calls=[];
  const handlers=createMemoryHandlers({
-  env,verifiedUser:async()=>account?{id:account}:null,isOwner:id=>id===a,
+  env,verifiedUser:async()=>typeof account==="string"?{id:account}:account,isOwner:id=>id===a,
   read:async(user)=>{calls.push(["read",user.id]);return failRead?{data:null,error:new Error("offline")}:{data:structuredClone(data.get(user.id)??null),error:null};},
   write:async(user,snapshot)=>{calls.push(["write",user.id]);if(failWrite)return {data:null,error:new Error("offline")};
    const current=data.get(user.id)?.revision??0;
@@ -33,6 +33,7 @@ test("flags, authentication and expected-account guard precede every storage ope
  const f=fixture();
  for(const body of [undefined,{revision:0,records:[]}]){
   f.user(null);assert.deepEqual(await f.call(a,body),[401,{error:"unauthorized"}]);
+  f.user({id:a,is_anonymous:true});assert.deepEqual(await f.call(a,body),[401,{error:"unauthorized"}]);
   f.user(a);assert.deepEqual(await f.call(b,body),[409,{error:"account_changed"}]);
   assert.deepEqual(await f.call(undefined,body),[409,{error:"account_changed"}]);
  }

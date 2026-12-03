@@ -4,7 +4,7 @@ import {readJsonLimited} from "../core/request-guard.ts";
 import {validSpecialOrigin} from "../providers/special-origin.ts";
 import {MEMORY_SNAPSHOT_MAX_BYTES,parseMemorySnapshotWrite,parseStoredMemorySnapshot,memoryRevision,type MemorySnapshot} from "./memory-snapshot.ts";
 
-type VerifiedAccount={id:string};
+type VerifiedAccount={id:string;is_anonymous?:boolean};
 type StoreResult={data:unknown;error:unknown};
 type Dependencies={
  env:Readonly<Record<string,string|undefined>>;
@@ -22,7 +22,7 @@ export function createMemoryHandlers(deps:Dependencies){
   if(env.NEXUS_DURABLE_MEMORY_ENABLED!=="true")return reply({error:"disabled"},503);
   let user:VerifiedAccount|null;
   try{user=await verifiedUser();}catch{return reply({error:"unauthorized"},401);}
-  if(!user)return reply({error:"unauthorized"},401);
+  if(!user||user.is_anonymous===true)return reply({error:"unauthorized"},401);
   if(!memoryAccessAllowed(env,user.id,isOwner(user.id)))return reply({error:"disabled"},503);
   // Expected account is a stale-client guard, never an authorization credential.
   if(!matchesMemoryAccount(user.id,req.headers.get("X-Nexus-Memory-Account")))return reply({error:"account_changed"},409);
