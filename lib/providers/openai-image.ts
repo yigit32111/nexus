@@ -25,9 +25,16 @@ export async function generateOpenAIImage(request:ImageRequest,key:string,signal
  });
  return readImageResponse(response);
 }
-export type ImageResult=({ok:true;bytes:Buffer}|{ok:false;status:number})&{costMicrousd?:number};
+export type ImageResult=({ok:true;bytes:Buffer}|{ok:false;status:number;code?:string})&{costMicrousd?:number};
 export async function readImageResponse(response:Response,trackCost=false):Promise<ImageResult>{
- if(!response.ok){void response.body?.cancel().catch(()=>{});return {ok:false as const,status:response.status===429?429:response.status===402?402:response.status===400?400:502};}
+ if(!response.ok){
+  const status=response.status===429?429:response.status===402?402:response.status===400?400:502;
+  if(trackCost){void response.body?.cancel().catch(()=>{});return {ok:false,status};}
+  let providerCode="";
+  try{const body=await boundedJSON(response,16384);if(typeof body?.error?.code==="string")providerCode=body.error.code;}catch{/* never expose raw upstream data */}
+  const code=providerCode==="insufficient_quota"?"openai_quota":providerCode==="model_not_found"?"openai_model_access":response.status===401?"openai_key_invalid":response.status===403?"openai_access_denied":response.status===429?"openai_rate_limit":undefined;
+  return {ok:false,status,...(code?{code}:{})};
+ }
  const data=await boundedJSON(response,10*1024*1024);
  const cost=trackCost?imageCostMicrousd(data?.usage):undefined;
  const usage=cost===undefined?{}:{costMicrousd:cost};
