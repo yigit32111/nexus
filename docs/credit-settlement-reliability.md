@@ -15,3 +15,6 @@ PR #141 passed four CI workflows; production migration 20261203160457 was applie
 ## Provider generation correlation draft
 OpenRouter completion responses expose generation IDs usable with its read-only generation metadata endpoint. Validate and record consistent `gen-` identifiers with operation-linked usage rows, without exposing them in chat responses. The additive nullable unique column is a SQL draft; logging stays off until migration review and validation. Conflicting stream IDs are omitted. No past correlations are manufactured. This does not independently reconcile provider costs, cover images, or guarantee telemetry persistence on process failure.
 Reference: https://openrouter.ai/docs/api/api-reference/generations/get-generation
+
+## Private provider correlation design correction
+Production usage logs are owner-readable via RLS. Instead of extending that browser-readable table, the replacement draft creates a service-only generation-links table with an operation foreign key and unique provider ID. Existing usage insert behavior and browser privileges remain unchanged; link insertion is best-effort after a successful usage write, not an atomic financial ledger. Feature flag remains off until schema and CI verification. A failed or missing link must remain unknown, never a fabricated association.
