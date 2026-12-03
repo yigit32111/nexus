@@ -6,7 +6,8 @@ import {freeEmbeddingAvailable} from "./semantic-retrieval";
 import {EMBEDDING_MODEL as MODEL,EMBEDDING_DIMENSIONS,parsePersistentEmbeddings} from "./embedding-compat";
 import {OPENROUTER_BASE} from "./free-catalog";
 import {boundedText} from "./chat-web-research";
-import {passageScope,orderMissing,rankPassageHits} from "./passage-retrieval";
+import {passageScope,rankPassageHits} from "./passage-retrieval";
+import {planIndexBatch} from "./knowledge-index-planner";
 import {embeddingRouting,sharedEmbeddingRateGate,readEmbeddingLimit} from "./embedding-rate-limit";
 type Doc={id:string;fileName:string;content:string};
 const vector=(v:number[])=>JSON.stringify(v);
@@ -43,9 +44,9 @@ export async function persistentKnowledge(args:{userId:string;gemId:string;query
   if(existing.error)return finish("index_read");
   if(!catalog)return finish(limited()?"embedding_rate_limit":"catalog_unavailable");
   if(!Array.isArray(existing.data))return finish("index_read");
-  const indexed=new Set<string>(existing.data.flatMap(r=>typeof r?.content_hash==="string"?[r.content_hash]:[]));
-  metrics.indexedBefore=scope.filter(d=>indexed.has(d.hash)).length;
-  const missing=orderMissing(query,scope,indexed);
+  const plan=planIndexBatch(query,scope,existing.data);
+  metrics.indexedBefore=plan.indexedBefore;
+  const missing=plan.batch;
   let embeddingFailure:KnowledgeReason="embedding_provider";
   async function embed(input:string[],input_type:"search_query"|"search_document"){
    if(signal.aborted){embeddingFailure=args.signal.aborted?"aborted":"timeout";return null;}
