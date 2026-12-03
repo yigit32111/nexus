@@ -28,3 +28,14 @@ test("usage logging remains behind verified account and reservation checks",()=>
   assert.ok(src.indexOf("await requestProviderImage(")<src.indexOf("await writeUsageLog("));
  }
 });
+
+test("server-generated operation identifiers keep unknown costs unknown",()=>{
+ const id="00000000-0000-4000-8000-000000000001";
+ const row=imageUsageRow("fixture","openrouter","fixture/model","image",undefined,id);
+ assert.equal(row.id,id);
+ assert.equal("cost_microusd" in row,false);
+ assert.equal(imageUsageRow("fixture","openrouter","fixture/model","image",123,id).id,id);
+ const admin=readFileSync(new URL("../utils/supabase/admin.ts",import.meta.url),"utf8");
+ assert.match(admin,/upsert\(row,\{onConflict:"id",ignoreDuplicates:true\}\)/);
+ assert.match(admin,/AbortSignal.timeout\(2500\)/);
+});

@@ -11,11 +11,13 @@ export function createAdminClient() {
 // Only call from authenticated server routes with verified user IDs.
 // Usage analytics are not a financial ledger.
 export async function writeUsageLog(row: {
-  user_id: string; model: string; provider: string; feature: string;
+  id?:string; user_id: string; model: string; provider: string; feature: string;
   prompt_tokens: number; completion_tokens: number; cost_microusd?:number;
 }) {
   try {
-    const { error } = await createAdminClient().from("nexus_usage_logs").insert(row);
+    const table=createAdminClient().from("nexus_usage_logs");
+    // A server-generated operation ID makes repeated log writes harmless; no balance mutation.
+    const {error}=await (row.id?table.upsert(row,{onConflict:"id",ignoreDuplicates:true}):table.insert(row)).abortSignal(AbortSignal.timeout(2500));
     if (error) console.error("NEXUS USAGE LOG ERROR", error.code);
   } catch {
     console.error("NEXUS USAGE LOG ERROR: server credentials or connection unavailable");

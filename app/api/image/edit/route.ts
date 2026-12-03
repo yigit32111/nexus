@@ -32,8 +32,12 @@ export async function POST(req:Request){
   return await work.run(async()=>{
    if(!ownerImageQuotaDisabled(provider)&&!await reserveRequest(user.id,"image",IMAGE_RESERVATION))return reply("budget_unavailable",402);
    if(req.signal.aborted)return reply("cancelled",499);
-   const result=await requestProviderImage(request,provider,req.signal);
-   await writeUsageLog(imageUsageRow(user.id,provider.name,provider.name==="openrouter"?OPENROUTER_IMAGE_MODEL:IMAGE_MODEL,"image_edit",result.costMicrousd));
+   const operationId=crypto.randomUUID();
+   const result=await requestProviderImage(request,provider,req.signal).catch(async error=>{
+    await writeUsageLog(imageUsageRow(user.id,provider.name,provider.name==="openrouter"?OPENROUTER_IMAGE_MODEL:IMAGE_MODEL,"image_edit",undefined,operationId));
+    throw error;
+   });
+   await writeUsageLog(imageUsageRow(user.id,provider.name,provider.name==="openrouter"?OPENROUTER_IMAGE_MODEL:IMAGE_MODEL,"image_edit",result.costMicrousd,operationId));
    if(!result.ok)return reply(result.code??imageProviderError(result.status),result.status);
    return new Response(Uint8Array.from(result.bytes),{headers:{...headers,"Content-Type":"image/jpeg","Content-Disposition":'inline; filename="nexus-image.jpg"'}});
   });
