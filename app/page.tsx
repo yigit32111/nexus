@@ -42,7 +42,7 @@ import { TopBar } from "../components/TopBar";
 import { MessageList } from "../components/MessageList";
 import {createStreamBatcher} from "../lib/core/stream-batcher";
 import {newChatResponseState,consumeChatResponse} from "../lib/chat/response-transport";
-import {CHAT_CLOUD_FIELDS,readCloudChatHistory,type CloudChat} from "../lib/chat/cloud-history";
+import {CHAT_CLOUD_FIELDS,readCloudChatHistory,writeCloudChat,type CloudChat} from "../lib/chat/cloud-history";
 import { Composer } from "../components/Composer";
 
 
@@ -53,6 +53,44 @@ import {NexusHomeActions} from "../components/NexusHomeActions";
 import {NexusMobileNav} from "../components/NexusMobileNav";
 
 const CHAT_KEY = "nexus_chats_v3";
+const draftKey = (accountId: string) => `${CHAT_KEY}_${accountId}_drafts`;
+
+function readStoredChats(storage: "localStorage" | "sessionStorage", key: string): Chat[] {
+  try {
+    const rows = JSON.parse(window[storage].getItem(key) ?? "[]");
+    if (!Array.isArray(rows)) return [];
+    return rows.filter(row => row && typeof row === "object").map(row => ({
+      id: String(row.id || uid()),
+      title: String(row.title || "Yeni sohbet"),
+      messages: safeMessageList(row.messages),
+      updatedAt: Number(row.updatedAt) || Date.now(),
+      cloudVersion: typeof row.cloudVersion === "string" || row.cloudVersion === null ? row.cloudVersion : undefined,
+      localReason: row.localReason === "conflict" || row.localReason === "recovered" ? row.localReason : undefined,
+      pinned: Boolean(row.pinned),
+      archived: Boolean(row.archived),
+      gemId: typeof row.gemId === "string" ? row.gemId : undefined,
+      projectId: typeof row.projectId === "string" ? row.projectId : undefined,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+function storeChatDrafts(accountId: string, drafts: ReadonlyMap<string, Chat>) {
+  try {
+    if (drafts.size) sessionStorage.setItem(draftKey(accountId), JSON.stringify([...drafts.values()]));
+    else sessionStorage.removeItem(draftKey(accountId));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function sameLocalDraft(left: Chat, right: Chat) {
+  return left === right || (left.title === right.title && left.messages === right.messages &&
+    left.updatedAt === right.updatedAt && left.pinned === right.pinned && left.archived === right.archived &&
+    left.projectId === right.projectId && left.gemId === right.gemId && left.localReason === right.localReason);
+}
 
 const CanvasPanel=dynamic(()=>import("../components/CanvasPanel").then(m=>m.CanvasPanel),{ssr:false});
 const GemModal=dynamic(()=>import("../components/GemModal").then(m=>m.GemModal),{ssr:false});
@@ -64,6 +102,7 @@ function readCloudChat(row: CloudChat, gemId?: string): Chat {
     title: row.title || "Yeni sohbet",
     messages: safeMessageList(row.messages),
     updatedAt: row.updated_at ? new Date(row.updated_at).getTime() : 0,
+    cloudVersion: row.updated_at,
     pinned: Boolean(row.pinned),
     archived: Boolean(row.archived),
     gemId,
@@ -136,7 +175,11 @@ export default function Home() {
   const recognitionRef = useRef<any>(null);
   const chatWrites = useRef(Promise.resolve());
   const pendingCloudWrites = useRef(0);
+  const pendingChatDrafts = useRef(new Map<string, Chat>());
+  const [reconnectAttempt, setReconnectAttempt] = useState(0);
   const historyIncomplete = useRef(false);
+  const chatWriteVersions = useRef(new Map<string, { previous: string | null | undefined; saved: string }>());
+  const chatWriteConflicts = useRef(new Set<string>());
   const removedIds = useRef(new Set<string>());
   const dirtyChatIdsRef = useRef<Set<string>>(new Set());
 
@@ -223,34 +266,33 @@ export default function Home() {
       ]);
       if (signal.aborted) return;
 
-      let localChats: Chat[] = [];
-      try {
-        const saved = localStorage.getItem(`${CHAT_KEY}_${id}`);
-        const json = saved ? JSON.parse(saved) : [];
-        if (Array.isArray(json)) {
-          localChats = json.map((c: any) => ({
-            id: String(c.id || uid()),
-            title: String(c.title || "Yeni sohbet"),
-            messages: safeMessageList(c.messages),
-            updatedAt: Number(c.updatedAt) || Date.now(),
-            pinned: Boolean(c.pinned),
-            archived: Boolean(c.archived),
-            gemId: typeof c.gemId === "string" ? c.gemId : undefined,
-            projectId: typeof c.projectId === "string" ? c.projectId : undefined,
-          }));
-        }
-      } catch {
-        localChats = [];
+      const stored = new Map(readStoredChats("localStorage", `${CHAT_KEY}_${id}`).map(chat => [chat.id, chat]));
+      const drafts = new Map(readStoredChats("sessionStorage", draftKey(id)).map(chat => [chat.id, chat]));
+      for (const [draftId, draft] of drafts) {
+        const cached = stored.get(draftId);
+        if (cached?.localReason === "conflict" && !draft.localReason) drafts.set(draftId, cached);
+        else stored.set(draftId, draft);
       }
+      const localChats: Chat[] = [...stored.values()].map(chat => {
+        if (chat.localReason !== "conflict") return chat;
+        const recovered: Chat = { ...chat, id: uid(), title: `Yerel kopya: ${chat.title}`, localReason: "recovered" };
+        if (drafts.delete(chat.id)) drafts.set(recovered.id, recovered);
+        return recovered;
+      });
+      pendingChatDrafts.current = drafts;
 
       const localById = new Map(localChats.map(chat => [chat.id, chat]));
-      const loadedById = cloudChatResult.complete ? new Map<string, Chat>() : localById;
+      const loadedById = cloudChatResult.complete ? new Map(localChats.filter(chat => chat.localReason).map(chat => [chat.id, chat])) : localById;
       for (const row of cloudChatResult.data) {
         const local = localById.get(row.id);
         const cloud = readCloudChat(row, local?.gemId);
         if (cloudChatResult.complete || !local || cloud.updatedAt > local.updatedAt) {
           loadedById.set(row.id, cloud);
         }
+      }
+      for (const draft of drafts.values()) {
+        loadedById.set(draft.id, draft);
+        if (!draft.localReason) dirtyChatIdsRef.current.add(draft.id);
       }
       const loadedChats = [...loadedById.values()].sort((a, b) => b.updatedAt - a.updatedAt);
       historyIncomplete.current = !cloudChatResult.complete;
@@ -326,12 +368,31 @@ export default function Home() {
 
   useEffect(() => {
     if (!userId || loading) return;
+    const drafts = pendingChatDrafts.current;
+    for (const chat of chats) {
+      if (removedIds.current.has(chat.id)) continue;
+      if ((dirtyChatIdsRef.current.has(chat.id) && !chat.localReason) || chat.localReason === "conflict") {
+        drafts.set(chat.id, chat);
+      }
+    }
+    const hasConflict = chats.some(chat => chat.localReason === "conflict");
     try {
       localStorage.setItem(`${CHAT_KEY}_${userId}`, JSON.stringify(chats));
+      for (const [id, draft] of drafts) if (draft.localReason) drafts.delete(id);
+      if (hasConflict) setNotice("Sohbetin yerel kopyası korundu. Bulut sürümünü ayrı görmek için sayfayı yenile.");
     } catch {
-      /* ignore */
+      if (hasConflict) setNotice("Yerel kopya tarayıcıya kaydedilemedi. Sayfayı yenilemeden önce sohbeti dışa aktar.");
+    }
+    if (!storeChatDrafts(userId, drafts) && drafts.size && !hasConflict) {
+      setNotice("Taslak tarayıcıya kaydedilemedi. Sayfayı yenilemeden önce sohbeti dışa aktar.");
     }
   }, [chats, userId, loading]);
+
+  useEffect(() => {
+    const retry = () => setReconnectAttempt(previous => previous + 1);
+    window.addEventListener("online", retry);
+    return () => window.removeEventListener("online", retry);
+  }, []);
 
   useEffect(() => {
     if (!userId || loading || !prefsLoaded) return;
@@ -355,20 +416,24 @@ export default function Home() {
   useEffect(() => {
     if (!userId || loading || chats.length === 0 || busy) return;
     const timer = window.setTimeout(async () => {
-      const dirtyIds = Array.from(dirtyChatIdsRef.current);
-      if (!dirtyIds.length) return;
+      const dirtyIds = dirtyChatIdsRef.current;
+      if (!dirtyIds.size) return;
 
       const rows = chats
-        .filter((c) => dirtyIds.includes(c.id))
+        .filter((c) => dirtyIds.has(c.id) && !c.localReason)
         .map((c) => ({
-          id: c.id,
-          user_id: userId,
-          title: c.title.slice(0, 100),
-          messages: c.messages,
-          pinned: Boolean(c.pinned),
-          archived: Boolean(c.archived),
-          project_id: c.projectId || null,
-          updated_at: new Date(c.updatedAt || Date.now()).toISOString(),
+          snapshot: c,
+          expected: c.cloudVersion,
+          values: {
+            id: c.id,
+            user_id: userId,
+            title: c.title.slice(0, 100),
+            messages: c.messages,
+            pinned: Boolean(c.pinned),
+            archived: Boolean(c.archived),
+            project_id: c.projectId || null,
+            updated_at: new Date(c.updatedAt || Date.now()).toISOString(),
+          },
         }));
 
       dirtyChatIdsRef.current.clear();
@@ -376,18 +441,42 @@ export default function Home() {
 
       pendingCloudWrites.current++;
       chatWrites.current = chatWrites.current.then(async () => {
-      const liveRows = rows.filter(row => !removedIds.current.has(row.id));
-      if (!liveRows.length) return;
-      const { error } = await supabase.from("nexus_chats").upsert(liveRows, { onConflict: "id" });
-      if(error)for(const row of rows)dirtyChatIdsRef.current.add(row.id);
-      setSyncStatus(error ? "Sohbet yerel olarak kaydedildi" : "Tüm değişiklikler eşitlendi");
-      }).catch(() => {
-        for (const row of rows) dirtyChatIdsRef.current.add(row.id);
-        setSyncStatus("Bulut kaydı başarısız");
+        let saved = false;
+        let failed = false;
+        let conflicted = false;
+        for (const { snapshot, expected, values } of rows) {
+          const { id } = values;
+          if (removedIds.current.has(id) || chatWriteConflicts.current.has(id)) continue;
+          const acknowledged = chatWriteVersions.current.get(id);
+          const version = acknowledged && acknowledged.previous === expected ? acknowledged.saved : expected;
+          const result = await writeCloudChat(supabase, values, version).catch(() => ({ status: "error" } as const));
+          if (removedIds.current.has(id)) continue;
+          if (result.status === "saved") {
+            chatWriteVersions.current.set(id, { previous: expected, saved: result.version });
+            const drafts = pendingChatDrafts.current;
+            const pending = drafts.get(id);
+            if (pending && sameLocalDraft(pending, snapshot)) drafts.delete(id);
+            else if (pending) drafts.set(id, { ...pending, cloudVersion: result.version });
+            storeChatDrafts(userId, drafts);
+            setChats(current => current.map(chat => chat.id === id ? { ...chat, cloudVersion: result.version } : chat));
+            saved = true;
+          } else if (result.status === "conflict") {
+            chatWriteConflicts.current.add(id);
+            setChats(current => current.map(chat => chat.id === id ? { ...chat, localReason: "conflict" } : chat));
+            conflicted = true;
+          } else {
+            dirtyChatIdsRef.current.add(id);
+            failed = true;
+          }
+        }
+        if (conflicted) {
+          setSyncStatus("Bulut kaydıyla çakışma");
+        } else if (failed) setSyncStatus("Sohbet yerel olarak kaydedildi");
+        else if (saved) setSyncStatus("Tüm değişiklikler eşitlendi");
       }).finally(() => { pendingCloudWrites.current--; });
     }, 850);
     return () => window.clearTimeout(timer);
-  }, [chats, userId, loading, busy, supabase]);
+  }, [chats, userId, loading, busy, reconnectAttempt, supabase]);
 
   useEffect(() => {
     if (!userId || loading || busy) return;
@@ -418,7 +507,7 @@ export default function Home() {
           const merged = new Map(current.map((chat) => [chat.id, chat]));
           let changed = false;
           for (const row of data) {
-            if (row.user_id !== userId || removedIds.current.has(row.id) || dirtyChatIdsRef.current.has(row.id)) continue;
+            if (row.user_id !== userId || removedIds.current.has(row.id) || dirtyChatIdsRef.current.has(row.id) || chatWriteConflicts.current.has(row.id)) continue;
             const local = merged.get(row.id);
             const remote = readCloudChat(row, local?.gemId);
             if (local && remote.updatedAt <= local.updatedAt) continue;
@@ -928,6 +1017,8 @@ export default function Home() {
         onDeleteChat={(id) => {
           if (!window.confirm("Bu sohbet silinsin mi?")) return;
           removedIds.current.add(id);
+          const draft = pendingChatDrafts.current.get(id);
+          if (pendingChatDrafts.current.delete(id)) storeChatDrafts(userId, pendingChatDrafts.current);
           for(const preview of imagePreviewsRef.current.filter(p=>p.chatId===id))URL.revokeObjectURL(preview.url);
           imagePreviewsRef.current=imagePreviewsRef.current.filter(p=>p.chatId!==id);setImagePreviews(imagePreviewsRef.current);
           chatWrites.current = chatWrites.current.then(async () => {
@@ -935,6 +1026,10 @@ export default function Home() {
             if (error) {
               removedIds.current.delete(id);
               const original = chats.find(c => c.id === id);
+              if (draft) {
+                pendingChatDrafts.current.set(id, draft);
+                storeChatDrafts(userId, pendingChatDrafts.current);
+              }
               if (original) setChats(current => current.some(c => c.id === id) ? current : [...current, original]);
               setNotice("Sohbet buluttan silinemedi. Tekrar deneyebilirsin.");
             }
@@ -1239,9 +1334,18 @@ export default function Home() {
           onClearAllChats={async () => {
             if (!window.confirm("Tüm sohbetler silinsin mi?")) return;
             chats.forEach(c => removedIds.current.add(c.id));
+            const drafts = pendingChatDrafts.current;
+            pendingChatDrafts.current = new Map();
+            storeChatDrafts(userId, pendingChatDrafts.current);
             await chatWrites.current;
             const {error} = await supabase.from("nexus_chats").delete().eq("user_id", userId);
-            if(error){ chats.forEach(c=>removedIds.current.delete(c.id)); setNotice("Sohbetler silinemedi."); return; }
+            if(error){
+              chats.forEach(c=>removedIds.current.delete(c.id));
+              for (const [id,draft] of drafts) pendingChatDrafts.current.set(id,draft);
+              storeChatDrafts(userId, pendingChatDrafts.current);
+              setNotice("Sohbetler silinemedi.");
+              return;
+            }
             setArchiveView(false); setProjectFilter(""); setSearch(""); setInput(""); setFiles([]); setEditingMessageId(null);
             const fresh = newChat();
             markDirty(fresh.id);

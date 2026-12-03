@@ -30,6 +30,16 @@ for(const mode of modes){
   const size=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,width:window.innerWidth,input:parseFloat(getComputedStyle(document.querySelector('input[type="email"]')).fontSize)}));
   assert.ok(size.scroll<=size.width+2,mode.name+" horizontal overflow: "+JSON.stringify(size));
   assert.ok(size.input>=16,mode.name+" login input font");
+  const codeLabResult=await page.evaluate(()=>new Promise((resolve,reject)=>{
+   const worker=new Worker("/nexus-code-worker.js",{type:"module"});
+   const timer=setTimeout(()=>{worker.terminate();reject(Error("Code Lab worker timed out"));},7500);
+   function close(){clearTimeout(timer);worker.terminate();}
+   worker.onmessage=event=>{close();resolve(event.data);};
+   worker.onerror=()=>{close();reject(Error("Code Lab worker failed to start"));};
+   worker.postMessage('console.log(6 * 7, typeof fetch, typeof document)');
+  }));
+  assert.deepEqual(codeLabResult,{ok:true,text:"42 undefined undefined",truncated:false},mode.name+" Code Lab");
+  console.log("OK isolated Code Lab worker",mode.name);
   await page.getByRole("button",{name:"Kayıt ol",exact:true}).click();
   await page.getByRole("button",{name:"HESAP OLUŞTUR",exact:true}).waitFor({state:"visible"});
   await page.goto(base+"/workspace",{waitUntil:"domcontentloaded"});

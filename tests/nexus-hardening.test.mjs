@@ -59,3 +59,12 @@ test("environment preflight detects missing values and privileged public credent
  assert.ok(inspectCoreEnv({...env,NEXT_PUBLIC_SUPABASE_URL:"http://example.com"}).length>0);
  assert.ok(inspectCoreEnv({...env,NEXT_PUBLIC_TEST_SECRET:"placeholder"}).length>0);
 });
+
+test("environment preflight checks credentials only for enabled durable features",()=>{
+ const env={NEXT_PUBLIC_SUPABASE_URL:"https://example.supabase.co",NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:"example"};
+ assert.deepEqual(inspectCoreEnv({...env,NEXUS_DURABLE_MEMORY_ENABLED:"false"}),[]);
+ assert.match(inspectCoreEnv({...env,NEXUS_IMAGE_STORAGE_DELETE_ENABLED:"true"})[0],/NEXUS_IMAGE_STORAGE_DELETE_ENABLED.*server-only SUPABASE_SECRET_KEY/);
+ const knowledge={...env,NEXUS_DURABLE_KNOWLEDGE_ENABLED:"true"};
+ assert.equal(inspectCoreEnv(knowledge).length,3);
+ assert.deepEqual(inspectCoreEnv({...knowledge,NEXUS_SEMANTIC_EMBEDDINGS:"true",NEXUS_EMBEDDING_KEY:"fixture",SUPABASE_SERVICE_ROLE_KEY:"fixture-role"}),[]);
+});

@@ -14,6 +14,26 @@ export type CloudChat = {
   project_id: string | null;
 };
 
+type CloudChatWrite = Omit<CloudChat, "updated_at"> & { updated_at: string };
+
+export async function writeCloudChat(client: SupabaseClient, row: CloudChatWrite, expected: string | null | undefined) {
+  const previous = expected ? Date.parse(expected) : NaN;
+  const updatedAt = Number.isFinite(previous) && previous >= Date.parse(row.updated_at)
+    ? new Date(previous + 1).toISOString()
+    : row.updated_at;
+  const values = { ...row, updated_at: updatedAt };
+  const table = client.from("nexus_chats");
+  const update = expected === undefined ? null : table.update(values).eq("id", row.id).eq("user_id", row.user_id);
+  const write = update
+    ? expected === null ? update.is("updated_at", null) : update.eq("updated_at", expected)
+    : table.upsert(values, { onConflict: "id", ignoreDuplicates: true });
+  const { data, error } = await write.select("id,updated_at").maybeSingle();
+  if (error) return { status: "error" } as const;
+  if (!data) return { status: "conflict" } as const;
+  if (data.id !== row.id || typeof data.updated_at !== "string") return { status: "error" } as const;
+  return { status: "saved", version: data.updated_at as string } as const;
+}
+
 export async function readCloudChatHistory(client: SupabaseClient, userId: string, signal: AbortSignal) {
   const rows = new Map<string, CloudChat>();
   let cursor: string | undefined;

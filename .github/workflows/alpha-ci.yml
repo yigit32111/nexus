@@ -54,7 +54,7 @@ jobs:
         run: node tests/smoke.mjs
         env:
           SMOKE_URL: https://nexus-ifn5.onrender.com
-      - name: Desktop and mobile login browser smoke
+      - name: Chromium and WebKit browser checks with local load
         run: |
           npm run start -- --port 3001 > /tmp/nexus-browser.log 2>&1 &
           pid=$!
@@ -63,6 +63,7 @@ jobs:
           kill -0 "$pid"
           SMOKE_URL=http://127.0.0.1:3001 node tests/browser-smoke.mjs
           SMOKE_URL=http://127.0.0.1:3001 node tests/browser-workspace.mjs
+          SMOKE_URL=http://127.0.0.1:3001 SMOKE_BROWSER=webkit node tests/browser-workspace.mjs
           node tests/local-load.mjs
         env:
           NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co

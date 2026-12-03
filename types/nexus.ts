@@ -38,6 +38,8 @@ export type Chat = {
   title: string;
   messages: Message[];
   updatedAt: number;
+  cloudVersion?: string | null;
+  localReason?: "conflict" | "recovered";
   pinned?: boolean;
   archived?: boolean;
   gemId?: string;

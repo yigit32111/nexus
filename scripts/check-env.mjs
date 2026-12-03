@@ -11,6 +11,15 @@ export function inspectCoreEnv(env){
  const publicKey=env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||env.NEXT_PUBLIC_SUPABASE_ANON_KEY||"";
  if(publicKey.startsWith("sb_secret_")||[env.SUPABASE_SECRET_KEY,env.SUPABASE_SERVICE_ROLE_KEY].some(secret=>secret&&publicKey===secret))issues.push("Supabase privileged credentials must not be exposed as a public key");
  for(const name of Object.keys(env))if(/^NEXT_PUBLIC_.*(?:SECRET|SERVICE_ROLE|PRIVATE_KEY|WEBHOOK_SECRET)/i.test(name)&&env[name])issues.push("Unexpected publicly exposed secret variable: "+name);
+ const privilegedFeatures=["NEXUS_DURABLE_MEMORY_ENABLED","NEXUS_DURABLE_KNOWLEDGE_ENABLED","NEXUS_IMAGE_STORAGE_ENABLED","NEXUS_IMAGE_STORAGE_WRITE_ENABLED","NEXUS_IMAGE_STORAGE_DELETE_ENABLED"]
+  .filter(name=>env[name]==="true");
+ if(privilegedFeatures.length&&!(env.SUPABASE_SECRET_KEY||env.SUPABASE_SERVICE_ROLE_KEY)?.trim()){
+  issues.push(`${privilegedFeatures.join(", ")} require a server-only SUPABASE_SECRET_KEY or SUPABASE_SERVICE_ROLE_KEY`);
+ }
+ if(env.NEXUS_DURABLE_KNOWLEDGE_ENABLED==="true"){
+  if(env.NEXUS_SEMANTIC_EMBEDDINGS!=="true")issues.push("NEXUS_DURABLE_KNOWLEDGE_ENABLED requires NEXUS_SEMANTIC_EMBEDDINGS=true");
+  if(!env.NEXUS_EMBEDDING_KEY?.trim())issues.push("NEXUS_DURABLE_KNOWLEDGE_ENABLED requires the server-only NEXUS_EMBEDDING_KEY");
+ }
  return issues;
 }
 import {pathToFileURL} from "node:url";

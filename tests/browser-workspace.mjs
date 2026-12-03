@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { chromium } from "playwright";
+import { chromium, webkit } from "playwright";
 
 const base = process.env.SMOKE_URL || "http://127.0.0.1:3001";
 const html = await readFile(".next/server/app/workspace.html", "utf8");
-const browser = await chromium.launch();
+const engine = process.env.SMOKE_BROWSER === "webkit" ? webkit : chromium;
+const browser = await engine.launch();
 try {
   const context = await browser.newContext();
   const user = { id: "00000000-0000-4000-8000-000000000001", aud: "authenticated", role: "authenticated" };
@@ -101,7 +102,12 @@ try {
   async function checkJavaScript(source, text) {
     await jsCode.fill(source);
     await runCode.click();
-    await codeOutput.filter({hasText:text}).waitFor({timeout:10000});
+    try {
+      await codeOutput.filter({hasText:text}).waitFor({timeout:10000});
+    } catch (error) {
+      const output=(await codeOutput.textContent())?.slice(0,200);
+      throw Error(`Code Lab output did not match ${text}. Received ${JSON.stringify(output)}.`,{cause:error});
+    }
   }
   await checkJavaScript('globalThis.fixture = 42; Promise.resolve(fixture).then(console.log)',/^42$/);
   await checkJavaScript('console.log(typeof fixture, typeof fetch, typeof document, typeof require, typeof indexedDB)',/^undefined undefined undefined undefined undefined$/);
@@ -128,9 +134,16 @@ try {
   let releaseChatRead;
   const chatReadGate = new Promise(resolve => { releaseChatRead = resolve; });
   await page.route("**/rest/v1/nexus_chats*", async route => {
-    const isRead = route.request().method() === "GET";
-    if (isRead) await chatReadGate;
-    return route.fulfill({ json: isRead ? chats : [] });
+    const request = route.request();
+    if (request.method() === "GET") {
+      await chatReadGate;
+      return route.fulfill({ json: chats });
+    }
+    if (["POST","PATCH"].includes(request.method())) {
+      const {id,updated_at}=request.postDataJSON();
+      return route.fulfill({json:[{id,updated_at}]});
+    }
+    return route.fulfill({ json: [] });
   });
   await page.route(base + "/api/status", route => route.fulfill({json:{model:"auto",provider:"OPENROUTER",configured:true,accountId:user.id,plan:"free",premiumEnabled:false}}));
   // Model picker now renders the verified API catalog, not hard-coded featured entries.
@@ -378,8 +391,12 @@ try {
   assert.equal(await sourcePanel.locator("a").first().isVisible(),false);
   assert.equal(await answer.isVisible(),true);
   assert.equal(await page.getByText("Araştırma yanıtı [1]",{exact:true}).count(),0);
-  const answerBounds=await answer.boundingBox(), sourceBounds=await sourceSummary.boundingBox();
-  assert.ok(answerBounds && sourceBounds && answerBounds.y+answerBounds.height<=sourceBounds.y+1);
+  const verticalGap=await sourceSummary.evaluate(summary=>{
+    const message=summary.parentElement?.previousElementSibling;
+    if (!message?.classList.contains("message-content")) throw Error("Source panel must follow its answer");
+    return summary.getBoundingClientRect().top - message.getBoundingClientRect().bottom;
+  });
+  assert.ok(verticalGap>=-1,`Source panel overlaps its answer by ${-verticalGap}px`);
   for(const width of [1280,320]){
     await page.setViewportSize({width,height:740});
     await sourceSummary.click();
@@ -582,6 +599,7 @@ try {
   await page.waitForFunction(()=>{const image=document.querySelector(".generated-image-card img");return image?.complete&&image.naturalWidth>0;});
   assert.equal(await historyPhoto.getAttribute("src"),"/api/image/assets/"+imageId);
   assert.equal(await page.getByRole("button",{name:/Görsel üret/}).count(),0);
+  await page.getByText(savedImageCaption,{exact:true}).hover();
   await page.getByRole("button",{name:"Yeni dal",exact:true}).click();
   await page.locator(".chat-select").filter({hasText:"Dal: Görsel geçmişi"}).waitFor();
   assert.equal(await historyPhoto.getAttribute("src"),"/api/image/assets/"+imageId);
@@ -630,19 +648,40 @@ try {
   const recoveredChat = {...olderChat,id:"page-101",title:"Yeniden denemede yüklenen sohbet"};
   let secondPageUnavailable = false;
   let includeRecoveredChat = false;
+  let remoteOlderChat = olderChat;
+  let conflictWrites = 0;
+  let draftCloudAvailable = false;
+  let draftWrites = 0;
   const chatRequests = "**/rest/v1/nexus_chats*";
   await page.unroute(chatRequests);
   await page.route(chatRequests, route => {
     const request = route.request();
-    if (request.method() !== "GET") return route.fulfill({json:[]});
     const query = new URL(request.url()).searchParams;
+    if (request.method() === "PATCH" && query.get("id") === "eq.page-001") {
+      draftWrites++;
+      const update = request.postDataJSON();
+      assert.equal(query.get("updated_at"),"eq."+firstPage[1].updated_at);
+      assert.equal(update.title,"Bağlantı yokken düzenlenen sohbet");
+      if (!draftCloudAvailable) return route.fulfill({status:503,json:{message:"Database unavailable"}});
+      firstPage[1]={...firstPage[1],...update};
+      return route.fulfill({json:[{id:update.id,updated_at:update.updated_at}]});
+    }
+    if (request.method() === "PATCH" && query.get("id") === "eq.page-100") {
+      conflictWrites++;
+      assert.equal(query.get("updated_at"),"eq."+olderChat.updated_at);
+      assert.equal(query.get("user_id"),"eq."+user.id);
+      assert.equal(request.postDataJSON().title,"Yereldeki düzenleme");
+      remoteOlderChat={...olderChat,title:"Diğer cihazdaki sohbet",updated_at:"2026-11-10T15:00:00Z"};
+      return route.fulfill({json:[]});
+    }
+    if (request.method() !== "GET") return route.fulfill({json:[]});
     if (query.get("order") !== "id.asc") return route.fulfill({json:firstPage});
     assert.equal(query.get("user_id"),"eq."+user.id);
     assert.equal(query.get("limit"),"100");
     if (!query.has("id")) return route.fulfill({json:firstPage});
     assert.equal(query.get("id"),"gt.page-099");
     if (secondPageUnavailable) return route.fulfill({status:503,json:{message:"Database unavailable"}});
-    return route.fulfill({json:includeRecoveredChat?[olderChat,recoveredChat]:[olderChat]});
+    return route.fulfill({json:includeRecoveredChat?[remoteOlderChat,recoveredChat]:[remoteOlderChat]});
   });
   await page.reload();
   const olderChatLink = page.locator(".chat-select").filter({hasText:olderChat.title});
@@ -657,13 +696,52 @@ try {
   await page.locator(".chat-select").filter({hasText:recoveredChat.title}).waitFor();
   console.log("OK paginated chat history preserves the local backup and recovers after a failed page");
 
+  const originalDraftRow=page.locator(".chat-list-item").filter({has:page.getByText("Geçmiş 1",{exact:true})});
+  await originalDraftRow.hover();
+  page.once("dialog",dialog=>dialog.accept("Bağlantı yokken düzenlenen sohbet"));
+  const rejectedDraft=page.waitForResponse(response=>response.status()===503&&response.request().method()==="PATCH");
+  await originalDraftRow.getByTitle("Yeniden adlandır",{exact:true}).click();
+  await rejectedDraft;
+  const draftStorageKey=`nexus_chats_v3_${user.id}_drafts`;
+  const draftIsStored=()=>page.evaluate(key=>JSON.parse(sessionStorage.getItem(key)??"[]").some(chat=>chat.id==="page-001"),draftStorageKey);
+  assert.equal(await draftIsStored(),true);
+  assert.equal(firstPage[1].title,"Geçmiş 1");
+  await page.reload();
+  await page.locator(".chat-select").getByText("Bağlantı yokken düzenlenen sohbet",{exact:true}).waitFor();
+  assert.equal(await draftIsStored(),true);
+  draftCloudAvailable=true;
+  await page.evaluate(()=>window.dispatchEvent(new Event("online")));
+  await page.waitForFunction(key=>!JSON.parse(sessionStorage.getItem(key)??"[]").some(chat=>chat.id==="page-001"),draftStorageKey);
+  assert.equal(firstPage[1].title,"Bağlantı yokken düzenlenen sohbet");
+  const confirmedDraftWrites=draftWrites;
+  await page.reload();
+  await page.locator(".chat-select").getByText(firstPage[1].title,{exact:true}).waitFor();
+  assert.equal(await draftIsStored(),false);
+  assert.equal(draftWrites,confirmedDraftWrites);
+  console.log("OK an unsent chat draft survives reload and clears after cloud acknowledgement");
+
+  const olderChatRow=page.locator(".chat-list-item").filter({hasText:olderChat.title});
+  await olderChatRow.hover();
+  page.once("dialog",dialog=>dialog.accept("Yereldeki düzenleme"));
+  await olderChatRow.getByTitle("Yeniden adlandır",{exact:true}).click();
+  await page.getByText(/Sohbetin yerel kopyası korundu/).waitFor();
+  assert.equal(conflictWrites,1);
+  await page.reload();
+  await page.locator(".chat-select").getByText("Diğer cihazdaki sohbet",{exact:true}).waitFor();
+  await page.locator(".chat-select").getByText("Yerel kopya: Yereldeki düzenleme",{exact:true}).waitFor();
+  await page.reload();
+  await page.locator(".chat-select").getByText("Yerel kopya: Yereldeki düzenleme",{exact:true}).waitFor();
+  assert.equal(await page.locator(".chat-select").getByText("Yerel kopya: Yereldeki düzenleme",{exact:true}).count(),1);
+  assert.equal(conflictWrites,1);
+  console.log("OK a stale chat write preserves the newer cloud version and recovers one local copy");
+
   await page.evaluate(() => {
     const channel = new BroadcastChannel("sb-example-auth-token");
     channel.postMessage({ event: "SIGNED_OUT", session: null });
     channel.close();
   });
   await page.waitForURL(base + "/login");
-  assert.equal(await olderChatLink.count(), 0);
+  assert.equal(await page.locator(".chat-select").getByText("Yerel kopya: Yereldeki düzenleme",{exact:true}).count(), 0);
   console.log("OK cross-tab sign-out hides the previous account");
 
 } finally {
