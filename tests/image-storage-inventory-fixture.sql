@@ -5,4 +5,4 @@ create table public.nexus_chats (
  messages jsonb,
  archived boolean not null default false
 );
-grant select on public.nexus_chats to service_role;
+-- Match production: the actual migration must grant only the required columns.
