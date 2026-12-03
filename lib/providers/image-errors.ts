@@ -8,6 +8,11 @@ export function imageProviderError(status:number){
 }
 export function imageErrorMessage(code:unknown,status:number){
  switch(code){
+  case "openai_quota":return "OpenAI API kullanım kotası veya kredisi yetersiz.";
+  case "openai_key_invalid":return "OpenAI sunucu anahtarı doğrulanamadı.";
+  case "openai_access_denied":return "OpenAI proje veya araç erişimine izin vermedi.";
+  case "openai_model_access":return "OpenAI görsel modeline erişilemiyor.";
+  case "openai_rate_limit":return "OpenAI istek sınırına ulaşıldı.";
   case "budget_unavailable":return "NEXUS günlük görsel kotası veya bütçesi yetersiz.";
   case "provider_credit":return "Görsel sağlayıcısının bakiyesi veya kullanım bütçesi yetersiz.";
   case "rate_limited":return "NEXUS görsel istek sınırı doldu. Bir dakika sonra tekrar deneyebilirsin.";
