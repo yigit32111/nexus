@@ -25,6 +25,11 @@ type ComposerProps = {
   input: string;
   onInputChange: (val: string) => void;
   onSubmit: () => void;
+  imageEnabled?: boolean;
+  imageMode?: boolean;
+  imageReservation?: string;
+  onGenerateImage?: () => void;
+  onCancelImage?: () => void;
   onStop: () => void;
   busy: boolean;
   notice: string;
@@ -56,6 +61,11 @@ export function Composer({
   input,
   onInputChange,
   onSubmit,
+  imageEnabled=false,
+  imageMode=false,
+  imageReservation="$0.25",
+  onGenerateImage,
+  onCancelImage,
   onStop,
   busy,
   notice,
@@ -143,6 +153,7 @@ export function Composer({
             <span>Aylık hakkım yetmezse satın aldığım ek krediyi kullan</span>
           </label>
         )}
+        {imageEnabled&&imageMode&&<div className="edit-indicator"><ImageIcon size={15}/> Görsel oluşturma · {imageReservation} bütçe rezervi <button type="button" onClick={onCancelImage} disabled={busy} aria-label="Görsel modunu kapat"><X size={13}/></button></div>}
         <textarea
           ref={textareaRef}
           value={input}
@@ -154,7 +165,7 @@ export function Composer({
               onSubmit();
             }
           }}
-          placeholder="NEXUS'a sor (görsel yapıştırabilir veya dosya sürükleyebilirsin)"
+          placeholder={imageMode?"Oluşturmak istediğin görseli anlat…":"NEXUS'a sor (görsel yapıştırabilir veya dosya sürükleyebilirsin)"}
           rows={1}
           disabled={busy}
         />
@@ -237,14 +248,15 @@ export function Composer({
                 type="button"
                 onClick={onSubmit}
                 disabled={!input.trim() && !files.length}
-                title="Gönder"
+                title={imageMode?"Görsel üret":"Gönder"}
               >
-                <Send size={17} />
+                {imageMode?<ImageIcon size={17}/>:<Send size={17}/>}
               </button>
             )}
           </div>
         </div>
         <div className="composer-modes">
+          {imageEnabled&&<button type="button" className={`composer-tool-toggle ${imageMode?"active":""}`} aria-pressed={imageMode} disabled={busy} onClick={onGenerateImage} title="Yazdığın açıklamadan görsel oluştur; açıklama sağlayıcıya iletilir."><ImageIcon size={15} aria-hidden="true"/> Görsel üret <small>{imageReservation} rezerv</small></button>}
           <button type="button" className="composer-tool-toggle" aria-pressed={webSearch}
             disabled={busy} onClick={onToggleWebSearch} title="Web kaynaklarını araştır ve seçili modelle analiz et">
             <Globe size={15} aria-hidden="true" /> Web ara
