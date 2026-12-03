@@ -1169,8 +1169,11 @@ export default function Home() {
         onSendVoiceMessage={(transcript) => send(transcript, { liveVoice: true })}
       />
 
-      {gemModalState.open && (
+      {gemModalState.open && !loading && prefsLoaded && userId && (
         <GemModal
+          key={userId}
+          accountId={userId}
+          semanticEmbeddings={prefs.semanticEmbeddings===true}
           gem={gemModalState.gem}
           onSave={(gem) => {
             setPrefs((p) => {

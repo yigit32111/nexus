@@ -15,8 +15,9 @@ type Ops={
  finish:(claim:Claim,completed:boolean)=>Promise<boolean>;
 };
 export const MAX_WORKER_BATCHES=15;
+/** The document identifier is checked separately by the claim and primary key. */
 export function knowledgeSourceHash(doc:Pick<Doc,"id"|"content">){
- return createHash("sha256").update(JSON.stringify([PASSAGE_PROFILE,doc.id,doc.content])).digest("hex");
+ return createHash("sha256").update(PASSAGE_PROFILE+"\n"+doc.content,"utf8").digest("hex");
 }
 function validDoc(doc:Doc|null,claim:Claim):doc is Doc{
  return !!doc&&doc.id===claim.docId&&doc.userId===claim.userId&&doc.gemId===claim.gemId&&typeof doc.content==="string"&&doc.content.length<=12000&&knowledgeSourceHash(doc)===claim.sourceHash;
