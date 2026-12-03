@@ -27,8 +27,8 @@ export async function POST(req:Request){
    if(!await reserveRequest(user.id,"image",IMAGE_RESERVATION))return reply("budget_unavailable",402);
    if(req.signal.aborted)return reply("cancelled",499);
    const result=await editOpenAIImage(request,key,req.signal);
-   if(!result.ok)return reply("provider_unavailable",result.status);
+   if(!result.ok){const code="code" in result?result.code:"invalid_provider_response";console.warn("NEXUS_IMAGE_FAILURE",code);return reply(code,result.status);}
    return new Response(Uint8Array.from(result.bytes),{headers:{...headers,"Content-Type":"image/jpeg","Content-Disposition":'inline; filename="nexus-image.jpg"'}});
   });
- }catch(error){return reply(error instanceof WorkCapacityError?"busy":"provider_unavailable",503);}
+ }catch(error){const code=error instanceof WorkCapacityError?"busy":"provider_unavailable";console.warn("NEXUS_IMAGE_FAILURE",code);return reply(code,503);}
 }
