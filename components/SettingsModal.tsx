@@ -24,9 +24,11 @@ import {
 
 import { EMPTY_USAGE_STATS, MemoryCategory, ModelInfo, Prefs } from "../types/nexus";
 import { MemorySettings } from "./MemorySettings";
+import {MemoryCloudPreview} from "./MemoryCloudPreview";
 
 type SettingsModalProps = {
   isAdmin: boolean;
+  accountId: string;
   accountPlan: "free"|"pro"|null;
   tab: "general" | "gems" | "memory" | "analytics" | "account" | "system";
   onChangeTab: (tab: "general" | "gems" | "memory" | "analytics" | "account" | "system") => void;
@@ -50,6 +52,7 @@ type SettingsModalProps = {
 
 export function SettingsModal({
   isAdmin,
+  accountId,
   accountPlan,
   tab,
   onChangeTab,
@@ -299,7 +302,7 @@ export function SettingsModal({
               </div>
             )}
 
-            {tab === "memory" && <MemorySettings prefs={prefs} onUpdate={onUpdatePrefs} onAdd={onAddMemory}/>}
+            {tab === "memory" && <><MemorySettings prefs={prefs} onUpdate={onUpdatePrefs} onAdd={onAddMemory}/><MemoryCloudPreview key={accountId} accountId={accountId} records={prefs.memoryItems}/></>}
 
             {tab === "analytics" && (
               <>
