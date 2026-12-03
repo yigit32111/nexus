@@ -413,6 +413,44 @@ try {
   assert.equal(await page.getByText("foreign-chat-marker", { exact: true }).count(), 0);
   await page.keyboard.press("Escape");
   console.log("OK a new chat from the same account appears without reloading");
+  // Saved private history is renderable without access to paid generation.
+  const imageId="00000000-0000-4000-8000-000000000103";
+  const foreignAccount="00000000-0000-4000-8000-000000000002";
+  const savedImageCaption="Görsel geçmişi kayıtlı örnek";
+  chats.unshift({
+    id:"saved-image-chat",user_id:user.id,title:"Görsel geçmişi",archived:false,updated_at:new Date().toISOString(),
+    messages:[{id:"saved-image-message",role:"assistant",content:savedImageCaption,createdAt:1,imageAssetId:imageId}],
+  });
+  let imageStatusAccount=user.id,objectAvailable=true,imageRequests=0;
+  const fixtureJpeg=Buffer.from("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAAAP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/ALkAH//Z","base64");
+  await page.unroute(base+"/api/status");
+  await page.route(base+"/api/status",route=>route.fulfill({json:{model:"auto",provider:"OPENROUTER",configured:true,accountId:imageStatusAccount,plan:"free",imageHistoryEnabled:true,imageStudioEnabled:false}}));
+  await page.route(base+"/api/image/assets/"+imageId,route=>{
+    imageRequests++;
+    return route.fulfill(objectAvailable?{contentType:"image/jpeg",body:fixtureJpeg,headers:{"cache-control":"no-store"}}:{status:404,headers:{"cache-control":"no-store"}});
+  });
+  await page.reload();
+  await page.getByText(savedImageCaption,{exact:true}).waitFor();
+  const historyPhoto=page.locator(".generated-image-card img");
+  await historyPhoto.waitFor();
+  await page.waitForFunction(()=>{const image=document.querySelector(".generated-image-card img");return image?.complete&&image.naturalWidth>0;});
+  assert.equal(await historyPhoto.getAttribute("src"),"/api/image/assets/"+imageId);
+  assert.equal(await page.getByRole("button",{name:/Görsel üret/}).count(),0);
+  await page.getByRole("button",{name:"Yeni dal",exact:true}).click();
+  await page.locator(".chat-select").filter({hasText:"Dal: Görsel geçmişi"}).waitFor();
+  assert.equal(await historyPhoto.getAttribute("src"),"/api/image/assets/"+imageId);
+  objectAvailable=false;
+  await page.reload();
+  await page.getByText("Görsel şu anda görüntülenemiyor. Sohbet metni korunuyor.",{exact:true}).waitFor();
+  assert.equal(await page.getByText(savedImageCaption,{exact:true}).isVisible(),true);
+  const priorImageRequests=imageRequests;
+  imageStatusAccount=foreignAccount;
+  await page.reload();
+  await page.getByText("Kaydedilmiş görsel şu anda görüntülenemiyor.",{exact:true}).waitFor();
+  assert.equal(await page.getByText(savedImageCaption,{exact:true}).isVisible(),true);
+  assert.equal(await historyPhoto.count(),0);
+  assert.equal(imageRequests,priorImageRequests);
+  console.log("OK saved private image reload, fork, missing object and stale account status without generation entitlement");
   await page.evaluate(() => {
     const channel = new BroadcastChannel("sb-example-auth-token");
     channel.postMessage({ event: "SIGNED_OUT", session: null });
