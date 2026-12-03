@@ -25,7 +25,13 @@ export async function generateOpenAIImage(request:ImageRequest,key:string,signal
  return readImageResponse(response);
 }
 async function readImageResponse(response:Response){
- if(!response.ok){void response.body?.cancel().catch(()=>{});return {ok:false as const,status:response.status===429?429:response.status===400?400:502};}
+ if(!response.ok){
+  const upstreamStatus=response.status;
+  let providerCode="";
+  try{const body=await boundedJSON(response,16384);if(typeof body?.error?.code==="string")providerCode=body.error.code;}catch{/* never return raw upstream data */}
+  const code=providerCode==="insufficient_quota"?"openai_quota":providerCode==="model_not_found"?"openai_model_access":upstreamStatus===401?"openai_key_invalid":upstreamStatus===403?"openai_access_denied":upstreamStatus===429?"openai_rate_limit":upstreamStatus===400?"openai_rejected":"openai_unavailable";
+  return {ok:false as const,status:upstreamStatus===429?429:upstreamStatus===400?400:502,code};
+ }
  const data=await boundedJSON(response,10*1024*1024);
  const b64=data?.data?.[0]?.b64_json;
  if(!Array.isArray(data?.data)||data.data.length!==1||typeof b64!=="string"||b64.length>9*1024*1024||! /^[A-Za-z0-9+/]+={0,2}$/.test(b64))return {ok:false as const,status:502};
