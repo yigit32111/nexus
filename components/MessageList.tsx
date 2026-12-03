@@ -2,7 +2,7 @@
 
 import {canContinue} from "../lib/chat/completion-state";
 
-import { RefObject } from "react";
+import { RefObject, useState } from "react";
 import {
   BookOpen,
   Globe,
@@ -34,6 +34,17 @@ import {KnowledgeStats} from "./KnowledgeStats";
 import { ThinkingAccordion } from "./ThinkingAccordion";
 import { NexusLogo, NexusWordmark } from "./NexusBrand";
 import { renderGemIcon } from "./Sidebar";
+
+function GeneratedImageCard({url,caption}:{url:string;caption:string}){
+ const [failed,setFailed]=useState(false);
+ return <div className="generated-image-card">
+  {failed?<p role="status">Görsel şu anda görüntülenemiyor. Sohbet metni korunuyor.</p>:<img src={url} alt={caption} loading="lazy" onError={()=>setFailed(true)}/>}
+  <div className="generated-image-footer">
+   <span>{caption}</span>
+   {!failed&&<a href={url} download="nexus-gorsel.jpg" target="_blank" rel="noopener noreferrer" className="icon-button" title="Görseli indir / aç"><Download size={15}/></a>}
+  </div>
+ </div>;
+}
 
 type MessageListProps = {
   activeChat: Chat | null;
@@ -81,7 +92,7 @@ export function MessageList({
         if(m.id==="intro"||(i===0&&m.content===INTRO_MESSAGE.content))return false;
         if(m.id===streamingMessageId)return true;
         const {cleanContent}=extractThinkingTags(m.content,m.reasoning||"");
-        return Boolean(cleanContent.replace(/[\u200B-\u200D\uFEFF]/g,"").trim()||m.imageUrl||m.ragSources?.length||m.webSources?.length);
+        return Boolean(cleanContent.replace(/[\u200B-\u200D\uFEFF]/g,"").trim()||m.imageUrl||m.imageAssetId||m.ragSources?.length||m.webSources?.length);
       }
     ) || [];
 
@@ -271,25 +282,9 @@ export function MessageList({
                       />
                     )}
 
-                    {/* Generated Image Card */}
-                    {message.imageUrl && (
-                      <div className="generated-image-card">
-                        <img src={message.imageUrl} alt={cleanContent} loading="lazy" />
-                        <div className="generated-image-footer">
-                          <span>{cleanContent}</span>
-                          <a
-                            href={message.imageUrl}
-                            download="nexus-gorsel.jpg"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="icon-button"
-                            title="Görseli indir / aç"
-                          >
-                            <Download size={15} />
-                          </a>
-                        </div>
-                      </div>
-                    )}
+                    {/* URL keys reset the failure state when a different preview is available. */}
+                    {message.imageUrl && <GeneratedImageCard key={message.imageUrl} url={message.imageUrl} caption={cleanContent}/>}
+                    {!message.imageUrl && message.imageAssetId && <p role="status">Kaydedilmiş görsel şu anda görüntülenemiyor.</p>}
 
                     {!message.imageUrl && (
                       <div className="message-content">

@@ -1,0 +1,34 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {knowledgeSourceHash} from "../lib/core/knowledge-worker.ts";
+import {createHash} from "node:crypto";
+const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+test("durable source version matches the SQL projection for Turkish and Unicode text",()=>{
+ const content="İstanbul — örnek\n😀";
+ assert.equal(knowledgeSourceHash({id:"fixture",content}),createHash("sha256").update("v4:nemotron-3.5-embed-1b:1024:search-query-document:sentence-v1\n"+content,"utf8").digest("hex"));
+ assert.notEqual(knowledgeSourceHash({id:"fixture",content}),knowledgeSourceHash({id:"fixture",content:content+"!"}));
+});
+test("knowledge endpoint is explicit, account scoped and retains existing budget and free-only guards",()=>{
+ const src=read("app/api/gems/index/route.ts");
+ assert.match(src,/export async function POST/);
+ assert.doesNotMatch(src,/export async function GET/);
+ assert.match(src,/NEXUS_DURABLE_KNOWLEDGE_ENABLED!=="true"/);
+ assert.match(src,/validSpecialOrigin\(req,/);
+ assert.match(src,/auth\.auth\.getUser\(\)/);
+ assert.match(src,/user\.is_anonymous===true/);
+ assert.match(src,/X-Nexus-Knowledge-Account"\)!==user.id/);
+ assert.match(src,/prefs\?\.prefs\?\.semanticEmbeddings!==true/);
+ assert.match(src,/freeEmbeddingAvailable/);
+ assert.match(src,/reserveOwnerChat\(userId,null,0\):reserveRequest\(userId,"chat",0\)/);
+ assert.match(src,/provider:embeddingRouting/);
+ assert.match(src,/nexus_knowledge_active/);
+ assert.match(src,/eq\("id",claim.docId\)\.eq\("user_id",userId\)\.eq\("gem_id",gemId\)/);
+ assert.match(src,/nexus_knowledge_write_batch/);
+ assert.match(src,/private, no-store/);
+ const ui=read("components/GemModal.tsx");
+ assert.match(ui,/window\.confirm\(/);
+ assert.match(ui,/!accountId \|\| !semanticEmbeddings/);
+ assert.match(ui,/onClick=\{\(\) => void runIndex\(\)\}/);
+ assert.match(ui,/X-Nexus-Knowledge-Account":accountId/);
+});

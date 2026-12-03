@@ -16,9 +16,11 @@ test("owner readiness reads zero rows and sends only rejected RPC arguments",()=
  assert.doesNotMatch(route,/\.insert\(|\.update\(|\.delete\(/);
  assert.match(route,/private, no-store/);
 });
-test("first memory preview rollout requires verified owner for both methods",()=>{
+test("memory preview rollout requires verified account policy for both methods",()=>{
  const route=read("app/api/memory/route.ts");
- assert.equal(route.match(/if\(!isCoreOwnerId\(user.id\)\)/g)?.length,2);
+ const http=read("lib/workspace/memory-http.ts");
+ assert.match(http,/if\(!memoryAccessAllowed\(env,user.id,isOwner\(user.id\)\)\)/);
+ assert.equal(http.match(/await authorize\(req\)/g)?.length,2);
  assert.equal(route.match(/auth.getUser\(\)/g)?.length,1);
  assert.match(read("app/admin/page.tsx"),/isCoreOwnerId\(admin.id\)&&<MemoryReadiness\/>/);
 });

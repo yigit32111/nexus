@@ -1,3 +1,4 @@
+import {matchesImageAccount} from "../../../../lib/providers/image-assets";
 import {generateWithPersistence} from "../../../../lib/providers/image-persistence-flow";
 import {imagePersistenceOps} from "../../../../lib/providers/image-storage";
 import {validSpecialOrigin} from "../../../../lib/providers/special-origin";
@@ -22,6 +23,8 @@ export async function POST(req:Request){
  const user=await getCoreAdmin().catch(()=>null);
  if(!user||!isCoreOwnerId(user.id))return reply("unauthorized",401);
  if(!validSpecialOrigin(req,{NEXT_PUBLIC_APP_URL:process.env.NEXT_PUBLIC_APP_URL,RENDER_EXTERNAL_URL:process.env.RENDER_EXTERNAL_URL}))return reply("invalid_origin",403);
+ const persist=req.headers.get("X-Nexus-Persist-Image")==="true";
+ if(persist&&!matchesImageAccount(user.id,req.headers.get("X-Nexus-Image-Account")))return reply("account_changed",409);
  const provider=imageProviderConfig();
  if(!provider)return reply("disabled",503);
  const body=await readJsonLimited(req,8192,5000);
@@ -34,7 +37,7 @@ export async function POST(req:Request){
   return await work.run(async()=>{
    if(!ownerImageQuotaDisabled(provider)&&!await reserveRequest(user.id,"image",provider.name==="openrouter"?OPENROUTER_GENERATION_RESERVATION:IMAGE_RESERVATION))return reply("budget_unavailable",402);
    if(req.signal.aborted)return reply("cancelled",499);
-   const ops=process.env.NEXUS_IMAGE_STORAGE_WRITE_ENABLED==="true"&&req.headers.get("X-Nexus-Persist-Image")==="true"?imagePersistenceOps(user.id):undefined;
+   const ops=process.env.NEXUS_IMAGE_STORAGE_WRITE_ENABLED==="true"&&persist?imagePersistenceOps(user.id):undefined;
    const persistence=await generateWithPersistence(ops?crypto.randomUUID():undefined,ops,async()=>{
     const operationId=crypto.randomUUID();
     const result=await requestProviderImage(request,provider,req.signal).catch(async error=>{

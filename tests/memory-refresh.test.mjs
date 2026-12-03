@@ -18,7 +18,7 @@ test("older responses cannot restore a cleared cloud snapshot",()=>{
 });
 test("refresh timer only invokes read; listener cleanup and write acknowledgement are retained",()=>{
  const src=readFileSync(new URL("../components/MemoryCloudPreview.tsx",import.meta.url),"utf8");
- assert.match(src,/if\(!autoRefresh\|\|phase!=="ready"\)return/);
+ assert.match(src,/if\(!autoRefresh\|\|phase!=="ready"\|\|edit\)return/);
  assert.match(src,/void reload\(\);\};/);
  assert.match(src,/window.clearInterval\(timer\)/);
  assert.match(src,/highestRevision.current=result.value.revision/);
