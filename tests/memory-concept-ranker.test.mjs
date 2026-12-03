@@ -1,0 +1,27 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {rankCloudMemory} from "../lib/workspace/memory-concept-ranker.ts";
+const row=(id,text,category="Profil",approved=true)=>({id,text,category,approved,createdAt:1});
+const records=[row("a","Tekvando yapıyorum."),row("b","Tenis oynuyorum."),row("c","Adım Deniz."),row("d","28 yaşındayım."),row("e","Telefonum iPhone.", "Tercih"),row("f","Kahve içiyorum.","Diğer",false)];
+test("Turkish inflections, accents and explicit English aliases match the intended records",()=>{
+ for(const q of ["Adım ne?","Ismimi hatirliyor musun?","What is my name?"])assert.match(rankCloudMemory(records,q),/Adım Deniz/);
+ for(const q of ["Yaşım kaç?","How old am I?"])assert.match(rankCloudMemory(records,q),/28 yaşındayım/);
+ assert.match(rankCloudMemory(records,"Taekwondo"),/Tekvando/);
+ assert.match(rankCloudMemory(records,"telefon"),/iPhone/);
+});
+test("specific sport queries do not retrieve unrelated sport records",()=>{
+ const result=rankCloudMemory(records,"tennis");
+ assert.match(result,/Tenis/);assert.doesNotMatch(result,/Tekvando/);
+ const generic=rankCloudMemory(records,"Hangi sporu yapıyorum?");
+ assert.match(generic,/Tekvando/);assert.match(generic,/Tenis/);
+ assert.equal(rankCloudMemory(records,"basketbol"),"");
+});
+test("unapproved data, unrelated queries and broad conversational words are excluded",()=>{
+ for(const q of ["Kahve","Fotosentez nedir?","Selam","Ne seviyorum?","Yaşam nasıl oluştu?"])assert.equal(rankCloudMemory(records,q),"",q);
+});
+test("normalization deduplicates and output remains bounded to eight complete records",()=>{
+ const many=Array.from({length:100},(_,i)=>row(String(i),"Projem "+i+" "+"x".repeat(210),"Proje"));
+ const result=rankCloudMemory(many,"Projem");
+ assert.equal(result.split("\n").length,8);assert.ok(result.length<=3000);
+ assert.equal(rankCloudMemory([row("1","Adım Deniz"),row("2","Adim Deniz")],"isim").split("\n").length,1);
+});
