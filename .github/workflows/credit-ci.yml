@@ -115,3 +115,13 @@ jobs:
             cat supabase/manual/07_billing_unknown_cost_hold_draft.sql
             cat tests/billing-unknown-cost-holds.sql
           } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
+
+      - name: Private provider generation correlation
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          {
+            cat tests/provider-generation-links-fixture.sql
+            cat supabase/manual/07_provider_generation_id_draft.sql
+            cat tests/provider-generation-links.sql
+          } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1

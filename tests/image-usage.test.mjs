@@ -36,6 +36,6 @@ test("server-generated operation identifiers keep unknown costs unknown",()=>{
  assert.equal("cost_microusd" in row,false);
  assert.equal(imageUsageRow("fixture","openrouter","fixture/model","image",123,id).id,id);
  const admin=readFileSync(new URL("../utils/supabase/admin.ts",import.meta.url),"utf8");
- assert.match(admin,/upsert\(row,\{onConflict:"id",ignoreDuplicates:true\}\)/);
+ assert.match(admin,/upsert\(usage,\{onConflict:"id",ignoreDuplicates:true\}\)/);
  assert.match(admin,/AbortSignal.timeout\(2500\)/);
 });

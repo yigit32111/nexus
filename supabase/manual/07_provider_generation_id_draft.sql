@@ -1,9 +1,12 @@
--- Additive, nullable metadata; existing usage rows remain unchanged.
--- Apply after CI before enabling NEXUS_PROVIDER_GENERATION_LOG_ENABLED.
+-- Private correlation metadata. Do not add provider IDs to browser-readable usage logs.
+-- Apply only after CI and security review. Feature flag defaults off.
 begin;
-alter table public.nexus_usage_logs
- add column provider_generation_id text
- check(provider_generation_id is null or (provider='OPENROUTER' and provider_generation_id ~ '^gen-[A-Za-z0-9_-]{1,156}$'));
-create unique index nexus_usage_openrouter_generation_unique
- on public.nexus_usage_logs(provider_generation_id) where provider_generation_id is not null;
+create table public.nexus_provider_generation_links(
+ operation_id uuid primary key references public.nexus_usage_logs(id) on delete cascade,
+ provider_generation_id text not null unique check(provider_generation_id ~ '^gen-[A-Za-z0-9_-]{1,156}$'),
+ created_at timestamptz not null default now()
+);
+alter table public.nexus_provider_generation_links enable row level security;
+revoke all on public.nexus_provider_generation_links from public,anon,authenticated;
+grant select,insert on public.nexus_provider_generation_links to service_role;
 commit;
