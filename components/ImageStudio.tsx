@@ -3,6 +3,7 @@ import {useEffect,useState,useRef} from "react";
 import Image from "next/image";
 type Size="1024x1024"|"1536x1024"|"1024x1536";
 const errors:Record<number,string>={400:"Görsel isteği doğrulanamadı veya sağlayıcı tarafından reddedildi.",401:"Bu araca erişim iznin yok.",402:"Günlük görsel kotası veya bütçe yetersiz.",429:"İstek sınırına ulaşıldı.",503:"Görsel aracı şu anda kullanılamıyor."};
+const diagnostic:Record<string,string>={invalid_origin:"Site adresi doğrulanamadı. Render alan adı yapılandırmasını kontrol et.",disabled:"OpenAI anahtarı veya görsel özellik ayarı eksik.",budget_unavailable:"NEXUS günlük görsel kotası veya bütçesi yetersiz.",openai_quota:"OpenAI API kredisi veya proje kullanım limiti yetersiz.",openai_key_invalid:"OpenAI API anahtarı geçersiz.",openai_model_access:"OpenAI projesinin görsel modeline erişimi yok.",openai_access_denied:"OpenAI erişimi reddetti. Proje izinlerini ve kuruluş doğrulamasını kontrol et.",openai_rate_limit:"OpenAI istek sınırına ulaşıldı.",openai_rejected:"OpenAI görsel isteğini reddetti.",invalid_provider_response:"OpenAI yanıt biçimi doğrulanamadı.",busy:"Başka bir görsel işlemi sürüyor.",provider_unavailable:"OpenAI bağlantısı veya zaman aşımı hatası."};
 export function ImageStudio({enabled}:{enabled:boolean}){
  const [prompt,setPrompt]=useState(""),[size,setSize]=useState<Size>("1024x1024"),[consent,setConsent]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(""),[image,setImage]=useState("");
  const [mode,setMode]=useState<"generate"|"edit">("generate"),[source,setSource]=useState<File|null>(null);
@@ -22,7 +23,7 @@ export function ImageStudio({enabled}:{enabled:boolean}){
    }
    if(controller.signal.aborted)return;
    const res=await fetch(mode==="edit"?"/api/image/edit":"/api/image/generate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt,size,...(inputImage?{image:inputImage}:{})}),cache:"no-store",signal:controller.signal});
-   if(!res.ok){setError(errors[res.status]||"Görsel oluşturulamadı.");return;}
+   if(!res.ok){const body=await res.json().catch(()=>null);const code=typeof body?.error==="string"?body.error:"";setError(diagnostic[code]||errors[res.status]||"Görsel oluşturulamadı.");return;}
    if(res.headers.get("content-type")!=="image/jpeg")throw Error("invalid response");
    const blob=await res.blob();
    if(!blob.size||blob.size>7*1024*1024)throw Error("invalid image");
