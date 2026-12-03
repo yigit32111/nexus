@@ -1,5 +1,5 @@
 import {modelPriority,routingTask} from "./plans.ts";
-export type CatalogModel = {id:string; context:number; vision:boolean; prompt:number; completion:number; request:number; image:number; supported:string[]; cachedInputCeiling?:number; created?:number; description?:string};
+export type CatalogModel = {id:string; context:number; vision:boolean; prompt:number; completion:number; request:number; image:number; supported:string[]; cachedInputCeiling?:number; created?:number; description?:string; maxCompletionTokens?:number};
 export function isFreeModel(m: CatalogModel) {
   return m.prompt === 0 && m.completion === 0 && m.request === 0 && m.image === 0;
 }
@@ -37,6 +37,11 @@ export function estimateReservation(m:CatalogModel,inputTokens:number,images:num
   return Math.ceil(total*1.25*1e6);
 }
 
+export function modelOutputLimit(m:CatalogModel,inputTokens:number,desired:number){
+ const available=Math.max(0,Math.floor(m.context-inputTokens));
+ const modelMax=Number.isSafeInteger(m.maxCompletionTokens)&&m.maxCompletionTokens!>0?m.maxCompletionTokens!:4096;
+ return Math.max(0,Math.min(Math.floor(desired),available,modelMax));
+}
 export function affordableOutput(m: CatalogModel, inputTokens: number, desired: number, budget: number) {
   const inputCost = (m.cachedInputCeiling ?? m.prompt) * inputTokens + m.request;
   return Math.min(desired, Math.max(0, Math.floor((budget / 1.25e6 - inputCost) / m.completion)));
