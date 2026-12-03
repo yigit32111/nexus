@@ -55,7 +55,8 @@ begin
  if jsonb_array_length(p_rows) not between 1 and 8 or octet_length(p_rows::text)>250000 then return false; end if;
  if exists(select 1 from jsonb_array_elements(p_rows) x
  where jsonb_typeof(x) is distinct from 'object' or jsonb_typeof(x->'passage_index') is distinct from 'number'
- or (x->>'passage_index') !~ '^(0|[1-9][0-9]?|1[01][0-9]) is distinct from 'string' or (x->>'content_hash') !~ '^[a-f0-9]{64}$'
+ or (x->>'passage_index') !~ '^(0|[1-9][0-9]?|1[01][0-9])$'
+ or jsonb_typeof(x->'content_hash') is distinct from 'string' or (x->>'content_hash') !~ '^[a-f0-9]{64}$'
  or jsonb_typeof(x->'embedding') is distinct from 'string') then return false; end if;
  if (select count(distinct x->>'passage_index') from jsonb_array_elements(p_rows) x)<>jsonb_array_length(p_rows) then return false; end if;
  if not exists(select 1 from public.nexus_knowledge_jobs j
