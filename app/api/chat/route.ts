@@ -49,6 +49,7 @@ import {isCoreAdminId} from "../../../lib/core/permissions";
 import {createAdminClient} from "../../../utils/supabase/admin";
 import { reserveRequest, reportedCost, hasOwnerChatAccess, reserveOwnerChat } from "../../../lib/core/budget";
 import {relevantMemory,summarizeHistory,recallChats} from "../../../lib/workspace/intelligence";
+import {allowCloudRecall,recallCloudMemory} from "../../../lib/workspace/cloud-memory-recall";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -166,7 +167,8 @@ export async function POST(req: NextRequest) {
     let ragContext = "";
     let knowledge:KnowledgeMetrics|undefined;
     let ragSources: { fileName: string; snippet: string }[] = [];
-    const recallEnabled=!greeting&&preferences.memoryMode==="hybrid"&&preferences.historyRecall===true;
+    const cloudSelected=preferences.cloudMemory===true;
+    const recallEnabled=!cloudSelected&&!greeting&&preferences.memoryMode==="hybrid"&&preferences.historyRecall===true;
     const loadHistory=async()=>{
       if(!recallEnabled)return null;
       let q=supabase.from("nexus_chats").select("id,title,messages,project_id").eq("user_id",user!.id).eq("archived",false).order("updated_at",{ascending:false}).limit(12);
@@ -207,9 +209,15 @@ export async function POST(req: NextRequest) {
     const {isLiveVoice,systemPrompt,gemInstruction}=chatPreferences;
     const memoryMode = preferences.memoryMode === "off" ? "off" : "on";
     let memory =
-      !greeting && !projectId && memoryMode === "on" && typeof body.memory === "string" ? relevantMemory(body.memory,latestUserQuery) : "";
+      !cloudSelected && !greeting && !projectId && memoryMode === "on" && typeof body.memory === "string" ? relevantMemory(body.memory,latestUserQuery) : "";
+    if(allowCloudRecall({selected:cloudSelected,off:memoryMode==="off",greeting,project:Boolean(projectId),gem:Boolean(gemId||gemInstruction),attachments:attachments.length>0,research:Boolean(research),live:isLiveVoice,comparison:body.comparison===true})&&isCoreOwnerId(user.id)&&process.env.NEXUS_DURABLE_MEMORY_ENABLED==="true"&&!req.signal.aborted){
+      try{
+        const {data,error}=await createAdminClient().from("nexus_memory_snapshots").select("revision,records").eq("user_id",user.id).abortSignal(AbortSignal.any([req.signal,AbortSignal.timeout(3000)])).maybeSingle();
+        if(!error&&data)memory=recallCloudMemory(data,latestUserQuery);
+      }catch{/* Cloud memory unavailable: do not resurrect old client or history records. */}
+    }
     // Separate paid memory opt-in. No document, project, Gem, web or live-voice context is transmitted.
-    if(!greeting&&!projectId&&!gemId&&!preferences.gemInstruction&&!attachments.length&&!research&&!isLiveVoice&&body.comparison!==true&&preferences.memoryMode==="hybrid"&&preferences.openaiMemory===true&&isCoreOwnerId(user.id)&&process.env.NEXUS_MEMORY_ENABLED==="true"&&process.env.NEXUS_OPENAI_SPECIAL_ENABLED==="true"&&process.env.OPENAI_API_KEY?.trim()&&typeof body.memory==="string"&&body.memory.trim()&&latestUserQuery.length<=400&&!req.signal.aborted){
+    if(!cloudSelected&&!greeting&&!projectId&&!gemId&&!preferences.gemInstruction&&!attachments.length&&!research&&!isLiveVoice&&body.comparison!==true&&preferences.memoryMode==="hybrid"&&preferences.openaiMemory===true&&isCoreOwnerId(user.id)&&process.env.NEXUS_MEMORY_ENABLED==="true"&&process.env.NEXUS_OPENAI_SPECIAL_ENABLED==="true"&&process.env.OPENAI_API_KEY?.trim()&&typeof body.memory==="string"&&body.memory.trim()&&latestUserQuery.length<=400&&!req.signal.aborted){
       try{
         const {data,error}=await supabase.from("nexus_user_settings").select("prefs").eq("user_id",user.id).abortSignal(AbortSignal.any([req.signal,AbortSignal.timeout(3000)])).maybeSingle();
         if(!error&&data?.prefs?.memoryMode==="hybrid"&&data.prefs.openaiMemory===true){
