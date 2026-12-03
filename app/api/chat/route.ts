@@ -1,3 +1,4 @@
+import {reserveCompletion} from "../../../lib/chat/reservation-policy";
 import {requestProviderCompletion} from "../../../lib/chat/provider-request";
 import {providerCompletionStatus,isContinuationPrompt} from "../../../lib/chat/completion-state";
 import {semanticMemory} from "../../../lib/providers/openai-memory";
@@ -409,26 +410,30 @@ export async function POST(req: NextRequest) {
     const signal = AbortSignal.any([req.signal, AbortSignal.timeout(completionTimeout)]);
     let providerStarted=0;
     async function complete(route: Awaited<ReturnType<typeof routeModel>>,retry=false) {
-      if(freeSearchReserved&&!retry){ /* search already reserved this free request */ }
-      else if(ownerChat){
-        if(!await reserveOwnerChat(user!.id,paidChoice?requestId:null,paidChoice?route.reserve:0))return null;
-      } else if (giftChoice) {
-        const {data,error}=await createAdminClient().rpc("nexus_gift_pro_reserve",{p_user:user!.id,p_request:requestId,p_amount:route.reserve});
-        if(error)throw error;
-        if(data!==true)return null;
-      } else if (paidChoice && !complimentary) {
-        const {data,error}=await createAdminClient().rpc("nexus_billing_reserve_tracked",{
-          p_user:user!.id,p_request:requestId,p_model:route.model.id,p_amount:route.reserve,p_extra:body.useExtra===true,
-        });
-        if(error) throw error;
-        if(!data) return null;
-      } else if (paidChoice) {
-        const {data,error}=await createAdminClient().rpc("nexus_core_chat_reserve",{
-          p_user:user!.id,p_request:requestId,p_amount:route.reserve,
-        });
-        if(error) throw error;
-        if(data!==true) return null;
-      } else if (!(await reserveRequest(user!.id, "chat", 0))) return null;
+      const reserved=await reserveCompletion({ownerChat,giftChoice,paidChoice,complimentary,freeSearchReserved,retry},{
+        owner:()=>reserveOwnerChat(user!.id,paidChoice?requestId:null,paidChoice?route.reserve:0),
+        gift:async()=>{
+          const {data,error}=await createAdminClient().rpc("nexus_gift_pro_reserve",{p_user:user!.id,p_request:requestId,p_amount:route.reserve});
+          if(error)throw error;
+          return data===true;
+        },
+        wallet:async()=>{
+          const {data,error}=await createAdminClient().rpc("nexus_billing_reserve_tracked",{
+            p_user:user!.id,p_request:requestId,p_model:route.model.id,p_amount:route.reserve,p_extra:body.useExtra===true,
+          });
+          if(error)throw error;
+          return Boolean(data);
+        },
+        complimentary:async()=>{
+          const {data,error}=await createAdminClient().rpc("nexus_core_chat_reserve",{
+            p_user:user!.id,p_request:requestId,p_amount:route.reserve,
+          });
+          if(error)throw error;
+          return data===true;
+        },
+        free:()=>reserveRequest(user!.id,"chat",0),
+      });
+      if(!reserved)return null;
       effectiveModel = route.model.id;
       providerStarted=Date.now();
       const providerResponse=await requestProviderCompletion({
