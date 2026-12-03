@@ -1,3 +1,5 @@
+import {generateWithPersistence} from "../../../../lib/providers/image-persistence-flow";
+import {imagePersistenceOps} from "../../../../lib/providers/image-storage";
 import {validSpecialOrigin} from "../../../../lib/providers/special-origin";
 import {writeUsageLog} from "../../../../utils/supabase/admin";
 import {imageUsageRow} from "../../../../lib/providers/image-usage";
@@ -32,10 +34,15 @@ export async function POST(req:Request){
   return await work.run(async()=>{
    if(!ownerImageQuotaDisabled(provider)&&!await reserveRequest(user.id,"image",provider.name==="openrouter"?OPENROUTER_GENERATION_RESERVATION:IMAGE_RESERVATION))return reply("budget_unavailable",402);
    if(req.signal.aborted)return reply("cancelled",499);
-   const result=await requestProviderImage(request,provider,req.signal);
-   await writeUsageLog(imageUsageRow(user.id,provider.name,provider.name==="openrouter"?OPENROUTER_IMAGE_MODEL:IMAGE_MODEL,"image",result.costMicrousd));
+   const ops=process.env.NEXUS_IMAGE_STORAGE_WRITE_ENABLED==="true"&&req.headers.get("X-Nexus-Persist-Image")==="true"?imagePersistenceOps(user.id):undefined;
+   const persistence=await generateWithPersistence(ops?crypto.randomUUID():undefined,ops,async()=>{
+    const result=await requestProviderImage(request,provider,req.signal);
+    await writeUsageLog(imageUsageRow(user.id,provider.name,provider.name==="openrouter"?OPENROUTER_IMAGE_MODEL:IMAGE_MODEL,"image",result.costMicrousd));
+    return result;
+   },req.signal);
+   const {result,assetId}=persistence;
    if(!result.ok)return reply(result.code??imageProviderError(result.status),result.status);
-   return new Response(Uint8Array.from(result.bytes),{headers:{...headers,"Content-Type":"image/jpeg","Content-Disposition":'inline; filename="nexus-image.jpg"'}});
+   return new Response(Uint8Array.from(result.bytes),{headers:{...headers,...(assetId?{"X-Nexus-Image-Asset":assetId}:{}),"Content-Type":"image/jpeg","Content-Disposition":'inline; filename="nexus-image.jpg"'}});
   });
  }catch(error){if(error instanceof WorkCapacityError)return reply("busy",503);const failure=imageException(error,req.signal.aborted);return reply(failure.code,failure.status);}
 }

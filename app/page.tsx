@@ -795,7 +795,7 @@ export default function Home() {
         messages:c.messages.map(m=>m.id===assistantId?{...m,content,imageAssetId:assetId}:m)}));
     }
     try{
-      const response=await fetch("/api/image/generate",{method:"POST",headers:{"Content-Type":"application/json"},
+      const response=await fetch("/api/image/generate",{method:"POST",headers:{"Content-Type":"application/json","X-Nexus-Persist-Image":"true"},
         body:JSON.stringify({prompt,size:"1024x1024"}),cache:"no-store",signal:controller.signal});
       if(!response.ok){
         const body=await response.json().catch(()=>null);
