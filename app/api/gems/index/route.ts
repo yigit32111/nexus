@@ -38,7 +38,7 @@ export async function POST(req:Request){
   return await capacity.run(async()=>{
    const signal=AbortSignal.any([req.signal,AbortSignal.timeout(25000)]);
    // Consent must be saved to the verified account, not just asserted in a request body.
-   const {data:prefs,error:prefsError}=await auth.from("nexus_user_settings").select("prefs").eq("user_id",userId).maybeSingle().abortSignal(signal);
+   const {data:prefs,error:prefsError}=await auth.from("nexus_user_settings").select("prefs").eq("user_id",userId).abortSignal(signal).maybeSingle();
    if(prefsError||prefs?.prefs?.semanticEmbeddings!==true||signal.aborted)return reply({error:"consent_required"},403);
    if(sharedEmbeddingRateGate.current())return reply({error:"rate_limited"},429);
    const headers={Authorization:"Bearer "+key,"Content-Type":"application/json"};
@@ -65,7 +65,7 @@ export async function POST(req:Request){
     },
     load:async(_claim,s)=>{
      // Use the user's RLS client for raw source content.
-     const {data,error}=await auth.from("nexus_gem_docs").select("id,user_id,gem_id,file_name,content").eq("id",claim.docId).eq("user_id",userId).eq("gem_id",gemId).maybeSingle().abortSignal(s);
+     const {data,error}=await auth.from("nexus_gem_docs").select("id,user_id,gem_id,file_name,content").eq("id",claim.docId).eq("user_id",userId).eq("gem_id",gemId).abortSignal(s).maybeSingle();
      return !error&&data?{id:data.id,userId:data.user_id,gemId:data.gem_id,fileName:data.file_name,content:data.content}:null;
     },
     status:async(_claim,hashes,s)=>{
