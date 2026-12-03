@@ -24,6 +24,7 @@ export type Message = {
   modelId?: string;
   completionStatus?: CompletionStatus;
   imageUrl?: string;
+  imageAssetId?: string;
   ragSources?: RagSource[];
   webSources?: WebSource[];
   metrics?: ResponseMetrics;
