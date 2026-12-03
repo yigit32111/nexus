@@ -1,4 +1,5 @@
 "use client";
+import {imageAssetId,imageAssetUrl} from "../lib/providers/image-assets";
 import {imageErrorMessage} from "../lib/providers/image-errors";
 
 import {canContinue,CONTINUATION_PROMPT} from "../lib/chat/completion-state";
@@ -789,9 +790,9 @@ export default function Home() {
     patchMessages(targetChatId,[...activeChat.messages,
       {id:uid(),role:"user",content:prompt,createdAt:Date.now()},
       {id:assistantId,role:"assistant",content:"Görsel oluşturuluyor…",createdAt:Date.now()}]);
-    function finish(content:string){
+    function finish(content:string,assetId?:string){
       updateChat(targetChatId,c=>({...c,title:c.title==="Yeni sohbet"?titleFrom(prompt):c.title,updatedAt:Date.now(),
-        messages:c.messages.map(m=>m.id===assistantId?{...m,content}:m)}));
+        messages:c.messages.map(m=>m.id===assistantId?{...m,content,imageAssetId:assetId}:m)}));
     }
     try{
       const response=await fetch("/api/image/generate",{method:"POST",headers:{"Content-Type":"application/json"},
@@ -811,7 +812,8 @@ export default function Home() {
       const next=[...imagePreviewsRef.current,{accountId,chatId:targetChatId,messageId:assistantId,url}];
       while(next.length>6){const old=next.shift();if(old)URL.revokeObjectURL(old.url);}
       imagePreviewsRef.current=next;setImagePreviews(next);
-      finish("Görsel oluşturuldu. Bu oturumda görüntülenebilir; saklamak için indir.");
+      const assetId=imageAssetId(response.headers.get("X-Nexus-Image-Asset"));
+      finish(assetId?"Görsel oluşturuldu ve kaydedildi.":"Görsel oluşturuldu. Bu oturumda görüntülenebilir; saklamak için indir.",assetId);
     }catch(error){
       if(!controller.signal.aborted)finish(imageErrorMessage(error instanceof Error&&error.message==="invalid_response"?"invalid_response":undefined,0));
     }finally{
@@ -1059,7 +1061,8 @@ export default function Home() {
           <MessageList
             activeChat={activeChat?{...activeChat,messages:activeChat.messages.map(m=>{
               const preview=imagePreviews.find(p=>p.accountId===userId&&p.chatId===activeChat.id&&p.messageId===m.id);
-              return preview?{...m,imageUrl:preview.url}:m;
+              const assetUrl=userId&&imageStudioAccountId===userId&&m.role==="assistant"?imageAssetUrl(m.imageAssetId):undefined;
+              return preview?{...m,imageUrl:preview.url}:assetUrl?{...m,imageUrl:assetUrl}:m;
             })}:null}
             activeGem={activeGem}
             email={email}
