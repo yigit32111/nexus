@@ -1,7 +1,8 @@
 import "server-only";
 import {createAdminClient} from "../../utils/supabase/admin";
 import {isCoreOwnerId} from "../core/permissions";
-import {IMAGE_ASSET_BUCKET,MAX_STORED_IMAGE_BYTES,imageAssetPath,imageStorageEnabled,validStoredImage} from "./image-assets";
+import {IMAGE_ASSET_BUCKET,imageAssetPath,imageStorageEnabled,imageHistoryAccessAllowed,validStoredImage} from "./image-assets";
+import {readPrivateImage} from "./image-read-flow";
 import type {ImagePersistenceOps} from "./image-persistence-flow";
 /** All operations are scoped to a server-verified owner, never a client-supplied account. */
 export function imagePersistenceOps(verifiedOwnerId:string):ImagePersistenceOps|undefined{
@@ -23,17 +24,19 @@ export function imagePersistenceOps(verifiedOwnerId:string):ImagePersistenceOps|
   }
  };
 }
-export async function loadGeneratedImage(verifiedOwnerId:string,assetId:string):Promise<Uint8Array|null>{
- if(!imageStorageEnabled(process.env)||!isCoreOwnerId(verifiedOwnerId))return null;
- const path=imageAssetPath(verifiedOwnerId,assetId);
- if(!path)return null;
+export async function loadGeneratedImage(verifiedAccountId:string,assetId:string,anonymous:boolean):Promise<Uint8Array|null>{
+ if(!imageHistoryAccessAllowed(process.env,verifiedAccountId,isCoreOwnerId(verifiedAccountId),anonymous))return null;
  try{
   const admin=createAdminClient();
-  const {data:record,error:recordError}=await admin.from("nexus_image_storage_assets").select("bytes,state").eq("user_id",verifiedOwnerId).eq("id",assetId).eq("state","stored").maybeSingle();
-  if(recordError||!record||!Number.isSafeInteger(record.bytes)||record.bytes<1||record.bytes>MAX_STORED_IMAGE_BYTES)return null;
-  const {data,error}=await admin.storage.from(IMAGE_ASSET_BUCKET).download(path);
-  if(error||!data||data.size!==record.bytes)return null;
-  const bytes=new Uint8Array(await data.arrayBuffer());
-  return validStoredImage(bytes)?bytes:null;
+  return await readPrivateImage(verifiedAccountId,assetId,{
+   findStored:async(account,id)=>{
+    const {data,error}=await admin.from("nexus_image_storage_assets").select("id,user_id,bytes,state").eq("user_id",account).eq("id",id).eq("state","stored").abortSignal(AbortSignal.timeout(5000)).maybeSingle();
+    return error?null:data;
+   },
+   download:async(path)=>{
+    const {data,error}=await admin.storage.from(IMAGE_ASSET_BUCKET).download(path);
+    return error?null:data;
+   }
+  });
  }catch{return null;}
 }

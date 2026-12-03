@@ -117,6 +117,7 @@ export default function Home() {
   const [configured, setConfigured] = useState(false);
   const [adminAccountId, setAdminAccountId] = useState("");
   const [imageStudioAccountId,setImageStudioAccountId]=useState("");
+  const [imageHistoryAccountId,setImageHistoryAccountId]=useState("");
   const [imageMode,setImageMode]=useState(false);
   const [imageReservation,setImageReservation]=useState("$0.25");
   const imagePreviewsRef=useRef<{accountId:string;chatId:string;messageId:string;url:string}[]>([]);
@@ -200,6 +201,7 @@ export default function Home() {
       abortRef.current?.abort();
       setLoading(true);
       setUserId("");
+      setImageHistoryAccountId("");
       for(const preview of imagePreviewsRef.current)URL.revokeObjectURL(preview.url);
       imagePreviewsRef.current=[];setImagePreviews([]);
       setChats([]);
@@ -310,6 +312,7 @@ export default function Home() {
         setConfigured(Boolean(s.configured));
         setAdminAccountId(s.isAdmin === true ? String(s.accountId || "") : "");
         setImageStudioAccountId(s.imageStudioEnabled===true&&s.accountId===id?id:"");
+        setImageHistoryAccountId(s.imageHistoryEnabled===true&&s.accountId===id?id:"");
         setImageReservation(s.imageQuotaDisabled===true?"":s.imageGenerationReservation===100000?"$0.10":"$0.25");
         setPlanStatus(typeof s.accountId === "string" && (s.plan === "pro" || s.plan === "free")
           ? {accountId: s.accountId, plan: s.plan, hasExtraCredits:s.wallet?.pro===true && Number(s.wallet?.extra)>0} : null);
@@ -784,7 +787,7 @@ export default function Home() {
         messages:c.messages.map(m=>m.id===assistantId?{...m,content,imageAssetId:assetId}:m)}));
     }
     try{
-      const response=await fetch("/api/image/generate",{method:"POST",headers:{"Content-Type":"application/json","X-Nexus-Persist-Image":"true"},
+      const response=await fetch("/api/image/generate",{method:"POST",headers:{"Content-Type":"application/json","X-Nexus-Persist-Image":"true","X-Nexus-Image-Account":accountId},
         body:JSON.stringify({prompt,size:"1024x1024"}),cache:"no-store",signal:controller.signal});
       if(!response.ok){
         const body=await response.json().catch(()=>null);
@@ -1050,7 +1053,7 @@ export default function Home() {
           <MessageList
             activeChat={activeChat?{...activeChat,messages:activeChat.messages.map(m=>{
               const preview=imagePreviews.find(p=>p.accountId===userId&&p.chatId===activeChat.id&&p.messageId===m.id);
-              const assetUrl=userId&&imageStudioAccountId===userId&&m.role==="assistant"?imageAssetUrl(m.imageAssetId):undefined;
+              const assetUrl=userId&&imageHistoryAccountId===userId&&m.role==="assistant"?imageAssetUrl(m.imageAssetId):undefined;
               return preview?{...m,imageUrl:preview.url}:assetUrl?{...m,imageUrl:assetUrl}:m;
             })}:null}
             activeGem={activeGem}

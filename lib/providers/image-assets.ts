@@ -19,3 +19,12 @@ export function validStoredImage(bytes:Uint8Array):boolean{
 export function imageStorageEnabled(env:Record<string,string|undefined>){
  return env.NEXUS_IMAGE_STORAGE_ENABLED==="true";
 }
+
+/** Reading previously saved images is not the right to generate images. */
+export function imageHistoryAccessAllowed(env:Record<string,string|undefined>,verifiedId:unknown,owner:boolean,anonymous:boolean){
+ return imageStorageEnabled(env)&&Boolean(imageAssetId(verifiedId))&&!anonymous&&(owner||env.NEXUS_IMAGE_STORAGE_ALL_USERS_READ_ENABLED==="true");
+}
+/** A stale chat must never request a write or provider charge for a different account. */
+export function matchesImageAccount(verifiedId:string,expected:unknown){
+ return Boolean(imageAssetId(verifiedId))&&typeof expected==="string"&&expected===verifiedId;
+}
