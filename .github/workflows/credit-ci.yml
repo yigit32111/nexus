@@ -105,3 +105,13 @@ jobs:
             cat supabase/manual/07_image_storage_account_erasure_draft.sql
             cat tests/image-storage-account-erasure.sql
           } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
+
+      - name: Preserve unknown-cost holds and verify tracked settlement
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          {
+            cat supabase/migrations/20261129000200_billing_core_reservations.sql
+            cat supabase/manual/07_billing_unknown_cost_hold_draft.sql
+            cat tests/billing-unknown-cost-holds.sql
+          } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
