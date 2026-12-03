@@ -4,6 +4,7 @@ import {NextRequest,NextResponse} from "next/server";
 import {createClient} from "../../../utils/supabase/server";
 import {reserveRequest} from "../../../lib/core/budget";
 import {createPdf} from "../../../lib/workspace/pdf.cjs";
+import {createDocx} from "../../../lib/workspace/docx.cjs";
 export const runtime="nodejs";export const dynamic="force-dynamic";
 export async function POST(req:NextRequest){
  try{
@@ -16,9 +17,11 @@ export async function POST(req:NextRequest){
   if(limitError)return NextResponse.json({error:limitError},{status:400});
   if(!await reserveRequest(user.id,"chat",0))return NextResponse.json({error:"Günlük kota doldu."},{status:429});
   let bytes:Uint8Array;let mime="application/octet-stream";
-  const lines=text.split("\n").slice(0,500);
-  if(format==="pdf"){bytes=new Uint8Array(await createPdf(text,typeof body?.title==="string"?body.title.slice(0,100):"NEXUS Belgesi"));mime="application/pdf";}
-  else if(format==="docx"){const {Document,Packer,Paragraph}=await import("docx");const d=new Document({sections:[{children:lines.map(t=>new Paragraph({text:t}))}]});bytes=new Uint8Array(await Packer.toBuffer(d));mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document";}
+  const lines=text.split("\n");
+  const title=typeof body.title==="string"?body.title.slice(0,100):"NEXUS Belgesi";
+  const structured=body.structured===true;
+  if(format==="pdf"){bytes=new Uint8Array(await createPdf(text,title,structured));mime="application/pdf";}
+  else if(format==="docx"){bytes=new Uint8Array(await createDocx(text,title,structured));mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document";}
   else if(format==="xlsx"){const {Workbook}=await import("exceljs");const w=new Workbook(),sheet=w.addWorksheet("NEXUS");lines.forEach(l=>sheet.addRow(l.split("\t").slice(0,40).map(v=>v.slice(0,1000))));sheet.columns.forEach(c=>c.width=25);bytes=new Uint8Array(await w.xlsx.writeBuffer());mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";}
   else if(format==="pptx"){const PptxGenJS=(await import("pptxgenjs")).default;const ppt=new PptxGenJS();ppt.layout="LAYOUT_WIDE";for(let i=0;i<Math.min(text.length,18000);i+=650){const slide=ppt.addSlide();slide.background={color:"101827"};slide.addText("NEXUS • "+(Math.floor(i/650)+1),{x:0.5,y:0.35,w:12,h:0.5,fontSize:22,color:"A5B4FC"});slide.addText(text.slice(i,i+650),{x:0.55,y:1.1,w:12.1,h:5.9,fontSize:18,color:"FFFFFF",margin:0.1,breakLine:false});}bytes=new Uint8Array(await ppt.write({outputType:"nodebuffer"}) as Buffer);mime="application/vnd.openxmlformats-officedocument.presentationml.presentation";}
   else if(format==="zip"){const JSZip=(await import("jszip")).default;const z=new JSZip();z.file("nexus-notes.txt",text);bytes=new Uint8Array(await z.generateAsync({type:"uint8array"}));mime="application/zip";}

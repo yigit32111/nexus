@@ -7,26 +7,30 @@ export function compressEvidence(rows:readonly SearchResult[],query:string,maxCh
  const valid=sanitizeWebSources(rows);
  if(!valid.length)return [];
  const terms=generalSearchTerms(query).map(t=>t.toLocaleLowerCase("tr-TR"));
- const per=Math.max(100,Math.floor(Math.min(6000,Math.max(600,maxChars))/valid.length));
- return valid.map(row=>{
+ const budget=Number.isFinite(maxChars)?Math.max(0,Math.min(6000,Math.floor(maxChars))):0;
+ const per=Math.floor(budget/valid.length);
+ const remainder=budget%valid.length;
+ return valid.map((row,index)=>{
+  const limit=per+Number(index<remainder);
   const text=row.excerpt??"";
-  if(text.length<=per)return row;
+  if(text.length<=limit)return row;
   const sentences=text.match(/[^.!?\n]+(?:[.!?]+(?=\s|$)|$)/g)??[text];
   const chosen=sentences.map((s,i)=>({s:s.trim(),i,score:terms.filter(t=>s.toLocaleLowerCase("tr-TR").includes(t)).length}))
     .filter(x=>x.s.length>0).sort((a,b)=>b.score-a.score||a.i-b.i);
   let used=0;const selected:typeof chosen=[];
   for(const item of chosen){
-   if(used+item.s.length+1<=per){selected.push(item);used+=item.s.length+1;}
+   const length=item.s.length+(selected.length?3:0);
+   if(used+length<=limit){selected.push(item);used+=length;}
   }
-  const excerpt=selected.length?selected.sort((a,b)=>a.i-b.i).map(s=>s.s).join(" … "):text.slice(0,per);
-  return {...row,excerpt:excerpt.slice(0,per)};
+  const excerpt=selected.length?selected.sort((a,b)=>a.i-b.i).map(s=>s.s).join(" … "):text.slice(0,limit);
+  return {...row,excerpt};
  });
 }
 const normalize=(s:string)=>s.toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"");
 const topicWords=(q:string)=>generalSearchTerms(q).map(normalize).filter(t=>t.length>=3&&!/^(?:kaynak\w*|ayrinti\w*|karsilastir\w*|analiz\w*|model\w*|fiyat\w*|ozellik\w*|performans\w*)$/u.test(t));
 export function assessEvidence(query:string,rows:readonly SearchResult[]){
  const terms=topicWords(query);
- const usable=rows.filter(s=>{
+ const usable=sanitizeWebSources(rows).filter(s=>{
   if(!s.excerpt||s.excerpt.length<80||s.coverage==="Yayıncının RSS haber özeti")return false;
   const text=normalize(s.title+" "+s.excerpt);
   // Keyword overlap is a conservative quality signal, not fact verification.

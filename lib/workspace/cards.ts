@@ -1,3 +1,5 @@
+import {MAX_DOCUMENT_LINES} from "./document-blocks.cjs";
+
 export const formats=["pdf","docx","xlsx","pptx","zip","csv","md","txt"] as const;
 export type ArtifactFormat=typeof formats[number];
 export function parseArtifact(raw:string){
@@ -23,7 +25,7 @@ export function calculate(op:Calc["operation"],values:number[]):number|null{
 
 /** Return a format-specific limit error rather than silently dropping user content. */
 export function artifactLimitError(text:string,format:string):string|null{
- if((format==="docx"||format==="xlsx"||format==="csv")&&text.split("\n").length>500)return "Bu biçimde en fazla 500 satır dışa aktarılabilir. İçeriği böl veya TXT seç.";
+ if(["pdf","docx","xlsx","csv"].includes(format)&&text.split("\n").length>MAX_DOCUMENT_LINES)return `Bu biçimde en fazla ${MAX_DOCUMENT_LINES} satır dışa aktarılabilir. İçeriği böl veya TXT seç.`;
  if(format==="pptx"&&text.length>18000)return "Sunum için en fazla 18.000 karakter. İçeriği böl veya başka biçim seç.";
  if(format==="xlsx"&&text.split("\n").some(l=>{const cells=l.split("\t");return cells.length>40||cells.some(v=>v.length>1000);}))return "Excel için satır başına 40 sütun ve hücre başına 1.000 karakter sınırı var.";
  return null;

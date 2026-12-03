@@ -2,8 +2,8 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 export async function updateSession(request: NextRequest) {
-  // The exact public MCP endpoint has no account data or authenticated actions.
-  if(["/robots.txt","/sitemap.xml","/api/mcp","/api/developer-mcp","/.well-known/oauth-protected-resource/api/developer-mcp","/.well-known/oauth-authorization-server"].includes(request.nextUrl.pathname))return NextResponse.next({request});
+  // These exact public routes and assets do not need a Supabase session.
+  if(["/robots.txt","/sitemap.xml","/api/mcp","/api/developer-mcp","/.well-known/oauth-protected-resource/api/developer-mcp","/.well-known/oauth-authorization-server","/nexus-code-worker.js"].includes(request.nextUrl.pathname))return NextResponse.next({request});
   let response = NextResponse.next({ request });
   const pathname = request.nextUrl.pathname;
   function welcome() {

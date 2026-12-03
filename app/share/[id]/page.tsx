@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Sparkles } from "lucide-react";
 import { createAdminClient } from "../../../utils/supabase/admin";
 import { RichText } from "../../../components/RichText";
+import { buildStaticCanvasPreview, canvasPreviewKind } from "../../../lib/workspace/canvas-preview";
 
 export const dynamic = "force-dynamic";
 
@@ -25,9 +26,10 @@ export default async function SharedPage({
     notFound();
   }
 
-  const isHtmlLike =
-    ["html", "svg", "jsx", "tsx", "react"].includes(String(share.language).toLowerCase()) ||
-    /<(html|div|svg|body)\b/i.test(String(share.content));
+  const content = String(share.content || "");
+  const staticPreview = share.share_type === "canvas" && canvasPreviewKind(String(share.language), content) === "static"
+    ? buildStaticCanvasPreview(content)
+    : null;
 
   return (
     <main className="share-page-shell">
@@ -57,13 +59,13 @@ export default async function SharedPage({
 
         {share.share_type === "canvas" ? (
           <div className="share-canvas-card">
-            {isHtmlLike && (
+            {staticPreview && (
               <iframe
                 className="share-iframe"
                 sandbox=""
                 referrerPolicy="no-referrer"
                 loading="lazy"
-                srcDoc={'<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:; base-uri \'none\'; form-action \'none\'">'+String(share.content)}
+                srcDoc={staticPreview}
                 title={share.title}
               />
             )}

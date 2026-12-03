@@ -1,5 +1,6 @@
 import {referenceData,referenceInstruction} from "./untrusted-reference.ts";
-export function resolveChatPreferences(preferences:{style?:unknown;tone?:unknown;liveVoice?:unknown;systemPrompt?:unknown;gemInstruction?:unknown}){
+import {speechLanguage,VOICE_LANGUAGES} from "./speech.ts";
+export function resolveChatPreferences(preferences:{style?:unknown;tone?:unknown;liveVoice?:unknown;voiceLanguage?:unknown;systemPrompt?:unknown;gemInstruction?:unknown}){
     const style =
       preferences.style === "concise"
         ? "Kısa ve net cevap ver."
@@ -13,8 +14,10 @@ export function resolveChatPreferences(preferences:{style?:unknown;tone?:unknown
         ? "Sıcak, doğal ve saygılı konuş."
         : "Doğal, açık ve net konuş.";
     const isLiveVoice = preferences.liveVoice === true;
+    const voiceLanguage = speechLanguage(preferences.voiceLanguage);
     const liveVoiceRule = isLiveVoice
-      ? "\nSESLİ SOHBET MODU AKTİF: Kısa, akıcı, konuşma diline uygun cümleler kur; uzun Markdown tabloları veya kod blokları yerine doğrudan sesli dinlemeye uygun net yanıtlar ver."
+      ? "\nSESLİ SOHBET MODU AKTİF: Kısa, akıcı, konuşma diline uygun cümleler kur; uzun Markdown tabloları veya kod blokları yerine doğrudan sesli dinlemeye uygun net yanıtlar ver." +
+        (voiceLanguage ? ` Kullanıcı sesli yanıt dili olarak ${VOICE_LANGUAGES[voiceLanguage]} seçti.` : "")
       : "";
     const systemPrompt =
       typeof preferences.systemPrompt === "string" ? preferences.systemPrompt.slice(0, 1800) : "";

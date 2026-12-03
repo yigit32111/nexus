@@ -2,6 +2,18 @@ import assert from "node:assert/strict";
 const base=process.env.SMOKE_URL||"http://127.0.0.1:3000";
 async function wait(){for(let i=0;i<40;i++){try{const r=await fetch(base+"/login",{signal:AbortSignal.timeout(1000)});if(r.ok)return}catch{}await new Promise(r=>setTimeout(r,500))}throw Error("server not ready")}
 await wait();
+if (!process.env.SMOKE_URL || new URL(base).hostname === "127.0.0.1") {
+ const worker = await fetch(base+"/nexus-code-worker.js", { redirect: "manual" });
+ assert.equal(worker.status,200);
+ assert.match(worker.headers.get("content-type")??"",/javascript/);
+ const policy = worker.headers.get("content-security-policy")??"";
+ assert.match(policy,/script-src 'wasm-unsafe-eval'/);
+ assert.match(policy,/connect-src 'none'/);
+ assert.match(policy,/worker-src 'none'/);
+ await worker.arrayBuffer();
+ assert.doesNotMatch((await fetch(base+"/login")).headers.get("content-security-policy")??"",/wasm-unsafe-eval/);
+ console.log("OK isolated Code Lab worker policy");
+}
 for(const path of ["/login","/manifest.webmanifest","/icon.svg"]){const r=await fetch(base+path,{redirect:"manual"});assert.equal(r.status,200,path);assert.equal(r.headers.get("x-content-type-options"),"nosniff",path);console.log("OK public",path)}
 // Production may still serve the previous release while this candidate is tested.
 const root=await fetch(base+"/",{redirect:"manual"});

@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { CanvasDoc } from "../types/nexus";
 import { uid } from "../lib/nexus-utils";
+import { buildStaticCanvasPreview, canvasPreviewKind } from "../lib/workspace/canvas-preview";
 
 type CanvasPanelProps = {
   doc: CanvasDoc;
@@ -23,18 +24,7 @@ type CanvasPanelProps = {
   onNotify: (msg: string) => void;
 };
 
-function buildSandboxDocument(content: string, language: string): string {
-  const lang = language.toLowerCase();
-  const isReact =
-    ["jsx", "tsx", "react"].includes(lang) ||
-    /export\s+default\s+function|React\.useState|useState\s*\(|import\s+.*from\s+['"]react['"]/.test(
-      content
-    );
-
-  if (!isReact) {
-    return content;
-  }
-
+function buildReactPreview(content: string): string {
   // Clean ES module imports so Babel Standalone UMD runs smoothly
   const cleanedCode = content
     .replace(/import\s+[\s\S]*?from\s+['"][^'"]+['"];?\n?/g, "")
@@ -79,14 +69,7 @@ export function CanvasPanel({
   onAskNexusRefine,
   onNotify,
 }: CanvasPanelProps) {
-  const isPreviewable = useMemo(() => {
-    const lang = doc.language.toLowerCase();
-    return (
-      ["html", "svg", "xml", "jsx", "tsx", "react"].includes(lang) ||
-      /<(html|div|svg|body|style|script)\b/i.test(doc.content) ||
-      /export\s+default\s+function|useState\s*\(/.test(doc.content)
-    );
-  }, [doc.language, doc.content]);
+  const previewKind = canvasPreviewKind(doc.language, doc.content);
 
   const [tab, setTab] = useState<"edit" | "preview">("edit");
   const [copied, setCopied] = useState(false);
@@ -98,10 +81,10 @@ export function CanvasPanel({
   const activeIdx =
     typeof doc.activeVersionIndex === "number" ? doc.activeVersionIndex : versions.length - 1;
 
-  const sandboxHtml = useMemo(
-    () => (isPreviewable ? buildSandboxDocument(doc.content, doc.language) : ""),
-    [isPreviewable, doc.content, doc.language]
-  );
+  const sandboxHtml = useMemo(() => {
+    if (tab !== "preview" || !previewKind) return null;
+    return previewKind === "static" ? buildStaticCanvasPreview(doc.content) : buildReactPreview(doc.content);
+  }, [tab, previewKind, doc.content]);
 
   async function handleCopy() {
     try {
@@ -139,7 +122,7 @@ export function CanvasPanel({
           shareType: "canvas",
           title: doc.title,
           language: doc.language,
-          content: isPreviewable ? sandboxHtml : doc.content,
+          content: doc.content,
         }),
       });
       const data = await res.json();
@@ -196,7 +179,7 @@ export function CanvasPanel({
         </div>
 
         <div className="canvas-actions">
-          {isPreviewable && (
+          {previewKind && (
             <div className="canvas-tabs">
               <button
                 type="button"
@@ -210,7 +193,7 @@ export function CanvasPanel({
                 className={tab === "preview" ? "active" : ""}
                 onClick={() => setTab("preview")}
               >
-                <Eye size={13} /> Canlı
+                <Eye size={13} /> {previewKind === "static" ? "Önizleme" : "Canlı"}
               </button>
             </div>
           )}
@@ -272,12 +255,13 @@ export function CanvasPanel({
       )}
 
       <div className="canvas-body">
-        {tab === "preview" && isPreviewable ? (
-          <iframe
+        {tab === "preview" && previewKind ? (
+          sandboxHtml === null ? <p role="status">Önizleme için en fazla 100.000 karakter kullanılabilir.</p> : <iframe
             className="canvas-preview-frame"
-            sandbox="allow-scripts"
+            sandbox={previewKind === "static" ? "" : "allow-scripts"}
+            referrerPolicy="no-referrer"
             srcDoc={sandboxHtml}
-            title="Canvas 2.0 Canlı Önizleme"
+            title="Canvas önizlemesi"
           />
         ) : (
           <textarea

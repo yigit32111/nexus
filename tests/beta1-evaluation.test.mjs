@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {benchmarkCase,MODEL_BENCHMARK_CASES,scoreBenchmark} from "../lib/core/model-benchmark.ts";
+import {measureAutoChatResponse} from "../lib/core/auto-chat-benchmark.ts";
 import {chooseModel,estimateReservation} from "../lib/core/model-policy.ts";
 import {routingTask} from "../lib/core/plans.ts";
 import {assessEvidence,compressEvidence,followupQuery,mergeEvidence} from "../lib/core/research-intelligence.ts";
@@ -18,6 +19,35 @@ test("fixed suite: Turkish, code, context and instruction scores are objective",
  ];
  for(const [id,correct,incorrect] of fixtures){const c=benchmarkCase(id);assert.ok(c);assert.equal(scoreBenchmark(c,correct),true,id);assert.equal(scoreBenchmark(c,incorrect),false,id);}
  assert.equal(scoreBenchmark(benchmarkCase("code-1"),"12 because the sum is 12"),false);
+});
+
+test("auto-chat scoring requires a complete response with actual provider usage",async()=>{
+ const testCase=benchmarkCase("code-1");
+ const usage={model:"fixture/coder:free",estimated:false,promptTokens:12,completionTokens:2,costMicrousd:0};
+ const content={type:"content",text:"12"};
+ const completion={type:"completion_status",status:"complete"};
+ const used={type:"usage",usage};
+ const sse=(...frames)=>new Response(frames.map(f=>`data: ${typeof f==="string"?f:JSON.stringify(f)}\n\n`).join(""),{headers:{"Content-Type":"text/event-stream"}});
+ const correct=await measureAutoChatResponse(sse(content,completion,used,"[DONE]"),testCase);
+ assert.equal(correct.measured,true);
+ assert.equal(correct.passed,true);
+ const wrong=await measureAutoChatResponse(sse({...content,text:"13"},completion,used,"[DONE]"),testCase);
+ assert.equal(wrong.measured,true);
+ assert.equal(wrong.passed,false);
+ for(const response of [
+  sse(content,used,"[DONE]"),
+  sse(content,{...completion,status:"filtered"},used,"[DONE]"),
+  sse(content,completion,used),
+  sse(content,used,"[DONE]",completion),
+  sse({...content,text:"12"+" ".repeat(4094)+"extra"},completion,used,"[DONE]"),
+  Response.json({reply:"12",model:usage.model,usage,completionStatus:"interrupted"}),
+  Response.json({reply:"12",model:usage.model,usage:{...usage,cacheHit:true},completionStatus:"complete"}),
+ ]){
+  const result=await measureAutoChatResponse(response,testCase);
+  assert.equal(result.measured,false);
+  assert.equal(result.passed,false);
+  assert.equal(result.metrics.costMicrousd,0);
+ }
 });
 
 test("offline report keeps execution surfaces, failed attempts and missing cost separate",()=>{
@@ -93,6 +123,8 @@ test("synthetic research evidence preserves citation provenance and reports insu
  const query="JavaScript dizilerinin kod örnekleri";
  const rows=mergeEvidence([first,unsafe],[duplicate,second,third]);
  assert.equal(rows.length,3);assert.equal(assessEvidence(query,rows).adequate,true);
+ assert.equal(assessEvidence(query,[first,duplicate,second]).adequate,false);
+ assert.equal(assessEvidence(query,[first,second,unsafe]).adequate,false);
  assert.equal(assessEvidence(query,mergeEvidence([first,third],[rss])).adequate,false);
  assert.ok(followupQuery(query,mergeEvidence([first],[rss])));
  assert.equal(followupQuery(query,rows),null);
@@ -100,4 +132,7 @@ test("synthetic research evidence preserves citation provenance and reports insu
  assert.deepEqual(compressed.map(r=>r.url),rows.map(r=>r.url));
  assert.ok(compressed.reduce((sum,r)=>sum+r.excerpt.length,0)<=600);
  assert.ok(compressed.every(r=>r.excerpt.includes("JavaScript")));
+ const tiny=compressEvidence(rows,query,5);
+ assert.deepEqual(tiny.map(r=>r.url),rows.map(r=>r.url));
+ assert.equal(tiny.reduce((sum,r)=>sum+r.excerpt.length,0),5);
 });

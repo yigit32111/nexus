@@ -78,6 +78,46 @@ try {
   assert.equal(await page.getByLabel("Dosya içeriği").inputValue(), "42");
   console.log("OK workspace browser: comparison, synthesis, artifact transfer, agent approval, Code Lab");
 
+  const documentSource = "# Deneme belgesi\n- Örnek madde";
+  await page.getByLabel("Dosya içeriği").fill(documentSource);
+  await page.getByLabel("Dosya türü").selectOption("pdf");
+  assert.equal(await page.getByLabel("Belge biçimlendirmesi").inputValue(),"plain");
+  await page.getByLabel("Belge biçimlendirmesi").selectOption("structured");
+  await page.route(base+"/api/artifacts",route=>{
+    assert.deepEqual(route.request().postDataJSON(),{format:"pdf",text:documentSource,structured:true});
+    return route.fulfill({contentType:"application/pdf",body:"%PDF-1.4\n"});
+  });
+  const documentDownload = page.waitForEvent("download");
+  await page.getByRole("button",{name:"Dosya indir",exact:true}).click();
+  assert.equal((await documentDownload).suggestedFilename(),"nexus-output.pdf");
+  await page.unroute(base+"/api/artifacts");
+  console.log("OK workspace offers structured document export without changing the plain default");
+
+  await page.getByRole("button",{name:"Code Lab",exact:true}).click();
+  await page.getByLabel("Çalıştırma ortamı").selectOption("javascript");
+  const jsCode = page.getByLabel("JavaScript kodu",{exact:true});
+  const runCode = page.getByRole("button",{name:"Çalıştır",exact:true});
+  const codeOutput = page.locator("pre[aria-live]");
+  async function checkJavaScript(source, text) {
+    await jsCode.fill(source);
+    await runCode.click();
+    await codeOutput.filter({hasText:text}).waitFor({timeout:10000});
+  }
+  await checkJavaScript('globalThis.fixture = 42; Promise.resolve(fixture).then(console.log)',/^42$/);
+  await checkJavaScript('console.log(typeof fixture, typeof fetch, typeof document, typeof require, typeof indexedDB)',/^undefined undefined undefined undefined undefined$/);
+  await checkJavaScript('const bytes = new ArrayBuffer(64 * 1024 * 1024); console.log(bytes.byteLength)',/Hata: JavaScript tamamlanamadı/);
+  await checkJavaScript('console.log("ş".repeat(8200))',/^ş{8000}$/);
+  await page.getByText("Çıktı sınırına ulaşıldı.",{exact:true}).waitFor();
+  await checkJavaScript('while (true) {}',/JavaScript çalışma sınırı aşıldı/);
+  await jsCode.fill('while (true) {}');
+  await runCode.click();
+  await page.getByRole("button",{name:"Durdur",exact:true}).click();
+  await codeOutput.filter({hasText:"Çalıştırma durduruldu."}).waitFor();
+  await checkJavaScript('console.log([3, 4].map(x => x * x).join(","))',/^9,16$/);
+  await page.getByLabel("Çalıştırma ortamı").selectOption("numeric");
+  assert.equal(await page.getByLabel("Sayısal kod",{exact:true}).inputValue(),"print(6*7)");
+  console.log("OK separate JavaScript runtime, disabled host APIs, memory and time limits, bounded output and stop");
+
   const home = await readFile(".next/server/app/index.html", "utf8");
   await page.route(base + "/", route => route.fulfill({contentType:"text/html",body:home}));
   const chats = ["visible", "archived"].map((id, index) => ({
@@ -85,9 +125,13 @@ try {
     messages:[{id,role:"user",content:"fixture-" + id,createdAt:1}],
   }));
   chats.push({ ...chats[0], id:"foreign", user_id:"00000000-0000-4000-8000-000000000002", title:"foreign-chat-marker" });
-  await page.route("**/rest/v1/nexus_chats*", route => route.fulfill({
-    json: route.request().method() === "GET" ? chats : [],
-  }));
+  let releaseChatRead;
+  const chatReadGate = new Promise(resolve => { releaseChatRead = resolve; });
+  await page.route("**/rest/v1/nexus_chats*", async route => {
+    const isRead = route.request().method() === "GET";
+    if (isRead) await chatReadGate;
+    return route.fulfill({ json: isRead ? chats : [] });
+  });
   await page.route(base + "/api/status", route => route.fulfill({json:{model:"auto",provider:"OPENROUTER",configured:true,accountId:user.id,plan:"free",premiumEnabled:false}}));
   // Model picker now renders the verified API catalog, not hard-coded featured entries.
   await page.route(base + "/api/models", route => route.fulfill({json:{models:[
@@ -103,13 +147,15 @@ try {
     await statusGate;
     await route.fulfill({json:{model:"auto",provider:"OPENROUTER",configured:true,accountId:user.id,plan:"free",premiumEnabled:false}});
   });
-  await page.goto(base + "/");
+  const initialRequests = Promise.all(["/rest/v1/nexus_projects", "/rest/v1/nexus_user_settings", "/api/status", "/api/models"].map(path =>
+    page.waitForRequest(request => request.method() === "GET" && new URL(request.url()).pathname === path, { timeout: 10000 })));
   try {
+    await Promise.all([page.goto(base + "/"), initialRequests]);
     await page.locator(".nexus-splash img").waitFor({state:"visible"});
     await page.getByText("6.5.0",{exact:true}).waitFor();
     assert.equal(await page.locator(".nexus-splash img").getAttribute("src"),"/icon.svg");
-    console.log("OK branded loading state");
-  } finally { releaseStatus(); }
+    console.log("OK branded loading state and parallel initial account reads");
+  } finally { releaseChatRead(); releaseStatus(); }
   await page.getByText("fixture-visible", {exact:true}).waitFor();
   assert.equal(await page.getByText("foreign-chat-marker", {exact:true}).count(), 0);
   const deep = page.getByRole("button", { name: "Derin düşünme" });
@@ -241,8 +287,76 @@ try {
   await page.getByText("Dinliyor…",{exact:true}).waitFor();
   await page.evaluate(()=>window.testRecognizer.onerror({error:"not-allowed"}));
   await page.getByText(/Mikrofon veya konuşma tanıma izni verilmedi/).waitFor();
+  const voice = page.locator(".live-voice-overlay");
+  let voiceRequests = 0;
+  let releaseSlowVoice;
+  const slowVoice = new Promise(resolve => { releaseSlowVoice = resolve; });
+  await page.route(base+"/api/chat",async route=>{
+    const request=route.request().postDataJSON();
+    const transcript=request.messages.at(-1).content;
+    voiceRequests++;
+    assert.equal(request.preferences.liveVoice,true);
+    assert.equal(request.preferences.voiceLanguage,"en-US");
+    if(transcript==="Second voice turn"){
+      await slowVoice;
+      return route.fulfill({json:{reply:"Stale voice response"}}).catch(()=>{});
+    }
+    assert.equal(transcript,"First complete phrase");
+    return route.fulfill({json:{model:"fixture/flash:free",reply:"## Hello\n**Read** [the guide](https://example.invalid/guide)."}});
+  });
+  await page.evaluate(()=>{
+    window.testUtterances=[];
+    window.SpeechSynthesisUtterance=class {
+      constructor(text){this.text=text;}
+    };
+    Object.defineProperty(window,"speechSynthesis",{configurable:true,value:{
+      cancel(){},
+      getVoices(){return [
+        {name:"Remote English",lang:"en-US",localService:false},
+        {name:"Local English",lang:"en-US",localService:true},
+      ];},
+      speak(utterance){window.testUtterances.push(utterance);},
+    }});
+  });
+  await voice.getByLabel("Konuşma dili").selectOption("en-US");
+  const enableMic=voice.getByRole("button",{name:"Mikrofonu aç",exact:true});
+  const sendVoice=voice.getByRole("button",{name:"Konuşmayı gönder",exact:true});
+  const interruptVoice=voice.getByRole("button",{name:"Yanıtı kes",exact:true});
+  await enableMic.click();
+  await page.evaluate(()=>window.testRecognizer.onresult({results:[{isFinal:false,0:{transcript:"Interim only"}}]}));
+  await voice.getByText("“Interim only”",{exact:true}).waitFor();
+  await sendVoice.click();
+  await voice.getByText(/Konuşma metni kesinleşmedi/).waitFor();
+  assert.equal(voiceRequests,0);
+  await enableMic.click();
+  assert.equal(await page.evaluate(()=>window.testRecognizer.lang),"en-US");
+  await page.evaluate(()=>window.testRecognizer.onresult({results:[
+    {isFinal:true,0:{transcript:"First complete phrase"}}, {isFinal:false,0:{transcript:"Unconfirmed suffix"}},
+  ]}));
+  await sendVoice.click();
+  await voice.getByText("Hello Read the guide.",{exact:true}).waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.testUtterances.map(item=>[item.text,item.lang,item.voice?.name])),[
+    ["Hello Read the guide.","en-US","Local English"],
+  ]);
+  await interruptVoice.click();
+  await voice.getByText("Dinliyor…",{exact:true}).waitFor();
+  assert.equal(await page.evaluate(()=>{
+    const current=window.testRecognizer;
+    window.testUtterances[0].onend?.();
+    return current===window.testRecognizer;
+  }),true);
+  await page.evaluate(()=>window.testRecognizer.onresult({results:[{isFinal:true,0:{transcript:"Second voice turn"}}]}));
+  const stoppedVoiceRequest=page.waitForEvent("requestfailed",{predicate:request=>request.url()===base+"/api/chat",timeout:10000});
+  try{
+    await sendVoice.click();
+    await voice.getByText("NEXUS düşünüyor…",{exact:true}).waitFor();
+    await interruptVoice.click();
+    await stoppedVoiceRequest;
+    await voice.getByText("Dinliyor…",{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>window.testUtterances.length),1);
+  }finally{releaseSlowVoice();}
   await page.getByTitle("Canlı sohbeti bitir").click();
-  console.log("OK browser voice controls with simulated speech and permission failure");
+  console.log("OK browser voice permission, finalized transcripts, locale, local voice and turn cancellation");
   // Verify that the chat toggle reaches the server and returned evidence renders as a clickable source.
   await page.unroute(base+"/api/chat");
   await page.route(base+"/api/chat",route=>{
@@ -483,13 +597,73 @@ try {
   assert.equal(await historyPhoto.count(),0);
   assert.equal(imageRequests,priorImageRequests);
   console.log("OK saved private image reload, fork, missing object and stale account status without generation entitlement");
+
+  const previewFixture = ["```html", '<!doctype html><html><head><style>@import url("/canvas-fixture.css"); h2{color:rgb(11, 22, 33)}</style></head><body>',
+    "<h2>Canvas örneği</h2><script>document.body.dataset.fixture = 'ran'</script>",
+    '<img src="/canvas-fixture.png" alt="Örnek görsel"><a href="/canvas-fixture">Örnek bağlantı</a>',
+    '<svg viewBox="0 0 8 8"><rect width="8" height="8"/></svg></body></html>', "```"].join("\n");
+  chats.unshift({id:"canvas-fixture-chat",user_id:user.id,title:"Canvas kontrolü",archived:false,
+    updated_at:new Date(Date.now()+1000).toISOString(),messages:[{id:"canvas-fixture-message",role:"assistant",content:previewFixture,createdAt:1}]});
+  let previewRequests=0;
+  await page.route(base+"/canvas-fixture*",route=>{previewRequests++;return route.fulfill({status:404});});
+  await page.reload();
+  await page.getByTitle("Canvas çalışma alanında aç",{exact:true}).click();
+  await page.getByRole("button",{name:"Önizleme",exact:true}).click();
+  const preview = page.locator('iframe[title="Canvas önizlemesi"]');
+  assert.equal(await preview.getAttribute("sandbox"),"");
+  assert.equal(await preview.getAttribute("referrerpolicy"),"no-referrer");
+  const previewBody = preview.contentFrame();
+  const previewHeading = previewBody.getByRole("heading",{name:"Canvas örneği"});
+  await previewHeading.waitFor();
+  assert.equal(await previewHeading.evaluate(heading=>getComputedStyle(heading).color),"rgb(11, 22, 33)");
+  assert.equal(await previewBody.locator("svg rect").count(),1);
+  assert.equal(await previewBody.getByText("Örnek bağlantı").getAttribute("href"),null);
+  assert.equal(await previewBody.locator("[data-fixture=ran]").count(),0);
+  assert.equal(previewRequests,0);
+  console.log("OK static Canvas preview retains layout and SVG inside a no-script sandbox");
+
+  const firstPage = Array.from({length:100}, (_, index) => ({
+    id:"page-"+String(index).padStart(3,"0"), user_id:user.id, title:"Geçmiş "+index,
+    archived:false, updated_at:"2026-11-01T15:00:00Z", messages:[],
+  }));
+  const olderChat = {...firstPage[0],id:"page-100",title:"İkinci sayfadaki sohbet",updated_at:"2026-10-01T15:00:00Z"};
+  const recoveredChat = {...olderChat,id:"page-101",title:"Yeniden denemede yüklenen sohbet"};
+  let secondPageUnavailable = false;
+  let includeRecoveredChat = false;
+  const chatRequests = "**/rest/v1/nexus_chats*";
+  await page.unroute(chatRequests);
+  await page.route(chatRequests, route => {
+    const request = route.request();
+    if (request.method() !== "GET") return route.fulfill({json:[]});
+    const query = new URL(request.url()).searchParams;
+    if (query.get("order") !== "id.asc") return route.fulfill({json:firstPage});
+    assert.equal(query.get("user_id"),"eq."+user.id);
+    assert.equal(query.get("limit"),"100");
+    if (!query.has("id")) return route.fulfill({json:firstPage});
+    assert.equal(query.get("id"),"gt.page-099");
+    if (secondPageUnavailable) return route.fulfill({status:503,json:{message:"Database unavailable"}});
+    return route.fulfill({json:includeRecoveredChat?[olderChat,recoveredChat]:[olderChat]});
+  });
+  await page.reload();
+  const olderChatLink = page.locator(".chat-select").filter({hasText:olderChat.title});
+  await olderChatLink.waitFor();
+  secondPageUnavailable = true;
+  await page.reload();
+  await olderChatLink.waitFor();
+  assert.equal(await page.locator(".chat-select").filter({hasText:recoveredChat.title}).count(),0);
+  includeRecoveredChat = true;
+  secondPageUnavailable = false;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.locator(".chat-select").filter({hasText:recoveredChat.title}).waitFor();
+  console.log("OK paginated chat history preserves the local backup and recovers after a failed page");
+
   await page.evaluate(() => {
     const channel = new BroadcastChannel("sb-example-auth-token");
     channel.postMessage({ event: "SIGNED_OUT", session: null });
     channel.close();
   });
   await page.waitForURL(base + "/login");
-  assert.equal(await page.getByText("fixture-visible", {exact:true}).count(), 0);
+  assert.equal(await olderChatLink.count(), 0);
   console.log("OK cross-tab sign-out hides the previous account");
 
 } finally {

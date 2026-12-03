@@ -3,13 +3,35 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Mic, MicOff, PhoneOff, Radio, Volume2 } from "lucide-react";
 
-import {speechError, speechText} from "../lib/core/speech";
+import {speechError, speechLanguage, speechText, spokenReply, type VoiceLanguage} from "../lib/core/speech";
 
 type LiveVoiceModalProps = {
   open: boolean;
   onClose: () => void;
-  onSendVoiceMessage: (transcript: string) => Promise<string>;
+  onSendVoiceMessage: (transcript: string, language: VoiceLanguage, signal: AbortSignal) => Promise<string>;
 };
+
+type SpokenReply = { text: string; language: VoiceLanguage };
+
+function playReply(reply: SpokenReply, rate: number, onEnd: () => void, onError: () => void) {
+  if (typeof SpeechSynthesisUtterance !== "function" || !window.speechSynthesis?.speak || !reply.text) return false;
+  try {
+    const utterance = new SpeechSynthesisUtterance(reply.text);
+    utterance.lang = reply.language;
+    utterance.rate = rate;
+    const locale = reply.language.toLowerCase();
+    const voices = window.speechSynthesis.getVoices?.().filter(voice => voice.localService) ?? [];
+    const voice = voices.find(voice => voice.lang.toLowerCase() === locale) ??
+      voices.find(voice => voice.lang.toLowerCase().split("-")[0] === locale.split("-")[0]);
+    if (voice) utterance.voice = voice;
+    utterance.onend = onEnd;
+    utterance.onerror = onError;
+    window.speechSynthesis.speak(utterance);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export function LiveVoiceModal({ open, onClose, onSendVoiceMessage }: LiveVoiceModalProps) {
   const [status, setStatus] = useState<"listening" | "thinking" | "speaking" | "muted">(
@@ -20,19 +42,22 @@ export function LiveVoiceModal({ open, onClose, onSendVoiceMessage }: LiveVoiceM
   const muted = status === "muted";
 
   const recognitionRef = useRef<any>(null);
-  const [language,setLanguage]=useState("tr-TR");
+  const pendingTurn = useRef<AbortController | null>(null);
+  const [language,setLanguage]=useState<VoiceLanguage>("tr-TR");
   const [rate,setRate]=useState(1);
+  const voiceSettings = useRef({ language, rate });
+  voiceSettings.current = { language, rate };
   const generation=useRef(0);
   const sendRef=useRef(onSendVoiceMessage);sendRef.current=onSendVoiceMessage;
-  const [lastReply,setLastReply]=useState("");
+  const [lastReply,setLastReply]=useState<SpokenReply | null>(null);
   const activeRef = useRef(open);
   activeRef.current = open;
 
   const stopAllAudio = useCallback(() => {
     generation.current++;
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-    }
+    pendingTurn.current?.abort();
+    pendingTurn.current = null;
+    if (typeof window !== "undefined") window.speechSynthesis?.cancel();
     if (recognitionRef.current) {
       try {
         recognitionRef.current.onend=null;
@@ -48,6 +73,7 @@ export function LiveVoiceModal({ open, onClose, onSendVoiceMessage }: LiveVoiceM
 
   const startListening = useCallback(() => {
     if (!activeRef.current) return;
+    stopAllAudio();
     const w = window as any;
     const Speech = w.SpeechRecognition || w.webkitSpeechRecognition;
     if (!Speech) {
@@ -56,11 +82,11 @@ export function LiveVoiceModal({ open, onClose, onSendVoiceMessage }: LiveVoiceM
       return;
     }
 
-    stopAllAudio();
     let rec;
     try { rec = new Speech(); } catch { setStatus("muted"); setAiResponse(speechError("")); return; }
     const turn=generation.current;
-    rec.lang = language;
+    const turnLanguage = voiceSettings.current.language;
+    rec.lang = turnLanguage;
     rec.interimResults = true;
     rec.maxAlternatives = 1;
     recognitionRef.current = rec;
@@ -68,55 +94,49 @@ export function LiveVoiceModal({ open, onClose, onSendVoiceMessage }: LiveVoiceM
     setAiResponse("");
     setUserTranscript("");
 
-    let transcript = "";
+    let finalTranscript = "";
+    let visibleTranscript = "";
     rec.onresult = (event: any) => {
       if (turn !== generation.current) return;
-      transcript = speechText(event.results);
-      setUserTranscript(transcript);
+      finalTranscript = speechText(event.results, true);
+      visibleTranscript = speechText(event.results);
+      setUserTranscript(visibleTranscript);
     };
 
     rec.onend = async () => {
       if (turn !== generation.current || !activeRef.current) return;
       recognitionRef.current = null;
-      const clean = transcript.trim();
+      rec.onend = rec.onresult = rec.onerror = null;
+      const clean = finalTranscript;
       if (!clean) {
-        setAiResponse(speechError("no-speech"));
+        setAiResponse(visibleTranscript ? "Konuşma metni kesinleşmedi. Mikrofonu açıp tekrar konuş." : speechError("no-speech"));
         setStatus("muted");
         return;
       }
       setStatus("thinking");
       setUserTranscript(clean);
+      const controller = new AbortController();
+      pendingTurn.current = controller;
+      const isCurrent = () => activeRef.current && turn === generation.current;
 
       try {
-        const reply = await sendRef.current(clean);
-        if (!activeRef.current || turn!==generation.current) return;
+        const reply = await sendRef.current(clean, turnLanguage, controller.signal);
+        if (!isCurrent()) return;
         if (!reply.trim()) { setStatus("muted"); setAiResponse("Yanıt alınamadı. Tekrar konuşmak için mikrofonu aç."); return; }
-        const plainReply = reply.replace(/[*#`>_]/g, "").trim();
-        setLastReply(plainReply);
-        setAiResponse(plainReply);
+        const spoken = { text: spokenReply(reply), language: turnLanguage };
+        setLastReply(spoken.text ? spoken : null);
+        setAiResponse(spoken.text || reply);
         setStatus("speaking");
-
-        if ("speechSynthesis" in window) {
-          window.speechSynthesis.cancel();
-          const utterance = new SpeechSynthesisUtterance(plainReply);
-          utterance.lang = language;
-          utterance.rate = rate;
-          utterance.onend = () => {
-            if (turn===generation.current && activeRef.current) {
-              setUserTranscript("");
-              startListening();
-            }
-          };
-          utterance.onerror = () => {
-            if (turn===generation.current && activeRef.current) setStatus("muted");
-          };
-          window.speechSynthesis.speak(utterance);
-        } else {
-          startListening();
-        }
+        const mutedIfCurrent = () => { if (isCurrent()) setStatus("muted"); };
+        if (!playReply(spoken, voiceSettings.current.rate, () => {
+          if (isCurrent()) startListening();
+        }, mutedIfCurrent)) mutedIfCurrent();
       } catch {
-        setAiResponse("Bağlantı sırasında bir sorun oluştu, tekrar dinliyorum.");
-        if (turn===generation.current && activeRef.current) startListening();
+        if (!isCurrent()) return;
+        setAiResponse("Bağlantı sırasında bir sorun oluştu. Tekrar denemek için mikrofonu aç.");
+        setStatus("muted");
+      } finally {
+        if (pendingTurn.current === controller) pendingTurn.current = null;
       }
     };
 
@@ -131,13 +151,13 @@ export function LiveVoiceModal({ open, onClose, onSendVoiceMessage }: LiveVoiceM
       setStatus("muted");
       setAiResponse(speechError(err instanceof Error ? err.name : ""));
     }
-  }, [language, rate, stopAllAudio]);
+  }, [stopAllAudio]);
 
   useEffect(() => {
     if (open) {
       setStatus("muted");
       setUserTranscript("");
-      setLastReply("");
+      setLastReply(null);
       setAiResponse("Başlamak için mikrofonu aç.");
     }
     return stopAllAudio;
@@ -154,7 +174,7 @@ export function LiveVoiceModal({ open, onClose, onSendVoiceMessage }: LiveVoiceM
       </div>
 
       <div className="live-voice-center">
-        <p>Konuşma tanıma tarayıcının ses servisini kullanabilir.</p>
+        <p>Konuşma tanıma ve seslendirme tarayıcının ses servislerini kullanır.</p>
         <div className={`live-orb ${status}`}>
           <div className="live-orb-ring" />
           <div className="live-orb-core">
@@ -171,19 +191,21 @@ export function LiveVoiceModal({ open, onClose, onSendVoiceMessage }: LiveVoiceM
 
         {userTranscript && <p className="live-user-caption">“{userTranscript}”</p>}
         <p className="live-ai-caption">{aiResponse}</p>
-        {lastReply && "speechSynthesis" in window && <button type="button" onClick={()=>{
+        {lastReply && typeof window.speechSynthesis?.speak === "function" && <button type="button" onClick={()=>{
           stopAllAudio();
           const turn=generation.current;
-          const voice=new SpeechSynthesisUtterance(lastReply);
-          voice.lang=language;
-          voice.rate=rate;
-          voice.onend=voice.onerror=()=>{if(turn===generation.current)setStatus("muted")};
+          const mutedIfCurrent = () => { if (turn === generation.current) setStatus("muted"); };
           setStatus("speaking");
-          window.speechSynthesis.speak(voice);
+          if (!playReply(lastReply,rate,mutedIfCurrent,mutedIfCurrent)) mutedIfCurrent();
         }}>Yanıtı seslendir</button>}
       </div>
 
-      <div style={{display:"flex",justifyContent:"center",gap:10,flexWrap:"wrap"}}><button type="button" disabled={status!=="listening"||muted} onClick={()=>{try{recognitionRef.current?.stop()}catch{/* ignore */}}}>Konuşmayı gönder</button><select aria-label="Konuşma dili" value={language} onChange={e=>setLanguage(e.target.value)}><option value="tr-TR">Türkçe</option><option value="en-US">English</option><option value="de-DE">Deutsch</option></select><label>Hız <input type="range" min=".7" max="1.4" step=".1" value={rate} onChange={e=>setRate(Number(e.target.value))}/></label><button type="button" onClick={()=>{stopAllAudio();if(!muted)startListening()}}>Yanıtı kes</button></div>
+      <div style={{display:"flex",justifyContent:"center",gap:10,flexWrap:"wrap"}}>
+        <button type="button" disabled={status!=="listening"} onClick={()=>{try{recognitionRef.current?.stop()}catch{/* ignore */}}}>Konuşmayı gönder</button>
+        <select aria-label="Konuşma dili" value={language} onChange={e=>setLanguage(speechLanguage(e.target.value)??"tr-TR")}><option value="tr-TR">Türkçe</option><option value="en-US">English</option><option value="de-DE">Deutsch</option></select>
+        <label>Hız <input type="range" min=".7" max="1.4" step=".1" value={rate} onChange={e=>setRate(Number(e.target.value))}/></label>
+        <button type="button" disabled={status!=="thinking"&&status!=="speaking"} onClick={startListening}>Yanıtı kes</button>
+      </div>
       <div className="live-voice-controls">
         <button
           type="button"

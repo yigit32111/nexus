@@ -34,7 +34,7 @@ import {
   titleFrom,
   uid,
 } from "../lib/nexus-utils";
-import { speechError, speechText } from "../lib/core/speech";
+import { speechError, speechText, type VoiceLanguage } from "../lib/core/speech";
 import {withoutInlineWebCitations} from "../lib/core/inline-web-citations";
 import {sanitizeWebSources} from "../lib/core/web-source";
 import { Sidebar } from "../components/Sidebar";
@@ -42,6 +42,7 @@ import { TopBar } from "../components/TopBar";
 import { MessageList } from "../components/MessageList";
 import {createStreamBatcher} from "../lib/core/stream-batcher";
 import {newChatResponseState,consumeChatResponse} from "../lib/chat/response-transport";
+import {CHAT_CLOUD_FIELDS,readCloudChatHistory,type CloudChat} from "../lib/chat/cloud-history";
 import { Composer } from "../components/Composer";
 
 
@@ -52,18 +53,6 @@ import {NexusHomeActions} from "../components/NexusHomeActions";
 import {NexusMobileNav} from "../components/NexusMobileNav";
 
 const CHAT_KEY = "nexus_chats_v3";
-const CHAT_CLOUD_FIELDS = "id,user_id,title,messages,updated_at,pinned,archived,project_id";
-
-type CloudChat = {
-  id: string;
-  user_id: string;
-  title: string | null;
-  messages: unknown;
-  updated_at: string | null;
-  pinned: boolean;
-  archived: boolean;
-  project_id: string | null;
-};
 
 const CanvasPanel=dynamic(()=>import("../components/CanvasPanel").then(m=>m.CanvasPanel),{ssr:false});
 const GemModal=dynamic(()=>import("../components/GemModal").then(m=>m.GemModal),{ssr:false});
@@ -147,6 +136,7 @@ export default function Home() {
   const recognitionRef = useRef<any>(null);
   const chatWrites = useRef(Promise.resolve());
   const pendingCloudWrites = useRef(0);
+  const historyIncomplete = useRef(false);
   const removedIds = useRef(new Set<string>());
   const dirtyChatIdsRef = useRef<Set<string>>(new Set());
 
@@ -192,12 +182,13 @@ export default function Home() {
   }, [input]);
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
+    const { signal } = controller;
     let verifiedAccountId: string | undefined;
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      if (cancelled || event === "INITIAL_SESSION") return;
+      if (signal.aborted || event === "INITIAL_SESSION") return;
       if (event !== "SIGNED_OUT" && (!verifiedAccountId || session?.user.id === verifiedAccountId)) return;
-      cancelled = true;
+      controller.abort();
       abortRef.current?.abort();
       setLoading(true);
       setUserId("");
@@ -209,7 +200,7 @@ export default function Home() {
     });
     async function init() {
       const { data, error } = await supabase.auth.getUser();
-      if (cancelled) return;
+      if (signal.aborted) return;
       if (error || !data.user) {
         router.replace("/login");
         setLoading(false);
@@ -221,12 +212,16 @@ export default function Home() {
       setEmail(data.user.email || "");
       setSyncStatus("Bulut verileri yükleniyor");
 
-      const cloudChatResult = await supabase
-        .from("nexus_chats")
-        .select(CHAT_CLOUD_FIELDS)
-        .eq("user_id", id)
-        .order("updated_at", { ascending: false });
-      if (cancelled) return;
+      const [cloudChatResult, projectResult, cloudPrefsResult, statusResponse, modelResponse] = await Promise.all([
+        readCloudChatHistory(supabase, id, signal),
+        supabase.from("nexus_projects").select("id,name").eq("user_id", id)
+          .order("created_at", { ascending: false }).limit(100).abortSignal(signal),
+        supabase.from("nexus_user_settings").select("prefs").eq("user_id", id)
+          .abortSignal(signal).maybeSingle(),
+        fetch("/api/status", { cache: "no-store", signal }).catch(() => null),
+        fetch("/api/models", { cache: "no-store", signal }).catch(() => null),
+      ]);
+      if (signal.aborted) return;
 
       let localChats: Chat[] = [];
       try {
@@ -248,21 +243,19 @@ export default function Home() {
         localChats = [];
       }
 
-      let loadedChats: Chat[] = [];
-      if (!cloudChatResult.error && Array.isArray(cloudChatResult.data) && cloudChatResult.data.length) {
-        const localGemMap = new Map(localChats.map((lc) => [lc.id, lc.gemId]));
-        loadedChats = cloudChatResult.data.filter(row => row.user_id === id)
-          .map(row => readCloudChat(row, localGemMap.get(row.id)));
-        setSyncStatus("Buluttan yüklendi");
-      } else if (cloudChatResult.error && localChats.length) {
-        loadedChats = localChats;
-        setSyncStatus("Yerel yedekten yüklendi");
-      } else {
-        loadedChats = [newChat()];
-        setSyncStatus("Hazır");
+      const localById = new Map(localChats.map(chat => [chat.id, chat]));
+      const loadedById = cloudChatResult.complete ? new Map<string, Chat>() : localById;
+      for (const row of cloudChatResult.data) {
+        const local = localById.get(row.id);
+        const cloud = readCloudChat(row, local?.gemId);
+        if (cloudChatResult.complete || !local || cloud.updatedAt > local.updatedAt) {
+          loadedById.set(row.id, cloud);
+        }
       }
-
-      if (cancelled) return;
+      const loadedChats = [...loadedById.values()].sort((a, b) => b.updatedAt - a.updatedAt);
+      historyIncomplete.current = !cloudChatResult.complete;
+      if (historyIncomplete.current) setSyncStatus("Bulut geçmişi eksik, yeniden denenecek");
+      else setSyncStatus(loadedChats.length ? "Buluttan yüklendi" : "Hazır");
       if (!loadedChats.some(c => !c.archived)) loadedChats.unshift(newChat());
       setChats(loadedChats);
       setActiveId(loadedChats.find(c => !c.archived)!.id);
@@ -274,15 +267,7 @@ export default function Home() {
         savedPrefs = {};
       }
 
-      const projectResult = await supabase.from("nexus_projects").select("id,name").eq("user_id",id).order("created_at",{ascending:false}).limit(100);
-      if(cancelled)return;
       if(!projectResult.error)setProjects(projectResult.data||[]);
-      const cloudPrefsResult = await supabase
-        .from("nexus_user_settings")
-        .select("prefs")
-        .eq("user_id", id)
-        .maybeSingle();
-      if (cancelled) return;
 
       const source =
         cloudPrefsResult.data?.prefs && typeof cloudPrefsResult.data.prefs === "object"
@@ -300,14 +285,9 @@ export default function Home() {
       setPrefs(hydrated);
       setPrefsLoaded(true);
 
-      const [statusResponse, modelResponse] = await Promise.all([
-        fetch("/api/status", { cache: "no-store" }).catch(() => null),
-        fetch("/api/models", { cache: "no-store" }).catch(() => null),
-      ]);
-      if (cancelled) return;
-
       if (statusResponse?.ok) {
         const s = await statusResponse.json();
+        if (signal.aborted) return;
         setProvider(String(s.provider || "AI"));
         setConfigured(Boolean(s.configured));
         setAdminAccountId(s.isAdmin === true ? String(s.accountId || "") : "");
@@ -320,7 +300,7 @@ export default function Home() {
       }
       if (modelResponse?.ok) {
         const m = await modelResponse.json();
-        if (cancelled) return;
+        if (signal.aborted) return;
         if (m.accountId === id) {
           setPlanStatus(m.plan === "pro" || m.plan === "free"
             ? {accountId:id,plan:m.plan,hasExtraCredits:m.hasExtraCredits===true} : null);
@@ -329,16 +309,17 @@ export default function Home() {
         setModelsError(m.note || "");
       } else if (modelResponse) {
         const m = await modelResponse.json().catch(() => ({}));
+        if (signal.aborted) return;
         setModelsError(m.error || "Model listesi alınamadı.");
       }
       setLoading(false);
     }
 
     init().catch(() => {
-      if (!cancelled) setLoading(false);
+      if (!signal.aborted) setLoading(false);
     });
     return () => {
-      cancelled = true;
+      controller.abort();
       subscription.unsubscribe();
     };
   }, [router, supabase]);
@@ -417,11 +398,22 @@ export default function Home() {
       if (document.visibilityState !== "visible" || refreshing || pendingCloudWrites.current) return;
       refreshing = true;
       try {
-        const { data, error } = await supabase.from("nexus_chats")
-          .select(CHAT_CLOUD_FIELDS).eq("user_id", userId)
-          .order("updated_at", { ascending: false })
-          .abortSignal(controller.signal);
-        if (error || !data || controller.signal.aborted || pendingCloudWrites.current) return;
+        let data: CloudChat[] | null;
+        if (historyIncomplete.current) {
+          const result = await readCloudChatHistory(supabase, userId, controller.signal);
+          if (!result.complete || controller.signal.aborted || pendingCloudWrites.current) return;
+          data = result.data;
+          historyIncomplete.current = false;
+          setSyncStatus("Buluttan yüklendi");
+        } else {
+          const result = await supabase.from("nexus_chats")
+            .select(CHAT_CLOUD_FIELDS).eq("user_id", userId)
+            .order("updated_at", { ascending: false })
+            .abortSignal(controller.signal);
+          if (result.error || controller.signal.aborted || pendingCloudWrites.current) return;
+          data = result.data;
+        }
+        if (!data) return;
         setChats((current) => {
           const merged = new Map(current.map((chat) => [chat.id, chat]));
           let changed = false;
@@ -572,10 +564,10 @@ export default function Home() {
 
   async function send(
     text?: string,
-    opts?: { regenerateFrom?: Message[]; editIndex?: number; liveVoice?: boolean; quickRefine?: boolean; continuationModel?:string }
+    opts?: { regenerateFrom?: Message[]; editIndex?: number; liveVoice?: boolean; voiceLanguage?: VoiceLanguage; signal?: AbortSignal; quickRefine?: boolean; continuationModel?:string }
   ): Promise<string> {
     const rawContent = (text ?? input).trim();
-    if ((!rawContent && !files.length && !opts?.regenerateFrom) || busy || abortRef.current || !activeChat) return "";
+    if ((!rawContent && !files.length && !opts?.regenerateFrom) || busy || abortRef.current || !activeChat || opts?.signal?.aborted) return "";
 
     const targetChatId = activeChat.id;
     if (/^\/(?:ciz|çiz|imagine|image)(?:\s|$)/i.test(rawContent)) {
@@ -638,6 +630,8 @@ export default function Home() {
 
     const controller = new AbortController();
     abortRef.current = controller;
+    const cancelVoiceRequest = () => controller.abort();
+    opts?.signal?.addEventListener("abort", cancelVoiceRequest, { once: true });
 
     const state=newChatResponseState();
     const batcher=createStreamBatcher(()=>{
@@ -689,6 +683,7 @@ export default function Home() {
              skipResponseCache: Boolean(opts?.regenerateFrom || opts?.quickRefine),
             codeExecution: false,
             liveVoice: opts?.liveVoice === true,
+            voiceLanguage: opts?.liveVoice ? opts.voiceLanguage : undefined,
           },
           attachments: selectedFiles,
         }),
@@ -734,7 +729,7 @@ export default function Home() {
 
       return state.content;
     } catch (error: any) {
-      if (error?.name === "AbortError") {
+      if (controller.signal.aborted || error?.name === "AbortError") {
         batcher.flush();
         batcher.cancel();
         if(state.content.trim())updateChat(targetChatId,c=>({...c,messages:c.messages.map(m=>m.id===assistantId?{...m,content:state.content,reasoning:state.reasoning,modelId:state.model,completionStatus:"stopped"}:m)}));
@@ -764,6 +759,7 @@ export default function Home() {
       }
       return "";
     } finally {
+      opts?.signal?.removeEventListener("abort", cancelVoiceRequest);
       batcher.cancel();
       if(abortRef.current===controller){abortRef.current=null;setBusy(false);setStreamingMessageId(null);}
       markDirty(targetChatId);
@@ -1170,7 +1166,7 @@ export default function Home() {
       <LiveVoiceModal
         open={liveVoiceOpen}
         onClose={() => setLiveVoiceOpen(false)}
-        onSendVoiceMessage={(transcript) => send(transcript, { liveVoice: true })}
+        onSendVoiceMessage={(transcript, voiceLanguage, signal) => send(transcript, { liveVoice: true, voiceLanguage, signal })}
       />
 
       {gemModalState.open && !loading && prefsLoaded && userId && (
