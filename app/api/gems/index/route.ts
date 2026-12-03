@@ -27,7 +27,7 @@ export async function POST(req:Request){
  try{
   const auth=await createClient();
   const {data:{user},error:authError}=await auth.auth.getUser();
-  if(authError||!user)return reply({error:"unauthorized"},401);
+  if(authError||!user||user.is_anonymous===true)return reply({error:"unauthorized"},401);
   if(req.headers.get("X-Nexus-Knowledge-Account")!==user.id)return reply({error:"account_changed"},409);
   if(!rate.allow(user.id))return reply({error:"rate_limited"},429);
   const body=await readJsonLimited(req,1024,3000);
