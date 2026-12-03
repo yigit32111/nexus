@@ -153,7 +153,7 @@ export function Composer({
             <span>Aylık hakkım yetmezse satın aldığım ek krediyi kullan</span>
           </label>
         )}
-        {imageEnabled&&imageMode&&<div className="edit-indicator"><ImageIcon size={15}/> Görsel oluşturma · {imageReservation} bütçe rezervi <button type="button" onClick={onCancelImage} disabled={busy} aria-label="Görsel modunu kapat"><X size={13}/></button></div>}
+        {imageEnabled&&imageMode&&<div className="edit-indicator"><ImageIcon size={15}/> Görsel oluşturma · {imageReservation?`${imageReservation} bütçe rezervi`:"OpenRouter kredisi kullanılır"} <button type="button" onClick={onCancelImage} disabled={busy} aria-label="Görsel modunu kapat"><X size={13}/></button></div>}
         <textarea
           ref={textareaRef}
           value={input}
@@ -256,7 +256,7 @@ export function Composer({
           </div>
         </div>
         <div className="composer-modes">
-          {imageEnabled&&<button type="button" className={`composer-tool-toggle ${imageMode?"active":""}`} aria-pressed={imageMode} disabled={busy} onClick={onGenerateImage} title="Yazdığın açıklamadan görsel oluştur; açıklama sağlayıcıya iletilir."><ImageIcon size={15} aria-hidden="true"/> Görsel üret <small>{imageReservation} rezerv</small></button>}
+          {imageEnabled&&<button type="button" className={`composer-tool-toggle ${imageMode?"active":""}`} aria-pressed={imageMode} disabled={busy} onClick={onGenerateImage} title="Yazdığın açıklamadan görsel oluştur; açıklama sağlayıcıya iletilir."><ImageIcon size={15} aria-hidden="true"/> Görsel üret <small>{imageReservation?`${imageReservation} rezerv`:"OpenRouter kredisi"}</small></button>}
           <button type="button" className="composer-tool-toggle" aria-pressed={webSearch}
             disabled={busy} onClick={onToggleWebSearch} title="Web kaynaklarını araştır ve seçili modelle analiz et">
             <Globe size={15} aria-hidden="true" /> Web ara

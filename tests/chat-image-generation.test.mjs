@@ -22,6 +22,7 @@ test("chat preview stays in the session and requires the authorized account and 
  assert.doesNotMatch(fn,/imageUrl:/);
  assert.match(page,/p\.accountId===userId&&p\.chatId===activeChat\.id&&p\.messageId===m\.id/);
  assert.match(route,/!isCoreOwnerId\(user.id\)/);
+ assert.match(route,/!ownerImageQuotaDisabled\(provider\)/);
  assert.match(route,/reserveRequest\(user.id,"image"/);
- assert.match(read("components/Composer.tsx"),/imageReservation\} rezerv/);
+ assert.match(read("components/Composer.tsx"),/imageReservation\?"?/);
 });

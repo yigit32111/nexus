@@ -308,7 +308,7 @@ export default function Home() {
         setConfigured(Boolean(s.configured));
         setAdminAccountId(s.isAdmin === true ? String(s.accountId || "") : "");
         setImageStudioAccountId(s.imageStudioEnabled===true&&s.accountId===id?id:"");
-        setImageReservation(s.imageGenerationReservation===100000?"$0.10":"$0.25");
+        setImageReservation(s.imageQuotaDisabled===true?"":s.imageGenerationReservation===100000?"$0.10":"$0.25");
         setPlanStatus(typeof s.accountId === "string" && (s.plan === "pro" || s.plan === "free")
           ? {accountId: s.accountId, plan: s.plan, hasExtraCredits:s.wallet?.pro===true && Number(s.wallet?.extra)>0} : null);
         if (!hydrated.model && s.model) setPrefs((p) => ({ ...p, model: String(s.model) }));

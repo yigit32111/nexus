@@ -1,5 +1,9 @@
 import {generateOpenAIImage,editOpenAIImage,readImageResponse,type ImageRequest,type EditRequest} from "./openai-image.ts";
 type Config={name:"openai"|"openrouter";key:string};
+// Only the authenticated owner routes may opt out; default is fail-closed.
+export function ownerImageQuotaDisabled(config:Config|null,env:NodeJS.ProcessEnv=process.env):boolean{
+ return config?.name==="openrouter"&&env.NEXUS_OWNER_IMAGE_QUOTA_DISABLED==="true";
+}
 export const OPENROUTER_GENERATION_RESERVATION=100000;
 export const OPENROUTER_IMAGE_MODEL="black-forest-labs/flux.2-pro";
 export function imageProviderConfig(env:NodeJS.ProcessEnv=process.env):Config|null{
