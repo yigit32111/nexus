@@ -34,7 +34,7 @@ export async function POST(req:Request){
    if(req.signal.aborted)return reply("cancelled",499);
    const result=await requestProviderImage(request,provider,req.signal);
    await writeUsageLog(imageUsageRow(user.id,provider.name,provider.name==="openrouter"?OPENROUTER_IMAGE_MODEL:IMAGE_MODEL,"image",result.costMicrousd));
-   if(!result.ok)return reply(imageProviderError(result.status),result.status);
+   if(!result.ok)return reply(result.code??imageProviderError(result.status),result.status);
    return new Response(Uint8Array.from(result.bytes),{headers:{...headers,"Content-Type":"image/jpeg","Content-Disposition":'inline; filename="nexus-image.jpg"'}});
   });
  }catch(error){if(error instanceof WorkCapacityError)return reply("busy",503);const failure=imageException(error,req.signal.aborted);return reply(failure.code,failure.status);}
