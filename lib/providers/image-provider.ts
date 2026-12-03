@@ -1,5 +1,6 @@
 import {generateOpenAIImage,editOpenAIImage,readImageResponse,type ImageRequest,type EditRequest} from "./openai-image.ts";
 type Config={name:"openai"|"openrouter";key:string};
+export const OPENROUTER_GENERATION_RESERVATION=100000;
 export const OPENROUTER_IMAGE_MODEL="black-forest-labs/flux.2-pro";
 export function imageProviderConfig(env:NodeJS.ProcessEnv=process.env):Config|null{
  if(env.NEXUS_IMAGE_ENABLED!=="true")return null;
