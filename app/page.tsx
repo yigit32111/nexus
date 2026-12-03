@@ -812,7 +812,7 @@ export default function Home() {
       while(next.length>6){const old=next.shift();if(old)URL.revokeObjectURL(old.url);}
       imagePreviewsRef.current=next;setImagePreviews(next);
       finish("Görsel oluşturuldu. Bu oturumda görüntülenebilir; saklamak için indir.");
-    }catch{
+    }catch(error){
       if(!controller.signal.aborted)finish(imageErrorMessage(error instanceof Error&&error.message==="invalid_response"?"invalid_response":undefined,0));
     }finally{
       if(controller.signal.aborted&&!removedIds.current.has(targetChatId))finish("Görsel oluşturma durduruldu.");
