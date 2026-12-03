@@ -12,8 +12,9 @@ test("functional chat remains composed of existing controls and real starter act
  const home=read("app/page.tsx"),actions=read("components/NexusHomeActions.tsx");
  for(const component of ["TopBar","Composer","MessageList","CanvasPanel","LiveVoiceModal"])assert.ok(home.includes("<"+component));
  assert.match(home,/brandHome&&!canvasDoc&&<NexusHomeActions/);
- assert.match(actions,/isAdmin&&<Link href="\/admin"/);
+ assert.match(read("components/Sidebar.tsx"),/isAdmin&&<Link href="\/admin"/);
+ assert.doesNotMatch(home,/NexusHomeRail/);
  assert.doesNotMatch(actions,/Görsel oluştur|Görsel üret/);
- assert.match(actions,/href="\/help"/);
+ assert.match(read("components/Sidebar.tsx"),/href="\/help"/);
  assert.match(read("app/nexus-brand.css"),/@media\(max-width:820px\)/);
 });
