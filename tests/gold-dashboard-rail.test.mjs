@@ -11,13 +11,15 @@ test("dashboard uses neutral surfaces and gold chart, navigation and filter acce
  assert.match(css,/\.sidebar nav button\[aria-current=page\][^{]*\{[^}]*#ffe36b/);
  assert.doesNotMatch(css,/#(?:709cff|6e9aff|25344f|2c3b58|85a9ff|10141c|12151d|090b10)\b/i);
 });
-test("right rail retains permission-aware management and real help shortcuts",()=>{
- const rail=read("components/NexusHomeActions.tsx");
- assert.match(rail,/isAdmin&&<Link href="\/admin"/);
- for(const href of ["/plans","/workspace","/dashboard","/help","/help#faq","/help#support-tickets"]) assert.ok(rail.includes('href="'+href+'"'),href);
- assert.match(rail,/onClick=\{onSettings\}/);
+test("home has no right rail while management and help remain accessible",()=>{
+ const home=read("app/page.tsx"),actions=read("components/NexusHomeActions.tsx"),sidebar=read("components/Sidebar.tsx"),settings=read("components/SettingsModal.tsx"),help=read("app/help/page.tsx");
+ assert.doesNotMatch(home,/NexusHomeRail/);
+ assert.doesNotMatch(actions,/NexusHomeRail|nexus-rail/);
+ assert.match(sidebar,/isAdmin&&<Link href="\/admin"/);
+ for(const href of ["/workspace","/dashboard","/help"])assert.ok(sidebar.includes('href="'+href+'"'),href);
+ assert.ok(settings.includes('"/plans"'));
+ for(const id of ["faq","support-tickets"])assert.ok(help.includes(id),id);
  const css=read("app/nexus-brand.css");
- assert.match(css,/\.nexus-rail-link\{[^}]*background:#ffd500;color:#080808/);
- assert.match(css,/@media\(max-width:1199px\)\{\.nexus-rail\{display:none\}\}/);
+ assert.doesNotMatch(css,/\.nexus-rail/);
  assert.match(css,/\.brand-home\{min-width:0;overflow-x:hidden;overflow-y:auto\}/);
 });
