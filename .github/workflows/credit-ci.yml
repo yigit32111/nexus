@@ -131,6 +131,6 @@ jobs:
           PG_CONTAINER: ${{ job.services.postgres.id }}
         run: |
           {
-            cat supabase/manual/07_memory_snapshot_draft.sql
+            cat supabase/migrations/20261203172424_nexus_70_alpha4_memory_snapshots.sql
             cat tests/memory-snapshot.sql
           } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
