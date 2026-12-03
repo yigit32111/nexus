@@ -1,3 +1,4 @@
+import {requestProviderCompletion} from "../../../lib/chat/provider-request";
 import {providerCompletionStatus,isContinuationPrompt} from "../../../lib/chat/completion-state";
 import {semanticMemory} from "../../../lib/providers/openai-memory";
 import {isCoreOwnerId} from "../../../lib/core/permissions";
@@ -16,7 +17,6 @@ import {compactHistory} from "../../../lib/core/smart-context";
 import { extractPdfText, PDF_PAGE_LIMIT } from "../../../lib/core/pdf-text";
 import { asksForDeveloper, DEVELOPER_CREDIT, developerCreditResponse } from "../../../lib/core/developer-credit";
 import { selectPdfContext } from "../../../lib/core/pdf-context";
-import { fetchUntilHeaders } from "../../../lib/core/provider-timeout";
 import { boundedText } from "../../../lib/core/chat-web-research";
 import { integratedResearchRequest, integratedSearch, researchContext, MANUAL_WEB_INSTRUCTION, manualWebEvidence } from "../../../lib/core/integrated-web-search";
 import { safeResearchUrl, type WebSource } from "../../../lib/core/web-source";
@@ -111,8 +111,9 @@ export async function POST(req: NextRequest) {
     const scope={attachments:attachments.length>0,comparison:body.comparison===true,live:preferences.liveVoice===true};
     const fallback=automaticIntelligence(latestUserQuery,{...preferences,intelligenceMode:"auto",multiStepResearch:false,compressWebContext:false,searchCache:false,responseCache:false},scope);
     let intelligence=greeting?{...fallback,thinking:"fast" as const}:fallback;
-    const key = process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY;
-    if (!key) return fail("Yapay zekâ sağlayıcısı sunucuda yapılandırılmamış.", 503);
+    const configuredKey = process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY;
+    if (!configuredKey) return fail("Yapay zekâ sağlayıcısı sunucuda yapılandırılmamış.", 503);
+    const key:string=configuredKey;
     const ownerChat=await timed("ownerAccess",()=>hasOwnerChatAccess(user.id));
     let plannerMode:"model"|"fallback"|"skipped"|"cached"="skipped",plannerMs=0,plannerModel:string|undefined,plannerFailure:PlannerFailure|undefined;
     const definition=definitionIntent(latestUserQuery);
@@ -404,12 +405,6 @@ export async function POST(req: NextRequest) {
     if (!first) return fail("Uygun model bulunamadı.", 503);
     if (useCodeExecution) return fail("Kod çalıştırmak için çalışma alanındaki Code Lab'i aç.", 400);
 
-    const headers = {
-      Authorization: `Bearer ${key}`,
-      "Content-Type": "application/json",
-      "HTTP-Referer": process.env.NEXT_PUBLIC_APP_URL || "https://nexus-ifn5.onrender.com",
-      "X-Title": "NEXUS",
-    };
     const completionTimeout=routing.maxCompletionTokens>4096?240000:120000;
     const signal = AbortSignal.any([req.signal, AbortSignal.timeout(completionTimeout)]);
     let providerStarted=0;
@@ -436,23 +431,11 @@ export async function POST(req: NextRequest) {
       } else if (!(await reserveRequest(user!.id, "chat", 0))) return null;
       effectiveModel = route.model.id;
       providerStarted=Date.now();
-      const providerResponse=await fetchUntilHeaders(attemptSignal => fetch(`${base}/chat/completions`, {
-        method: "POST",
-        headers,
-        signal: attemptSignal,
-        cache: "no-store",
-        redirect: "error",
-        body: JSON.stringify({
-          model: route.model.id,
-          messages: [systemMessage, ...messages],
-          max_completion_tokens: route.maxCompletionTokens,
-          stream: wantStream,
-          modalities: ["text"],
-          provider: { max_price: route.maxPrice },
-          usage: { include: true },
-          ...(route.model.supported.includes("temperature") ? { temperature } : {}),
-        }),
-      }), paidChoice ? AbortSignal.timeout(completionTimeout) : signal);
+      const providerResponse=await requestProviderCompletion({
+        base,key,referer:process.env.NEXT_PUBLIC_APP_URL||"https://nexus-ifn5.onrender.com",
+        route,messages:[systemMessage,...messages],temperature,stream:wantStream,
+        signal:paidChoice?AbortSignal.timeout(completionTimeout):signal,
+      });
       stageMs.providerHeaders=Math.max(0,Date.now()-providerStarted);
       return providerResponse;
     }

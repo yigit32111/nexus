@@ -21,7 +21,9 @@ test("greeting route preserves model execution and suppresses only irrelevant co
  assert.match(src,/canResearch=!greeting/);
  assert.match(src,/onReasoning:text=>\{if\(!greeting\)emit/);
  assert.match(src,/reasoning: greeting\?"":choice/);
- assert.match(src,/model: route.model.id/);
+ assert.match(src,/requestProviderCompletion\(\{/);
+ const transport=readFileSync(new URL("../lib/chat/provider-request.ts",import.meta.url),"utf8");
+ assert.match(transport,/model:route.model.id/);
  assert.match(src,/nexus_gift_pro_reserve/);
 });
 test("empty cancelled assistant placeholders are hidden and not forwarded",()=>{
