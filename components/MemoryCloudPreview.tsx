@@ -1,10 +1,11 @@
 "use client";
-import {useEffect,useRef,useState} from "react";
+import {useCallback,useEffect,useRef,useState} from "react";
 import type {MemoryCategory,MemoryItem} from "../types/nexus";
 import type {MemorySnapshot} from "../lib/workspace/memory-snapshot";
 import {loadMemorySnapshot,saveMemorySnapshot} from "../lib/workspace/memory-snapshot-client";
 import {parseMemoryRecords} from "../lib/workspace/memory-snapshot";
 import {addMemoryRecord} from "../lib/workspace/memory-records";
+import {acceptsMemoryRevision,canRefreshMemory,MEMORY_REFRESH_INTERVAL_MS} from "../lib/workspace/memory-refresh";
 
 type Phase="idle"|"loading"|"ready"|"saving"|"disabled"|"error";
 const categories:MemoryCategory[]=["Profil","Tercih","Hedef","Proje","Diğer"];
@@ -15,18 +16,31 @@ export function MemoryCloudPreview({accountId,records,recall,onRecall}:{accountI
  const [draft,setDraft]=useState("");
  const [category,setCategory]=useState<MemoryCategory>("Diğer");
  const request=useRef<AbortController|null>(null);
+ const highestRevision=useRef(0),lastRead=useRef(0);
+ const [autoRefresh,setAutoRefresh]=useState(false);
  useEffect(()=>()=>{request.current?.abort();},[]);
- async function reload(){
+ const reload=useCallback(async()=>{
   if(request.current)return;
   const controller=new AbortController();request.current=controller;
+  lastRead.current=Date.now();
   setSnapshot(null);setNotice("");setPhase("loading");
   try{
    const result=await loadMemorySnapshot(accountId,controller.signal);
    if(controller.signal.aborted)return;
-   if(result.ok){setSnapshot(result.value);setPhase("ready");}
+   if(result.ok){
+    if(!acceptsMemoryRevision(highestRevision.current,result.value.revision)){setPhase("error");setNotice("Eski bulut sürümü reddedildi. Durumu tekrar kontrol et.");return;}
+    highestRevision.current=result.value.revision;setSnapshot(result.value);setPhase("ready");
+   }
    else{setPhase(result.reason==="disabled"?"disabled":"error");setNotice(result.reason==="disabled"?"Kalıcı hafıza önizlemesi henüz etkin değil.":"Bulut hafızası doğrulanamadı. Mevcut kayıtlar değiştirilmedi.");}
   }finally{if(request.current===controller)request.current=null;}
- }
+ },[accountId]);
+ useEffect(()=>{
+  if(!autoRefresh||phase!=="ready")return;
+  const refresh=()=>{if(canRefreshMemory({ready:true,visible:document.visibilityState==="visible",inFlight:request.current!==null,now:Date.now(),lastRead:lastRead.current}))void reload();};
+  const timer=window.setInterval(refresh,MEMORY_REFRESH_INTERVAL_MS);
+  window.addEventListener("focus",refresh);document.addEventListener("visibilitychange",refresh);
+  return ()=>{window.clearInterval(timer);window.removeEventListener("focus",refresh);document.removeEventListener("visibilitychange",refresh);};
+ },[autoRefresh,phase,reload]);
  async function write(next:MemoryItem[],confirmation:string,success:string){
   if(request.current||phase!=="ready"||!snapshot)return false;
   if(!window.confirm(confirmation))return false;
@@ -35,7 +49,7 @@ export function MemoryCloudPreview({accountId,records,recall,onRecall}:{accountI
   try{
    const result=await saveMemorySnapshot(accountId,{revision:snapshot.revision,records:next},controller.signal);
    if(controller.signal.aborted)return false;
-   if(result.ok){setSnapshot({revision:result.value,records:next});setPhase("ready");setNotice(success);return true;}
+   if(result.ok){highestRevision.current=result.value;lastRead.current=Date.now();setSnapshot({revision:result.value,records:next});setPhase("ready");setNotice(success);return true;}
    setSnapshot(null);setPhase("error");setNotice("İşlem sonucu doğrulanamadı veya sürüm değişti. Yeniden yazmadan önce bulut durumunu kontrol et.");return false;
   }finally{if(request.current===controller)request.current=null;}
  }
@@ -54,10 +68,11 @@ export function MemoryCloudPreview({accountId,records,recall,onRecall}:{accountI
  const busy=phase==="loading"||phase==="saving";
  return <section className="memory-panel" aria-labelledby="memory-cloud-preview-title">
   <h3 id="memory-cloud-preview-title">Kalıcı hafıza — önizleme</h3>
-  <p>Bu ayrı kopya otomatik senkronize edilmez. Bulut hafızası seçilirse uygun sohbetlerde yalnızca buradaki onaylı kayıtlar kullanılır; eski hafıza ve diğer sohbetlerden otomatik geri çağırma devre dışı kalır. Açık sohbetin mesajları ayrı bağlamdır.</p>
+  <p>Bulut kayıtları diğer cihazlardan güncellenebilir; otomatik yenileme yalnızca açık hafıza ekranında çalışır. Eski kayıtlar otomatik aktarılmaz. Bulut hafızası seçilirse uygun sohbetlerde yalnızca buradaki onaylı kayıtlar kullanılır; eski hafıza ve diğer sohbetlerden otomatik geri çağırma devre dışı kalır. Açık sohbetin mesajları ayrı bağlamdır.</p>
   <label className="memory-toggle"><span><b>Sohbetlerde bulut hafızasını kullan</b><small>Hafıza modu kapalıysa kullanılmaz. İlgili bilgiler yanıt üretimi için seçili modele iletilir.</small></span>
    <input type="checkbox" checked={recall} disabled={!recall&&(phase!=="ready"||!snapshot)} onChange={e=>onRecall(e.target.checked)}/>
   </label>
+  <label className="memory-toggle"><span><b>Açık ekranda bulut kayıtlarını otomatik yenile</b><small>30 saniyede bir veya ekrana dönünce güncel kayıtları oku. Otomatik yazma yapılmaz.</small></span><input type="checkbox" checked={autoRefresh} disabled={!autoRefresh&&phase!=="ready"} onChange={e=>setAutoRefresh(e.target.checked)}/></label>
   <p>Mevcut hafızayı silmek bulut kopyasını silmez; buradan ayrıca yönetebilirsin. Bulut seçimini kapatırsan eski hafıza yeniden kullanılabilir.</p>
   <div className="memory-actions">
    <button type="button" disabled={busy||!accountId} onClick={()=>void reload()}>{phase==="loading"?"Kontrol ediliyor…":"Bulut durumunu kontrol et"}</button>
