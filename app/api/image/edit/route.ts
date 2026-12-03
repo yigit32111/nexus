@@ -1,3 +1,4 @@
+import {validSpecialOrigin} from "../../../../lib/providers/special-origin";
 import {writeUsageLog} from "../../../../utils/supabase/admin";
 import {imageUsageRow} from "../../../../lib/providers/image-usage";
 import {IMAGE_MODEL} from "../../../../lib/providers/openai-image";
@@ -18,7 +19,7 @@ const reply=(error:string,status:number)=>Response.json({error},{status,headers}
 export async function POST(req:Request){
  const user=await getCoreAdmin().catch(()=>null);
  if(!user||!isCoreOwnerId(user.id))return reply("unauthorized",401);
- if(req.headers.get("origin")!==new URL(process.env.NEXT_PUBLIC_APP_URL||req.url).origin)return reply("invalid_origin",403);
+ if(!validSpecialOrigin(req,{NEXT_PUBLIC_APP_URL:process.env.NEXT_PUBLIC_APP_URL,RENDER_EXTERNAL_URL:process.env.RENDER_EXTERNAL_URL}))return reply("invalid_origin",403);
  const provider=imageProviderConfig();
  if(!provider)return reply("disabled",503);
  const body=await readJsonLimited(req,2810000,10000);
@@ -33,7 +34,7 @@ export async function POST(req:Request){
    if(req.signal.aborted)return reply("cancelled",499);
    const result=await requestProviderImage(request,provider,req.signal);
    await writeUsageLog(imageUsageRow(user.id,provider.name,provider.name==="openrouter"?OPENROUTER_IMAGE_MODEL:IMAGE_MODEL,"image_edit",result.costMicrousd));
-   if(!result.ok)return reply(imageProviderError(result.status),result.status);
+   if(!result.ok)return reply(result.code??imageProviderError(result.status),result.status);
    return new Response(Uint8Array.from(result.bytes),{headers:{...headers,"Content-Type":"image/jpeg","Content-Disposition":'inline; filename="nexus-image.jpg"'}});
   });
  }catch(error){if(error instanceof WorkCapacityError)return reply("busy",503);const failure=imageException(error,req.signal.aborted);return reply(failure.code,failure.status);}
