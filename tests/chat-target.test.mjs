@@ -14,7 +14,7 @@ test("routing input validation precedes planner quota and provider work",()=>{
  const route=readFileSync(new URL("../app/api/chat/route.ts",import.meta.url),"utf8");
  const validation=route.indexOf("const target=parseChatTarget(body)");
  assert.ok(validation>=0);
- for(const marker of ["const ownerChat=await timed","const route=await timed(\"plannerRouting\"","const preparedAttachments=await timed"])assert.ok(route.indexOf(marker)>validation,marker);
+ for(const marker of ["const [ownerChat,earlyCatalog]=await Promise.all(","timed(\"ownerAccess\",()=>hasOwnerChatAccess(user.id))","prefetchManualCatalog?timed(\"catalog\"","const route=await timed(\"plannerRouting\"","const preparedAttachments=await timed"])assert.ok(route.indexOf(marker)>validation,marker);
  assert.ok(route.includes("if(!target.ok)return fail(target.error)"));
  const loader=readFileSync(new URL("../lib/chat/context-loader.ts",import.meta.url),"utf8");
  assert.ok(route.includes("loadChatContext(supabase,{"));

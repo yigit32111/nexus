@@ -9,8 +9,16 @@ const comparisonIntent=/\b(?:karsilastir\w*|compare\w*|versus|vs|hangisi|farklar
 const changingProduct=/\b(?:model\w*|surum\w*|fiyat\w*|abonelik\w*|plan\w*|paket\w*|api|ozellik\w*|performans\w*|token\w*)\b/u;
 const knownPlatform=/\b(?:openai|chatgpt|gpt(?:-\d+)?|claude|anthropic|gemini|deepseek|qwen|grok|openrouter|llmgateway(?:\.io)?|litellm|nvidia|geforce|radeon|iphone|android)\b/u;
 const complex=/\b(?:kapsamli|detayli|ayrintili|derinlemesine|karsilastir\w*|analiz\w*|strateji|mimari|adim adim|ispat\w*|denklem\w*|algoritma\w*|matematik\w*|debug|research|compare|comprehensive|architecture|proof|tradeoffs)\b/u;
+/** Whole-message allowlist for ordinary conversational acknowledgements.
+ * No arbitrary suffix, question, command, private data or contextual task matching.
+ * Preserve the full chat history; only skip planner and automatic web discovery. */
+export function isSimpleSmallTalk(query:string){
+ if(typeof query!=="string"||query.length>100||/[\r\n\x00-\x1f]/u.test(query))return false;
+ const q=norm(query.trim()).replace(/[,!.]+/g," ").replace(/ +/g," ").trim();
+ return /^(?:iyiyim|iyidir|cok iyiyim|ben de iyiyim|bende iyiyim|iyiyim tesekkurler|iyiyim sag ol|iyiyim sen nasilsin|spordan geldim|antrenmandan geldim|okuldan geldim|eve geldim|pc actim|bilgisayari actim|iyiyim (?:spordan|antrenmandan|okuldan) (?:geldim|gedlim)(?: (?:pc|bilgisayari) actim)?|i'm good|im good|i am good|doing well|i'm fine|im fine|i am fine)$/u.test(q);
+}
 export type IntelligencePrefs={intelligenceMode?:unknown;webSearch?:unknown;webAccess?:unknown;multiStepResearch?:unknown;compressWebContext?:unknown;searchCache?:unknown;responseCache?:unknown;thinkingMode?:unknown};
-export function automaticIntelligence(query:string,prefs:IntelligencePrefs,scope:{attachments:boolean;comparison:boolean;live:boolean;contextual?:boolean}){
+export function automaticIntelligence(query:string,prefs:IntelligencePrefs,scope:{attachments:boolean;comparison:boolean;live:boolean;contextual?:boolean;specialContext?:boolean}){
  const q=norm(query.trim());
  const enabled=prefs.intelligenceMode!=="manual"&&!scope.comparison&&!scope.live;
  const noWeb=/\b(?:arama yapma|arastirma yapma|internete girme|internete bakma|interneti kullanma|web kullanma|web aramasi yapma|internetsiz|interneti kullanmadan|internete bakmadan|internetten arastirmadan|web kullanmadan|do not search|don.t search|do not browse|no web|without browsing|without searching)\b/u.test(q);
@@ -34,8 +42,14 @@ export function automaticIntelligence(query:string,prefs:IntelligencePrefs,scope
  // Only bypass the extra model on tightly matched, low-risk prompts.
  const simpleDirect=!scope.attachments&&!explicit&&!current.test(q)&&!prefs.webSearch&&prefs.thinkingMode!=="deep"&&
    /^(?:merhaba|selam|selamlar|gunaydin|iyi aksamlar|iyi geceler|nasilsin|naber|tesekkurler|tesekkur ederim|sag ol|hello|hi|hey|thanks|thank you|how are you)[?.! ]*$/u.test(q);
+ const smallTalk=enabled&&!scope.specialContext&&!scope.attachments&&!scope.comparison&&!scope.live&&!privateInput&&!explicit&&!current.test(q)&&!prefs.webSearch&&prefs.thinkingMode!=="deep"&&isSimpleSmallTalk(query);
  const deep=complex.test(q)||query.length>=900;
- const thinking:"fast"|"balanced"|"deep"=prefs.thinkingMode==="deep"||prefs.thinkingMode==="fast"?prefs.thinkingMode:enabled&&deep?"deep":stableQuick?"fast":"balanced";
+ // Direct, explicit public lookup needs no second model to choose web access.
+ // Broad research, source comparisons, transforms and private contexts retain normal planning.
+ const directWeb=wantsResearch&&!scope.specialContext&&!scope.contextual&&!deep&&!transform.test(q)&&!comparisonIntent.test(q)&&prefs.thinkingMode!=="deep"&&
+  /\b(?:webde|webden|internette|internetten)\b/u.test(q)&&/\b(?:bul|ara|dogrula|kontrol et)\b/u.test(q)&&q.split(/\s+/).length>=4;
+
+ const thinking:"fast"|"balanced"|"deep"=prefs.thinkingMode==="deep"||prefs.thinkingMode==="fast"?prefs.thinkingMode:enabled&&deep?"deep":(stableQuick||smallTalk||directWeb)?"fast":"balanced";
  // No semantic cache, no fresh/creative/personal responses, no cross-account reuse.
  const stableDefinition=/^(?:[a-z]+(?: [a-z]+){0,4}) (?:nedir|ne demek|ne anlama gelir)[?.! ]*$/u.test(q);
  return {enabled,webAllowed,forceWeb:webAllowed&&prefs.webSearch===true,expandResearch:wantsResearch,
@@ -44,7 +58,7 @@ export function automaticIntelligence(query:string,prefs:IntelligencePrefs,scope
   searchCache:webAllowed&&(prefs.searchCache===true||enabled),
   compress:prefs.compressWebContext===true||enabled,
   exactCache:prefs.responseCache===true||(enabled&&publicShort&&stableDefinition&&!current.test(q)&&!external.test(q)&&!transform.test(q)&&!deep),
-  publicShort,plannerAllowed:enabled&&!basicEducation&&!simpleDirect&&!stableQuick&&!privateInput&&query.trim().length>0&&query.length<=6000,avoidAutomaticWeb:basicEducation||stableQuick||transform.test(q)&&!wantsResearch&&!/\b(?:internette|webde|dogrula\w*)\b/u.test(q)};
+  publicShort,plannerAllowed:enabled&&!basicEducation&&!simpleDirect&&!stableQuick&&!smallTalk&&!directWeb&&!privateInput&&query.trim().length>0&&query.length<=6000,avoidAutomaticWeb:basicEducation||stableQuick||smallTalk||transform.test(q)&&!wantsResearch&&!/\b(?:internette|webde|dogrula\w*)\b/u.test(q)};
 }
 export function shouldCompressEvidence(chars:number,count:number,automatic:boolean,explicit:boolean,deep:boolean){
  // Keep rich evidence for complex requests; compress large simple-answer contexts only.
