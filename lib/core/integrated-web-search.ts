@@ -1,6 +1,6 @@
 import {referenceData} from "./untrusted-reference.ts";
 import {isLocalAnswerRefinement,privacyIntentText} from "./answer-refinement.ts";
-import {chatResearchRequest,searchChatWeb,boundedText,generalSearchTerms,type SearchResult,type ResearchTopic} from "./chat-web-research.ts";
+import {chatResearchRequest,searchChatWeb,boundedText,filterMatchSourcesByYear,generalSearchTerms,type SearchResult,type ResearchTopic} from "./chat-web-research.ts";
 
 import {researchPublisherHost,safeResearchUrl,sanitizeWebSources} from "./web-source.ts";
 import {officialReleaseSearch} from "./official-release-search.ts";
@@ -85,7 +85,8 @@ export async function integratedSearch(request:IntegratedResearch,signal:AbortSi
  const products=officialProductSearch(request.query,signal,fetcher);
  const feeds=broadNewsFeeds(request.query,window,signal,fetcher);
  const outcomes=await Promise.allSettled([official,general,products,base,additional,feeds]);
- const rows=outcomes.flatMap(o=>o.status==="fulfilled"?o.value:[]);
+ const found=outcomes.flatMap(o=>o.status==="fulfilled"?o.value:[]);
+ const rows=request.topic==="match"?filterMatchSourcesByYear(found,request.query):found;
  const modelQuestion=/\b(?:openai|chatgpt|gpt)\b/u.test(normalize(request.query))&&/\b(?:model\w*|surum\w*|release)\b/u.test(normalize(request.query));
  const filtered=modelQuestion&&!request.manual?rows.filter(s=>s.coverage?.startsWith("Resmî")||s.coverage?.startsWith("Tavily ")||s.coverage==="Canlı sağlayıcı kataloğu"||/\b(?:gpt[-‐‑– ]?\d|release notes|surum notlari|model release|model announcement|yeni model)\b/iu.test(normalize(s.title+" "+(s.excerpt||"")))):rows;
  const dated=window?filterDatedNews(filtered,window):filtered;
