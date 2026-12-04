@@ -39,7 +39,8 @@ import {
   titleFrom,
   uid,
 } from "../lib/nexus-utils";
-import { speechError, speechText, type VoiceLanguage } from "../lib/core/speech";
+import type {VoiceLanguage} from "../lib/core/speech";
+import {useDictation} from "../lib/chat/use-dictation";
 import {withoutInlineWebCitations} from "../lib/core/inline-web-citations";
 import {serializeChatMarkdown,serializeAccountBackup,downloadChatFile} from "../lib/chat/chat-export";
 import { Sidebar } from "../components/Sidebar";
@@ -122,7 +123,6 @@ export default function Home() {
   const [isDragging, setIsDragging] = useState(false);
   const [notice, setNotice] = useState("");
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
-  const [isRecording, setIsRecording] = useState(false);
   const [liveVoiceOpen, setLiveVoiceOpen] = useState(false);
 
   const [canvasDoc, setCanvasDoc] = useState<CanvasDoc | null>(null);
@@ -136,7 +136,7 @@ export default function Home() {
   const endRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
-  const recognitionRef = useRef<any>(null);
+  const {isRecording,toggleDictate,cancelDictation}=useDictation({input,onInput:setInput,onNotice:setNotice,textareaRef});
   const chatWrites = useRef(Promise.resolve());
   const pendingCloudWrites = useRef(0);
   const pendingChatDrafts = useRef(new Map<string, Chat>());
@@ -197,6 +197,7 @@ export default function Home() {
       if (event !== "SIGNED_OUT" && (!verifiedAccountId || session?.user.id === verifiedAccountId)) return;
       controller.abort();
       abortRef.current?.abort();
+      cancelDictation();
       setLoading(true);
       setUserId("");
       setImageHistoryAccountId("");
@@ -322,7 +323,7 @@ export default function Home() {
       controller.abort();
       subscription.unsubscribe();
     };
-  }, [router, supabase]);
+  }, [router, supabase, cancelDictation]);
 
   useEffect(() => {
     if (!userId || loading) return;
@@ -825,42 +826,6 @@ export default function Home() {
     void send();
   }
 
-  useEffect(() => () => {
-    const rec = recognitionRef.current;
-    if (rec) { rec.onend = rec.onresult = rec.onerror = null; rec.abort(); }
-  }, []);
-
-  function toggleDictate() {
-    const w = window as any;
-    if (recognitionRef.current) {
-      recognitionRef.current.stop();
-      return;
-    }
-    const Speech = w.SpeechRecognition || w.webkitSpeechRecognition;
-    if (!Speech) {
-      textareaRef.current?.focus();
-      setNotice("Bu tarayıcıda klavyenin mikrofon tuşunu kullanarak yazdırabilirsin.");
-      return;
-    }
-    try {
-      const rec = new Speech();
-      const prefix = input.trimEnd();
-      rec.lang = "tr-TR";
-      rec.interimResults = true;
-      recognitionRef.current = rec;
-      setNotice("");
-      rec.onstart = () => setIsRecording(true);
-      rec.onresult = (event: any) => setInput([prefix, speechText(event.results)].filter(Boolean).join(" "));
-      rec.onerror = (event: any) => { setIsRecording(false); setNotice(speechError(event.error)); };
-      rec.onend = () => { setIsRecording(false); recognitionRef.current = null; };
-      rec.start();
-    } catch (error) {
-      recognitionRef.current = null;
-      setIsRecording(false);
-      setNotice(speechError(error instanceof Error ? error.name : ""));
-    }
-  }
-
   if (loading || !userId) {
     return <NexusSplash />;
   }
@@ -1125,7 +1090,7 @@ export default function Home() {
             onToggleCodeExecution={() =>
               setPrefs((p) => ({ ...p, codeExecution: !p.codeExecution }))
             }
-            onOpenLiveVoice={() => { recognitionRef.current?.abort(); setLiveVoiceOpen(true); }}
+            onOpenLiveVoice={() => { cancelDictation(); setLiveVoiceOpen(true); }}
             isGroqProvider={isGroqProvider}
             onEnhancePrompt={() => setInput(buildEnhancedPrompt(input))}
             modelLabel={effectiveModelId}
