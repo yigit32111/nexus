@@ -135,7 +135,7 @@ jobs:
             cat supabase/migrations/20261203172424_nexus_70_alpha4_memory_snapshots.sql
             cat supabase/migrations/20261204054032_nexus_70_canvas_cloud_snapshots.sql
             echo 'alter default privileges in schema public revoke all on tables from anon, authenticated, service_role;'
-            cat supabase/migrations/20261204151300_nexus_70_snapshot_service_grants.sql
+            cat supabase/migrations/20261204153351_nexus_70_snapshot_service_grants.sql
             cat tests/memory-snapshot.sql
             cat tests/snapshot-service-grants.sql
           } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1

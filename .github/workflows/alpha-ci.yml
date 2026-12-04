@@ -33,6 +33,7 @@ jobs:
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: test-placeholder
       - run: npm run build
         env:
+          RENDER_GIT_COMMIT: ${{ github.sha }}
           NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: test-placeholder
       - name: Check TypeScript (no emission)
@@ -44,6 +45,7 @@ jobs:
           trap 'kill "$pid" 2>/dev/null || true; cat /tmp/nexus-smoke.log' EXIT
           node tests/smoke.mjs
         env:
+          EXPECTED_BUILD_COMMIT: ${{ github.sha }}
           NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: test-placeholder
       - name: Runtime dependency audit

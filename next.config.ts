@@ -19,7 +19,7 @@ const nextConfig: NextConfig = {
       "form-action 'self'",
     ].join("; ");
 
-    return [
+    const headers = [
       {
         source: "/:path*",
         headers: [
@@ -39,6 +39,14 @@ const nextConfig: NextConfig = {
         }],
       },
     ];
+    const buildCommit = process.env.RENDER_GIT_COMMIT;
+    if (buildCommit && /^[0-9a-f]{40}$/.test(buildCommit)) {
+      headers.push({
+        source: "/manifest.webmanifest",
+        headers: [{ key: "X-Nexus-Build-Commit", value: buildCommit }],
+      });
+    }
+    return headers;
   },
 };
 
