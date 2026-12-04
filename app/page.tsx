@@ -4,6 +4,7 @@ import {imageAssetId,imageAssetUrl} from "../lib/providers/image-assets";
 import {initializeCanvasVersions,canvasHasUnsavedChanges} from "../lib/workspace/canvas-versions";
 import {readCanvasDraft,writeCanvasDraft} from "../lib/workspace/canvas-draft";
 import {normalizeAppearance} from "../lib/core/appearance";
+import {hydrateAccountPrefs,normalizeAccountStatus,normalizeAccountModels,preferenceStorageKey,type AccountPlan} from "../lib/core/account-bootstrap";
 import {imageErrorMessage} from "../lib/providers/image-errors";
 
 import {canContinue,CONTINUATION_PROMPT} from "../lib/chat/completion-state";
@@ -61,7 +62,6 @@ const CanvasPanel=dynamic(()=>import("../components/CanvasPanel").then(m=>m.Canv
 const GemModal=dynamic(()=>import("../components/GemModal").then(m=>m.GemModal),{ssr:false});
 const SettingsModal=dynamic(()=>import("../components/SettingsModal").then(m=>m.SettingsModal),{ssr:false});
 
-const PREF_KEY = "nexus_prefs_v3";
 const chatDecodeOptions={decode:safeMessageList,uid};
 const readCloudChat=(row:CloudChat,gemId?:string)=>decodeCloudChat(row,safeMessageList,gemId);
 function storeChatDrafts(accountId:string,drafts:ReadonlyMap<string,Chat>){
@@ -112,7 +112,7 @@ export default function Home() {
   const imagePreviewsRef=useRef<{accountId:string;chatId:string;messageId:string;url:string}[]>([]);
   const [imagePreviews,setImagePreviews]=useState<typeof imagePreviewsRef.current>([]);
   useEffect(()=>()=>{for(const preview of imagePreviewsRef.current)URL.revokeObjectURL(preview.url);imagePreviewsRef.current=[];},[]);
-  const [planStatus, setPlanStatus] = useState<{accountId:string;plan:"free"|"pro";hasExtraCredits:boolean}|null>(null);
+  const [planStatus, setPlanStatus] = useState<AccountPlan|null>(null);
   const [projects, setProjects] = useState<{id:string;name:string}[]>([]);
   const [projectFilter, setProjectFilter] = useState("");
 
@@ -273,53 +273,38 @@ export default function Home() {
 
       let savedPrefs: any = {};
       try {
-        savedPrefs = JSON.parse(localStorage.getItem(`${PREF_KEY}_${id}`) || "{}");
+        savedPrefs = JSON.parse(localStorage.getItem(preferenceStorageKey(id)) || "{}");
       } catch {
         savedPrefs = {};
       }
 
       if(!projectResult.error)setProjects(projectResult.data||[]);
 
-      const source =
-        cloudPrefsResult.data?.prefs && typeof cloudPrefsResult.data.prefs === "object"
-          ? cloudPrefsResult.data.prefs
-          : savedPrefs;
-
-      const hydrated: Prefs = {
-        ...DEFAULT_PREFS,
-        ...source,
-        memoryItems: Array.isArray(source.memoryItems) ? source.memoryItems.slice(0, 100) : [],
-        gems: Array.isArray(source.gems) ? source.gems.slice(0, 30) : [],
-        usageStats: source.usageStats ? { ...EMPTY_USAGE_STATS, ...source.usageStats } : EMPTY_USAGE_STATS,
-        theme: source.theme === "light" ? "light" : "dark",
-        appearance:normalizeAppearance(source.appearance),
-      };
+      const hydrated=hydrateAccountPrefs(cloudPrefsResult.data?.prefs,savedPrefs);
       setPrefs(hydrated);
       setPrefsLoaded(true);
 
       if (statusResponse?.ok) {
         const s = await statusResponse.json();
         if (signal.aborted) return;
-        setProvider(String(s.provider || "AI"));
-        setConfigured(Boolean(s.configured));
-        setAdminAccountId(s.isAdmin === true ? String(s.accountId || "") : "");
-        setImageStudioAccountId(s.imageStudioEnabled===true&&s.accountId===id?id:"");
-        setImageHistoryAccountId(s.imageHistoryEnabled===true&&s.accountId===id?id:"");
-        setCanvasCloudAccountId(s.canvasCloudEnabled===true&&s.accountId===id?id:"");
-        setImageReservation(s.imageQuotaDisabled===true?"":s.imageGenerationReservation===100000?"$0.10":"$0.25");
-        setPlanStatus(typeof s.accountId === "string" && (s.plan === "pro" || s.plan === "free")
-          ? {accountId: s.accountId, plan: s.plan, hasExtraCredits:s.wallet?.pro===true && Number(s.wallet?.extra)>0} : null);
-        if (!hydrated.model && s.model) setPrefs((p) => ({ ...p, model: String(s.model) }));
+        const status=normalizeAccountStatus(s,id);
+        setProvider(status.provider);
+        setConfigured(status.configured);
+        setAdminAccountId(status.adminAccountId);
+        setImageStudioAccountId(status.imageStudioAccountId);
+        setImageHistoryAccountId(status.imageHistoryAccountId);
+        setCanvasCloudAccountId(status.canvasCloudAccountId);
+        setImageReservation(status.imageReservation);
+        setPlanStatus(status.plan);
+        if(!hydrated.model&&status.model)setPrefs(p=>({...p,model:status.model}));
       }
       if (modelResponse?.ok) {
         const m = await modelResponse.json();
         if (signal.aborted) return;
-        if (m.accountId === id) {
-          setPlanStatus(m.plan === "pro" || m.plan === "free"
-            ? {accountId:id,plan:m.plan,hasExtraCredits:m.hasExtraCredits===true} : null);
-        }
-        setModels(Array.isArray(m.models) ? m.models : []);
-        setModelsError(m.note || "");
+        const catalog=normalizeAccountModels(m,id);
+        if(catalog.matches||catalog.foreign)setPlanStatus(catalog.plan);
+        setModels(catalog.models);
+        setModelsError(catalog.note);
       } else if (modelResponse) {
         const m = await modelResponse.json().catch(() => ({}));
         if (signal.aborted) return;
@@ -368,7 +353,7 @@ export default function Home() {
   useEffect(() => {
     if (!userId || loading || !prefsLoaded) return;
     try {
-      localStorage.setItem(`${PREF_KEY}_${userId}`, JSON.stringify(prefs));
+      localStorage.setItem(preferenceStorageKey(userId), JSON.stringify(prefs));
     } catch {
       /* ignore */
     }
@@ -1045,11 +1030,11 @@ export default function Home() {
                 const response = await fetch("/api/models", {cache: "no-store"});
                 const data = await response.json();
                 if (!response.ok) throw new Error(data.error || "Model listesi alınamadı.");
-                if (data.accountId !== userId) throw new Error("Hesap durumu doğrulanamadı. Sayfayı yenile.");
-                setPlanStatus(data.plan === "pro" || data.plan === "free"
-                  ? {accountId:userId,plan:data.plan,hasExtraCredits:data.hasExtraCredits===true} : null);
-                setModels(Array.isArray(data.models) ? data.models : []);
-                setModelsError(data.note || "");
+                const catalog=normalizeAccountModels(data,userId);
+                if(!catalog.matches)throw new Error("Hesap durumu doğrulanamadı. Sayfayı yenile.");
+                setPlanStatus(catalog.plan);
+                setModels(catalog.models);
+                setModelsError(catalog.note);
               } catch (error) {
                 setModelsError(error instanceof Error ? error.message : "Model listesi alınamadı.");
               }
