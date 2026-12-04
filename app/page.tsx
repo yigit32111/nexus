@@ -11,7 +11,8 @@ import {canContinue,CONTINUATION_PROMPT} from "../lib/chat/completion-state";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
-import { Sparkles, Upload } from "lucide-react";
+import { Sparkles } from "lucide-react";
+import {ChatProjectTools,ChatFileDropOverlay} from "../components/ChatWorkspaceTools";
 import { createClient } from "../utils/supabase/client";
 import {
   BUILTIN_GEMS,
@@ -40,7 +41,7 @@ import {
 } from "../lib/nexus-utils";
 import { speechError, speechText, type VoiceLanguage } from "../lib/core/speech";
 import {withoutInlineWebCitations} from "../lib/core/inline-web-citations";
-import {sanitizeWebSources} from "../lib/core/web-source";
+import {serializeChatMarkdown,serializeAccountBackup,downloadChatFile} from "../lib/chat/chat-export";
 import { Sidebar } from "../components/Sidebar";
 import { TopBar } from "../components/TopBar";
 import { MessageList } from "../components/MessageList";
@@ -889,15 +890,7 @@ export default function Home() {
         void handleFiles(e.dataTransfer.files);
       }}
     >
-      {isDragging && (
-        <div className="drag-overlay">
-          <div className="drag-overlay-card">
-            <Upload size={28} />
-            <b>Dosyaları buraya bırak</b>
-            <span>PDF, TXT, PNG, JPG veya WEBP ekleyebilirsin</span>
-          </div>
-        </div>
-      )}
+      <ChatFileDropOverlay visible={isDragging}/>
 
       <Sidebar
         mobileMenu={mobileMenu}
@@ -1028,29 +1021,16 @@ export default function Home() {
                         "export default function App() {\n  const [count, setCount] = useState(0);\n  return (\n    <div className=\"p-8 text-center\">\n      <h1 className=\"text-2xl font-bold mb-4\">NEXUS Canvas 2.0</h1>\n      <button onClick={() => setCount(c => c + 1)} className=\"px-4 py-2 bg-blue-600 text-white rounded-lg\">\n        Tıklandı: {count}\n      </button>\n    </div>\n  );\n}",
                     },uid()));
             }}
-            onExportChat={() => {
-              if (!activeChat) return;
-              const md = activeChat.messages
-                .map((m) => `## ${m.role === "user" ? "Sen" : "NEXUS"}\n\n${m.role==="assistant"?withoutInlineWebCitations(m.content,sanitizeWebSources(m.webSources).length):m.content}${m.webSources?.length?"\n\n### Web kaynakları\n"+sanitizeWebSources(m.webSources).map((s,i)=>`[${i+1}] ${s.title} — ${s.url}`).join("\n"):""}`)
-                .join("\n\n---\n\n");
-              const blob = new Blob([md], { type: "text/plain;charset=utf-8" });
-              const url = URL.createObjectURL(blob);
-              const a = document.createElement("a");
-              a.href = url;
-              a.download = "nexus-sohbet.md";
-              a.click();
-              URL.revokeObjectURL(url);
-            }}
+            onExportChat={()=>{if(activeChat)downloadChatFile(serializeChatMarkdown(activeChat.messages),"text/plain;charset=utf-8","nexus-sohbet.md");}}
             onMenuToggle={() => {
               if (window.innerWidth <= 820) setMobileMenu((v) => !v);
               else setSidebarOpen((v) => !v);
             }}
           />
 
-          {projects.length > 0 && <div className="project-tools">
-            {projects.length > 0 && <select aria-label="Sohbet proje filtresi" value={projectFilter} onChange={e=>setProjectFilter(e.target.value)}><option value="">Tüm sohbetler</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>}
-            {projects.length > 0 && activeChat&&<select aria-label="Aktif sohbetin projesi" disabled={busy} value={activeChat.projectId||""} onChange={e=>{const projectId=e.target.value;updateChat(activeChat.id,c=>({...c,projectId:projectId||undefined,updatedAt:Date.now()}))}}><option value="">Projeye bağla</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>}
-          </div>}
+          <ChatProjectTools projects={projects} filter={projectFilter} activeProjectId={activeChat?.projectId}
+            hasActiveChat={Boolean(activeChat)} busy={busy} onFilter={setProjectFilter}
+            onAssign={projectId=>{if(activeChat)updateChat(activeChat.id,c=>({...c,projectId:projectId||undefined,updatedAt:Date.now()}));}}/>
           <MessageList
             activeChat={activeChat?{...activeChat,messages:activeChat.messages.map(m=>{
               const preview=imagePreviews.find(p=>p.accountId===userId&&p.chatId===activeChat.id&&p.messageId===m.id);
@@ -1217,16 +1197,7 @@ export default function Home() {
           chatsCount={chats.length}
           email={email}
           importRef={importRef}
-          onExportAll={() => {
-            const backup = { app: "NEXUS AI", version: "6.5.0", accountId: userId, chats, prefs };
-            const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement("a");
-            a.href = url;
-            a.download = "nexus-6.1-yedek.json";
-            a.click();
-            URL.revokeObjectURL(url);
-          }}
+          onExportAll={()=>downloadChatFile(serializeAccountBackup(userId,chats,prefs),"application/json","nexus-6.1-yedek.json")}
           onImportBackup={async (file) => {
             if (!file) return;
             try {
