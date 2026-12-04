@@ -137,7 +137,14 @@ try {
     const request = route.request();
     if (request.method() === "GET") {
       await chatReadGate;
-      return route.fulfill({ json: chats });
+      const query = new URL(request.url()).searchParams;
+      assert.equal(query.get("user_id"),"eq."+user.id);
+      // The real paginated PostgREST query filters the account and orders by ID.
+      // Keep the foreign fixture for the separate incremental refresh defense.
+      const rows = query.get("order") === "id.asc"
+        ? chats.filter(chat=>chat.user_id===user.id).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0)
+        : chats;
+      return route.fulfill({ json: rows });
     }
     if (["POST","PATCH"].includes(request.method())) {
       const {id,updated_at}=request.postDataJSON();
