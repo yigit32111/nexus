@@ -81,3 +81,31 @@ test("fast shortcut does not override deep thinking, explicit research or contex
   assert.equal(plan(q).plannerAllowed,true,q);
  }
 });
+
+test("ordinary conversational replies use the fast plan even with current-chat history",()=>{
+ for(const q of ["İyiyim","İyiyim spordan geldim PC açtım","iyiyim spordan gedlim pc açtım","Antrenmandan geldim","I'm good"]){
+  const p=plan(q,{}, {contextual:true});
+  assert.equal(p.plannerAllowed,false,q);assert.equal(p.thinking,"fast",q);assert.equal(p.avoidAutomaticWeb,true,q);assert.equal(p.exactCache,false,q);
+ }
+});
+test("small-talk shortcut cannot swallow an actual task or override an explicit scope",()=>{
+ for(const q of ["İyiyim spordan geldim, nabzım çok yüksek","İyiyim ama önceki kodu düzelt","Spordan geldim, bugün haberler neler?","İyiyim spordan geldim pc açtım, sonra ne yapmalıyım?","İyiyim, şifremi değiştir"]){
+  const p=plan(q);
+  assert.notEqual(p.thinking,"fast",q);
+ }
+ for(const prefs of [{webSearch:true},{thinkingMode:"deep"}])assert.equal(plan("İyiyim",prefs).plannerAllowed,true);
+ for(const extra of [{attachments:true},{specialContext:true}])assert.equal(plan("İyiyim",{},extra).plannerAllowed,true);
+});
+
+test("explicit short public web lookup skips planner without disabling research",()=>{
+ const p=plan("Bana webde Fenerbahçe Liverpool maçının sonucunu bul");
+ assert.equal(p.plannerAllowed,false);assert.equal(p.expandResearch,true);assert.equal(p.avoidAutomaticWeb,false);assert.equal(p.thinking,"fast");
+ assert.equal(plan("Webde Fenerbahçe Liverpool maçının sonucunu bul").plannerAllowed,false);
+});
+test("direct lookup shortcut preserves complex, contextual and privacy gates",()=>{
+ const q="Bana webde Fenerbahçe Liverpool maçının sonucunu bul";
+ for(const prefs of [{thinkingMode:"deep"},{webAccess:false}])assert.equal(plan(q,prefs).plannerAllowed,true);
+ for(const extra of [{contextual:true},{specialContext:true},{attachments:true}])assert.equal(plan(q,{},extra).plannerAllowed,true);
+ assert.equal(plan("Webde iki modelin performansını detaylı karşılaştır ve kaynak bul").plannerAllowed,true);
+ assert.equal(plan("Webde benim hesabım hakkında bilgi bul").expandResearch,false);
+});
