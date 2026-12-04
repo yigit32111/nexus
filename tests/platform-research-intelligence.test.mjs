@@ -59,3 +59,35 @@ test("knowledge ranker prefers related documents, deduplicates and bounds eviden
  assert.ok(out[0].content.length<=1500);
  assert.deepEqual(rankKnowledge("unmatched", [related]),[]);
 });
+
+
+test("research cache keeps recently used entries without extending TTL",()=>{
+ const c=new SearchEvidenceCache(100,2);
+ c.put("alice","a",[row],0);c.put("alice","b",[row],1);
+ assert.ok(c.get("alice","a",2));
+ c.put("alice","c",[row],3);
+ assert.equal(c.get("alice","b",4),undefined);
+ assert.ok(c.get("alice","a",4));
+ assert.equal(c.get("alice","a",100),undefined);
+});
+test("research cache does not store empty sanitized results or replace valid sources",()=>{
+ const c=new SearchEvidenceCache();
+ c.put("alice","a",[row],0);
+ c.put("alice","a",[{...row,url:"http://127.0.0.1/"}],1);
+ assert.equal(c.get("alice","a",2)[0].url,row.url);
+ c.put("alice","b",[{...row,url:"http://127.0.0.1/"}],2);
+ assert.equal(c.get("alice","b",3),undefined);
+ c.put("alice","x".repeat(4097),[row],3);
+ assert.equal(c.get("alice","x".repeat(4097),4),undefined);
+});
+test("research cache enforces aggregate serialized UTF-8 payload budget",()=>{
+ const source={title:"Belge",url:"https://example.com/doc",excerpt:"ş".repeat(300)};
+ const c=new SearchEvidenceCache(100,10,1000);
+ c.put("alice","a",[source],0);
+ c.put("alice","b",[source],1);
+ assert.equal(c.get("alice","a",2),undefined);
+ assert.equal(c.get("alice","b",2)[0].excerpt,source.excerpt);
+ c.put("alice","b",[{...source,excerpt:"ş".repeat(1000)}],3);
+ assert.equal(c.get("alice","b",4)[0].excerpt,source.excerpt);
+ assert.equal(c.get("bob","b",4),undefined);
+});
