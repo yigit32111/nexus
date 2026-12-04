@@ -74,6 +74,29 @@ if(new URL(base).hostname!=="nexus-ifn5.onrender.com"){
  console.log("OK developer access disabled without OAuth and owner session");
 }
 
+
+ // Alpha 4 routes must fail closed without a verified account, irrespective of rollout state.
+ // Only synthetic identifiers and no credentials are sent; no user record or provider call is expected.
+ const alpha4Headers={"Content-Type":"application/json",Origin:new URL(base).origin};
+ const fixtureId="00000000-0000-4000-8000-000000000001";
+ const alpha4Checks=[
+  {path:"/api/memory",method:"GET",allowed:{401:"unauthorized",503:"disabled"},headers:{"X-Nexus-Memory-Account":fixtureId}},
+  {path:"/api/memory",method:"POST",allowed:{401:"unauthorized",503:"disabled"},headers:{"X-Nexus-Memory-Account":fixtureId},body:{revision:0,records:[]}},
+  {path:"/api/gems/index",method:"POST",allowed:{401:"unauthorized",403:"invalid_origin",503:"disabled"},headers:{"X-Nexus-Knowledge-Account":fixtureId},body:{gemId:"synthetic-smoke"}},
+  {path:"/api/image/assets/"+fixtureId,method:"GET",allowed:{404:null},headers:{}}
+ ];
+ for(const check of alpha4Checks){
+  const response=await fetch(base+check.path,{method:check.method,headers:{...alpha4Headers,...check.headers},body:check.body===undefined?undefined:JSON.stringify(check.body),redirect:"manual",signal:AbortSignal.timeout(10000)});
+  assert.ok(Object.hasOwn(check.allowed,response.status),check.method+" "+check.path+" returned "+response.status);
+  assert.match(response.headers.get("cache-control")??"",/\bno-store\b/i,check.path);
+  assert.equal(response.headers.get("x-content-type-options"),"nosniff",check.path);
+  assert.equal(response.headers.get("cross-origin-resource-policy"),"same-origin",check.path);
+  const expected=check.allowed[response.status];
+  if(expected===null)assert.equal((await response.arrayBuffer()).byteLength,0,check.path);
+  else assert.deepEqual(await response.json(),{error:expected},check.path);
+  console.log("OK Alpha 4 anonymous denial",check.method,check.path,response.status);
+ }
+
 // Candidate native icons must resolve anonymously, never redirect to sign-in.
 if(!live){
  for(const [path,size] of [["/nexus-app-192-v2.png",192],["/nexus-app-512-v2.png",512],["/nexus-apple-180-v2.png",180]]){
