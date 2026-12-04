@@ -1,3 +1,5 @@
+import {isSimpleSmallTalk} from "./automatic-intelligence.ts";
+import {standaloneGreeting} from "./greeting-context.ts";
 import {referenceData,referenceInstruction} from "./untrusted-reference.ts";
 import {speechLanguage,VOICE_LANGUAGES} from "./speech.ts";
 export function resolveChatPreferences(preferences:{style?:unknown;tone?:unknown;liveVoice?:unknown;voiceLanguage?:unknown;systemPrompt?:unknown;gemInstruction?:unknown}){
@@ -42,4 +44,26 @@ export function buildChatSystem(args:ReturnType<typeof resolveChatPreferences>&{
 
 
  return system;
+}
+
+type CasualTurn={role:string;content:unknown};
+type CasualScope={greeting:boolean;blocked:boolean;messages:readonly CasualTurn[]};
+/** Only use the short prompt for a bounded, ordinary exchange.
+ * Never discard turns or strip reference/context instructions from substantive requests.
+ */
+export function compactCasualPromptAllowed(args:Parameters<typeof buildChatSystem>[0],scope:CasualScope){
+ if(scope.blocked||args.isLiveVoice||args.hasImages||args.systemPrompt||args.gemInstruction||
+    args.projectContext||args.recalledHistory||args.oldHistory||args.memory||args.ragContext)return false;
+ const turns=scope.messages;
+ if(!turns.length||turns.length>8||turns.at(-1)?.role!=="user")return false;
+ if(scope.greeting)return turns.length===1&&typeof turns[0].content==="string"&&standaloneGreeting(turns[0].content);
+ const latest=turns.at(-1)?.content;
+ if(typeof latest!=="string"||!isSimpleSmallTalk(latest))return false;
+ return turns.every(t=>typeof t.content==="string"&&(t.role==="assistant"?t.content.length<=400:
+  t.role==="user"&&(standaloneGreeting(t.content)||isSimpleSmallTalk(t.content))));
+}
+export function buildCompactCasualSystem(args:Pick<ReturnType<typeof resolveChatPreferences>,"style"|"tone">){
+ return ["Sen NEXUS 6.5 adlı yapay zekâ asistanısın. Kullanıcının dilinde doğal, kısa ve saygılı yanıt ver.",args.style,args.tone,
+ "Bilgi uydurma; belirsizliği belirt. Gerçekleşmemiş arama, dosya, görsel üretimi, kod çalıştırma veya harici işlem iddia etme. Güvenli, uygun yanıt ver; kişisel bilgileri tahmin etme.",
+ referenceInstruction].join("\n");
 }
