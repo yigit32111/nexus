@@ -165,6 +165,7 @@ export function Composer({
               onSubmit();
             }
           }}
+          aria-label={imageMode?"Görsel açıklaması":"NEXUS mesaj alanı"}
           placeholder={imageMode?"Oluşturmak istediğin görseli anlat…":"NEXUS'a sor (görsel yapıştırabilir veya dosya sürükleyebilirsin)"}
           rows={1}
           disabled={busy}
