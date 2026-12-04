@@ -49,3 +49,35 @@ test("Brave optional integration uses fixed provider endpoint and strict filteri
  assert.deepEqual(await integratedSearch({query:"example@example.com",topic:"general",fresh:true},new AbortController().signal,fetcher,"test-key"),[]);
  assert.equal(calls.length,count);
 });
+
+
+test("reported publisher cannot spoof the trusted origin of a direct link",()=>{
+ const rows=prepareWebSources([
+  {title:"Reported NASA",url:"https://example.com/news",publisherHost:"www.nasa.gov"},
+  {title:"Actual NASA",url:"https://www.nasa.gov/news"}
+ ],true);
+ assert.equal(rows[0].title,"Actual NASA");
+ assert.equal(rows[1].publisherHost,"example.com");
+ assert.equal(sanitizeWebSources([{title:"x",url:"https://example.com/",publisherHost:"www.nasa.gov"}])[0].publisherHost,"example.com");
+});
+test("source diversity limits normalize www and ignore invented direct publisher labels",()=>{
+ const rows=prepareWebSources([
+  {title:"One",url:"https://example.com/1",publisherHost:"first.org"},
+  {title:"Two",url:"https://www.example.com/2",publisherHost:"second.org"},
+  {title:"Three",url:"https://example.com/3",publisherHost:"third.org"},
+  {title:"Four",url:"https://example.org/4"}
+ ],false);
+ assert.equal(rows.length,3);
+ assert.equal(rows.filter(r=>r.publisherHost.replace(/^www\./,"")==="example.com").length,2);
+});
+test("Google news aggregator retains only syntactically valid publisher labels without trust bonus",()=>{
+ const input=[
+  {title:"Aggregator",url:"https://news.google.com/rss/articles/ABC123",publisherHost:"www.nasa.gov"},
+  {title:"Actual NASA",url:"https://www.nasa.gov/news"}
+ ];
+ const rows=prepareWebSources(input,false);
+ assert.equal(rows[0].title,"Actual NASA");
+ assert.equal(rows[1].publisherHost,"www.nasa.gov");
+ assert.equal(sanitizeWebSources([{...input[0],publisherHost:"evil.invalid"}])[0].publisherHost,"news.google.com");
+ assert.equal(sanitizeWebSources([{...input[0],publisherHost:"www.nasa.gov/path"}])[0].publisherHost,"news.google.com");
+});
