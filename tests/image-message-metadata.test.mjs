@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {imageAssetId,imageAssetUrl} from "../lib/providers/image-assets.ts";
+import {normalizeAccountStatus} from "../lib/core/account-bootstrap.ts";
 const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
 test("persisted image metadata accepts opaque UUIDs, not external URLs",()=>{
  const id="00000000-0000-4000-8000-000000000001";
@@ -17,7 +18,9 @@ test("chat stores asset identifier separately from transient object URL",()=>{
  assert.match(page,/imageAssetId:assetId/);
  assert.match(page,/imageHistoryAccountId===userId&&m.role==="assistant"\?imageAssetUrl\(m.imageAssetId\)/);
  assert.match(page,/return preview\?\{...m,imageUrl:preview.url\}/);
- assert.match(page,/s.imageHistoryEnabled===true&&s.accountId===id\?id:""/);
+ assert.match(page,/setImageHistoryAccountId\(status.imageHistoryAccountId\)/);
+ assert.equal(normalizeAccountStatus({accountId:"owner",imageHistoryEnabled:true},"owner").imageHistoryAccountId,"owner");
+ assert.equal(normalizeAccountStatus({accountId:"other",imageHistoryEnabled:true},"owner").imageHistoryAccountId,"");
  assert.match(page,/setImageHistoryAccountId\(""\)/);
  const renderer=read("components/MessageList.tsx");
  assert.match(renderer,/onError=\{\(\)=>setFailed\(true\)\}/);
