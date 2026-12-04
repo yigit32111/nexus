@@ -11,7 +11,6 @@ test("distributed cache permits only isolated public textbook definitions",()=>{
   assert.equal(distributedDefinitionAllowed(q,[{role:"assistant",content:"earlier"},...turns]),false);
  }
  for(const q of ["Selam","Benim hesabım nedir?","GPT modeli nedir?","Atom nedir? Webde araştır","Önceki yanıt nedir?","Atom nedir?\n"]){
-  if(q.endsWith("\n"))continue;
   assert.equal(distributedDefinitionAllowed(q,[{role:"user",content:q}]),false,q);
  }
 });
