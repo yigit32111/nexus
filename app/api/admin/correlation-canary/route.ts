@@ -13,7 +13,7 @@ export async function POST(req:Request){
  const user=await getCoreAdmin().catch(()=>null);
  if(!user||user.is_anonymous===true||!isCoreOwnerId(user.id))return reply({error:"unauthorized"},401);
  if(process.env.NEXUS_PROVIDER_GENERATION_OWNER_CANARY_ENABLED!=="true")return reply({error:"disabled"},503);
- if(!validSpecialOrigin(req,process.env))return reply({error:"invalid_origin"},403);
+ if(!validSpecialOrigin(req,{NEXT_PUBLIC_APP_URL:process.env.NEXT_PUBLIC_APP_URL,RENDER_EXTERNAL_URL:process.env.RENDER_EXTERNAL_URL}))return reply({error:"invalid_origin"},403);
  if(req.body!==null||new URL(req.url).search||req.signal.aborted)return reply({error:"invalid_request"},400);
  if(!gate.allow(user.id))return reply({error:"rate_limited"},429);
  const key=process.env.OPENROUTER_API_KEY||process.env.AI_API_KEY;
