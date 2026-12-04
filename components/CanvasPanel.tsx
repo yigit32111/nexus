@@ -227,7 +227,7 @@ export function CanvasPanel({
       </header>
 
       {cloudAccountId&&<CanvasCloudControls key={cloudAccountId} accountId={cloudAccountId} doc={doc} onLoad={onChange} onNotify={onNotify}/>}
-      {/* Version switcher bar */
+      {/* Version switcher bar */}
       {versions.length > 1 && (
         <div className="canvas-version-bar">
           <span>Sürümler:</span>
