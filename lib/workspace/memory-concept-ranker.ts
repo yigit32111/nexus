@@ -29,17 +29,26 @@ const concepts=new Map<string,string>(aliases.flatMap(group=>group.map(w=>[w,gro
 const sports=new Set(["taekwondo","football","tennis","basketball","swimming"]);
 const stop=new Set(["bir","icin","olan","ile","bunu","bana","cok","daha","simdi","what","the","and","for","this","that","you","nasil","kac","nedir","benim","hangi","yapiyorum","yapiyordum","ederim","musun","misin","hakkimda","biliyor","hatirliyor","hatirla","biliyorsun","seviyorum","severim","sevdigim","seviyor","about","know","how","old"]);
 export function rankCloudMemory(records:readonly MemoryItem[],query:string,maxBytes=2200):string{
- const q=words(query).filter(w=>!stop.has(w));
+ let q=words(query).filter(w=>!stop.has(w));
  if(/\bhow old am i\b/i.test(query))q.push("age");
  const overview=/^(beni hatirliyor musun|benim hakkimda ne biliyorsun|hakkimda ne biliyorsun|what do you know about me)[?.!\s]*$/u.test(normalize(query.trim()));
+ // Specific concepts take precedence over their broad category in the same query.
+ const specificSports=new Set(q.map(w=>concepts.get(w)).filter((c):c is string=>Boolean(c&&sports.has(c))));
+ if(specificSports.size)q=q.filter(w=>concepts.get(w)!=="sport");
+ // Multiple aliases of the same concept should not inflate the score.
+ const termGroups=new Map<string,string[]>();
+ for(const term of q){const key=concepts.get(term)??term;const group=termGroups.get(key)??[];group.push(term);termGroups.set(key,group);}
  if(!q.length&&!overview)return "";
  const ranked=records.slice(0,100).filter(r=>r.approved).map((r,i)=>{
   const tokens=words(r.text),meanings=new Set(tokens.map(w=>concepts.get(w)).filter(Boolean));
   if([...meanings].some(c=>c&&sports.has(c)))meanings.add("sport");
+  // A record explicitly about a different sport cannot match just generic surrounding words.
+  const recordSports=[...meanings].filter((c):c is string=>Boolean(c&&sports.has(c)));
+  if(specificSports.size&&recordSports.length&&!recordSports.some(c=>specificSports.has(c)))return {r,score:0,i};
   let score=0;
-  for(const term of q){
-   if(tokens.includes(term))score+=4;
-   else if(concepts.has(term)&&meanings.has(concepts.get(term)))score+=3;
+  for(const [concept,terms] of termGroups){
+   if(terms.some(term=>tokens.includes(term)))score+=4;
+   else if(meanings.has(concept))score+=3;
   }
   if(overview&&(["Profil","Tercih","Hedef","Proje"].includes(r.category)||["name","age","sport","student","project","goal","preference"].some(c=>meanings.has(c))))score+=4;
   return {r,score,i};

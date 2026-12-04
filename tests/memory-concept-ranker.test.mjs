@@ -37,3 +37,27 @@ test("UTF-8 memory context is bounded for every thinking mode and never clips a 
  }
  assert.equal(rankCloudMemory(rows,"proje",0),"");
 });
+
+
+test("specific sport remains selective even with broad category words",()=>{
+ for(const q of ["Tenis sporu", "Hangi tenis sporunu yapıyorum?", "Tennis sport"]){
+  const result=rankCloudMemory(records,q);
+  assert.match(result,/Tenis/);
+  assert.doesNotMatch(result,/Tekvando/);
+ }
+ assert.equal(rankCloudMemory(records,"Basketbol sporu"),"");
+ const both=rankCloudMemory(records,"Tenis ve tekvando sporları");
+ assert.match(both,/Tenis/);assert.match(both,/Tekvando/);
+});
+test("aliases do not outweigh an additional independently matching concept",()=>{
+ const rows=[row("1","Tekvando taekwondo antrenmanı."),row("2","Tekvando proje planı.","Proje")];
+ const result=rankCloudMemory(rows,"Tekvando taekwondo proje");
+ assert.equal(result.split("\n")[0],"• [Proje] Tekvando proje planı.");
+});
+test("generic sport recall and approval boundaries remain intact",()=>{
+ const rows=[...records,row("g","Basketbol sporu oynuyorum.","Profil",false)];
+ const generic=rankCloudMemory(rows,"Hangi sporu yapıyorum?");
+ assert.match(generic,/Tekvando/);assert.match(generic,/Tenis/);
+ assert.doesNotMatch(generic,/Basketbol/);
+ assert.equal(rankCloudMemory(rows,"Basketbol sport"),"");
+});
