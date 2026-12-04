@@ -280,11 +280,14 @@ export async function POST(req: NextRequest) {
     if (paidChoice) {
       if (!adminPro && !giftChoice && !wallet) return fail("Üyelik şu anda doğrulanamıyor. Auto ile devam edebilirsin.", 503);
       if (!adminPro && !giftChoice && !wallet?.pro) return fail("Bu model için etkin Pro üyeliği gerekir.", 403);
-      const {premiumModels, budget} = giftChoice && giftBilling ? giftBilling : await billingAvailability(adminPro ? user.id : undefined);
+      // Both are read-only, after membership validation. Actual reservation remains atomic.
+      const [{premiumModels,budget},{data:remaining,error:remainingError}]=await Promise.all([
+        giftChoice && giftBilling ? giftBilling : billingAvailability(adminPro ? user.id : undefined),
+        Promise.resolve().then(()=>createAdminClient().rpc(ownerChat?"nexus_core_owner_chat_remaining":"nexus_core_chat_remaining",{p_user:user.id})).catch(()=>({data:null,error:true})),
+      ]);
       if (!budget || !premiumModels.some(candidate => candidate.id === model)) {
         return fail("Bu ücretli model şu anda kullanılamıyor. Auto ile devam edebilirsin.", 503);
       }
-      const {data:remaining,error:remainingError} = await createAdminClient().rpc(ownerChat?"nexus_core_owner_chat_remaining":"nexus_core_chat_remaining",{p_user:user.id});
       if (remainingError || remaining == null || !Number.isSafeInteger(Number(remaining))) {
         return fail("Günlük bütçe doğrulanamıyor. Lütfen tekrar dene.",503);
       }
