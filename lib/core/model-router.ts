@@ -1,5 +1,6 @@
 import "server-only";
 import {modelHealth} from "./model-health";
+import {readCatalogResponse} from "./catalog-response";
 import {combinedHealthPenalty} from "./health-weight";
 import {refreshPersistentHealth,persistentHealthScore} from "./persistent-model-health";
 export {modelHealth} from "./model-health";
@@ -33,8 +34,7 @@ export async function getFreeCatalog(base:string,key:string){
  if(!catalog||catalog.expires<Date.now()){
   if(!loading)loading=(async()=>{
    const r=await fetch(OPENROUTER_BASE+"/models",{headers:{Authorization:`Bearer ${key}`},cache:"no-store",redirect:"error",signal:AbortSignal.timeout(12000)});
-   if(!r.ok)throw new Error("CORE_CATALOG");
-   const payload=await r.json();
+   const payload=await readCatalogResponse(r);
    const allow=process.env.NEXUS_PRO_MODELS?.split(",").map(s=>s.trim()).filter(Boolean);
    const free=parseFreeCatalog(payload,Date.now(),true).sort(newest).slice(0,100);
    const paid=Array.from(new Map(premiumCatalog(payload.data,allow?.length ? allow : undefined,true).map(m=>[m.id,m])).values()).sort((a,b)=>Number(featured.has(b.id))-Number(featured.has(a.id))||newest(a,b)).slice(0,100);
