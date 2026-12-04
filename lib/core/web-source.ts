@@ -15,6 +15,6 @@ export function sanitizeWebSources(value:unknown):WebSource[]{
   if(!url||seen.has(url)||typeof row?.title!=="string"||!row.title.trim())return [];
   seen.add(url);
   const clipped=(v:unknown,n:number)=>typeof v==="string"?v.slice(0,n):undefined;
-  return [{title:row.title.slice(0,180),url,excerpt:clipped(row.excerpt,1000),publisherHost:clipped(row.publisherHost,120),publishedAt:clipped(row.publishedAt,32),coverage:clipped(row.coverage,100)}];
+  return [{title:row.title.slice(0,180),url,excerpt:clipped(row.excerpt,1000),publisherHost:new URL(url).hostname,publishedAt:clipped(row.publishedAt,32),coverage:clipped(row.coverage,100)}];
  });
 }
