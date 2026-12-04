@@ -37,9 +37,12 @@ export function assessEvidence(query:string,rows:readonly SearchResult[]){
   return !terms.length||terms.some(t=>text.includes(t));
  });
  const hosts=new Set(usable.map(s=>{try{return new URL(s.url).hostname.replace(/^www\./,"")}catch{return ""}}).filter(Boolean));
+ // Identical excerpts copied across URLs are not three independent pieces of evidence.
+ // This is a bounded exact-content heuristic, not a claim or publisher verification.
+ const distinctExcerpts=new Set(usable.map(s=>normalize(s.excerpt??"").replace(/[^\p{L}\p{N}]+/gu," ").trim()).filter(Boolean));
  const corpus=normalize(usable.map(s=>s.title+" "+s.excerpt).join(" "));
  const missing=terms.filter(t=>!corpus.includes(t));
- return {usable:usable.length,distinctHosts:hosts.size,missing,adequate:usable.length>=3&&hosts.size>=2&&(terms.length===0||missing.length<=Math.floor(terms.length/3))};
+ return {usable:usable.length,distinctHosts:hosts.size,distinctExcerpts:distinctExcerpts.size,missing,adequate:distinctExcerpts.size>=3&&hosts.size>=2&&(terms.length===0||missing.length<=Math.floor(terms.length/3))};
 }
 export function followupQuery(query:string,rows:readonly SearchResult[]):string|null{
  const quality=assessEvidence(query,rows);
