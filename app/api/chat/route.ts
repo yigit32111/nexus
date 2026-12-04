@@ -581,10 +581,13 @@ export async function POST(req: NextRequest) {
     const choice = payload?.choices?.[0];
     const reply = typeof choice?.message?.content==="string"?choice.message.content.trim():"";
     const outcome=classifyChatCompletion({finishReason:choice?.finish_reason,providerError:Boolean(payload?.error),streamed:false,requestAborted:req.signal.aborted,costAnomaly,reportedCost:reportedCost(payload?.usage),reply,expectedModel:first.model.id,actualModel:effectiveModel});
-    if(outcome.recordHealth)await timed("healthWrite",()=>observeModelHealth(effectiveModel,outcome.healthy,Date.now()-attemptStarted));
+    const observedLatency=Date.now()-attemptStarted;
+    // Financial settlement above stays serial and must finish first.
+    // Independent, bounded telemetry writes can overlap without changing the ledger.
     if(outcome.cacheable&&responseCacheKey)privateResponseCache.put(responseCacheKey,reply);
-    const usageLogStarted=Date.now();
-    await writeUsageLog({
+    await Promise.all([
+      outcome.recordHealth?timed("healthWrite",()=>observeModelHealth(effectiveModel,outcome.healthy,observedLatency)):Promise.resolve(),
+      timed("usageLog",()=>writeUsageLog({
       id:requestId,
       user_id: user.id,
       model: effectiveModel,
@@ -594,8 +597,8 @@ export async function POST(req: NextRequest) {
       completion_tokens: Number.isSafeInteger(payload?.usage?.completion_tokens) && payload.usage.completion_tokens >= 0 ? payload.usage.completion_tokens : estimateTokens(reply),
       cost_microusd:reportedCost(payload?.usage),
       ...generationLogFields(payload?.id,process.env.NEXUS_PROVIDER_GENERATION_LOG_ENABLED==="true"),
-    });
-    addStage("usageLog",Date.now()-usageLogStarted);
+      })),
+    ]);
     return NextResponse.json({
       reply,
       completionStatus:outcome.status,
