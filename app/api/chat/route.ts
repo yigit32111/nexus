@@ -1,4 +1,4 @@
-import {generationLogFields} from "../../../lib/chat/provider-generation-id";
+import {generationLogFields,generationLoggingAllowed} from "../../../lib/chat/provider-generation-id";
 import {reserveCompletion} from "../../../lib/chat/reservation-policy";
 import {requestProviderCompletion} from "../../../lib/chat/provider-request";
 import {providerRejection} from "../../../lib/chat/provider-rejection";
@@ -573,7 +573,7 @@ export async function POST(req: NextRequest) {
               prompt_tokens: Number.isSafeInteger(providerUsage?.prompt_tokens)&&providerUsage.prompt_tokens>=0?providerUsage.prompt_tokens:promptTokensEst,
               completion_tokens: Number.isSafeInteger(providerUsage?.completion_tokens)&&providerUsage.completion_tokens>=0?providerUsage.completion_tokens:completionTokensEst,
               cost_microusd:reportedCost(providerUsage),
-              ...generationLogFields(providerState.generation.id,process.env.NEXUS_PROVIDER_GENERATION_LOG_ENABLED==="true"),
+              ...generationLogFields(providerState.generation.id,generationLoggingAllowed(process.env,isCoreOwnerId(user.id),user.is_anonymous===true)),
             }); } catch {console.error("NEXUS STREAM USAGE LOG FAILED");}
             try { controller.close(); } catch { /* already closed */ }
           }
@@ -607,7 +607,7 @@ export async function POST(req: NextRequest) {
       prompt_tokens: Number.isSafeInteger(payload?.usage?.prompt_tokens) && payload.usage.prompt_tokens >= 0 ? payload.usage.prompt_tokens : promptTokensEst,
       completion_tokens: Number.isSafeInteger(payload?.usage?.completion_tokens) && payload.usage.completion_tokens >= 0 ? payload.usage.completion_tokens : estimateTokens(reply),
       cost_microusd:reportedCost(payload?.usage),
-      ...generationLogFields(payload?.id,process.env.NEXUS_PROVIDER_GENERATION_LOG_ENABLED==="true"),
+      ...generationLogFields(payload?.id,generationLoggingAllowed(process.env,isCoreOwnerId(user.id),user.is_anonymous===true)),
       })),
     ]);
     return NextResponse.json({
