@@ -7,6 +7,7 @@ export type ResearchTopic = "match" | "squad" | "transfer" | "news" | "general";
 const WEB_REFERENCE = /\b(?:internette(?:n)?|webde(?:n)?|google['’]?da|online)\b/u;
 const SEARCH_ACTION = /\b(?:ara|arastir|bul|dogrula|kontrol et|bilgi ver|ne oldu)\b/u;
 const MATCH_YEAR = /\b(?:19|20)\d{2}\b/u;
+const MATCH_YEARS = new RegExp(MATCH_YEAR.source, "gu");
 const MATCH_FOLLOW_UP = /^(?:19|20)\d{2}(?:\s*(?:['’]?(?:deki|daki)|yil(?:indaki|i|inda)|sezon(?:u|undaki|unda)|mac(?:i)?|\d{1,2}\s*[-–:]\s*\d{1,2}))*[?.!]?$/u;
 const SPORTS_MATCH = /\b(?:mac(?:i|in|inda|inin|lar|lari)?|karsilasma\w*|fikstur\w*|skor\w*|puan durumu|ilk 11|kac kac)\b/u;
 const SCORE_IN_TITLE = /(?<![\d.-])\d{1,2}\s*[-–]\s*\d{1,2}(?![\d.-])/u;
@@ -205,10 +206,21 @@ export function readLiverpoolArchive(html: string, query: string): SearchResult[
   return rankResearchResults(matches, query);
 }
 
+export function filterMatchSourcesByYear(results: readonly SearchResult[], query: string): readonly SearchResult[] {
+  const requestedYears = query.match(MATCH_YEARS);
+  if (!requestedYears) return results;
+  return results.filter(result => {
+    const evidence = `${result.title} ${result.excerpt ?? ""} ${result.publishedAt ?? ""}`;
+    const evidenceYears: readonly string[] = evidence.match(MATCH_YEARS) ?? [];
+    return requestedYears.some(year => evidenceYears.includes(year));
+  });
+}
+
 export function rankResearchResults(results: readonly SearchResult[], query: string, topic: ResearchTopic = "general", integrated=false): SearchResult[] {
   const tokens = [...new Set((integrated&&topic==="general"?generalSearchTerms(query):topicTerms(query)).map(normalize).filter(token =>
     /\p{L}/u.test(token) && !/^(?:kadro\w*|mac\w*|skor\w*|haber\w*|transfer\w*|futbolcu\w*|fikstur\w*)$/u.test(token)))];
-  const ranked = results.flatMap(result => {
+  const candidates = topic === "match" ? filterMatchSourcesByYear(results, query) : results;
+  const ranked = candidates.flatMap(result => {
     const url = normalizeUrl(result.url);
     if (!url) return [];
     const host = url.hostname === "news.google.com" && url.pathname.startsWith("/rss/articles/")

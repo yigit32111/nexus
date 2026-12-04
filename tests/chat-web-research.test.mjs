@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { chatResearchRequest, formatChatResearch, rankResearchResults, readLiverpoolArchive, searchChatWeb } from "../lib/core/chat-web-research.ts";
+import { integratedSearch } from "../lib/core/integrated-web-search.ts";
 
 const chatResearchQuery = (messages) => chatResearchRequest(messages)?.query ?? null;
 
@@ -79,6 +80,31 @@ test("official matches rank above reports and unverifiable or unrelated hosts ar
   ], "Fenerbahçe Liverpool");
   assert.deepEqual(results.map(row => new URL(row.url).hostname), ["www.uefa.com", "www.reuters.com"]);
   assert.match(formatChatResearch(results), /\[Fenerbahçe 3-2 Liverpool\]\(https:\/\/www\.uefa\.com\/match\)/);
+});
+
+test("a dated match search rejects a newer result and keeps a retrospective with the requested year", async () => {
+  const query = "Fenerbahçe Liverpool 2025";
+  const item = (id, title) => `<item><title>${title}</title>
+    <link>https://news.google.com/rss/articles/${id}</link>
+    <source url="https://www.tff.org">TFF</source><pubDate>Wed, 4 Nov 2026 19:10:25 GMT</pubDate></item>`;
+  const rows = await searchChatWeb(query, new AbortController().signal, async input => {
+    if (new URL(input).hostname !== "news.google.com") return new Response(null, { status: 503 });
+    return new Response(item("newer_match", "Fenerbahçe 3-2 Liverpool")
+      + item("retrospective", "Fenerbahçe Liverpool 2025 maçını hatırlamak"));
+  }, "match", true);
+  assert.deepEqual(rows.map(row => row.url), ["https://news.google.com/rss/articles/retrospective"]);
+});
+
+test("integrated match results apply the requested year to supplementary providers too", async () => {
+  const request = { topic: "match", query: "Fenerbahçe Liverpool 2025", manual: true, fresh: false };
+  const rows = await integratedSearch(request, new AbortController().signal, async input => {
+    if (new URL(input).hostname !== "api.search.brave.com") return new Response(null, { status: 503 });
+    return Response.json({ grounding: { generic: [
+      { title: "Fenerbahçe 3-2 Liverpool", url: "https://www.tff.org/newer", snippets: ["4 Kasım 2026 maç sonucu."] },
+      { title: "Fenerbahçe Liverpool", url: "https://www.tff.org/archive", snippets: ["Eylül 2025 maç arşivi."] },
+    ] } });
+  }, "fixture", "", false);
+  assert.deepEqual(rows.map(row => row.url), ["https://www.tff.org/archive"]);
 });
 
 test("unavailable search providers do not produce an invented answer", async () => {
