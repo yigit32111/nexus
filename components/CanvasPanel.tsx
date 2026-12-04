@@ -16,7 +16,7 @@ import { CanvasDoc } from "../types/nexus";
 import { uid } from "../lib/nexus-utils";
 import {CanvasCloudControls} from "./CanvasCloudControls";
 import {canvasHasUnsavedChanges,saveCanvasVersion,switchCanvasVersion} from "../lib/workspace/canvas-versions";
-import { buildStaticCanvasPreview, canvasPreviewKind } from "../lib/workspace/canvas-preview";
+import {buildStaticCanvasPreview,canvasPreviewKind,interactiveCanvasApproved,canvasShareUrl,MAX_STATIC_PREVIEW_CHARS,MAX_INTERACTIVE_PREVIEW_CHARS,type CanvasPreviewSource} from "../lib/workspace/canvas-preview";
 
 type CanvasPanelProps = {
   cloudAccountId?:string;
@@ -76,6 +76,9 @@ export function CanvasPanel({
   const previewKind = canvasPreviewKind(doc.language, doc.content);
 
   const [tab, setTab] = useState<"edit" | "preview">("edit");
+  const [approvedPreview,setApprovedPreview]=useState<CanvasPreviewSource|null>(null);
+  const previewTooLarge=doc.content.length>(previewKind==="react"?MAX_INTERACTIVE_PREVIEW_CHARS:MAX_STATIC_PREVIEW_CHARS);
+  const interactiveApproved=interactiveCanvasApproved(approvedPreview,doc);
   const [copied, setCopied] = useState(false);
   const [sharing, setSharing] = useState(false);
 
@@ -84,9 +87,9 @@ export function CanvasPanel({
     typeof doc.activeVersionIndex === "number" ? doc.activeVersionIndex : versions.length - 1;
 
   const sandboxHtml = useMemo(() => {
-    if (tab !== "preview" || !previewKind) return null;
-    return previewKind === "static" ? buildStaticCanvasPreview(doc.content) : buildReactPreview(doc.content);
-  }, [tab, previewKind, doc.content]);
+    if(tab!=="preview"||!previewKind||previewTooLarge)return null;
+    return previewKind==="static"?buildStaticCanvasPreview(doc.content):interactiveApproved?buildReactPreview(doc.content):null;
+  },[tab,previewKind,doc.content,previewTooLarge,interactiveApproved]);
 
   async function handleCopy() {
     try {
@@ -107,6 +110,7 @@ export function CanvasPanel({
 
   async function handleShare() {
     if (sharing) return;
+    if(doc.content.length>100000){onNotify("Paylaşım sınırı 100.000 karakter. İçeriğin tamamını korumak için dosyayı indir.");return;}
     if (!window.confirm("Canvas içeriği bağlantıyı bilen herkes tarafından görüntülenebilir. Herkese açık paylaşım oluşturulsun mu?")) return;
     setSharing(true);
     try {
@@ -122,12 +126,14 @@ export function CanvasPanel({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Paylaşım oluşturulamadı.");
-      onChange({ ...doc, shareId: data.shareId });
+      const url=canvasShareUrl(data,window.location.origin);
+      if(!url){onNotify("Paylaşım yanıtındaki bağlantı doğrulanamadı.");return;}
+      // Publishing a snapshot never overwrites current local edits.
       try {
-        await navigator.clipboard.writeText(data.url);
-        onNotify(`Herkese açık bağlantı kopyalandı: ${data.url}`);
+        await navigator.clipboard.writeText(url);
+        onNotify(`Herkese açık bağlantı kopyalandı: ${url}`);
       } catch {
-        onNotify(`Paylaşım oluşturuldu; bağlantı kopyalanamadı: ${data.url}`);
+        onNotify(`Paylaşım oluşturuldu; bağlantı kopyalanamadı: ${url}`);
       }
     } catch (err: any) {
       onNotify(err?.message || "Paylaşım linki oluşturulamadı.");
@@ -179,14 +185,16 @@ export function CanvasPanel({
               <button
                 type="button"
                 className={tab === "edit" ? "active" : ""}
-                onClick={() => setTab("edit")}
+                aria-pressed={tab==="edit"}
+                onClick={() => {setApprovedPreview(null);setTab("edit");}}
               >
                 Kod
               </button>
               <button
                 type="button"
                 className={tab === "preview" ? "active" : ""}
-                onClick={() => setTab("preview")}
+                aria-pressed={tab==="preview"}
+                onClick={() => {setApprovedPreview(null);setTab("preview");}}
               >
                 <Eye size={13} /> {previewKind === "static" ? "Önizleme" : "Canlı"}
               </button>
@@ -251,7 +259,7 @@ export function CanvasPanel({
 
       <div className="canvas-body">
         {tab === "preview" && previewKind ? (
-          sandboxHtml === null ? <p role="status">Önizleme için en fazla 100.000 karakter kullanılabilir.</p> : <iframe
+          previewTooLarge?<p role="status">Önizleme için en fazla 100.000 karakter kullanılabilir.</p>:previewKind==="react"&&!interactiveApproved?<div className="canvas-preview-consent"><p>Canlı önizleme kod çalıştırır ve harici kitaplıkları yükler. Yalnızca güvendiğin kodu çalıştır; hassas bilgileri önizlemeye ekleme.</p><button type="button" onClick={()=>setApprovedPreview({language:doc.language,content:doc.content})}>Bu kodu çalıştır</button></div>:sandboxHtml===null?<p role="status">Önizleme oluşturulamadı.</p>:<iframe
             className="canvas-preview-frame"
             sandbox={previewKind === "static" ? "" : "allow-scripts"}
             referrerPolicy="no-referrer"
