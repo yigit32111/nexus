@@ -1,6 +1,22 @@
 import { parse, type DefaultTreeAdapterMap } from "parse5";
 
 export const MAX_STATIC_PREVIEW_CHARS = 100_000;
+export const MAX_INTERACTIVE_PREVIEW_CHARS = 100_000;
+export type CanvasPreviewSource = {language:string;content:string};
+export function interactiveCanvasApproved(approved:CanvasPreviewSource|null,current:CanvasPreviewSource){
+ return approved!==null&&current.content.length<=MAX_INTERACTIVE_PREVIEW_CHARS&&approved.language===current.language&&approved.content===current.content;
+}
+export function canvasShareUrl(value:unknown,origin:string):string|null{
+ if(!value||typeof value!=="object")return null;
+ const row=value as Record<string,unknown>;
+ if(typeof row.shareId!=="string"||!/^[0-9a-f]{32}$/.test(row.shareId)||typeof row.url!=="string")return null;
+ try{
+  const url=new URL(row.url);
+  if(url.origin!==new URL(origin).origin||url.username||url.password||url.search||url.hash||url.pathname!=="/share/"+row.shareId)return null;
+  return url.href;
+ }catch{return null;}
+}
+
 const htmlTags = new Set("body main article aside section header footer address nav div span p h1 h2 h3 h4 h5 h6 strong b em i u small s del ins sub sup mark kbd samp code pre blockquote q ul ol li dl dt dd figure figcaption details summary table caption thead tbody tfoot tr th td colgroup col time abbr a button label img br hr wbr".split(" "));
 const svgTags = new Set("svg g defs symbol use text tspan title desc path rect circle ellipse line polyline polygon image linearGradient radialGradient stop clipPath mask pattern".split(" "));
 const voidTags = new Set(["img", "br", "hr", "wbr", "col"]);
