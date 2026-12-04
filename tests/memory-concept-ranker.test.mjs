@@ -61,3 +61,22 @@ test("generic sport recall and approval boundaries remain intact",()=>{
  assert.doesNotMatch(generic,/Basketbol/);
  assert.equal(rankCloudMemory(rows,"Basketbol sport"),"");
 });
+
+test("possessive and accusative inflections retrieve the intended approved memory",()=>{
+ const items=[row("p","Nexus projem üzerinde çalışıyorum.","Proje"),row("g","Hedefim Almanca öğrenmek.","Hedef"),row("c","Bilgisayarım Windows.","Tercih")];
+ assert.match(rankCloudMemory(items,"Projemi hatırlıyor musun?"),/Nexus/);
+ assert.match(rankCloudMemory(items,"Hedefimi hatırlıyor musun?"),/Almanca/);
+ assert.match(rankCloudMemory(items,"Bilgisayarımı hatırlıyor musun?"),/Windows/);
+});
+test("explicit project references do not pull unrelated projects or partial identifiers",()=>{
+ const items=[row("1","Proje AB-729 tamamlandı.","Proje"),row("2","Proje AB-7291 bekliyor.","Proje"),row("3","Proje Orion Core geliştiriliyor.","Proje"),row("4","Proje Orion CoreX geliştiriliyor.","Proje"),row("5","Proje XX-729 gizli.","Proje",false)];
+ const exact=rankCloudMemory(items,"AB-729 projemi hatırlıyor musun?");
+ assert.match(exact,/AB-729 tamamlandı/);
+ assert.doesNotMatch(exact,/7291|Orion/);
+ assert.equal(rankCloudMemory(items,"XX-729 projesi"),"");
+ const quoted=rankCloudMemory(items,'“Orion Core” projem neydi?');
+ assert.match(quoted,/Orion Core geliştiriliyor/);
+ assert.doesNotMatch(quoted,/CoreX|AB-729/);
+ assert.equal(rankCloudMemory(items,'"Missing Project" projem'),"");
+ assert.ok(rankCloudMemory(items,"Projem").includes("AB-7291"));
+});
