@@ -54,7 +54,7 @@ test("history matching uses complete normalized terms and restricted suffixes",(
 });
 test("explicit references to earlier list items retain the complete available history",()=>{
  const m=long();
- for(const query of ["İkinci seçeneği ayrıntılı açıkla lütfen","Bu listedeki avantajları değerlendir","Explain the third option more clearly","As we discussed, give more detail"]){
+ for(const query of ["İkinci seçeneği ayrıntılı açıkla lütfen","Üçüncü örneği ayrıntılı şekilde anlat","Bu listedeki avantajları değerlendir","Explain the third option more clearly","As we discussed, give more detail"]){
   const result=compactHistory(m,{...opts,query});
   assert.equal(result.compacted,false,query);
   assert.deepEqual(result.messages,m);
