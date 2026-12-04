@@ -37,6 +37,7 @@ import {definitionIntent,equivalentPayload} from "../../../lib/core/cache-equiva
 import {nativeResearch} from "../../../lib/core/native-research";
 import {observeModelHealth} from "../../../lib/core/persistent-model-health";
 import {isLocalAnswerRefinement} from "../../../lib/core/answer-refinement";
+import {contextualRoutingHint} from "../../../lib/core/plans";
 import {isolateGreeting,GREETING_INSTRUCTION} from "../../../lib/core/greeting-context";
 import {automaticIntelligence,shouldCompressEvidence} from "../../../lib/core/automatic-intelligence";
 import {requestModelDecision,applyModelDecision,plannerInstruction,parseModelDecision,type PlannerFailure} from "../../../lib/core/model-intelligence";
@@ -114,6 +115,7 @@ export async function POST(req: NextRequest) {
     // The selected provider and normal quota path stay intact; only irrelevant context is removed.
     if(greeting){messages=[messages[lastUserIndex]];lastUserIndex=0;}
     const refinement=isLocalAnswerRefinement(messages.slice(0,lastUserIndex+1));
+    const routingHint=lastUserIndex===messages.length-1&&!greeting?contextualRoutingHint(messages,refinement):"";
     const scope={attachments:attachments.length>0,comparison:body.comparison===true,live:preferences.liveVoice===true,contextual:Boolean(projectId||preferences.gemId||preferences.gemInstruction||preferences.systemPrompt||lastUserIndex!==messages.length-1||messages.filter(m=>m.role==="user").length!==1||messages.some(m=>m.role==="assistant"))};
     const fallback=automaticIntelligence(latestUserQuery,{...preferences,intelligenceMode:"auto",multiStepResearch:false,compressWebContext:false,searchCache:false,responseCache:false},scope);
     let intelligence=greeting?{...fallback,thinking:"fast" as const}:fallback;
@@ -399,10 +401,10 @@ export async function POST(req: NextRequest) {
     const routing = {
       base, key, requested: automatic ? "auto" : model,
       defaultId: process.env.AI_MODEL || model,
-      query: latestUserQuery + profile.routingHint,
+      query: latestUserQuery + routingHint + profile.routingHint,
       images: imageParts.length,
       inputTokens: Buffer.byteLength(textOnly) + imageAllowance,
-      maxCompletionTokens: completionTokenLimit(intelligence.thinking,preferences.style,webSources.length>0,latestUserQuery,isLiveVoice),
+      maxCompletionTokens: completionTokenLimit(intelligence.thinking,preferences.style,webSources.length>0,latestUserQuery+routingHint,isLiveVoice),
       budget: paidBudget,
       web: false, // external source retrieval, not paid provider-native search
       freeOnly: !paidChoice,

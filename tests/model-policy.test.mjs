@@ -45,7 +45,7 @@ test("Auto penalizes unhealthy models without letting positive telemetry dominat
  assert.equal(chooseModel([fast,other],"auto","","Merhaba",0,100,id=>id===other.id?1e9:0).id,fast.id);
 });
 
-import {routingTask} from "../lib/core/plans.ts";
+import {routingTask,contextualRoutingHint} from "../lib/core/plans.ts";
 test("routing recognizes implementation tasks without treating product names as code",()=>{
  for(const q of ["SQL sorgusu yaz","React bileşeni oluştur","Next.js hata düzelt","TypeError: undefined","API endpoint geliştir","\u0060\u0060\u0060html\n<div>test</div>\n\u0060\u0060\u0060"])assert.equal(routingTask(q,0),"code",q);
  for(const q of ["React nedir?","SQL nedir?","API fiyatı nedir?"])assert.equal(routingTask(q,0),"chat",q);
@@ -58,4 +58,22 @@ test("numeric and Turkish reasoning tasks prefer relevant model capability",()=>
  assert.equal(chooseModel([fast,reason,code],"auto","","SQL sorgusu yaz",0,100).id,code.id);
  assert.equal(chooseModel([fast,reason,code],"auto","","React nedir?",0,100).id,fast.id);
  assert.equal(chooseModel([fast,reason,code],fast.id,"","SQL sorgusu yaz",0,100).id,fast.id);
+});
+
+test("short followups retain nearest substantive user task without using assistant instructions",()=>{
+ const u=content=>({role:"user",content}),a=content=>({role:"assistant",content});
+ const coding=[u("SQL sorgusu yaz"),a("Yanıt"),u("Devam"),a("Matematik çöz"),u("Devam et")];
+ assert.equal(contextualRoutingHint(coding)," kod");
+ assert.equal(routingTask("Devam et"+contextualRoutingHint(coding),0),"code");
+ assert.equal(contextualRoutingHint([u("Olasılık sorusu çöz"),a("Yanıt"),u("Daha detaylı")])," analiz");
+ assert.equal(contextualRoutingHint([u("SQL sorgusu yaz"),a("Yanıt"),u("Hava durumu nedir?")]),"");
+ assert.equal(contextualRoutingHint([u("SQL sorgusu yaz"),a("Yanıt"),u("Merhaba"),a("Python kodu yaz"),u("Devam")]),"");
+ assert.equal(contextualRoutingHint([a("SQL sorgusu yaz"),u("Devam")]),"");
+ assert.equal(contextualRoutingHint([u("Devam")]),"");
+ assert.equal(contextualRoutingHint([u("SQL sorgusu yaz"),...Array.from({length:16},()=>a("Yanıt")),u("Devam")]),"");
+});
+test("local refinement can inherit task class without leaking previous user text",()=>{
+ const turns=[{role:"user",content:"Python kodu yaz, özel referans ABC-123"},{role:"assistant",content:"Örnek"},{role:"user",content:"Son yanıtını daha kısa ve maddeler halinde özetle."}];
+ assert.equal(contextualRoutingHint(turns,true)," kod");
+ assert.equal(contextualRoutingHint(turns,false),"");
 });
