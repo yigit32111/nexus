@@ -1,6 +1,8 @@
 "use client";
 import {addMemoryRecord} from "../lib/workspace/memory-records";
 import {imageAssetId,imageAssetUrl} from "../lib/providers/image-assets";
+import {initializeCanvasVersions,canvasHasUnsavedChanges} from "../lib/workspace/canvas-versions";
+import {readCanvasDraft,writeCanvasDraft} from "../lib/workspace/canvas-draft";
 import {imageErrorMessage} from "../lib/providers/image-errors";
 
 import {canContinue,CONTINUATION_PROMPT} from "../lib/chat/completion-state";
@@ -163,6 +165,7 @@ export default function Home() {
   const [liveVoiceOpen, setLiveVoiceOpen] = useState(false);
 
   const [canvasDoc, setCanvasDoc] = useState<CanvasDoc | null>(null);
+  const canvasAccountRef=useRef("");
   const [gemModalState, setGemModalState] = useState<{ open: boolean; gem?: Gem }>({
     open: false,
   });
@@ -239,6 +242,10 @@ export default function Home() {
       for(const preview of imagePreviewsRef.current)URL.revokeObjectURL(preview.url);
       imagePreviewsRef.current=[];setImagePreviews([]);
       setChats([]);
+      const canvasAccount=canvasAccountRef.current;
+      canvasAccountRef.current="";
+      try{if(canvasAccount)writeCanvasDraft(window.sessionStorage,canvasAccount,null);}catch{/* storage unavailable */}
+      setCanvasDoc(null);
       window.location.replace(session ? "/" : "/login");
     });
     async function init() {
@@ -251,6 +258,8 @@ export default function Home() {
       }
       const id = data.user.id;
       verifiedAccountId = id;
+      canvasAccountRef.current=id;
+      try{setCanvasDoc(readCanvasDraft(window.sessionStorage,id));}catch{/* storage unavailable */}
       setUserId(id);
       setEmail(data.user.email || "");
       setSyncStatus("Bulut verileri yükleniyor");
@@ -900,9 +909,15 @@ export default function Home() {
     }
   }
 
-  const openMessageCanvas=useCallback((doc:CanvasDoc)=>setCanvasDoc({
-    ...doc,versions:[{id:uid(),label:"v1",content:doc.content,createdAt:Date.now()}],activeVersionIndex:0,
-  }),[]);
+  const changeCanvas=(doc:CanvasDoc|null)=>{
+    if(!userId||canvasAccountRef.current!==userId)return;
+    setCanvasDoc(doc);
+    let saved=false;
+    try{saved=writeCanvasDraft(window.sessionStorage,userId,doc);}catch{/* storage unavailable */}
+    if(!saved)setNotice("Canvas sekme kaydı güncellenemedi. Son düzenlemeleri kaybetmemek için dosyayı indir.");
+  };
+  const confirmCanvasReplacement=()=>!canvasDoc||(!canvasHasUnsavedChanges(canvasDoc)&&(canvasDoc.versions?.length??0)<=1)||window.confirm("Canvas düzenlemeleri ve oturum içi sürümleri kapanacak. Devam edilsin mi?");
+  const openMessageCanvas=(doc:CanvasDoc)=>{if(confirmCanvasReplacement())changeCanvas(initializeCanvasVersions(doc,uid()));};
 
   function submitComposer() {
     if(imageMode){void generateChatImage();return;}
@@ -1107,18 +1122,15 @@ export default function Home() {
               setPrefs((p) => ({ ...p, theme: p.theme === "dark" ? "light" : "dark" }))
             }
             canvasOpen={Boolean(canvasDoc)}
-            onToggleCanvas={() =>
-              setCanvasDoc((prev) =>
-                prev
-                  ? null
-                  : {
+            onToggleCanvas={() => {
+              if(canvasDoc){if(confirmCanvasReplacement())changeCanvas(null);return;}
+              changeCanvas(initializeCanvasVersions({
                       title: "App.jsx",
                       language: "jsx",
                       content:
                         "export default function App() {\n  const [count, setCount] = useState(0);\n  return (\n    <div className=\"p-8 text-center\">\n      <h1 className=\"text-2xl font-bold mb-4\">NEXUS Canvas 2.0</h1>\n      <button onClick={() => setCount(c => c + 1)} className=\"px-4 py-2 bg-blue-600 text-white rounded-lg\">\n        Tıklandı: {count}\n      </button>\n    </div>\n  );\n}",
-                    }
-              )
-            }
+                    },uid()));
+            }}
             onExportChat={() => {
               if (!activeChat) return;
               const md = activeChat.messages
@@ -1250,8 +1262,8 @@ export default function Home() {
         {canvasDoc && (
           <CanvasPanel
             doc={canvasDoc}
-            onChange={setCanvasDoc}
-            onClose={() => setCanvasDoc(null)}
+            onChange={changeCanvas}
+            onClose={() => {if(confirmCanvasReplacement())changeCanvas(null);}}
             onAskNexusRefine={(prompt) => void send(prompt)}
             onNotify={(msg) => setNotice(msg)}
           />

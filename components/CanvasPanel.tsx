@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { CanvasDoc } from "../types/nexus";
 import { uid } from "../lib/nexus-utils";
+import {canvasHasUnsavedChanges,saveCanvasVersion,switchCanvasVersion} from "../lib/workspace/canvas-versions";
 import { buildStaticCanvasPreview, canvasPreviewKind } from "../lib/workspace/canvas-preview";
 
 type CanvasPanelProps = {
@@ -75,9 +76,7 @@ export function CanvasPanel({
   const [copied, setCopied] = useState(false);
   const [sharing, setSharing] = useState(false);
 
-  const versions = doc.versions || [
-    { id: "v1", label: "v1", content: doc.content, createdAt: Date.now() },
-  ];
+  const versions = doc.versions ?? [];
   const activeIdx =
     typeof doc.activeVersionIndex === "number" ? doc.activeVersionIndex : versions.length - 1;
 
@@ -97,17 +96,10 @@ export function CanvasPanel({
   }
 
   function handleSaveVersion() {
-    const nextNum = versions.length + 1;
-    const nextVersions = [
-      ...versions,
-      { id: uid(), label: `v${nextNum}`, content: doc.content, createdAt: Date.now() },
-    ];
-    onChange({
-      ...doc,
-      versions: nextVersions,
-      activeVersionIndex: nextVersions.length - 1,
-    });
-    onNotify(`Canvas sürümü kaydedildi (v${nextNum}).`);
+    const result=saveCanvasVersion(doc,uid());
+    if(result.status==="unchanged"){onNotify("Kaydedilecek yeni değişiklik yok.");return;}
+    if(result.status==="limit"){onNotify("Canvas sürüm sınırına ulaşıldı. Çalışmanı dosya olarak indirebilirsin.");return;}
+    if(result.status==="saved"){onChange(result.doc);onNotify(`Canvas sürümü bu sekmede kaydedildi (${result.version.label}).`);}
   }
 
   async function handleShare() {
@@ -240,13 +232,12 @@ export function CanvasPanel({
               key={v.id}
               type="button"
               className={idx === activeIdx ? "active" : ""}
-              onClick={() =>
-                onChange({
-                  ...doc,
-                  content: v.content,
-                  activeVersionIndex: idx,
-                })
-              }
+              onClick={() => {
+                if(idx===activeIdx)return;
+                const dirty=canvasHasUnsavedChanges(doc);
+                if(dirty&&!window.confirm("Kaydedilmemiş düzenlemeler var. Bu değişiklikleri bırakıp başka sürüme geçilsin mi?"))return;
+                onChange(switchCanvasVersion(doc,idx,dirty));
+              }}
             >
               {v.label}
             </button>
@@ -269,6 +260,7 @@ export function CanvasPanel({
             value={doc.content}
             onChange={(e) => onChange({ ...doc, content: e.target.value })}
             spellCheck={false}
+            aria-label="Canvas düzenleyici"
           />
         )}
       </div>
@@ -285,7 +277,7 @@ export function CanvasPanel({
         >
           <Sparkles size={14} /> NEXUS ile İyileştir
         </button>
-        <span>{doc.content.length} karakter</span>
+        <span>{canvasHasUnsavedChanges(doc)?"Kaydedilmemiş değişiklik · ":""}{doc.content.length} karakter · Sekme içi sürümler</span>
       </footer>
     </aside>
   );
