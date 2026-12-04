@@ -1,0 +1,20 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+const route=readFileSync(new URL("../app/api/chat/route.ts",import.meta.url),"utf8");
+test("paid catalog and remaining budget overlap only after membership validation",()=>{
+ const membership=route.indexOf('Bu model için etkin Pro üyeliği gerekir.');
+ const parallel=route.indexOf('const [{premiumModels,budget},{data:remaining,error:remainingError}]=await Promise.all([');
+ const end=route.indexOf(']);',parallel);
+ const catalogCheck=route.indexOf('if (!budget || !premiumModels.some',end);
+ const remainingCheck=route.indexOf('if (remainingError || remaining == null',catalogCheck);
+ const budget=route.indexOf('paidBudget = Math.min(budget,Number(remaining))',remainingCheck);
+ const reservation=route.indexOf('await reserveCompletion(',budget);
+ assert.ok(membership>=0&&parallel>membership&&end>parallel&&catalogCheck>end&&remainingCheck>catalogCheck&&budget>remainingCheck&&reservation>budget);
+ const reads=route.slice(parallel,end);
+ assert.match(reads,/billingAvailability\(adminPro \? user.id : undefined\)/);
+ assert.match(reads,/nexus_core_owner_chat_remaining/);
+ assert.match(reads,/nexus_core_chat_remaining/);
+ assert.match(reads,/p_user:user.id/);
+ assert.match(reads,/catch\(\(\)=>\(\{data:null,error:true\}\)\)/);
+});
