@@ -10,6 +10,7 @@ import {isCoreOwnerId} from "../../../lib/core/permissions";
 import {parseChatTarget} from "../../../lib/chat/request-target";
 import {createChatTimings} from "../../../lib/chat/timings";
 import {parseChatHistory} from "../../../lib/chat/request-history";
+import {chatRateDecision} from "../../../lib/core/distributed-rate-gate";
 import {FixedWindowRateGate} from "../../../lib/core/fixed-window-rate-gate";
 import {newProviderStreamState,consumeProviderStream} from "../../../lib/chat/provider-stream";
 import {contextBudget} from "../../../lib/core/context-budget";
@@ -65,7 +66,7 @@ const VISION_ID_RE =
   /(?:vision|vl\b|-vl-|qwen3|gpt-4o|gpt-4\.1|claude-3|claude-sonnet-4|gemini|pixtral|llava)/i;
 
 const rateGate = new FixedWindowRateGate();
-function checkRateLimit(userId:string){return rateGate.allow(userId);}
+
 
 function fail(message: string, status = 400) {
   return NextResponse.json({ error: message }, { status });
@@ -82,7 +83,9 @@ export async function POST(req: NextRequest) {
     } = await timed("auth",()=>supabase.auth.getUser());
     if (authError || !user) return fail("Devam etmek için hesabına giriş yap.", 401);
 
-    if (!checkRateLimit(user.id)) {
+    const rateDecision=await chatRateDecision(user.id,process.env,rateGate,req.signal);
+    if(rateDecision==="unavailable")return fail("İstek kontrolü geçici olarak kullanılamıyor.",503);
+    if (rateDecision==="limited") {
       return fail("Çok fazla istek gönderildi. Lütfen bir dakika bekleyip tekrar dene.", 429);
     }
 
