@@ -11,7 +11,8 @@ import {canContinue,CONTINUATION_PROMPT} from "../lib/chat/completion-state";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
-import { Sparkles, Upload } from "lucide-react";
+import { Sparkles } from "lucide-react";
+import {ChatProjectTools,ChatFileDropOverlay} from "../components/ChatWorkspaceTools";
 import { createClient } from "../utils/supabase/client";
 import {
   BUILTIN_GEMS,
@@ -919,15 +920,7 @@ export default function Home() {
         void handleFiles(e.dataTransfer.files);
       }}
     >
-      {isDragging && (
-        <div className="drag-overlay">
-          <div className="drag-overlay-card">
-            <Upload size={28} />
-            <b>Dosyaları buraya bırak</b>
-            <span>PDF, TXT, PNG, JPG veya WEBP ekleyebilirsin</span>
-          </div>
-        </div>
-      )}
+      <ChatFileDropOverlay visible={isDragging}/>
 
       <Sidebar
         mobileMenu={mobileMenu}
@@ -1077,10 +1070,9 @@ export default function Home() {
             }}
           />
 
-          {projects.length > 0 && <div className="project-tools">
-            {projects.length > 0 && <select aria-label="Sohbet proje filtresi" value={projectFilter} onChange={e=>setProjectFilter(e.target.value)}><option value="">Tüm sohbetler</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>}
-            {projects.length > 0 && activeChat&&<select aria-label="Aktif sohbetin projesi" disabled={busy} value={activeChat.projectId||""} onChange={e=>{const projectId=e.target.value;updateChat(activeChat.id,c=>({...c,projectId:projectId||undefined,updatedAt:Date.now()}))}}><option value="">Projeye bağla</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>}
-          </div>}
+          <ChatProjectTools projects={projects} filter={projectFilter} activeProjectId={activeChat?.projectId}
+            hasActiveChat={Boolean(activeChat)} busy={busy} onFilter={setProjectFilter}
+            onAssign={projectId=>{if(activeChat)updateChat(activeChat.id,c=>({...c,projectId:projectId||undefined,updatedAt:Date.now()}));}}/>
           <MessageList
             activeChat={activeChat?{...activeChat,messages:activeChat.messages.map(m=>{
               const preview=imagePreviews.find(p=>p.accountId===userId&&p.chatId===activeChat.id&&p.messageId===m.id);
