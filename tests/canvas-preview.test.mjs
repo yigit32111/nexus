@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildStaticCanvasPreview, canvasPreviewKind, MAX_STATIC_PREVIEW_CHARS } from "../lib/workspace/canvas-preview.ts";
+import { buildStaticCanvasPreview, canvasPreviewKind, MAX_STATIC_PREVIEW_CHARS, MAX_INTERACTIVE_PREVIEW_CHARS, interactiveCanvasApproved, canvasShareUrl } from "../lib/workspace/canvas-preview.ts";
 
 test("static Canvas keeps local presentation and produces an isolated document", () => {
   const output = buildStaticCanvasPreview(`<!doctype html><html><head><style>.demo{color:red}</style></head>
@@ -29,4 +29,22 @@ test("static Canvas omits active markup, navigation and remote attributes", () =
   assert.equal(canvasPreviewKind("text", "<!-- Preview --><script>useState()</script>"), "static");
   assert.equal(canvasPreviewKind("markdown", "Örnek useState() açıklaması"), null);
   assert.equal(canvasPreviewKind("jsx", "<div>Örnek</div>"), "react");
+});
+
+test("interactive previews require approval of the exact current code and respect size limits",()=>{
+ const doc={language:"jsx",content:"export default function App(){return null}"};
+ assert.equal(interactiveCanvasApproved(null,doc),false);
+ assert.equal(interactiveCanvasApproved(doc,{...doc}),true);
+ assert.equal(interactiveCanvasApproved(doc,{...doc,content:doc.content+" "}),false);
+ assert.equal(interactiveCanvasApproved(doc,{...doc,language:"tsx"}),false);
+ const oversized={language:"jsx",content:"x".repeat(MAX_INTERACTIVE_PREVIEW_CHARS+1)};
+ assert.equal(interactiveCanvasApproved(oversized,oversized),false);
+});
+test("only the confirmed share ID and same-origin link are accepted",()=>{
+ const origin="https://nexus.fixture.test",shareId="a".repeat(32),url=origin+"/share/"+shareId;
+ assert.equal(canvasShareUrl({shareId,url},origin),url);
+ for(const invalid of [url+"?other=true",url+"#fragment",url+"/",url.replace("nexus.fixture.test","wrong.invalid"),"javascript:void(0)",origin+"/share/"+"b".repeat(32)]){
+  assert.equal(canvasShareUrl({shareId,url:invalid},origin),null);
+ }
+ assert.equal(canvasShareUrl({shareId:"bad",url},origin),null);
 });
