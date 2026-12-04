@@ -8,7 +8,7 @@ const cacheKey=/^nexus:response:v1:[a-f0-9]{64}$/;
 /** Distributed storage is restricted to a small, public, stable textbook set.
  * Existing server-derived responseCacheEligible must also pass before any read/write. */
 export function distributedDefinitionAllowed(query:string,turns:readonly {role:string;content:unknown}[]){
- if(query.length>100||turns.length!==1||turns[0].role!=="user"||turns[0].content!==query)return false;
+ if(query.length>100||/[\r\n\x00-\x1f]/u.test(query)||turns.length!==1||turns[0].role!=="user"||turns[0].content!==query)return false;
  const q=query.trim().toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"");
  return /^(?:atom|molekul|mitoz|mayoz|dna|rna|ucgen|asal sayi|kesir|oran|oranti|dogal sayi|tam sayi|isik hizi|ses dalgasi|basinc|kutle|enerji|elektrik akimi|ekosistem|besin zinciri|buharlasma|yogusma|erime|donma|enlem|boylam|dativ|akkusativ|fotosentez|su dongusu|yer cekimi|pisagor teoremi) (?:nedir|ne demek|ne anlama gelir)[?.! ]*$/u.test(q);
 }
