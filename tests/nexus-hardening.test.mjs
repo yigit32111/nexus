@@ -64,6 +64,10 @@ test("environment preflight checks credentials only for enabled durable features
  const env={NEXT_PUBLIC_SUPABASE_URL:"https://example.supabase.co",NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:"example"};
  assert.deepEqual(inspectCoreEnv({...env,NEXUS_DURABLE_MEMORY_ENABLED:"false"}),[]);
  assert.match(inspectCoreEnv({...env,NEXUS_IMAGE_STORAGE_DELETE_ENABLED:"true"})[0],/NEXUS_IMAGE_STORAGE_DELETE_ENABLED.*server-only SUPABASE_SECRET_KEY/);
+ const correlation={...env,NEXUS_PROVIDER_GENERATION_LOG_ENABLED:"true"};
+ assert.match(inspectCoreEnv(correlation)[0],/NEXUS_PROVIDER_GENERATION_LOG_ENABLED.*server-only SUPABASE_SECRET_KEY/);
+ assert.deepEqual(inspectCoreEnv({...correlation,SUPABASE_SECRET_KEY:"fixture-secret"}),[]);
+ assert.deepEqual(inspectCoreEnv({...correlation,NEXUS_PROVIDER_GENERATION_LOG_ENABLED:"false"}),[]);
  const knowledge={...env,NEXUS_DURABLE_KNOWLEDGE_ENABLED:"true"};
  assert.equal(inspectCoreEnv(knowledge).length,3);
  assert.deepEqual(inspectCoreEnv({...knowledge,NEXUS_SEMANTIC_EMBEDDINGS:"true",NEXUS_EMBEDDING_KEY:"fixture",SUPABASE_SERVICE_ROLE_KEY:"fixture-role"}),[]);
