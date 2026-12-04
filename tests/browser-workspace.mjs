@@ -283,6 +283,10 @@ try {
     await mobile.waitFor({state:"visible"});
     const tabs=await mobile.boundingBox(), composer=await page.locator(".composer-zone").boundingBox();
     assert.ok(tabs && composer && tabs.y+tabs.height<=742 && composer.y+composer.height<=tabs.y+2 && composer.y>=0);
+    const input=page.getByRole("textbox",{name:"NEXUS mesaj alanı"});
+    await input.waitFor({state:"visible"});
+    const send=await page.getByTitle("Gönder",{exact:true}).boundingBox();
+    assert.ok(send&&send.x>=0&&send.x+send.width<=width+1,"send control fits narrow viewport");
   }
   await mobile.getByRole("button",{name:"Sohbetler",exact:true}).click();
   await page.locator(".sidebar.mobile-open").waitFor({state:"visible"});
