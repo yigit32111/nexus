@@ -44,3 +44,18 @@ test("Auto penalizes unhealthy models without letting positive telemetry dominat
  assert.equal(chooseModel([fast,other],"auto","","Merhaba",0,100,id=>id===fast.id?-5:0).id,other.id);
  assert.equal(chooseModel([fast,other],"auto","","Merhaba",0,100,id=>id===other.id?1e9:0).id,fast.id);
 });
+
+import {routingTask} from "../lib/core/plans.ts";
+test("routing recognizes implementation tasks without treating product names as code",()=>{
+ for(const q of ["SQL sorgusu yaz","React bileşeni oluştur","Next.js hata düzelt","TypeError: undefined","API endpoint geliştir","\u0060\u0060\u0060html\n<div>test</div>\n\u0060\u0060\u0060"])assert.equal(routingTask(q,0),"code",q);
+ for(const q of ["React nedir?","SQL nedir?","API fiyatı nedir?"])assert.equal(routingTask(q,0),"chat",q);
+ assert.equal(routingTask("React bileşeni oluştur",1),"vision");
+});
+test("numeric and Turkish reasoning tasks prefer relevant model capability",()=>{
+ for(const q of ["7 + 5 kaç eder?","12 × 9 = ?","Olasılık nedir?","Türev al","İstatistik sorusu","Geometri sorusu","Solve this problem"])assert.equal(routingTask(q,0),"reasoning",q);
+ const fast=mk("fixture/fast:free"),reason=mk("fixture/math:free"),code=mk("fixture/coder:free");
+ assert.equal(chooseModel([fast,reason,code],"auto","","12 × 9 = ?",0,100).id,reason.id);
+ assert.equal(chooseModel([fast,reason,code],"auto","","SQL sorgusu yaz",0,100).id,code.id);
+ assert.equal(chooseModel([fast,reason,code],"auto","","React nedir?",0,100).id,fast.id);
+ assert.equal(chooseModel([fast,reason,code],fast.id,"","SQL sorgusu yaz",0,100).id,fast.id);
+});
