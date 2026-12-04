@@ -18,7 +18,7 @@ export function isSimpleSmallTalk(query:string){
  return /^(?:iyiyim|iyidir|cok iyiyim|ben de iyiyim|bende iyiyim|iyiyim tesekkurler|iyiyim sag ol|iyiyim sen nasilsin|spordan geldim|antrenmandan geldim|okuldan geldim|eve geldim|pc actim|bilgisayari actim|iyiyim (?:spordan|antrenmandan|okuldan) (?:geldim|gedlim)(?: (?:pc|bilgisayari) actim)?|i'm good|im good|i am good|doing well|i'm fine|im fine|i am fine)$/u.test(q);
 }
 export type IntelligencePrefs={intelligenceMode?:unknown;webSearch?:unknown;webAccess?:unknown;multiStepResearch?:unknown;compressWebContext?:unknown;searchCache?:unknown;responseCache?:unknown;thinkingMode?:unknown};
-export function automaticIntelligence(query:string,prefs:IntelligencePrefs,scope:{attachments:boolean;comparison:boolean;live:boolean;contextual?:boolean}){
+export function automaticIntelligence(query:string,prefs:IntelligencePrefs,scope:{attachments:boolean;comparison:boolean;live:boolean;contextual?:boolean;specialContext?:boolean}){
  const q=norm(query.trim());
  const enabled=prefs.intelligenceMode!=="manual"&&!scope.comparison&&!scope.live;
  const noWeb=/\b(?:arama yapma|arastirma yapma|internete girme|internete bakma|interneti kullanma|web kullanma|web aramasi yapma|internetsiz|interneti kullanmadan|internete bakmadan|internetten arastirmadan|web kullanmadan|do not search|don.t search|do not browse|no web|without browsing|without searching)\b/u.test(q);
@@ -42,7 +42,7 @@ export function automaticIntelligence(query:string,prefs:IntelligencePrefs,scope
  // Only bypass the extra model on tightly matched, low-risk prompts.
  const simpleDirect=!scope.attachments&&!explicit&&!current.test(q)&&!prefs.webSearch&&prefs.thinkingMode!=="deep"&&
    /^(?:merhaba|selam|selamlar|gunaydin|iyi aksamlar|iyi geceler|nasilsin|naber|tesekkurler|tesekkur ederim|sag ol|hello|hi|hey|thanks|thank you|how are you)[?.! ]*$/u.test(q);
- const smallTalk=enabled&&!scope.attachments&&!scope.comparison&&!scope.live&&!privateInput&&!explicit&&!current.test(q)&&!prefs.webSearch&&prefs.thinkingMode!=="deep"&&isSimpleSmallTalk(query);
+ const smallTalk=enabled&&!scope.specialContext&&!scope.attachments&&!scope.comparison&&!scope.live&&!privateInput&&!explicit&&!current.test(q)&&!prefs.webSearch&&prefs.thinkingMode!=="deep"&&isSimpleSmallTalk(query);
  const deep=complex.test(q)||query.length>=900;
  const thinking:"fast"|"balanced"|"deep"=prefs.thinkingMode==="deep"||prefs.thinkingMode==="fast"?prefs.thinkingMode:enabled&&deep?"deep":(stableQuick||smallTalk)?"fast":"balanced";
  // No semantic cache, no fresh/creative/personal responses, no cross-account reuse.
