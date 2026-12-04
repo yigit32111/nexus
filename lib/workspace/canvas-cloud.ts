@@ -1,3 +1,4 @@
+import {alpha4CanaryAccountAllowed} from "../core/alpha4-canary.ts";
 import {validateCanvasDraft} from "./canvas-draft.ts";
 import type {CanvasDoc} from "../../types/nexus";
 export const CANVAS_CLOUD_MAX_BYTES=2*1024*1024;
@@ -15,6 +16,11 @@ export function parseCanvasCloudSnapshot(value:unknown,allowZero=true):CanvasClo
  if(new TextEncoder().encode(JSON.stringify(snapshot)).byteLength>CANVAS_CLOUD_MAX_BYTES)return null;
  return snapshot;
 }
-export function canvasCloudAccess(env:Readonly<Record<string,string|undefined>>,user:{id:string;is_anonymous?:boolean}|null,expected:string|null){
- return env.NEXUS_CANVAS_CLOUD_ENABLED==="true"&&!!user&&user.is_anonymous!==true&&!!user.id&&user.id===expected;
+type Flags=Readonly<Record<string,string|undefined>>;
+type Account={id:string;is_anonymous?:boolean};
+export function canvasCloudRolloutAllowed(env:Flags,user:Account|null,owner:boolean){
+ return env.NEXUS_CANVAS_CLOUD_ENABLED==="true"&&!!user&&user.is_anonymous!==true&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(user.id)&&(owner||env.NEXUS_CANVAS_CLOUD_ALL_USERS==="true"||alpha4CanaryAccountAllowed(env,user.id));
+}
+export function canvasCloudAccess(env:Flags,user:Account|null,expected:string|null,owner=false){
+ return canvasCloudRolloutAllowed(env,user,owner)&&user?.id===expected;
 }

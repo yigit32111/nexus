@@ -2,13 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createCanvasCloudHandlers} from "../lib/workspace/canvas-cloud-http.ts";
 import {initializeCanvasVersions} from "../lib/workspace/canvas-versions.ts";
-const origin="https://nexus.fixture.test", a="account-a", b="account-b";
-const env={NEXUS_CANVAS_CLOUD_ENABLED:"true",NEXT_PUBLIC_APP_URL:origin};
+const origin="https://nexus.fixture.test", a="00000000-0000-4000-8000-000000000001", b="00000000-0000-4000-8000-000000000002";
+const env={NEXUS_CANVAS_CLOUD_ENABLED:"true",NEXUS_CANVAS_CLOUD_ALL_USERS:"true",NEXT_PUBLIC_APP_URL:origin};
 const document=initializeCanvasVersions({title:"test.txt",language:"text",content:"fixture"},"first",1);
-function fixture(flags=env){
+function fixture(flags=env,ownerId=null){
  let user=null,fail=false;
  const rows=new Map(),calls=[];
- const h=createCanvasCloudHandlers({env:flags,verifiedUser:async()=>user,
+ const h=createCanvasCloudHandlers({env:flags,verifiedUser:async()=>user,isOwner:id=>id===ownerId,
   read:async(account)=>{calls.push(["read",account.id]);return fail?{data:null,error:true}:{data:rows.get(account.id)??null,error:null};},
   write:async(account,snapshot)=>{calls.push(["write",account.id]);if(fail)return {data:null,error:true};
    const rev=rows.get(account.id)?.revision??0;
@@ -60,4 +60,20 @@ test("invalid documents and database failures do not appear as successful writes
  assert.equal((await f.call(a))[0],503);
  assert.equal((await f.call(a,{revision:0,doc:document}))[0],503);
  assert.equal(f.rows.size,0);
+});
+
+test("Canvas rollout requires the master switch plus owner, explicit canary or all-users authorization",async()=>{
+ const preview={NEXUS_CANVAS_CLOUD_ENABLED:"true",NEXT_PUBLIC_APP_URL:origin};
+ const f=fixture(preview,a);
+ f.user({id:b});assert.deepEqual(await f.call(b),[503,{error:"disabled"}]);
+ assert.equal(f.calls.length,0);
+ f.user({id:a});assert.deepEqual(await f.call(a),[200,{revision:0,doc:null}]);
+ const c=fixture({...preview,NEXUS_ALPHA4_CANARY_ACCOUNT_IDS:b});
+ c.user({id:b});assert.equal((await c.call(b))[0],200);
+ c.user({id:a});assert.equal((await c.call(a))[0],503);
+ const invalid=fixture({...preview,NEXUS_ALPHA4_CANARY_ACCOUNT_IDS:b+","+b});
+ invalid.user({id:b});assert.equal((await invalid.call(b))[0],503);
+ const off=fixture({...env,NEXUS_CANVAS_CLOUD_ENABLED:"false"},a);
+ off.user({id:a});assert.equal((await off.call(a))[0],503);
+ assert.equal(off.calls.length,0);
 });
