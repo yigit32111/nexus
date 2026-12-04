@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {responseMetrics,sanitizeMetrics,unexpectedFreeCost} from "../lib/core/response-metrics.ts";
+import {responseMetrics,sanitizeMetrics,unexpectedFreeCost,STAGE_KEYS,STAGE_LABELS,stageTimingRows} from "../lib/core/response-metrics.ts";
 test("provider metrics preserve actual and cached token counts and costs",()=>{
  const value=responseMetrics({prompt_tokens:4678,completion_tokens:3017,prompt_tokens_details:{cached_tokens:100},completion_tokens_details:{reasoning_tokens:1500}},1,1,{costMicrousd:15600,latencyMs:27000,firstTokenMs:250,webSourceCount:6});
  assert.deepEqual(value,{promptTokens:4678,completionTokens:3017,estimated:false,costMicrousd:15600,cachedTokens:100,reasoningTokens:1500,latencyMs:27000,firstTokenMs:250,webSourceCount:6});
@@ -31,4 +31,20 @@ test("5.4 phase metrics preserve allowed bounded values and drop unknown keys",(
  assert.deepEqual(m.stageMs,{catalog:20,research:300,providerFirstContent:800,providerBody:1000});
  assert.equal(sanitizeMetrics({promptTokens:1,completionTokens:1,stageMs:[]}).stageMs,undefined);
  assert.equal(sanitizeMetrics({promptTokens:1,completionTokens:1,plannerFailure:"routing_cooldown"}).plannerFailure,"routing_cooldown");
+});
+
+test("every allowed timing stage has a visible Turkish label including zero-duration stages",()=>{
+ const timings=Object.fromEntries(STAGE_KEYS.map((key,i)=>[key,i*25]));
+ const rows=stageTimingRows({...timings,unknown:42});
+ assert.equal(rows.length,STAGE_KEYS.length);
+ assert.deepEqual(rows.map(r=>r.key),STAGE_KEYS);
+ assert.ok(rows.every(r=>typeof r.label==="string"&&r.label.trim().length>0));
+ assert.equal(rows[0].label,STAGE_LABELS.auth);
+ assert.equal(rows[0].ms,0);
+ assert.deepEqual(stageTimingRows({auth:246,requestBody:4,ownerAccess:719,attachments:0,secret:123}).map(r=>r.ms),[246,4,719,0]);
+ assert.deepEqual(stageTimingRows({auth:-1,billingAccess:600001}),[]);
+});
+test("billing and planner phases survive metric transport",()=>{
+ const stageMs={plannerQuota:300,plannerLog:400,billingAccess:500,completionReserve:600,billingSettlement:700,healthWrite:100,usageLog:200};
+ assert.deepEqual(responseMetrics(undefined,1,1,{latencyMs:8270,webSourceCount:0,stageMs}).stageMs,stageMs);
 });
