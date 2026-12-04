@@ -140,7 +140,8 @@ export async function POST(req: NextRequest) {
           const cost=reportedCost(result.usage);
           if(cost!==undefined&&cost>0)noteUnexpectedFreeCost(route.model.id);
           if(result.status===429)noteFreeRateLimit(route.model.id);
-          if(result.usage)await timed("plannerLog",()=>writeUsageLog({user_id:user.id,model:route.model.id,provider:"OPENROUTER",feature:"planner",prompt_tokens:Number.isSafeInteger(result.usage.prompt_tokens)&&result.usage.prompt_tokens>=0?result.usage.prompt_tokens:estimateTokens(latestUserQuery+plannerInstruction),completion_tokens:Number.isSafeInteger(result.usage.completion_tokens)&&result.usage.completion_tokens>=0?result.usage.completion_tokens:384,cost_microusd:cost}));
+          const plannerUsage=result.usage;
+          if(plannerUsage)await timed("plannerLog",()=>writeUsageLog({user_id:user.id,model:route.model.id,provider:"OPENROUTER",feature:"planner",prompt_tokens:Number.isSafeInteger(plannerUsage.prompt_tokens)&&plannerUsage.prompt_tokens>=0?plannerUsage.prompt_tokens:estimateTokens(latestUserQuery+plannerInstruction),completion_tokens:Number.isSafeInteger(plannerUsage.completion_tokens)&&plannerUsage.completion_tokens>=0?plannerUsage.completion_tokens:384,cost_microusd:cost}));
           if(result.decision&&!req.signal.aborted){intelligence=applyModelDecision(fallback,result.decision,preferences,scope.attachments);plannerMode="model";if(plannerCacheKey&&result.decision.cache&&result.decision.research==="none")privatePlannerCache.put(plannerCacheKey,JSON.stringify(result.decision));}
         }
       }catch(error){
