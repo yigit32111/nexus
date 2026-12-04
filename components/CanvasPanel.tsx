@@ -99,7 +99,7 @@ export function CanvasPanel({
     const result=saveCanvasVersion(doc,uid());
     if(result.status==="unchanged"){onNotify("Kaydedilecek yeni değişiklik yok.");return;}
     if(result.status==="limit"){onNotify("Canvas sürüm sınırına ulaşıldı. Çalışmanı dosya olarak indirebilirsin.");return;}
-    if(result.status==="saved"){onChange(result.doc);onNotify(`Canvas sürümü bu oturumda kaydedildi (${result.version.label}).`);}
+    if(result.status==="saved"){onChange(result.doc);onNotify(`Canvas sürümü bu sekmede kaydedildi (${result.version.label}).`);}
   }
 
   async function handleShare() {
@@ -260,6 +260,7 @@ export function CanvasPanel({
             value={doc.content}
             onChange={(e) => onChange({ ...doc, content: e.target.value })}
             spellCheck={false}
+            aria-label="Canvas düzenleyici"
           />
         )}
       </div>
@@ -276,7 +277,7 @@ export function CanvasPanel({
         >
           <Sparkles size={14} /> NEXUS ile İyileştir
         </button>
-        <span>{canvasHasUnsavedChanges(doc)?"Kaydedilmemiş değişiklik · ":""}{doc.content.length} karakter · Oturum içi sürümler</span>
+        <span>{canvasHasUnsavedChanges(doc)?"Kaydedilmemiş değişiklik · ":""}{doc.content.length} karakter · Sekme içi sürümler</span>
       </footer>
     </aside>
   );
