@@ -14,7 +14,16 @@ if (!process.env.SMOKE_URL || new URL(base).hostname === "127.0.0.1") {
  assert.doesNotMatch((await fetch(base+"/login")).headers.get("content-security-policy")??"",/wasm-unsafe-eval/);
  console.log("OK isolated Code Lab worker policy");
 }
-for(const path of ["/login","/manifest.webmanifest","/icon.svg"]){const r=await fetch(base+path,{redirect:"manual"});assert.equal(r.status,200,path);assert.equal(r.headers.get("x-content-type-options"),"nosniff",path);console.log("OK public",path)}
+const expectedBuildCommit=process.env.EXPECTED_BUILD_COMMIT;
+for(const path of ["/login","/manifest.webmanifest","/icon.svg"]){
+ const r=await fetch(base+path,{redirect:"manual"});
+ assert.equal(r.status,200,path);
+ assert.equal(r.headers.get("x-content-type-options"),"nosniff",path);
+ if(expectedBuildCommit){
+  assert.equal(r.headers.get("x-nexus-build-commit"),path==="/manifest.webmanifest"?expectedBuildCommit:null,path);
+ }
+ console.log("OK public",path);
+}
 // Production may still serve the previous release while this candidate is tested.
 const root=await fetch(base+"/",{redirect:"manual"});
 const live=new URL(base).hostname==="nexus-ifn5.onrender.com";
