@@ -31,6 +31,8 @@ import { discoverUefaSquad } from "../../../lib/core/uefa-squad";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "../../../utils/supabase/server";
 import { writeUsageLog } from "../../../utils/supabase/admin";
+import {distributedDefinitionAllowed} from "../../../lib/core/distributed-cache-envelope";
+import {distributedResponseCache} from "../../../lib/core/distributed-response-cache";
 import {privateResponseCache,privatePlannerCache,responseCacheEligible,cachedChatResponse} from "../../../lib/core/private-response-cache";
 import {rankKnowledge} from "../../../lib/core/knowledge-ranker";
 import {persistentKnowledge} from "../../../lib/core/persistent-knowledge";
@@ -491,8 +493,11 @@ export async function POST(req: NextRequest) {
 
     const cacheEligible=responseCacheEligible({optIn:!!definition&&!refinement&&intelligence.exactCache&&preferences.skipResponseCache!==true,paid:paidChoice,research:Boolean(research),attachments:attachments.length>0,project:Boolean(projectId),gem:Boolean(gemId||gemInstruction),live:isLiveVoice,comparison,memoryOff:memoryMode==="off",singleQuestion:body.messages.filter((m:any)=>m?.role==="user").length===1,customPrompt:Boolean(systemPrompt)});
     const responseCacheKey=cacheEligible?privateResponseCache.key(user.id,JSON.stringify([first.model.id,equivalentPayload(textOnly,latestUserQuery),temperature,first.maxCompletionTokens])):undefined;
+    // Shared cache is narrower than the existing local cache: explicitly opted in,
+    // no anonymous accounts, only isolated public textbook questions.
+    const sharedCache=responseCacheKey&&user.is_anonymous!==true&&preferences.responseCache===true&&preferences.codeExecution!==true&&preferences.thinkingMode!=="deep"&&distributedDefinitionAllowed(latestUserQuery,body.messages)?distributedResponseCache(process.env,user.id,responseCacheKey,req.signal):undefined;
     if(responseCacheKey){
-      const hit=privateResponseCache.get(responseCacheKey);
+      const hit=privateResponseCache.get(responseCacheKey)??await sharedCache?.get();
       if(hit!==undefined){
         if(!(await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0))))return fail("Günlük istek kotası doldu.",429);
         return cachedChatResponse(hit,first.model.id,wantStream,Date.now()-requestStarted,{plannerMode,plannerMs,plannerModel,stageMs});
@@ -587,6 +592,7 @@ export async function POST(req: NextRequest) {
             emit(encoder.encode("data: [DONE]\n\n"));
             } catch { /* client disconnected */ }
             // Emit final metrics before bounded telemetry I/O; still await persistence before closing.
+            if(outcome.cacheable&&!clientCancelled)await sharedCache?.put(fullReply);
             if(outcome.recordHealth&&!clientCancelled)await observeModelHealth(effectiveModel,outcome.healthy,observedLatency);
             try { await writeUsageLog({
               id:requestId,
@@ -621,6 +627,7 @@ export async function POST(req: NextRequest) {
     // Independent, bounded telemetry writes can overlap without changing the ledger.
     if(outcome.cacheable&&responseCacheKey)privateResponseCache.put(responseCacheKey,reply);
     await Promise.all([
+      outcome.cacheable?sharedCache?.put(reply):undefined,
       outcome.recordHealth?timed("healthWrite",()=>observeModelHealth(effectiveModel,outcome.healthy,observedLatency)):Promise.resolve(),
       timed("usageLog",()=>writeUsageLog({
       id:requestId,

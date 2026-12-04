@@ -33,6 +33,18 @@ export function inspectCoreEnv(env){
    if(u.protocol!=="https:"||! /^[a-z0-9-]+\.upstash\.io$/i.test(u.hostname)||u.username||u.password||u.port||u.search||u.hash||u.pathname!=="/")throw Error();
   }catch{issues.push("NEXUS_DISTRIBUTED_RATE_ENABLED requires a valid Upstash HTTPS REST origin");}
  }
+ if(env.NEXUS_DISTRIBUTED_CACHE_ENABLED!==undefined&&env.NEXUS_DISTRIBUTED_CACHE_ENABLED!==""&&!["true","false"].includes(env.NEXUS_DISTRIBUTED_CACHE_ENABLED))issues.push("NEXUS_DISTRIBUTED_CACHE_ENABLED must be true or false");
+ for(const key of ["NEXT_PUBLIC_NEXUS_CACHE_REDIS_REST_TOKEN","NEXT_PUBLIC_NEXUS_CACHE_ENCRYPTION_KEY"])if(env[key])issues.push("Unexpected publicly exposed cache credential: "+key);
+ if(env.NEXUS_DISTRIBUTED_CACHE_ENABLED==="true"){
+  const token=env.NEXUS_CACHE_REDIS_REST_TOKEN;
+  if(!token||token.length>4096||/\s/.test(token))issues.push("NEXUS_DISTRIBUTED_CACHE_ENABLED requires server-only NEXUS_CACHE_REDIS_REST_TOKEN");
+  if(!/^[a-f0-9]{64}$/i.test(env.NEXUS_CACHE_ENCRYPTION_KEY||""))issues.push("NEXUS_DISTRIBUTED_CACHE_ENABLED requires a 32-byte hex NEXUS_CACHE_ENCRYPTION_KEY");
+  try{
+   const u=new URL(env.NEXUS_CACHE_REDIS_REST_URL||"");
+   if(u.protocol!=="https:"||! /^[a-z0-9-]+\.upstash\.io$/i.test(u.hostname)||u.username||u.password||u.port||u.search||u.hash||u.pathname!=="/")throw Error();
+   if(env.UPSTASH_REDIS_REST_URL&&u.origin===new URL(env.UPSTASH_REDIS_REST_URL).origin)issues.push("Distributed cache must use a separate Redis database from the rate gate");
+  }catch{issues.push("NEXUS_DISTRIBUTED_CACHE_ENABLED requires a valid dedicated Upstash HTTPS REST origin");}
+ }
  const canary=env.NEXUS_ALPHA4_CANARY_ACCOUNT_IDS;
  if(canary){
   const ids=canary.split(",").map(id=>id.trim().toLowerCase());
