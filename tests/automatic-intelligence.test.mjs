@@ -64,3 +64,20 @@ test("fresh public queries are discovered without an explicit web instruction",(
  assert.equal(plan("Bugünkü metni özetle").expandResearch,false);
  assert.equal(plan("İnternete bakmadan bugünkü haberleri açıkla").expandResearch,false);
 });
+
+test("standalone stable textbook and arithmetic requests use a local fast plan",()=>{
+ for(const q of ["Atom nedir?","Mitoz nedir?","Dativ ne demek?","7 + 5 kaç eder","12 × 9 = ?"]){
+  const p=plan(q);
+  assert.equal(p.plannerAllowed,false,q);assert.equal(p.thinking,"fast",q);assert.equal(p.avoidAutomaticWeb,true,q);assert.equal(p.expandResearch,false,q);
+ }
+});
+test("fast shortcut does not override deep thinking, explicit research or contextual work",()=>{
+ for(const prefs of [{thinkingMode:"deep"},{webSearch:true}]){
+  assert.equal(plan("Atom nedir?",prefs).plannerAllowed,true);
+ }
+ assert.equal(plan("Atom nedir?",{},{contextual:true}).plannerAllowed,true);
+ assert.equal(plan("Atom nedir?",{},{attachments:true}).plannerAllowed,true);
+ for(const q of ["Atom nedir? Kaynaklarla açıkla","En son GPT modeli nedir?","Mitoz ve mayozu karşılaştır","2 + 3 + 4 kaç eder","Bunu önceki yanıta göre açıkla"]){
+  assert.equal(plan(q).plannerAllowed,true,q);
+ }
+});
