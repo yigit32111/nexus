@@ -57,7 +57,7 @@ export function prepareWebSources(rows:readonly SearchResult[],fresh:boolean,man
   if((hostCount.get(hostKey)||0)>=(manual?3:2))continue;
   const title=clean(row.title,180),excerpt=clean(row.excerpt||"",1000);
   if(!title)continue;
-  seen.add(url);hostCount.set(hostKey,(hostCount.get(host)||0)+1);
+  seen.add(url);hostCount.set(hostKey,(hostCount.get(hostKey)||0)+1);
   result.push({title,url,excerpt,publisherHost:host,publishedAt:row.publishedAt,coverage:row.coverage||"Arama dizini / özet"});
   if(result.length>=6)break;
  }
