@@ -23,6 +23,16 @@ export function inspectCoreEnv(env){
   const value=env[flag];
   if(value!==undefined&&value!==""&&value!=="true"&&value!=="false")issues.push(flag+" must be true or false");
  }
+ if(env.NEXUS_DISTRIBUTED_RATE_ENABLED!==undefined&&env.NEXUS_DISTRIBUTED_RATE_ENABLED!==""&&!["true","false"].includes(env.NEXUS_DISTRIBUTED_RATE_ENABLED))issues.push("NEXUS_DISTRIBUTED_RATE_ENABLED must be true or false");
+ if(env.NEXT_PUBLIC_UPSTASH_REDIS_REST_TOKEN)issues.push("Unexpected publicly exposed Redis credential: NEXT_PUBLIC_UPSTASH_REDIS_REST_TOKEN");
+ if(env.NEXUS_DISTRIBUTED_RATE_ENABLED==="true"){
+  const token=env.UPSTASH_REDIS_REST_TOKEN;
+  if(!token||token.length>4096||/\s/.test(token))issues.push("NEXUS_DISTRIBUTED_RATE_ENABLED requires server-only UPSTASH_REDIS_REST_TOKEN");
+  try{
+   const u=new URL(env.UPSTASH_REDIS_REST_URL||"");
+   if(u.protocol!=="https:"||! /^[a-z0-9-]+\.upstash\.io$/i.test(u.hostname)||u.username||u.password||u.port||u.search||u.hash||u.pathname!=="/")throw Error();
+  }catch{issues.push("NEXUS_DISTRIBUTED_RATE_ENABLED requires a valid Upstash HTTPS REST origin");}
+ }
  const canary=env.NEXUS_ALPHA4_CANARY_ACCOUNT_IDS;
  if(canary){
   const ids=canary.split(",").map(id=>id.trim().toLowerCase());
