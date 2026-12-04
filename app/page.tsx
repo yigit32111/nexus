@@ -46,6 +46,7 @@ import { MessageList } from "../components/MessageList";
 import {createStreamBatcher} from "../lib/core/stream-batcher";
 import {newChatResponseState,consumeChatResponse} from "../lib/chat/response-transport";
 import {CHAT_CLOUD_FIELDS,readCloudChatHistory,writeCloudChat,type CloudChat} from "../lib/chat/cloud-history";
+import {planChatWrites,resolveChatWriteVersion,acknowledgeChatDraft,mergeRemoteChatRows,type ChatWriteAcknowledgement} from "../lib/chat/sync-state";
 import { Composer } from "../components/Composer";
 
 
@@ -87,12 +88,6 @@ function storeChatDrafts(accountId: string, drafts: ReadonlyMap<string, Chat>) {
   } catch {
     return false;
   }
-}
-
-function sameLocalDraft(left: Chat, right: Chat) {
-  return left === right || (left.title === right.title && left.messages === right.messages &&
-    left.updatedAt === right.updatedAt && left.pinned === right.pinned && left.archived === right.archived &&
-    left.projectId === right.projectId && left.gemId === right.gemId && left.localReason === right.localReason);
 }
 
 const CanvasPanel=dynamic(()=>import("../components/CanvasPanel").then(m=>m.CanvasPanel),{ssr:false});
@@ -183,7 +178,7 @@ export default function Home() {
   const pendingChatDrafts = useRef(new Map<string, Chat>());
   const [reconnectAttempt, setReconnectAttempt] = useState(0);
   const historyIncomplete = useRef(false);
-  const chatWriteVersions = useRef(new Map<string, { previous: string | null | undefined; saved: string }>());
+  const chatWriteVersions = useRef(new Map<string, ChatWriteAcknowledgement>());
   const chatWriteConflicts = useRef(new Set<string>());
   const removedIds = useRef(new Set<string>());
   const dirtyChatIdsRef = useRef<Set<string>>(new Set());
@@ -433,22 +428,7 @@ export default function Home() {
       const dirtyIds = dirtyChatIdsRef.current;
       if (!dirtyIds.size) return;
 
-      const rows = chats
-        .filter((c) => dirtyIds.has(c.id) && !c.localReason)
-        .map((c) => ({
-          snapshot: c,
-          expected: c.cloudVersion,
-          values: {
-            id: c.id,
-            user_id: userId,
-            title: c.title.slice(0, 100),
-            messages: c.messages,
-            pinned: Boolean(c.pinned),
-            archived: Boolean(c.archived),
-            project_id: c.projectId || null,
-            updated_at: new Date(c.updatedAt || Date.now()).toISOString(),
-          },
-        }));
+      const rows = planChatWrites(chats,dirtyIds,userId);
 
       dirtyChatIdsRef.current.clear();
       if (!rows.length) return;
@@ -462,15 +442,15 @@ export default function Home() {
           const { id } = values;
           if (removedIds.current.has(id) || chatWriteConflicts.current.has(id)) continue;
           const acknowledged = chatWriteVersions.current.get(id);
-          const version = acknowledged && acknowledged.previous === expected ? acknowledged.saved : expected;
+          const version = resolveChatWriteVersion(expected,acknowledged);
           const result = await writeCloudChat(supabase, values, version).catch(() => ({ status: "error" } as const));
           if (removedIds.current.has(id)) continue;
           if (result.status === "saved") {
             chatWriteVersions.current.set(id, { previous: expected, saved: result.version });
             const drafts = pendingChatDrafts.current;
-            const pending = drafts.get(id);
-            if (pending && sameLocalDraft(pending, snapshot)) drafts.delete(id);
-            else if (pending) drafts.set(id, { ...pending, cloudVersion: result.version });
+            const pending = acknowledgeChatDraft(drafts.get(id),snapshot,result.version);
+            if(pending)drafts.set(id,pending);
+            else drafts.delete(id);
             storeChatDrafts(userId, drafts);
             setChats(current => current.map(chat => chat.id === id ? { ...chat, cloudVersion: result.version } : chat));
             saved = true;
@@ -517,19 +497,10 @@ export default function Home() {
           data = result.data;
         }
         if (!data) return;
-        setChats((current) => {
-          const merged = new Map(current.map((chat) => [chat.id, chat]));
-          let changed = false;
-          for (const row of data) {
-            if (row.user_id !== userId || removedIds.current.has(row.id) || dirtyChatIdsRef.current.has(row.id) || chatWriteConflicts.current.has(row.id)) continue;
-            const local = merged.get(row.id);
-            const remote = readCloudChat(row, local?.gemId);
-            if (local && remote.updatedAt <= local.updatedAt) continue;
-            merged.set(row.id, remote);
-            changed = true;
-          }
-          return changed ? [...merged.values()].sort((a, b) => b.updatedAt - a.updatedAt) : current;
-        });
+        const rows=data;
+        setChats(current=>mergeRemoteChatRows(current,rows,{
+          accountId:userId,removed:removedIds.current,dirty:dirtyChatIdsRef.current,conflicts:chatWriteConflicts.current,
+        },readCloudChat));
       } finally {
         refreshing = false;
       }
