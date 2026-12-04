@@ -115,8 +115,8 @@ test("representative Turkish routing baseline keeps zero-price, vision and conte
 test("synthetic research evidence preserves citation provenance and reports insufficient coverage",()=>{
  const excerpt="Kurgusal teknik belgede JavaScript dizilerinin değişmez yöntemleri ve kod örnekleri yer alır. ".repeat(8);
  const first={title:"JavaScript dizileri",url:"https://example.com/one#section",excerpt};
- const second={...first,url:"https://example.org/two"};
- const third={...first,url:"https://example.com/three"};
+ const second={...first,url:"https://example.org/two",excerpt:"JavaScript dizilerinin kod örnekleri, dizi kopyalama ve filtreleme yöntemlerini gösterir. ".repeat(8)};
+ const third={...first,url:"https://example.com/three",excerpt:"JavaScript dizilerinin kod örnekleri, özgün verileri koruyarak dönüştürme işlemlerini anlatır. ".repeat(8)};
  const duplicate={...first,url:"https://example.com/one#another"};
  const unsafe={...first,url:"http://127.0.0.1/secret"};
  const rss={...first,url:"https://example.org/rss",coverage:"Yayıncının RSS haber özeti"};
