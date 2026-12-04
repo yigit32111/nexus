@@ -43,3 +43,20 @@ test("route compacts before attachment insertion and token accounting, preferenc
  assert.match(read("components/MemorySettings.tsx"),/checked=\{prefs.smartContext !== false\}/);
 });
 
+
+test("history matching uses complete normalized terms and restricted suffixes",()=>{
+ const m=long().map((x,i)=>({...x,content:i===31?"Bellek ve sensör hakkında açıklama yap":i===3?"BELLEKLER ve SENSÖRÜN çalışma biçimi. "+"x".repeat(3000):i===5?"belleksizlesmis multisensorial "+"x".repeat(3000):"x".repeat(3000)}));
+ const result=compactHistory(m,{...opts,query:m.at(-1).content});
+ assert.equal(result.compacted,true);
+ assert.match(result.reference,/BELLEKLER ve SENSÖRÜN/);
+ assert.doesNotMatch(result.reference,/belleksizlesmis/);
+ assert.deepEqual(result.messages.slice(-12),m.slice(-12));
+});
+test("explicit references to earlier list items retain the complete available history",()=>{
+ const m=long();
+ for(const query of ["İkinci seçeneği ayrıntılı açıkla lütfen","Bu listedeki avantajları değerlendir","Explain the third option more clearly","As we discussed, give more detail"]){
+  const result=compactHistory(m,{...opts,query});
+  assert.equal(result.compacted,false,query);
+  assert.deepEqual(result.messages,m);
+ }
+});
