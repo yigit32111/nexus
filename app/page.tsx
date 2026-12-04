@@ -47,6 +47,7 @@ import {createStreamBatcher} from "../lib/core/stream-batcher";
 import {newChatResponseState,consumeChatResponse} from "../lib/chat/response-transport";
 import {CHAT_CLOUD_FIELDS,readCloudChatHistory,writeCloudChat,type CloudChat} from "../lib/chat/cloud-history";
 import {planChatWrites,resolveChatWriteVersion,acknowledgeChatDraft,mergeRemoteChatRows,type ChatWriteAcknowledgement} from "../lib/chat/sync-state";
+import {chatStorageKey,draftStorageKey,readStoredChats,storeChatDrafts as persistChatDrafts,readCloudChat as decodeCloudChat} from "../lib/chat/browser-storage";
 import { Composer } from "../components/Composer";
 
 
@@ -56,58 +57,19 @@ import { NexusSplash } from "../components/NexusBrand";
 import {NexusHomeActions} from "../components/NexusHomeActions";
 import {NexusMobileNav} from "../components/NexusMobileNav";
 
-const CHAT_KEY = "nexus_chats_v3";
-const draftKey = (accountId: string) => `${CHAT_KEY}_${accountId}_drafts`;
-
-function readStoredChats(storage: "localStorage" | "sessionStorage", key: string): Chat[] {
-  try {
-    const rows = JSON.parse(window[storage].getItem(key) ?? "[]");
-    if (!Array.isArray(rows)) return [];
-    return rows.filter(row => row && typeof row === "object").map(row => ({
-      id: String(row.id || uid()),
-      title: String(row.title || "Yeni sohbet"),
-      messages: safeMessageList(row.messages),
-      updatedAt: Number(row.updatedAt) || Date.now(),
-      cloudVersion: typeof row.cloudVersion === "string" || row.cloudVersion === null ? row.cloudVersion : undefined,
-      localReason: row.localReason === "conflict" || row.localReason === "recovered" ? row.localReason : undefined,
-      pinned: Boolean(row.pinned),
-      archived: Boolean(row.archived),
-      gemId: typeof row.gemId === "string" ? row.gemId : undefined,
-      projectId: typeof row.projectId === "string" ? row.projectId : undefined,
-    }));
-  } catch {
-    return [];
-  }
-}
-
-function storeChatDrafts(accountId: string, drafts: ReadonlyMap<string, Chat>) {
-  try {
-    if (drafts.size) sessionStorage.setItem(draftKey(accountId), JSON.stringify([...drafts.values()]));
-    else sessionStorage.removeItem(draftKey(accountId));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 const CanvasPanel=dynamic(()=>import("../components/CanvasPanel").then(m=>m.CanvasPanel),{ssr:false});
 const GemModal=dynamic(()=>import("../components/GemModal").then(m=>m.GemModal),{ssr:false});
 const SettingsModal=dynamic(()=>import("../components/SettingsModal").then(m=>m.SettingsModal),{ssr:false});
 
-function readCloudChat(row: CloudChat, gemId?: string): Chat {
-  return {
-    id: row.id,
-    title: row.title || "Yeni sohbet",
-    messages: safeMessageList(row.messages),
-    updatedAt: row.updated_at ? new Date(row.updated_at).getTime() : 0,
-    cloudVersion: row.updated_at,
-    pinned: Boolean(row.pinned),
-    archived: Boolean(row.archived),
-    gemId,
-    projectId: row.project_id ?? undefined,
-  };
-}
 const PREF_KEY = "nexus_prefs_v3";
+const chatDecodeOptions={decode:safeMessageList,uid};
+const readCloudChat=(row:CloudChat,gemId?:string)=>decodeCloudChat(row,safeMessageList,gemId);
+function storeChatDrafts(accountId:string,drafts:ReadonlyMap<string,Chat>){
+ try{return persistChatDrafts(window.sessionStorage,accountId,drafts);}catch{return false;}
+}
+function loadBrowserChats(storage:"localStorage"|"sessionStorage",key:string){
+ try{return readStoredChats(window[storage],key,chatDecodeOptions);}catch{return [];}
+}
 
 export default function Home() {
   const router = useRouter();
@@ -273,8 +235,8 @@ export default function Home() {
       ]);
       if (signal.aborted) return;
 
-      const stored = new Map(readStoredChats("localStorage", `${CHAT_KEY}_${id}`).map(chat => [chat.id, chat]));
-      const drafts = new Map(readStoredChats("sessionStorage", draftKey(id)).map(chat => [chat.id, chat]));
+      const stored = new Map(loadBrowserChats("localStorage",chatStorageKey(id)).map(chat => [chat.id, chat]));
+      const drafts = new Map(loadBrowserChats("sessionStorage",draftStorageKey(id)).map(chat => [chat.id, chat]));
       for (const [draftId, draft] of drafts) {
         const cached = stored.get(draftId);
         if (cached?.localReason === "conflict" && !draft.localReason) drafts.set(draftId, cached);
@@ -386,7 +348,7 @@ export default function Home() {
     }
     const hasConflict = chats.some(chat => chat.localReason === "conflict");
     try {
-      localStorage.setItem(`${CHAT_KEY}_${userId}`, JSON.stringify(chats));
+      localStorage.setItem(chatStorageKey(userId), JSON.stringify(chats));
       for (const [id, draft] of drafts) if (draft.localReason) drafts.delete(id);
       if (hasConflict) setNotice("Sohbetin yerel kopyası korundu. Bulut sürümünü ayrı görmek için sayfayı yenile.");
     } catch {
