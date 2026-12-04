@@ -1930,3 +1930,26 @@ button, input, textarea, select { font-family: inherit !important; }
  .settings-footer span{font-size:10px}
 }
 @media(prefers-reduced-motion:reduce){.account-chevron{transition:none}}
+
+
+/* Account-scoped appearance. Default preserves the existing theme. */
+.nexus-app[data-accent="ocean"]{--accent:#86cbe6;--accent-strong:#a9def0}
+.nexus-app[data-accent="lavender"]{--accent:#c1b0ff;--accent-strong:#ded1ff}
+.nexus-app[data-accent="sage"]{--accent:#a1d5b5;--accent-strong:#c0e8ce}
+:root[data-theme="light"] .nexus-app[data-accent="ocean"]{--accent:#176887;--accent-strong:#15526e}
+:root[data-theme="light"] .nexus-app[data-accent="lavender"]{--accent:#6846ad;--accent-strong:#55378e}
+:root[data-theme="light"] .nexus-app[data-accent="sage"]{--accent:#286945;--accent-strong:#235538}
+.nexus-app[data-density="compact"] .message-row{margin-block:14px 17px}
+.nexus-app[data-density="compact"] .message-content p{margin-bottom:8px}
+.nexus-app[data-density="compact"] .message-content p:last-child{margin-bottom:0}
+.nexus-app[data-motion="reduced"] *,
+.nexus-app[data-motion="reduced"] *::before,
+.nexus-app[data-motion="reduced"] *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+.appearance-options{display:flex;flex-wrap:wrap;gap:8px}
+.appearance-choice{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:42px;padding:8px 12px;border:1px solid var(--line);border-radius:9px;background:var(--panel-2);color:var(--text)}
+.appearance-choice[aria-pressed="true"]{border-color:var(--accent);background:var(--panel-3);font-weight:700}
+.appearance-choice:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.appearance-swatch{width:14px;height:14px;flex:none;border:1px solid var(--line);border-radius:50%;background:#8ab4f8}
+.appearance-swatch[data-swatch="ocean"]{background:#86cbe6}
+.appearance-swatch[data-swatch="lavender"]{background:#c1b0ff}
+.appearance-swatch[data-swatch="sage"]{background:#a1d5b5}
