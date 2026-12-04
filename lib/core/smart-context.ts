@@ -3,8 +3,22 @@ import {referenceData} from "./untrusted-reference.ts";
 // Bounded, extractive same-chat compaction. No provider call or persistent summary.
 type TextMessage={role:"user"|"assistant";content:string};
 const MIN_RECENT=12;
-const STOP=new Set(["bir","için","olan","ile","bunu","bana","çok","daha","şimdi","nasıl","the","and","for","this","that","you","what"]);
-const terms=(text:string)=>Array.from(new Set(text.toLocaleLowerCase("tr-TR").match(/[\p{L}\p{N}]{3,}/gu)||[])).filter(x=>!STOP.has(x)).slice(0,40);
+const normalize=(word:string)=>word.toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"");
+const STOP=new Set(["bir","icin","olan","ile","bunu","bana","cok","daha","simdi","nasil","nedir","nelerdir","hangi","the","and","for","this","that","you","what"]);
+type Term={word:string;index:number};
+function tokens(text:string):Term[]{
+ return Array.from(text.matchAll(/[\p{L}\p{N}]{3,}/gu),match=>({word:normalize(match[0]),index:match.index??0})).filter(t=>!STOP.has(t.word));
+}
+const terms=(text:string)=>[...new Set(tokens(text).map(t=>t.word))].slice(0,40);
+// Restricted inflection matching, not arbitrary substring matching. Numeric IDs must match exactly.
+function termMatch(a:string,b:string){
+ if(a===b)return 3;
+ if(!/^[a-z]+$/.test(a)||! /^[a-z]+$/.test(b))return 0;
+ const suffix=/^(?:lar|ler|lari|leri|larin|lerin|larda|lerde|dan|den|tan|ten|nin|nun|in|un|ini|unu|ina|una|inda|unda|indan|undan|im|um|imiz|umuz|iniz|unuz|i|u|a|e|da|de|si|su|sini|sunu)$/u;
+ const shorter=a.length<=b.length?a:b,longer=a.length<=b.length?b:a;
+ return shorter.length>=5&&longer.startsWith(shorter)&&suffix.test(longer.slice(shorter.length))?1:0;
+}
+const referentialRequest=/\b(?:bu (?:konudaki|listedeki|planda|listede|yanittaki)|(?:ilk|ikinci|ucuncu|dorduncu|besinci|son) (?:madde|adim|oneri|secen(?:ek|eg)|orne[kğg])\w*|hangisini secmistik|ne demistik|ne konusmustuk|(?:that|the) (?:first|second|third|last) (?:step|option|point)|as we discussed)\b/u;
 const exactRequest=/(?:\b(?:code|file|source|quote|verbatim|exact|previous|earlier|recall|resume|continue|summarize|summary|document|pdf|json|csv|table|debug|fix|edit|rewrite)\b|kod|dosya|belge|kaynak|alıntı|aynen|birebir|önceki|geçmiş|hatırla|devam|özet|düzelt|düzenle|tablo|metin)/iu;
 const size=(messages:readonly TextMessage[])=>JSON.stringify(messages).length;
 export function compactHistory(messages:readonly TextMessage[],options:{enabled:boolean;hasAttachments:boolean;query:string;thinkingMode?:unknown}){
@@ -14,7 +28,7 @@ export function compactHistory(messages:readonly TextMessage[],options:{enabled:
  const unchanged=()=>({messages:original,reference:"",savedChars:0,savedBytes:0,compacted:false});
  const q=options.query.trim();
  if(!options.enabled||options.hasAttachments||messages.length<=MIN_RECENT||originalBytes<=budget.recentBytes||
-    q.length<20||exactRequest.test(q)||messages.at(-1)?.role!=="user")return unchanged();
+    q.length<20||exactRequest.test(q)||referentialRequest.test(normalize(q))||messages.at(-1)?.role!=="user")return unchanged();
  const words=terms(q);if(words.length<2)return unchanged();
  // A contiguous suffix preserves message order and never slices recent text.
  let start=messages.length-MIN_RECENT;
@@ -22,9 +36,18 @@ export function compactHistory(messages:readonly TextMessage[],options:{enabled:
  if(start===0)return unchanged();
  const older=messages.slice(0,start);
  const candidates=older.map((m,index)=>{
-   const lower=m.content.toLocaleLowerCase("tr-TR");
-   const matches=words.filter(w=>lower.includes(w));
-   return {m,index,score:matches.length*2+(m.role==="user"?1:0),match:matches.length?lower.indexOf(matches[0]):-1};
+   const ts=tokens(m.content);
+   let score=0,match=-1,best=0;
+   for(const word of words){
+    let weight=0,position=-1;
+    for(const token of ts){
+     const value=termMatch(word,token.word);
+     if(value>weight){weight=value;position=token.index;if(value===3)break;}
+    }
+    score+=weight;
+    if(weight>best){best=weight;match=position;}
+   }
+   return {m,index,score:score*2+(m.role==="user"?1:0),match};
  }).filter(x=>x.match>=0).sort((a,b)=>b.score-a.score||b.index-a.index).slice(0,5).sort((a,b)=>a.index-b.index);
  const excerpts=candidates.map(({m,index,match})=>{
    const from=Math.max(0,match-90),end=Math.min(m.content.length,from+360);
