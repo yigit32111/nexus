@@ -1,4 +1,4 @@
-import {CANVAS_CLOUD_MAX_BYTES,canvasCloudAccess,parseCanvasCloudSnapshot,type CanvasCloudSnapshot} from "./canvas-cloud.ts";
+import {CANVAS_CLOUD_MAX_BYTES,canvasCloudAccess,canvasCloudRolloutAllowed,parseCanvasCloudSnapshot,type CanvasCloudSnapshot} from "./canvas-cloud.ts";
 import {readJsonLimited} from "../core/request-guard.ts";
 import {FixedWindowRateGate} from "../core/fixed-window-rate-gate.ts";
 import {validSpecialOrigin} from "../providers/special-origin.ts";
@@ -7,6 +7,7 @@ type Result={data:unknown;error:unknown};
 type Dependencies={
  env:Readonly<Record<string,string|undefined>>;
  verifiedUser:()=>Promise<Account|null>;
+ isOwner:(id:string)=>boolean;
  read:(account:Account,signal:AbortSignal)=>Promise<Result>;
  write:(account:Account,snapshot:CanvasCloudSnapshot,signal:AbortSignal)=>Promise<Result>;
 };
@@ -19,7 +20,9 @@ export function createCanvasCloudHandlers(deps:Dependencies){
   let account:Account|null;
   try{account=await deps.verifiedUser();}catch{return reply({error:"unauthorized"},401);}
   if(!account||account.is_anonymous===true)return reply({error:"unauthorized"},401);
-  if(!canvasCloudAccess(env,account,req.headers.get("X-Nexus-Canvas-Account")))return reply({error:"account_changed"},409);
+  const owner=deps.isOwner(account.id);
+  if(!canvasCloudRolloutAllowed(env,account,owner))return reply({error:"disabled"},503);
+  if(!canvasCloudAccess(env,account,req.headers.get("X-Nexus-Canvas-Account"),owner))return reply({error:"account_changed"},409);
   return account;
  }
  async function GET(req:Request){
