@@ -122,7 +122,13 @@ export async function POST(req: NextRequest) {
     const configuredKey = process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY;
     if (!configuredKey) return fail("Yapay zekâ sağlayıcısı sunucuda yapılandırılmamış.", 503);
     const key:string=configuredKey;
-    const ownerChat=await timed("ownerAccess",()=>hasOwnerChatAccess(user.id));
+    // Independent catalog discovery and verified owner access can overlap on direct manual-model chats.
+    // No entitlement is cached; no provider dispatch or financial reservation happens here.
+    const prefetchManualCatalog=!fallback.plannerAllowed&&!scope.comparison&&model!=="auto"&&!req.signal.aborted;
+    const [ownerChat,earlyCatalog]=await Promise.all([
+      timed("ownerAccess",()=>hasOwnerChatAccess(user.id)),
+      prefetchManualCatalog?timed("catalog",()=>getFreeCatalog(process.env.AI_BASE_URL||"https://openrouter.ai/api/v1",key)).catch(()=>null):Promise.resolve(undefined),
+    ]);
     let plannerMode:"model"|"fallback"|"skipped"|"cached"="skipped",plannerMs=0,plannerModel:string|undefined,plannerFailure:PlannerFailure|undefined;
     const definition=definitionIntent(latestUserQuery);
     const plannerCacheKey=definition&&fallback.exactCache&&!refinement&&!scope.attachments&&!scope.comparison&&!scope.live&&preferences.memoryMode==="off"&&!preferences.systemPrompt&&!preferences.gemId&&!preferences.gemInstruction&&!body.projectId&&!preferences.webSearch&&!preferences.skipResponseCache&&messages.filter(m=>m.role==="user").length===1&&lastUserIndex===messages.length-1?privatePlannerCache.key(user.id,JSON.stringify([definition,preferences.thinkingMode,preferences.webAccess])):undefined;
@@ -265,7 +271,7 @@ export async function POST(req: NextRequest) {
 
     addStage("context",Date.now()-contextStarted);
     const manualChoice = !comparison && model !== "auto";
-    const verifiedFree = manualChoice ? await timed("catalog",()=>getFreeCatalog(base,key)).catch(()=>null) : [];
+    const verifiedFree = manualChoice ? (earlyCatalog!==undefined?earlyCatalog:await timed("catalog",()=>getFreeCatalog(base,key)).catch(()=>null)) : [];
     if (manualChoice && !verifiedFree) return fail("Model kataloğu doğrulanamadı.",503);
     const paidChoice = manualChoice && !verifiedFree?.some(m=>m.id===model);
     const adminPro = isCoreAdminId(user.id);
