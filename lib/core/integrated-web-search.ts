@@ -2,7 +2,7 @@ import {referenceData} from "./untrusted-reference.ts";
 import {isLocalAnswerRefinement,privacyIntentText} from "./answer-refinement.ts";
 import {chatResearchRequest,searchChatWeb,boundedText,generalSearchTerms,type SearchResult,type ResearchTopic} from "./chat-web-research.ts";
 
-import {safeResearchUrl,sanitizeWebSources} from "./web-source.ts";
+import {researchPublisherHost,safeResearchUrl,sanitizeWebSources} from "./web-source.ts";
 import {officialReleaseSearch} from "./official-release-search.ts";
 import {officialProductSearch} from "./official-product-search.ts";
 import {tavilySearch} from "./tavily-search.ts";
@@ -49,14 +49,15 @@ export function sourceTopicScore(query:string,row:SearchResult){
 export function prepareWebSources(rows:readonly SearchResult[],fresh:boolean,manual=false,query?:string):SearchResult[]{
  const result:SearchResult[]=[];const seen=new Set<string>();const hostCount=new Map<string,number>();
  const recency=(row:SearchResult)=>{const age=Date.now()-Date.parse(row.publishedAt??"");return fresh&&Number.isFinite(age)&&age>=0?Math.max(0,4-Math.floor(age/2592000000)):0;};
- const ordered=rows.map((row,i)=>({row,i,priority:(manual&&row.coverage?.startsWith("Tavily ")?20:0)+(row.coverage?.startsWith("Resmî")?12:row.coverage?.startsWith("Tavily sayfa")?9:row.coverage?.startsWith("Brave sayfa")?7:row.coverage==="Yayıncının RSS haber özeti"?5:row.coverage==="Canlı sağlayıcı kataloğu"?6:0)+Number(trustedResearchHost(row.publisherHost||new URL(safeResearchUrl(row.url)||"https://invalid.invalid").hostname))*3+Number(Boolean(row.excerpt))+recency(row)+(query?sourceTopicScore(query,row):0)})).sort((a,b)=>b.priority-a.priority||a.i-b.i);
+ const ordered=rows.map((row,i)=>({row,i,priority:(manual&&row.coverage?.startsWith("Tavily ")?20:0)+(row.coverage?.startsWith("Resmî")?12:row.coverage?.startsWith("Tavily sayfa")?9:row.coverage?.startsWith("Brave sayfa")?7:row.coverage==="Yayıncının RSS haber özeti"?5:row.coverage==="Canlı sağlayıcı kataloğu"?6:0)+Number(trustedResearchHost(new URL(safeResearchUrl(row.url)||"https://invalid.invalid").hostname))*3+Number(Boolean(row.excerpt))+recency(row)+(query?sourceTopicScore(query,row):0)})).sort((a,b)=>b.priority-a.priority||a.i-b.i);
  for(const {row} of ordered){
   const url=safeResearchUrl(row.url);if(!url||seen.has(url))continue;
-  const host=row.publisherHost||new URL(url).hostname;
-  if((hostCount.get(host)||0)>=(manual?3:2))continue;
+  const host=researchPublisherHost(url,row.publisherHost);
+  const hostKey=host.replace(/^www\./i,"");
+  if((hostCount.get(hostKey)||0)>=(manual?3:2))continue;
   const title=clean(row.title,180),excerpt=clean(row.excerpt||"",1000);
   if(!title)continue;
-  seen.add(url);hostCount.set(host,(hostCount.get(host)||0)+1);
+  seen.add(url);hostCount.set(hostKey,(hostCount.get(host)||0)+1);
   result.push({title,url,excerpt,publisherHost:host,publishedAt:row.publishedAt,coverage:row.coverage||"Arama dizini / özet"});
   if(result.length>=6)break;
  }
