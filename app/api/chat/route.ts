@@ -1,7 +1,8 @@
 import {generationLogFields} from "../../../lib/chat/provider-generation-id";
 import {reserveCompletion} from "../../../lib/chat/reservation-policy";
 import {requestProviderCompletion} from "../../../lib/chat/provider-request";
-import {providerCompletionStatus,isContinuationPrompt} from "../../../lib/chat/completion-state";
+import {isContinuationPrompt} from "../../../lib/chat/completion-state";
+import {classifyChatCompletion} from "../../../lib/chat/completion-policy";
 import {semanticMemory} from "../../../lib/providers/openai-memory";
 import {isCoreOwnerId} from "../../../lib/core/permissions";
 import {parseChatTarget} from "../../../lib/chat/request-target";
@@ -41,7 +42,7 @@ import {requestModelDecision,applyModelDecision,plannerInstruction,parseModelDec
 import {compressEvidence,followupQuery,mergeEvidence,searchEvidenceCache} from "../../../lib/core/research-intelligence";
 import { responseMetrics, unexpectedFreeCost } from "../../../lib/core/response-metrics";
 import { estimateTokens } from "../../../lib/nexus-utils";
-import { canRetryFreeModel, thinkingProfile, retryAfterSeconds, completionTokenLimit, providerRateScope, completionNotice } from "../../../lib/core/chat-profiles";
+import { canRetryFreeModel, thinkingProfile, retryAfterSeconds, completionTokenLimit, providerRateScope } from "../../../lib/core/chat-profiles";
 import { routeModel, getFreeCatalog, noteFreeRateLimit, noteUnexpectedFreeCost } from "../../../lib/core/model-router";
 import {giftStatus,giftAvailability,inactiveGift} from "../../../lib/billing/gift-pro";
 import {balance,billingAvailability} from "../../../lib/billing/server";
@@ -548,13 +549,13 @@ export async function POST(req: NextRequest) {
             stageMs.providerBody=Math.max(0,Date.now()-providerStarted);
             const settlement=paidChoice?await settle(reportedCost(providerUsage)):undefined;
             const costAnomaly=checkUnexpectedCost(providerUsage);
-            const recordHealth=!req.signal.aborted&&(finishReason==="stop"||finishReason==="length"||finishReason==="error"||!receivedDone);
+            const outcome=classifyChatCompletion({finishReason,streamed:true,receivedDone,clientCancelled,requestAborted:req.signal.aborted,costAnomaly,reportedCost:reportedCost(providerUsage),reply:fullReply,expectedModel:first.model.id,actualModel:effectiveModel});
             const observedLatency=firstTokenMs===undefined?stageMs.providerBody:Math.max(0,requestStarted+firstTokenMs-providerStarted);
-            if(!costAnomaly&&responseCacheKey&&effectiveModel===first.model.id&&!req.signal.aborted&&finishReason==="stop")privateResponseCache.put(responseCacheKey,fullReply);
+            if(outcome.cacheable&&responseCacheKey)privateResponseCache.put(responseCacheKey,fullReply);
             const completionTokensEst = estimateTokens(fullReply);
-            const notice=(costAnomaly?costWarning:undefined)||(settlement&&settlement!=="settled"?"Bu isteğin maliyet mutabakatı henüz doğrulanamadı; rezervasyon beklemede olabilir.":undefined)||completionNotice(finishReason)||(!finishReason&&!receivedDone?"Model bağlantısı yanıt tamamlanmadan kapandı.":undefined);
+            const notice=(costAnomaly?costWarning:undefined)||(settlement&&settlement!=="settled"?"Bu isteğin maliyet mutabakatı henüz doğrulanamadı; rezervasyon beklemede olabilir.":undefined)||outcome.notice;
             try {
-            emit(encoder.encode(`data: ${JSON.stringify({type:"completion_status",status:providerCompletionStatus(finishReason)})}\n\n`));
+            emit(encoder.encode(`data: ${JSON.stringify({type:"completion_status",status:outcome.status})}\n\n`));
             if(notice)emit(encoder.encode(`data: ${JSON.stringify({type:"completion_notice",text:notice})}\n\n`));
             emit(
               encoder.encode(
@@ -570,7 +571,7 @@ export async function POST(req: NextRequest) {
             emit(encoder.encode("data: [DONE]\n\n"));
             } catch { /* client disconnected */ }
             // Emit final metrics before bounded telemetry I/O; still await persistence before closing.
-            if(recordHealth&&!clientCancelled)await observeModelHealth(effectiveModel,Boolean(fullReply.trim())&&!costAnomaly&&(finishReason==="stop"||finishReason==="length"),observedLatency);
+            if(outcome.recordHealth&&!clientCancelled)await observeModelHealth(effectiveModel,outcome.healthy,observedLatency);
             try { await writeUsageLog({
               id:requestId,
               user_id: user.id,
@@ -597,9 +598,10 @@ export async function POST(req: NextRequest) {
     const settlement=paidChoice?await settle(reportedCost(payload?.usage)):undefined;
     const costAnomaly=checkUnexpectedCost(payload?.usage);
     const choice = payload?.choices?.[0];
-    const reply = String(choice?.message?.content || "").trim();
-    if(!req.signal.aborted)await observeModelHealth(effectiveModel,Boolean(reply)&&!costAnomaly&&(choice?.finish_reason==="stop"||choice?.finish_reason==="length"),Date.now()-attemptStarted);
-    if(!costAnomaly&&responseCacheKey&&effectiveModel===first.model.id&&!req.signal.aborted&&choice?.finish_reason==="stop")privateResponseCache.put(responseCacheKey,reply);
+    const reply = typeof choice?.message?.content==="string"?choice.message.content.trim():"";
+    const outcome=classifyChatCompletion({finishReason:choice?.finish_reason,providerError:Boolean(payload?.error),streamed:false,requestAborted:req.signal.aborted,costAnomaly,reportedCost:reportedCost(payload?.usage),reply,expectedModel:first.model.id,actualModel:effectiveModel});
+    if(outcome.recordHealth)await observeModelHealth(effectiveModel,outcome.healthy,Date.now()-attemptStarted);
+    if(outcome.cacheable&&responseCacheKey)privateResponseCache.put(responseCacheKey,reply);
     await writeUsageLog({
       id:requestId,
       user_id: user.id,
@@ -613,8 +615,8 @@ export async function POST(req: NextRequest) {
     });
     return NextResponse.json({
       reply,
-      completionStatus:providerCompletionStatus(payload?.error?"error":choice?.finish_reason),
-      completionNotice: (costAnomaly?costWarning:undefined)||(settlement&&settlement!=="settled"?"Bu isteğin maliyet mutabakatı henüz doğrulanamadı; rezervasyon beklemede olabilir.":undefined)||completionNotice(choice?.finish_reason)||(payload?.error?"Model yanıtı tamamlanamadı.":undefined),
+      completionStatus:outcome.status,
+      completionNotice: (costAnomaly?costWarning:undefined)||(settlement&&settlement!=="settled"?"Bu isteğin maliyet mutabakatı henüz doğrulanamadı; rezervasyon beklemede olabilir.":undefined)||outcome.notice,
       reasoning: greeting?"":choice?.message?.reasoning || "",
       model: effectiveModel,
       usage:responseMetrics(payload?.usage,promptTokensEst,estimateTokens(reply),{costMicrousd:reportedCost(payload?.usage),latencyMs:Date.now()-requestStarted,webSourceCount:webSources.length,searchMode,costAnomaly,researchPasses,sourceCacheHit,compressedChars,historySavedBytes:compact.savedBytes,thinkingMode:intelligence.thinking,plannerMode,plannerMs,plannerModel,plannerFailure,stageMs,knowledge}),
