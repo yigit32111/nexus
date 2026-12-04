@@ -1,0 +1,36 @@
+import type {Chat} from "../../types/nexus";
+import type {CloudChat} from "./cloud-history";
+type Reader=Pick<Storage,"getItem">;
+type Writer=Pick<Storage,"setItem"|"removeItem">;
+type Decode=(value:unknown)=>Chat["messages"];
+type Options={decode:Decode;uid:()=>string;now?:()=>number};
+const CHAT_KEY="nexus_chats_v3";
+export const chatStorageKey=(accountId:string)=>`${CHAT_KEY}_${accountId}`;
+export const draftStorageKey=(accountId:string)=>`${chatStorageKey(accountId)}_drafts`;
+
+export function readStoredChats(storage:Reader,key:string,{decode,uid,now=Date.now}:Options):Chat[]{
+ try{
+  const rows=JSON.parse(storage.getItem(key)??"[]");
+  if(!Array.isArray(rows))return [];
+  return rows.filter(row=>row&&typeof row==="object").map(row=>({
+   id:String(row.id||uid()),title:String(row.title||"Yeni sohbet"),messages:decode(row.messages),
+   updatedAt:Number(row.updatedAt)||now(),
+   cloudVersion:typeof row.cloudVersion==="string"||row.cloudVersion===null?row.cloudVersion:undefined,
+   localReason:row.localReason==="conflict"||row.localReason==="recovered"?row.localReason:undefined,
+   pinned:Boolean(row.pinned),archived:Boolean(row.archived),
+   gemId:typeof row.gemId==="string"?row.gemId:undefined,projectId:typeof row.projectId==="string"?row.projectId:undefined,
+  }));
+ }catch{return [];}
+}
+export function storeChatDrafts(storage:Writer,accountId:string,drafts:ReadonlyMap<string,Chat>){
+ try{
+  if(drafts.size)storage.setItem(draftStorageKey(accountId),JSON.stringify([...drafts.values()]));
+  else storage.removeItem(draftStorageKey(accountId));
+  return true;
+ }catch{return false;}
+}
+export function readCloudChat(row:CloudChat,decode:Decode,gemId?:string):Chat{
+ return {id:row.id,title:row.title||"Yeni sohbet",messages:decode(row.messages),
+  updatedAt:row.updated_at?new Date(row.updated_at).getTime():0,cloudVersion:row.updated_at,
+  pinned:Boolean(row.pinned),archived:Boolean(row.archived),gemId,projectId:row.project_id??undefined};
+}
