@@ -2,6 +2,7 @@
 import {addMemoryRecord} from "../lib/workspace/memory-records";
 import {imageAssetId,imageAssetUrl} from "../lib/providers/image-assets";
 import {initializeCanvasVersions,canvasHasUnsavedChanges} from "../lib/workspace/canvas-versions";
+import {readCanvasDraft,writeCanvasDraft} from "../lib/workspace/canvas-draft";
 import {imageErrorMessage} from "../lib/providers/image-errors";
 
 import {canContinue,CONTINUATION_PROMPT} from "../lib/chat/completion-state";
@@ -164,6 +165,7 @@ export default function Home() {
   const [liveVoiceOpen, setLiveVoiceOpen] = useState(false);
 
   const [canvasDoc, setCanvasDoc] = useState<CanvasDoc | null>(null);
+  const canvasAccountRef=useRef("");
   const [gemModalState, setGemModalState] = useState<{ open: boolean; gem?: Gem }>({
     open: false,
   });
@@ -240,6 +242,9 @@ export default function Home() {
       for(const preview of imagePreviewsRef.current)URL.revokeObjectURL(preview.url);
       imagePreviewsRef.current=[];setImagePreviews([]);
       setChats([]);
+      const canvasAccount=canvasAccountRef.current;
+      canvasAccountRef.current="";
+      try{if(canvasAccount)writeCanvasDraft(window.sessionStorage,canvasAccount,null);}catch{/* storage unavailable */}
       setCanvasDoc(null);
       window.location.replace(session ? "/" : "/login");
     });
@@ -253,6 +258,8 @@ export default function Home() {
       }
       const id = data.user.id;
       verifiedAccountId = id;
+      canvasAccountRef.current=id;
+      try{setCanvasDoc(readCanvasDraft(window.sessionStorage,id));}catch{/* storage unavailable */}
       setUserId(id);
       setEmail(data.user.email || "");
       setSyncStatus("Bulut verileri yükleniyor");
@@ -902,8 +909,15 @@ export default function Home() {
     }
   }
 
+  const changeCanvas=(doc:CanvasDoc|null)=>{
+    if(!userId||canvasAccountRef.current!==userId)return;
+    setCanvasDoc(doc);
+    let saved=false;
+    try{saved=writeCanvasDraft(window.sessionStorage,userId,doc);}catch{/* storage unavailable */}
+    if(!saved)setNotice("Canvas sekme kaydı güncellenemedi. Son düzenlemeleri kaybetmemek için dosyayı indir.");
+  };
   const confirmCanvasReplacement=()=>!canvasDoc||(!canvasHasUnsavedChanges(canvasDoc)&&(canvasDoc.versions?.length??0)<=1)||window.confirm("Canvas düzenlemeleri ve oturum içi sürümleri kapanacak. Devam edilsin mi?");
-  const openMessageCanvas=(doc:CanvasDoc)=>{if(confirmCanvasReplacement())setCanvasDoc(initializeCanvasVersions(doc,uid()));};
+  const openMessageCanvas=(doc:CanvasDoc)=>{if(confirmCanvasReplacement())changeCanvas(initializeCanvasVersions(doc,uid()));};
 
   function submitComposer() {
     if(imageMode){void generateChatImage();return;}
@@ -1109,8 +1123,8 @@ export default function Home() {
             }
             canvasOpen={Boolean(canvasDoc)}
             onToggleCanvas={() => {
-              if(canvasDoc){if(confirmCanvasReplacement())setCanvasDoc(null);return;}
-              setCanvasDoc(initializeCanvasVersions({
+              if(canvasDoc){if(confirmCanvasReplacement())changeCanvas(null);return;}
+              changeCanvas(initializeCanvasVersions({
                       title: "App.jsx",
                       language: "jsx",
                       content:
@@ -1248,8 +1262,8 @@ export default function Home() {
         {canvasDoc && (
           <CanvasPanel
             doc={canvasDoc}
-            onChange={setCanvasDoc}
-            onClose={() => {if(confirmCanvasReplacement())setCanvasDoc(null);}}
+            onChange={changeCanvas}
+            onClose={() => {if(confirmCanvasReplacement())changeCanvas(null);}}
             onAskNexusRefine={(prompt) => void send(prompt)}
             onNotify={(msg) => setNotice(msg)}
           />
