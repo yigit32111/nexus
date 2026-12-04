@@ -7,6 +7,6 @@ create table public.nexus_provider_generation_links(
  created_at timestamptz not null default now()
 );
 alter table public.nexus_provider_generation_links enable row level security;
-revoke all on public.nexus_provider_generation_links from public,anon,authenticated;
+revoke all on public.nexus_provider_generation_links from public,anon,authenticated,service_role;
 grant select,insert on public.nexus_provider_generation_links to service_role;
 commit;
