@@ -39,20 +39,34 @@ export async function readCloudChatHistory(client: SupabaseClient, userId: strin
   let cursor: string | undefined;
 
   while (!signal.aborted) {
-    let query = client.from("nexus_chats").select(CHAT_CLOUD_FIELDS).eq("user_id", userId)
-      .order("id", { ascending: true }).limit(PAGE_SIZE).abortSignal(signal);
-    if (cursor !== undefined) query = query.gt("id", cursor);
-    const { data, error } = await query;
-    if (error || !data || signal.aborted) break;
+    try {
+      let query = client.from("nexus_chats").select(CHAT_CLOUD_FIELDS).eq("user_id", userId)
+        .order("id", { ascending: true }).limit(PAGE_SIZE).abortSignal(signal);
+      if (cursor !== undefined) query = query.gt("id", cursor);
+      const { data, error } = await query;
+      if (error || !Array.isArray(data) || signal.aborted || data.length > PAGE_SIZE) break;
 
-    for (const row of data) {
-      if (row.user_id === userId) rows.set(row.id, row);
+      // A malformed or non-progressing page is not proof of a complete history.
+      // Validate the entire page before replacing any cached records.
+      let last = cursor;
+      let valid = true;
+      for (const row of data) {
+        if (!row || row.user_id !== userId || typeof row.id !== "string" || !row.id ||
+            (last !== undefined && row.id <= last)) {
+          valid = false;
+          break;
+        }
+        last = row.id;
+      }
+      if (!valid) break;
+      for (const row of data) rows.set(row.id, row);
+
+      if (data.length < PAGE_SIZE) return { data: [...rows.values()], complete: true };
+      cursor = last;
+    } catch {
+      // Retain confirmed pages on a rejected request, not just PostgREST errors.
+      break;
     }
-
-    if (data.length < PAGE_SIZE) return { data: [...rows.values()], complete: true };
-    const next: string = data[data.length - 1].id;
-    if (next === cursor) break;
-    cursor = next;
   }
 
   return { data: [...rows.values()], complete: false };
