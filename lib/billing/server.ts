@@ -50,17 +50,26 @@ export async function billingMode() {
 }
 
 export async function billingAvailability(adminId?: string) {
-  const mode = await billingMode();
   const key = process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY;
   const admin = adminId && isCoreAdminId(adminId) && process.env.NEXUS_BILLING_MODE !== "test" ? adminId : null;
-  const unavailable = {mode, paymentsEnabled: mode === "test", premiumModels: [], budget: undefined};
-  if (!key || (mode !== "live" && !admin)) return unavailable;
-  try {
+  const modeRead = billingMode();
+  // Admin eligibility can be evaluated independently of the billing environment.
+  // For regular users retain the existing live-mode gate before privileged reads.
+  const readLimitsAndGrant=async()=>{
     const db = createAdminClient();
-    const [limits, grant] = await Promise.all([
+    return Promise.all([
       db.from("nexus_core_limits").select("paid_enabled,user_budget_microusd,global_budget_microusd").eq("id", true).single(),
       admin ? db.from("nexus_admin_model_access").select("user_id").eq("user_id", admin).maybeSingle() : null,
     ]);
+  };
+  const adminRead=key&&admin?readLimitsAndGrant().catch(()=>null):null;
+  const mode=await modeRead;
+  const unavailable = {mode, paymentsEnabled: mode === "test", premiumModels: [], budget: undefined};
+  if (!key || (mode !== "live" && !admin)) return unavailable;
+  try {
+    const access=adminRead?await adminRead:await readLimitsAndGrant();
+    if(!access)return unavailable;
+    const [limits, grant]=access;
     if (limits.error || !limits.data) return unavailable;
     const paidEnabled = limits.data.paid_enabled === true;
     const hasGrant = admin !== null && !grant?.error && grant?.data?.user_id === admin;
