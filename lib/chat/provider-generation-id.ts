@@ -14,3 +14,9 @@ export function generationLogFields(value:unknown,enabled:boolean){
  const id=openRouterGenerationId(value);
  return enabled&&id?{provider_generation_id:id}:{};
 }
+
+/** Separate owner-only canary, without broadening the existing global rollout. */
+export function generationLoggingAllowed(env:Readonly<Record<string,string|undefined>>,owner:boolean,anonymous:boolean){
+ return !anonymous&&(env.NEXUS_PROVIDER_GENERATION_LOG_ENABLED==="true"||
+  (owner&&env.NEXUS_PROVIDER_GENERATION_OWNER_CANARY_ENABLED==="true"));
+}
