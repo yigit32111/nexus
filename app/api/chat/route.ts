@@ -3,6 +3,7 @@ import {reserveCompletion} from "../../../lib/chat/reservation-policy";
 import {requestProviderCompletion} from "../../../lib/chat/provider-request";
 import {isContinuationPrompt} from "../../../lib/chat/completion-state";
 import {classifyChatCompletion} from "../../../lib/chat/completion-policy";
+import {loadChatContext} from "../../../lib/chat/context-loader";
 import {semanticMemory} from "../../../lib/providers/openai-memory";
 import {isCoreOwnerId} from "../../../lib/core/permissions";
 import {parseChatTarget} from "../../../lib/chat/request-target";
@@ -171,19 +172,9 @@ export async function POST(req: NextRequest) {
     let ragSources: { fileName: string; snippet: string }[] = [];
     const cloudSelected=preferences.cloudMemory===true;
     const recallEnabled=!cloudSelected&&!greeting&&preferences.memoryMode==="hybrid"&&preferences.historyRecall===true;
-    const loadHistory=async()=>{
-      if(!recallEnabled)return null;
-      let q=supabase.from("nexus_chats").select("id,title,messages,project_id").eq("user_id",user!.id).eq("archived",false).order("updated_at",{ascending:false}).limit(12);
-      q=projectId?q.eq("project_id",projectId):q.is("project_id",null);
-      if(chatId)q=q.neq("id",chatId);
-      return q;
-    };
-    // Independent authorized reads overlap; no new provider calls or quota bypass.
-    const [docResult,projectResult,historyResult]=await Promise.all([
-      gemId?supabase.from("nexus_gem_docs").select("id, file_name, content").eq("user_id",user.id).eq("gem_id",gemId).limit(120):Promise.resolve(null),
-      projectId?supabase.from("nexus_projects").select("name,instructions,notes").eq("id",projectId).eq("user_id",user.id).maybeSingle():Promise.resolve(null),
-      loadHistory()
-    ]);
+    const {docResult,projectResult,historyResult}=await loadChatContext(supabase,{
+      userId:user.id,gemId,projectId,chatId,recallEnabled
+    });
     if(projectId&&(projectResult?.error||!projectResult?.data))return fail("Proje bulunamadı veya erişim yok.",403);
     if(req.signal.aborted)return fail("İstek iptal edildi.",499);
     if (gemId) {
