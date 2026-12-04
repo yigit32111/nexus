@@ -16,7 +16,10 @@ test("routing input validation precedes planner quota and provider work",()=>{
  assert.ok(validation>=0);
  for(const marker of ["const ownerChat=await timed","const route=await timed(\"plannerRouting\"","const preparedAttachments=await timed"])assert.ok(route.indexOf(marker)>validation,marker);
  assert.ok(route.includes("if(!target.ok)return fail(target.error)"));
- assert.ok(route.includes('eq("id",projectId).eq("user_id",user.id)'));
+ const loader=readFileSync(new URL("../lib/chat/context-loader.ts",import.meta.url),"utf8");
+ assert.ok(route.includes("loadChatContext(supabase,{"));
+ assert.ok(route.includes("userId:user.id,gemId,projectId,chatId,recallEnabled"));
+ assert.ok(loader.includes('eq("id",projectId).eq("user_id",userId)'));
  assert.ok(route.includes("const [wallet,gift]=await Promise.all("));
  assert.ok(route.includes('const automatic = comparison || model === "auto";'));
  assert.ok(route.includes('requested: automatic ? "auto" : model,'));
