@@ -3,6 +3,7 @@ import {addMemoryRecord} from "../lib/workspace/memory-records";
 import {imageAssetId,imageAssetUrl} from "../lib/providers/image-assets";
 import {initializeCanvasVersions,canvasHasUnsavedChanges} from "../lib/workspace/canvas-versions";
 import {readCanvasDraft,writeCanvasDraft} from "../lib/workspace/canvas-draft";
+import {normalizeAppearance} from "../lib/core/appearance";
 import {imageErrorMessage} from "../lib/providers/image-errors";
 
 import {canContinue,CONTINUATION_PROMPT} from "../lib/chat/completion-state";
@@ -334,6 +335,7 @@ export default function Home() {
         gems: Array.isArray(source.gems) ? source.gems.slice(0, 30) : [],
         usageStats: source.usageStats ? { ...EMPTY_USAGE_STATS, ...source.usageStats } : EMPTY_USAGE_STATS,
         theme: source.theme === "light" ? "light" : "dark",
+        appearance:normalizeAppearance(source.appearance),
       };
       setPrefs(hydrated);
       setPrefsLoaded(true);
@@ -974,6 +976,7 @@ export default function Home() {
     return <NexusSplash />;
   }
 
+  const appearance=normalizeAppearance(prefs.appearance);
   const brandHome=Boolean(activeChat&&!activeGem&&!busy&&activeChat.messages.every(m=>m.id==="intro"));
   const verifiedAdmin=Boolean(userId&&adminAccountId===userId);
   const starter=(p:string)=>{setInput(p);textareaRef.current?.focus();};
@@ -982,6 +985,9 @@ export default function Home() {
       className={`nexus-app ${sidebarOpen ? "sidebar-visible" : "sidebar-hidden"} ${
         canvasDoc ? "canvas-active" : ""
       }`}
+      data-accent={appearance.accent}
+      data-density={appearance.density}
+      data-motion={appearance.motion}
       onDragOver={(e) => {
         e.preventDefault();
         setIsDragging(true);
