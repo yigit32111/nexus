@@ -422,6 +422,7 @@ export async function POST(req: NextRequest) {
     const signal = AbortSignal.any([req.signal, AbortSignal.timeout(completionTimeout)]);
     let providerStarted=0;
     async function complete(route: Awaited<ReturnType<typeof routeModel>>,retry=false) {
+      if(req.signal.aborted)throw new Error("CORE_CANCELLED_BEFORE_DISPATCH");
       const reservationStarted=Date.now();
       const reserved=await reserveCompletion({ownerChat,giftChoice,paidChoice,complimentary,freeSearchReserved,retry},{
         owner:()=>reserveOwnerChat(user!.id,paidChoice?requestId:null,paidChoice?route.reserve:0),
@@ -448,6 +449,11 @@ export async function POST(req: NextRequest) {
       });
       addStage("completionReserve",Date.now()-reservationStarted);
       if(!reserved)return null;
+      // The provider has not been called for this reservation. Only here is zero cost certain.
+      if(req.signal.aborted){
+        if(paidChoice)await settle(0);
+        throw new Error("CORE_CANCELLED_BEFORE_DISPATCH");
+      }
       effectiveModel = route.model.id;
       providerStarted=Date.now();
       const providerResponse=await requestProviderCompletion({
@@ -615,6 +621,7 @@ export async function POST(req: NextRequest) {
       webSources,
     }, { headers: responseHeaders });
   } catch (error: any) {
+    if(error?.message==="CORE_CANCELLED_BEFORE_DISPATCH")return fail("İstek iptal edildi.",499);
     console.error("NEXUS CHAT ERROR");
     if (error?.name === "TimeoutError" || error?.name === "AbortError") {
       return fail("İstek zaman aşımına uğradı.", 504);
