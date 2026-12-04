@@ -40,6 +40,21 @@ export function routingTask(query:string,images:number,inputTokens=0):"vision"|"
  if(inputTokens>12000||query.length>1200)return "long";
  return "chat";
 }
+/** Local task hint only; never send earlier message text to a separate planner or search provider. */
+export function contextualRoutingHint(turns:readonly {role:string;content:unknown}[],refinement=false):string{
+ const last=turns.at(-1);
+ if(last?.role!=="user"||typeof last.content!=="string")return "";
+ const normalize=(text:string)=>text.toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"").trim().replace(/[.!?]+$/u,"").trim();
+ const followup=(text:string)=>/^(?:devam(?: et)?|devam er|de vam|kaldigin yerden devam et|sonraki adim|siradaki adim|continue|go on|keep going|next step|daha detayli|daha ayrintili|daha kisa|daha basit|daha sade|orneklerle acikla|adim adim acikla)$/u.test(normalize(text));
+ if(!refinement&&!followup(last.content))return "";
+ // Stop at the nearest substantive user request. Do not let assistant text dictate model choice.
+ for(const turn of turns.slice(-16,-1).reverse()){
+  if(turn.role!=="user"||typeof turn.content!=="string"||!turn.content.trim()||followup(turn.content))continue;
+  const task=routingTask(turn.content.slice(0,2000),0);
+  return task==="code"?" kod":task==="reasoning"?" analiz":"";
+ }
+ return "";
+}
 export function modelPriority(query:string,images:number,inputTokens=0): readonly string[] {
  switch(routingTask(query,images,inputTokens)){
   case "vision":return [FREE_MODELS.vision,FREE_MODELS.fallback];
