@@ -4,7 +4,7 @@ const maxReplyBytes=8192;
 const maxPayloadBytes=12288;
 const accountId=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const hexKey=/^[a-f0-9]{64}$/i;
-const cacheKey=/^nexus:response:v1:[a-f0-9]{64}$/;
+type Namespace="response"|"research";
 /** Distributed storage is restricted to a small, public, stable textbook set.
  * Existing server-derived responseCacheEligible must also pass before any read/write. */
 export function distributedDefinitionAllowed(query:string,turns:readonly {role:string;content:unknown}[]){
@@ -15,18 +15,22 @@ export function distributedDefinitionAllowed(query:string,turns:readonly {role:s
 export class DistributedCacheEnvelope{
  private readonly key:Buffer;
  private readonly indexKey:Buffer;
- constructor(secret:string){
+ private readonly namespace:Namespace;
+ constructor(secret:string,namespace:Namespace="response"){
+  if(namespace!=="response"&&namespace!=="research")throw Error("CACHE_NAMESPACE_INVALID");
+  this.namespace=namespace;
   if(!hexKey.test(secret))throw Error("CACHE_KEY_INVALID");
   const root=Buffer.from(secret,"hex");
-  this.key=createHmac("sha256",root).update("nexus:response:encryption:v1").digest();
-  this.indexKey=createHmac("sha256",root).update("nexus:response:index:v1").digest();
+  this.key=createHmac("sha256",root).update("nexus:"+namespace+":encryption:v1").digest();
+  this.indexKey=createHmac("sha256",root).update("nexus:"+namespace+":index:v1").digest();
  }
  keyFor(account:string,payloadDigest:string):string|undefined{
   if(!accountId.test(account)||!hexKey.test(payloadDigest))return undefined;
-  return "nexus:response:v1:"+createHmac("sha256",this.indexKey).update(JSON.stringify([account.toLowerCase(),payloadDigest.toLowerCase()])).digest("hex");
+  return "nexus:"+this.namespace+":v1:"+createHmac("sha256",this.indexKey).update(JSON.stringify([account.toLowerCase(),payloadDigest.toLowerCase()])).digest("hex");
  }
+ private validKey(key:string){return key.startsWith("nexus:"+this.namespace+":v1:")&&/^[a-f0-9]{64}$/.test(key.slice(("nexus:"+this.namespace+":v1:").length));}
  seal(key:string,reply:string,now=Date.now()):string|undefined{
-  if(!cacheKey.test(key)||!Number.isSafeInteger(now)||now<0||now>Number.MAX_SAFE_INTEGER-ttlMs||
+  if(!this.validKey(key)||!Number.isSafeInteger(now)||now<0||now>Number.MAX_SAFE_INTEGER-ttlMs||
    typeof reply!=="string"||!reply.trim()||Buffer.byteLength(reply)>maxReplyBytes)return undefined;
   const nonce=randomBytes(12);
   const cipher=createCipheriv("aes-256-gcm",this.key,nonce);
@@ -36,7 +40,7 @@ export class DistributedCacheEnvelope{
   return Buffer.byteLength(envelope)<=maxPayloadBytes?envelope:undefined;
  }
  open(key:string,envelope:unknown,now=Date.now()):string|undefined{
-  if(!cacheKey.test(key)||!Number.isSafeInteger(now)||now<0||typeof envelope!=="string"||
+  if(!this.validKey(key)||!Number.isSafeInteger(now)||now<0||typeof envelope!=="string"||
    envelope.length>maxPayloadBytes||!/^[A-Za-z0-9_-]+$/.test(envelope))return undefined;
   try{
    const data=Buffer.from(envelope,"base64url");
