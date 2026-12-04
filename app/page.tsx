@@ -45,6 +45,7 @@ import { TopBar } from "../components/TopBar";
 import { MessageList } from "../components/MessageList";
 import {createStreamBatcher} from "../lib/core/stream-batcher";
 import {newChatResponseState,consumeChatResponse} from "../lib/chat/response-transport";
+import {prepareOutgoingTurn,streamMessagePatch,wireChatMessages} from "../lib/chat/stream-message-state";
 import {CHAT_CLOUD_FIELDS,readCloudChatHistory,writeCloudChat,type CloudChat} from "../lib/chat/cloud-history";
 import {planChatWrites,resolveChatWriteVersion,acknowledgeChatDraft,mergeRemoteChatRows,type ChatWriteAcknowledgement} from "../lib/chat/sync-state";
 import {chatStorageKey,draftStorageKey,readStoredChats,storeChatDrafts as persistChatDrafts,readCloudChat as decodeCloudChat} from "../lib/chat/browser-storage";
@@ -615,30 +616,7 @@ export default function Home() {
     const requestModelInfo=models.find(m=>m.id===requestModel);
     const selectedFiles = [...files];
     const meta = selectedFiles.map(({ name, type, size }) => ({ name, type, size }));
-    const baseMessages = opts?.regenerateFrom || activeChat.messages;
-
-    let outgoing: Message[];
-    if (opts?.regenerateFrom) {
-      outgoing = baseMessages;
-    } else if (opts?.editIndex !== undefined) {
-      outgoing = [
-        ...baseMessages.slice(0, opts.editIndex),
-        { id: uid(), role: "user", content: rawContent, createdAt: Date.now(), attachments: meta },
-      ];
-    } else {
-      outgoing = [
-        ...baseMessages,
-        {
-          id: uid(),
-          role: "user",
-          content: rawContent || "Eklediğim dosyaları incele ve açıkla.",
-          createdAt: Date.now(),
-          attachments: meta,
-        },
-      ];
-    }
-
-    const userText = rawContent || "Eklediğim dosyaları incele ve açıkla.";
+    const {outgoing,userText}=prepareOutgoingTurn({history:activeChat.messages,regenerateFrom:opts?.regenerateFrom,editIndex:opts?.editIndex,rawContent,attachments:meta,uid,now:Date.now});
 
     if (!opts?.regenerateFrom && prefs.cloudMemory!==true && prefs.memoryMode === "hybrid" && !activeChat.projectId) {
       const candidates = detectMemoryCandidates(userText, prefs.autoMemoryExtract);
@@ -672,9 +650,7 @@ export default function Home() {
     const state=newChatResponseState();
     const batcher=createStreamBatcher(()=>{
       // Snapshot before enqueueing React state; never read mutable stream variables inside an updater.
-      const patch={content:state.content,reasoning:state.reasoning,
-        ragSources:state.ragSources.length?state.ragSources:undefined,
-        webSources:state.webSources.length?state.webSources:undefined,modelId:state.model,metrics:state.metrics};
+      const patch=streamMessagePatch(state);
       const updatedAt=Date.now();
       setChats(prev=>prev.map(c=>c.id!==targetChatId?c:{...c,updatedAt,messages:c.messages.map(m=>m.id===assistantId?{...m,...patch}:m)}));
     });
@@ -690,7 +666,7 @@ export default function Home() {
         signal: controller.signal,
         body: JSON.stringify({
           stream: true,
-          messages: outgoing.filter(m=>m.role==="user"||(m.id!=="intro"&&m.content.replace(/[\u200B-\u200D\uFEFF]/g,"").trim().length>0)).slice(-50).map((m) => ({ role: m.role, content: m.content })),
+          messages:wireChatMessages(outgoing),
           memory: prefs.cloudMemory!==true && prefs.memoryMode !== "off" && !activeChat.projectId ? approvedMemory.map((m) => `• [${m.category}] ${m.text}`).join("\n") : "",
           projectId: activeChat.projectId,
           chatId: activeChat.id,
@@ -744,13 +720,7 @@ export default function Home() {
           m.id === assistantId
             ? {
                 ...m,
-                content: state.content,
-                reasoning: state.reasoning,
-                ragSources: state.ragSources.length ? state.ragSources : undefined,
-                            webSources: state.webSources.length ? state.webSources : undefined,
-                            modelId: state.model,
-                            completionStatus:state.completionStatus,
-                            metrics:state.metrics,
+                ...streamMessagePatch(state,true),
               }
             : m
         ),
