@@ -22,6 +22,7 @@ import {compactHistory} from "../../../lib/core/smart-context";
 import { extractPdfText, PDF_PAGE_LIMIT } from "../../../lib/core/pdf-text";
 import { asksForDeveloper, DEVELOPER_CREDIT, developerCreditResponse } from "../../../lib/core/developer-credit";
 import { selectPdfContext } from "../../../lib/core/pdf-context";
+import {matchDetailFollowup} from "../../../lib/core/chat-web-research";
 import { integratedResearchRequest, integratedSearch, researchContext, MANUAL_WEB_INSTRUCTION, manualWebEvidence } from "../../../lib/core/integrated-web-search";
 import { safeResearchUrl, type WebSource } from "../../../lib/core/web-source";
 import { localChatResponse } from "../../../lib/core/local-chat-response";
@@ -127,8 +128,13 @@ export async function POST(req: NextRequest) {
     const definition=definitionIntent(latestUserQuery);
     const plannerCacheKey=definition&&fallback.exactCache&&!refinement&&!scope.attachments&&!scope.comparison&&!scope.live&&preferences.memoryMode==="off"&&!preferences.systemPrompt&&!preferences.gemId&&!preferences.gemInstruction&&!body.projectId&&!preferences.webSearch&&!preferences.skipResponseCache&&messages.filter(m=>m.role==="user").length===1&&lastUserIndex===messages.length-1?privatePlannerCache.key(user.id,JSON.stringify([definition,preferences.thinkingMode,preferences.webAccess])):undefined;
     const cachedDecision=plannerCacheKey?parseModelDecision(privatePlannerCache.get(plannerCacheKey)):null;
+    // A narrow match follow-up has a deterministic user-context resolver.
+    // Preserve privacy, explicit deep mode, scoped instructions and normal research quota.
+    const directMatchDetail=fallback.webAllowed&&!greeting&&!refinement&&!scope.attachments&&!scope.comparison&&!scope.live&&
+      !projectId&&!preferences.gemId&&!preferences.gemInstruction&&!preferences.systemPrompt&&preferences.thinkingMode!=="deep"&&
+      lastUserIndex===messages.length-1&&Boolean(matchDetailFollowup(messages));
     if(cachedDecision){intelligence=applyModelDecision(fallback,cachedDecision,preferences,scope.attachments);plannerMode="cached";}
-    if(!cachedDecision&&fallback.plannerAllowed&&!refinement&&!scope.attachments&&!req.signal.aborted){
+    if(!cachedDecision&&!directMatchDetail&&fallback.plannerAllowed&&!refinement&&!scope.attachments&&!req.signal.aborted){
       plannerMode="fallback";
       plannerFailure="routing";
       try{
@@ -156,6 +162,7 @@ export async function POST(req: NextRequest) {
       }
     }
     if(req.signal.aborted)return fail("İstek iptal edildi.",499);
+    if(directMatchDetail&&!cachedDecision)intelligence={...fallback,thinking:"fast",avoidAutomaticWeb:false};
     const canResearch=!greeting&&!refinement&&intelligence.webAllowed&&(intelligence.forceWeb||(!attachments.length&&body.comparison!==true&&preferences.liveVoice!==true&&(!intelligence.enabled||(intelligence.publicShort&&!intelligence.avoidAutomaticWeb))));
     const research=canResearch?integratedResearchRequest(messages.slice(0,lastUserIndex+1),intelligence.forceWeb||intelligence.expandResearch):null;
     if(research&&intelligence.expandResearch&&!intelligence.forceWeb)research.manual=false;
