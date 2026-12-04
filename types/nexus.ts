@@ -111,6 +111,8 @@ export type UsageStats = {
   daily: Record<string, number>;
 };
 
+import type {Appearance} from "../lib/core/appearance";
+
 export type Prefs = {
   memoryItems: MemoryItem[];
   memoryMode: "hybrid" | "manual" | "off";
@@ -127,6 +129,7 @@ export type Prefs = {
   model: string;
   favoriteModelIds?: string[];
   theme: "dark" | "light";
+  appearance?:Appearance;
   voiceResponses: boolean;
   systemPrompt: string;
   webSearch: boolean;
@@ -205,6 +208,7 @@ export const DEFAULT_PREFS: Prefs = {
   temperature: 0.7,
   model: "auto",
   theme: "dark",
+  appearance:{accent:"default",density:"comfortable",motion:"system"},
   voiceResponses: false,
   systemPrompt: "",
   webSearch: false,

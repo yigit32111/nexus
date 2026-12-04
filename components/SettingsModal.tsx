@@ -1,4 +1,5 @@
 "use client";
+import {APPEARANCE_ACCENTS,normalizeAppearance} from "../lib/core/appearance";
 
 import { type RefObject, useEffect, useRef } from "react";
 import {
@@ -153,6 +154,7 @@ export function SettingsModal({
                   <button
                     type="button"
                     className={prefs.theme === "dark" ? "active" : ""}
+                    aria-pressed={prefs.theme==="dark"}
                     onClick={() => onUpdatePrefs((p) => ({ ...p, theme: "dark" }))}
                   >
                     <Moon size={15} /> Koyu
@@ -160,12 +162,22 @@ export function SettingsModal({
                   <button
                     type="button"
                     className={prefs.theme === "light" ? "active" : ""}
+                    aria-pressed={prefs.theme==="light"}
                     onClick={() => onUpdatePrefs((p) => ({ ...p, theme: "light" }))}
                   >
                     <Sun size={15} /> Açık
                   </button>
                 </div>
 
+                <div className="setting-label spaced" id="appearance-accent-label">Vurgu rengi</div>
+                <div className="appearance-options" role="group" aria-labelledby="appearance-accent-label">
+                  {APPEARANCE_ACCENTS.map(({id,label})=><button key={id} type="button" className="appearance-choice" aria-pressed={normalizeAppearance(prefs.appearance).accent===id} onClick={()=>onUpdatePrefs(p=>({...p,appearance:{...normalizeAppearance(p.appearance),accent:id}}))}><span className="appearance-swatch" data-swatch={id} aria-hidden="true"/>{label}</button>)}
+                </div>
+                <div className="setting-label spaced" id="appearance-density-label">Sohbet yoğunluğu</div>
+                <div className="appearance-options" role="group" aria-labelledby="appearance-density-label">
+                  {(["comfortable","compact"] as const).map(density=><button key={density} type="button" className="appearance-choice" aria-pressed={normalizeAppearance(prefs.appearance).density===density} onClick={()=>onUpdatePrefs(p=>({...p,appearance:{...normalizeAppearance(p.appearance),density}}))}>{density==="compact"?"Kompakt":"Rahat"}</button>)}
+                </div>
+                <label className="memory-toggle"><span>Animasyonları azalt</span><input type="checkbox" checked={normalizeAppearance(prefs.appearance).motion==="reduced"} onChange={e=>onUpdatePrefs(p=>({...p,appearance:{...normalizeAppearance(p.appearance),motion:e.target.checked?"reduced":"system"}}))}/></label>
                 </section><section className="settings-card">
                 <div className="settings-section-title">YANIT TERCİHLERİ</div>
                 <label className="setting-label">Yanıt uzunluğu</label>
