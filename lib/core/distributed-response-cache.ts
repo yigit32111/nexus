@@ -6,15 +6,16 @@ type Env=Record<string,string|undefined>;
 type RedisConfig={url:string;token:string};
 const maxBody=16384;
 function cacheConfig(env:Env,namespace:"response"|"research"):{redis?:RedisConfig;host?:string;codec:DistributedCacheEnvelope}|null{
- if((namespace==="research"?env.NEXUS_DISTRIBUTED_RESEARCH_CACHE_ENABLED:env.NEXUS_DISTRIBUTED_CACHE_ENABLED)!=="true"||!cacheEncryptionKey(env))return null;
+ const secret=cacheEncryptionKey(env);
+ if((namespace==="research"?env.NEXUS_DISTRIBUTED_RESEARCH_CACHE_ENABLED:env.NEXUS_DISTRIBUTED_CACHE_ENABLED)!=="true"||!secret)return null;
  if(env.NEXUS_RENDER_CACHE_REDIS_URL){
   const host=renderCacheHost(env);if(!host)return null;
-  try{return {host,codec:new DistributedCacheEnvelope(cacheEncryptionKey(env)!,namespace)};}catch{return null;}
+  try{return {host,codec:new DistributedCacheEnvelope(secret,namespace)};}catch{return null;}
  }
  const redis=distributedRateConfig({UPSTASH_REDIS_REST_URL:env.NEXUS_CACHE_REDIS_REST_URL,UPSTASH_REDIS_REST_TOKEN:env.NEXUS_CACHE_REDIS_REST_TOKEN});
  // Keep eviction-prone cache storage separate from security-critical rate counters.
  if(!redis||redis.url===distributedRateConfig(env)?.url)return null;
- try{return {redis,codec:new DistributedCacheEnvelope(env.NEXUS_CACHE_ENCRYPTION_KEY,namespace)};}catch{return null;}
+ try{return {redis,codec:new DistributedCacheEnvelope(secret,namespace)};}catch{return null;}
 }
 async function readBounded(response:Response){
  if(!response.body)return undefined;
