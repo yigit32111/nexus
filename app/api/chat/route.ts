@@ -132,7 +132,7 @@ export async function POST(req: NextRequest) {
       try{
         const route=await timed("plannerRouting",()=>routeModel({base:process.env.AI_BASE_URL||"https://openrouter.ai/api/v1",key,requested:"auto",defaultId:"",query:"Kısa sınıflandırma ve JSON",images:0,inputTokens:Buffer.byteLength(latestUserQuery)+1600,maxCompletionTokens:384,web:false,freeOnly:true,purpose:"planner",onTiming:(stage,ms)=>addStage(stage,ms)}));
         plannerFailure="quota";
-        if(!req.signal.aborted&&await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0))){
+        if(!req.signal.aborted&&await timed("plannerQuota",()=>ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0))){
           plannerModel=route.model.id;
           const result=await requestModelDecision({query:latestUserQuery,key,route,signal:req.signal});
           plannerMs=result.latencyMs;
@@ -140,7 +140,8 @@ export async function POST(req: NextRequest) {
           const cost=reportedCost(result.usage);
           if(cost!==undefined&&cost>0)noteUnexpectedFreeCost(route.model.id);
           if(result.status===429)noteFreeRateLimit(route.model.id);
-          if(result.usage)await writeUsageLog({user_id:user.id,model:route.model.id,provider:"OPENROUTER",feature:"planner",prompt_tokens:Number.isSafeInteger(result.usage.prompt_tokens)&&result.usage.prompt_tokens>=0?result.usage.prompt_tokens:estimateTokens(latestUserQuery+plannerInstruction),completion_tokens:Number.isSafeInteger(result.usage.completion_tokens)&&result.usage.completion_tokens>=0?result.usage.completion_tokens:384,cost_microusd:cost});
+          const plannerUsage=result.usage;
+          if(plannerUsage)await timed("plannerLog",()=>writeUsageLog({user_id:user.id,model:route.model.id,provider:"OPENROUTER",feature:"planner",prompt_tokens:Number.isSafeInteger(plannerUsage.prompt_tokens)&&plannerUsage.prompt_tokens>=0?plannerUsage.prompt_tokens:estimateTokens(latestUserQuery+plannerInstruction),completion_tokens:Number.isSafeInteger(plannerUsage.completion_tokens)&&plannerUsage.completion_tokens>=0?plannerUsage.completion_tokens:384,cost_microusd:cost}));
           if(result.decision&&!req.signal.aborted){intelligence=applyModelDecision(fallback,result.decision,preferences,scope.attachments);plannerMode="model";if(plannerCacheKey&&result.decision.cache&&result.decision.research==="none")privatePlannerCache.put(plannerCacheKey,JSON.stringify(result.decision));}
         }
       }catch(error){
@@ -266,6 +267,7 @@ export async function POST(req: NextRequest) {
     if (manualChoice && !verifiedFree) return fail("Model kataloğu doğrulanamadı.",503);
     const paidChoice = manualChoice && !verifiedFree?.some(m=>m.id===model);
     const adminPro = isCoreAdminId(user.id);
+    const billingAccessStarted=Date.now();
     // Independent, read-only entitlement lookups. Reservation/settlement remain unchanged.
     const [wallet,gift]=await Promise.all([
       paidChoice||(!adminPro&&pdfs.length)?balance(user.id).catch(()=>null):null,
@@ -289,13 +291,16 @@ export async function POST(req: NextRequest) {
       paidBudget = Math.min(budget,Number(remaining));
       if (paidBudget <= 0) return fail("Günlük API bütçesi doldu. UTC 00:00'da yenilenir. Auto ile devam edebilirsin.",429);
     }
+    addStage("billingAccess",Date.now()-billingAccessStarted);
     const wantStream = body.stream !== false && (!paidChoice || process.env.NEXUS_PAID_STREAMING_ENABLED === "true");
     const requestId = crypto.randomUUID();
     async function settle(cost:unknown):Promise<SettlementResult>{
+      const settlementStarted=Date.now();
       const result=await settleKnownCost(cost,async actual=>{
         const {error}=await createAdminClient().rpc(giftChoice?"nexus_gift_pro_settle":complimentary?"nexus_core_chat_settle":"nexus_billing_settle_tracked",{p_request:requestId,p_actual:actual}).abortSignal(AbortSignal.timeout(2500));
         return {error};
       });
+      addStage("billingSettlement",Date.now()-settlementStarted);
       if(result!=="settled")console.error("NEXUS PAID SETTLEMENT UNRESOLVED",requestId,result);
       return result;
     }
@@ -412,6 +417,7 @@ export async function POST(req: NextRequest) {
     const signal = AbortSignal.any([req.signal, AbortSignal.timeout(completionTimeout)]);
     let providerStarted=0;
     async function complete(route: Awaited<ReturnType<typeof routeModel>>,retry=false) {
+      const reservationStarted=Date.now();
       const reserved=await reserveCompletion({ownerChat,giftChoice,paidChoice,complimentary,freeSearchReserved,retry},{
         owner:()=>reserveOwnerChat(user!.id,paidChoice?requestId:null,paidChoice?route.reserve:0),
         gift:async()=>{
@@ -435,6 +441,7 @@ export async function POST(req: NextRequest) {
         },
         free:()=>reserveRequest(user!.id,"chat",0),
       });
+      addStage("completionReserve",Date.now()-reservationStarted);
       if(!reserved)return null;
       effectiveModel = route.model.id;
       providerStarted=Date.now();
@@ -574,8 +581,9 @@ export async function POST(req: NextRequest) {
     const choice = payload?.choices?.[0];
     const reply = typeof choice?.message?.content==="string"?choice.message.content.trim():"";
     const outcome=classifyChatCompletion({finishReason:choice?.finish_reason,providerError:Boolean(payload?.error),streamed:false,requestAborted:req.signal.aborted,costAnomaly,reportedCost:reportedCost(payload?.usage),reply,expectedModel:first.model.id,actualModel:effectiveModel});
-    if(outcome.recordHealth)await observeModelHealth(effectiveModel,outcome.healthy,Date.now()-attemptStarted);
+    if(outcome.recordHealth)await timed("healthWrite",()=>observeModelHealth(effectiveModel,outcome.healthy,Date.now()-attemptStarted));
     if(outcome.cacheable&&responseCacheKey)privateResponseCache.put(responseCacheKey,reply);
+    const usageLogStarted=Date.now();
     await writeUsageLog({
       id:requestId,
       user_id: user.id,
@@ -587,6 +595,7 @@ export async function POST(req: NextRequest) {
       cost_microusd:reportedCost(payload?.usage),
       ...generationLogFields(payload?.id,process.env.NEXUS_PROVIDER_GENERATION_LOG_ENABLED==="true"),
     });
+    addStage("usageLog",Date.now()-usageLogStarted);
     return NextResponse.json({
       reply,
       completionStatus:outcome.status,

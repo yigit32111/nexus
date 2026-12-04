@@ -27,7 +27,7 @@ import { CanvasDoc, Chat, Gem, INTRO_MESSAGE, Message } from "../types/nexus";
 import {standaloneGreeting} from "../lib/core/greeting-context";
 import {withoutInlineWebCitations} from "../lib/core/inline-web-citations";
 import { extractThinkingTags } from "../lib/nexus-utils";
-import {streamedTokenRate} from "../lib/core/response-metrics";
+import {streamedTokenRate,stageTimingRows} from "../lib/core/response-metrics";
 import {sanitizeWebSources} from "../lib/core/web-source";
 import { RichText } from "./RichText";
 import {KnowledgeStats} from "./KnowledgeStats";
@@ -330,7 +330,7 @@ export function MessageList({
                           {streamedTokenRate(message.metrics)!==undefined && <div>Sağlayıcı çıkış hızı (yaklaşık): {streamedTokenRate(message.metrics)} token/sn</div>}
                           {message.metrics.stageMs&&<div style={{marginTop:8,borderTop:"1px solid var(--line)",paddingTop:6}}>
                             <strong>İşlem süreleri</strong>
-                            {Object.entries(message.metrics.stageMs).map(([key,ms])=><div key={key}>{({plannerRouting:"Planlayıcı model seçimi",context:"Bağlam hazırlama",catalog:"Model kataloğu",health:"Model sağlık ölçümleri",research:"Web araştırması (kota dahil)",evidence:"Kaynak hazırlama",routing:"Yanıt modeli yönlendirme",providerHeaders:"Sağlayıcı başlıkları",providerFirstContent:"Sağlayıcı ilk görünür metin",providerBody:"Sağlayıcı akışı / gövdesi"} as Record<string,string>)[key]}: {(ms/1000).toFixed(3)} sn</div>)}
+                            {stageTimingRows(message.metrics.stageMs).map(({key,label,ms})=><div key={key}>{label}: {(ms/1000).toFixed(3)} sn</div>)}
                             <small>Alt aşamalar örtüşebilir; süreler toplanmamalıdır.</small>
                           </div>}
                           {message.metrics.knowledge&&<KnowledgeStats metrics={message.metrics.knowledge}/>}
