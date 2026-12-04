@@ -1,11 +1,13 @@
 import {modelPriority,routingTask} from "./plans.ts";
 export type CatalogModel = {id:string; context:number; vision:boolean; prompt:number; completion:number; request:number; image:number; supported:string[]; cachedInputCeiling?:number; created?:number; description?:string; maxCompletionTokens?:number};
 export function isFreeModel(m: CatalogModel) {
-  return m.prompt === 0 && m.completion === 0 && m.request === 0 && m.image === 0;
+  return m.prompt === 0 && m.completion === 0 && m.request === 0 && m.image === 0 &&
+    (m.cachedInputCeiling === undefined || m.cachedInputCeiling === 0);
 }
 
 export function chooseModel(models:CatalogModel[],requested:string,defaultId:string,query:string,images:number,inputTokens:number,healthScore:(id:string)=>number=()=>0,purpose:"answer"|"planner"="answer") {
-  const eligible=models.filter(m=>m.context>=inputTokens+(purpose==="planner"?640:4096)&&(!images||m.vision));
+  if(!Number.isSafeInteger(inputTokens)||inputTokens<0||!Number.isSafeInteger(images)||images<0)return undefined;
+  const eligible=models.filter(m=>Number.isSafeInteger(m.context)&&m.context>=inputTokens+(purpose==="planner"?640:4096)&&(!images||m.vision));
   if(requested!=="auto"){
     const exact=eligible.find(m=>m.id===(requested||defaultId));
     if(exact) return exact;
@@ -17,12 +19,16 @@ export function chooseModel(models:CatalogModel[],requested:string,defaultId:str
   const code=task==="code",reason=task==="reasoning";
   const complex=reason||code||task==="long"||query.length>800||inputTokens>12000;
   const long=inputTokens>12000||query.length>1200;
+  // Capture one clock and one health observation per candidate for a stable sort.
+  const now=Date.now()/1000;
   const score=(m:CatalogModel)=>{
     const meta=(m.id+" "+(m.description||"")).toLowerCase();
     const rank=preferred.indexOf(m.id);
     const priority=rank<0?0:Math.max(0,1.5-rank*.25);
-    const performance=healthScore(m.id)*(task==="chat"&&purpose==="answer"?1.5:1);
-    const recency=Math.max(0,1-Math.max(0,Date.now()/1000-(m.created||0))/(180*86400));
+    const observed=healthScore(m.id);
+    const performance=(Number.isFinite(observed)?Math.min(0,Math.max(-5,observed)):0)*(task==="chat"&&purpose==="answer"?1.5:1);
+    const created=m.created;
+    const recency=typeof created==="number"&&Number.isFinite(created)&&created>0&&created<=now?Math.max(0,1-(now-created)/(180*86400)):0;
     const formatBonus=purpose==="planner"? (m.supported.includes("response_format")?4:0)+(m.supported.includes("temperature")?0.5:0):0;
     return priority+performance+recency+formatBonus+(code&&/coder|coding|code|programming/.test(meta)?5:0)
       +(complex&&/reason|think|math|analysis/.test(meta)?4:0)
@@ -30,7 +36,7 @@ export function chooseModel(models:CatalogModel[],requested:string,defaultId:str
       +(long?Math.min(m.context/Math.max(inputTokens*4,1),4):0)
       +(m.id===defaultId?.trim()?0.15:0)+Math.min(m.context,128000)/128000;
   };
-  return free.sort((a,b)=>score(b)-score(a)||a.id.localeCompare(b.id))[0];
+  return free.map(model=>({model,score:score(model)})).sort((a,b)=>b.score-a.score||a.model.id.localeCompare(b.model.id))[0]?.model;
 }
 export function estimateReservation(m:CatalogModel,inputTokens:number,images:number,web:boolean,outputTokens=4096){
   const total=(m.cachedInputCeiling ?? m.prompt)*inputTokens+m.completion*outputTokens+m.request+m.image*images+(web?0.05:0);
