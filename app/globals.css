@@ -907,6 +907,7 @@ button, input, textarea, select { font-family: inherit !important; }
 }
 .model-popover-filters {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   padding: 8px 10px;
   border-bottom: 1px solid var(--line-soft);
@@ -921,6 +922,11 @@ button, input, textarea, select { font-family: inherit !important; }
   background: var(--panel-3);
   color: var(--text);
   font-weight: 600;
+}
+.model-picker-count {
+  padding: 4px 10px 6px;
+  color: var(--muted);
+  font-size: 11px;
 }
 .model-popover-list {
   max-height: min(290px, 48dvh);
