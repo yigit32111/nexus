@@ -12,26 +12,32 @@ const aliases=[
  ["tennis","tenis","tennis"],
  ["basketball","basketbol","basketball"],
  ["swimming","yuzme","swimming"],
- ["project","proje","projem","projemin","projelerim","project","projects"],
- ["goal","hedef","hedefim","hedeflerim","amac","amacim","goal","goals"],
- ["preference","tercih","tercihim","tercihlerim","preference","preferences"],
+ ["project","proje","projem","projemi","projemin","projeme","projelerim","projelerimi","projesi","projesinin","project","projects"],
+ ["goal","hedef","hedefim","hedefimi","hedefimin","hedeflerim","hedeflerimi","amac","amacim","amacimi","goal","goals"],
+ ["preference","tercih","tercihim","tercihimi","tercihlerim","tercihlerimi","preference","preferences"],
  ["concise","kisa","kisaca","ozlu","concise","brief"],
  ["exam","sinav","sinavim","imtihan","exam"],
  ["software","yazilim","software"],
  ["car","araba","otomobil","car"],
  ["travel","seyahat","gezi","travel"],
  ["book","kitap","kitabim","kitaplar","book","books"],
- ["computer","bilgisayar","bilgisayarim","computer"],
- ["phone","telefon","telefonum","phone"],
+ ["computer","bilgisayar","bilgisayarim","bilgisayarimi","bilgisayarimin","computer"],
+ ["phone","telefon","telefonum","telefonumu","telefonumun","phone"],
  ["student","ogrenci","ogrenciyim","student"],
 ] as const;
 const concepts=new Map<string,string>(aliases.flatMap(group=>group.map(w=>[w,group[0]] as const)));
 const sports=new Set(["taekwondo","football","tennis","basketball","swimming"]);
-const stop=new Set(["bir","icin","olan","ile","bunu","bana","cok","daha","simdi","what","the","and","for","this","that","you","nasil","kac","nedir","benim","hangi","yapiyorum","yapiyordum","ederim","musun","misin","hakkimda","biliyor","hatirliyor","hatirla","biliyorsun","seviyorum","severim","sevdigim","seviyor","about","know","how","old"]);
+const stop=new Set(["bir","icin","olan","ile","bunu","bana","cok","daha","simdi","what","the","and","for","this","that","you","nasil","kac","nedir","benim","hangi","yapiyorum","yapiyordum","ederim","musun","misin","hakkimda","biliyor","hatirliyor","hatirla","biliyorsun","hatirliyorlar","hatirliyorum","neydi","nelerdi","neyi","hangisiydi","seviyorum","severim","sevdigim","seviyor","about","know","how","old"]);
 export function rankCloudMemory(records:readonly MemoryItem[],query:string,maxBytes=2200):string{
  let q=words(query).filter(w=>!stop.has(w));
  if(/\bhow old am i\b/i.test(query))q.push("age");
  const overview=/^(beni hatirliyor musun|benim hakkimda ne biliyorsun|hakkimda ne biliyorsun|what do you know about me)[?.!\s]*$/u.test(normalize(query.trim()));
+ // Explicit hyphenated identifiers and quoted project labels must match a full record token/phrase.
+ const identifiers=(value:string)=>[...new Set(normalize(value).match(/\b[a-z]{2,16}-\d{2,12}\b/gu)||[])].slice(0,4);
+ const requestedIds=identifiers(query.slice(0,2048));
+ const projectQuery=q.some(w=>concepts.get(w)==="project");
+ const phraseKey=(value:string)=>normalize(value).match(/[\p{L}\p{N}]+/gu)?.join(" ")??"";
+ const quotedProjects=projectQuery?[...query.slice(0,2048).matchAll(/["“]([^"”\n]{2,80})["”]/gu)].map(m=>phraseKey(m[1])).filter(Boolean).slice(0,3):[];
  // Specific concepts take precedence over their broad category in the same query.
  const specificSports=new Set(q.map(w=>concepts.get(w)).filter((c):c is string=>Boolean(c&&sports.has(c))));
  if(specificSports.size)q=q.filter(w=>concepts.get(w)!=="sport");
@@ -41,6 +47,8 @@ export function rankCloudMemory(records:readonly MemoryItem[],query:string,maxBy
  if(!q.length&&!overview)return "";
  const ranked=records.slice(0,100).filter(r=>r.approved).map((r,i)=>{
   const tokens=words(r.text),meanings=new Set(tokens.map(w=>concepts.get(w)).filter(Boolean));
+  if(requestedIds.length&&!requestedIds.some(id=>identifiers(r.text).includes(id)))return {r,score:0,i};
+  if(quotedProjects.length&&!quotedProjects.some(phrase=>(" "+phraseKey(r.text)+" ").includes(" "+phrase+" ")))return {r,score:0,i};
   if([...meanings].some(c=>c&&sports.has(c)))meanings.add("sport");
   // A record explicitly about a different sport cannot match just generic surrounding words.
   const recordSports=[...meanings].filter((c):c is string=>Boolean(c&&sports.has(c)));
