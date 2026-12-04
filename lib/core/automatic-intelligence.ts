@@ -10,7 +10,7 @@ const changingProduct=/\b(?:model\w*|surum\w*|fiyat\w*|abonelik\w*|plan\w*|paket
 const knownPlatform=/\b(?:openai|chatgpt|gpt(?:-\d+)?|claude|anthropic|gemini|deepseek|qwen|grok|openrouter|llmgateway(?:\.io)?|litellm|nvidia|geforce|radeon|iphone|android)\b/u;
 const complex=/\b(?:kapsamli|detayli|ayrintili|derinlemesine|karsilastir\w*|analiz\w*|strateji|mimari|adim adim|ispat\w*|denklem\w*|algoritma\w*|matematik\w*|debug|research|compare|comprehensive|architecture|proof|tradeoffs)\b/u;
 export type IntelligencePrefs={intelligenceMode?:unknown;webSearch?:unknown;webAccess?:unknown;multiStepResearch?:unknown;compressWebContext?:unknown;searchCache?:unknown;responseCache?:unknown;thinkingMode?:unknown};
-export function automaticIntelligence(query:string,prefs:IntelligencePrefs,scope:{attachments:boolean;comparison:boolean;live:boolean}){
+export function automaticIntelligence(query:string,prefs:IntelligencePrefs,scope:{attachments:boolean;comparison:boolean;live:boolean;contextual?:boolean}){
  const q=norm(query.trim());
  const enabled=prefs.intelligenceMode!=="manual"&&!scope.comparison&&!scope.live;
  const noWeb=/\b(?:arama yapma|arastirma yapma|internete girme|internete bakma|interneti kullanma|web kullanma|web aramasi yapma|internetsiz|interneti kullanmadan|internete bakmadan|internetten arastirmadan|web kullanmadan|do not search|don.t search|do not browse|no web|without browsing|without searching)\b/u.test(q);
@@ -25,11 +25,17 @@ export function automaticIntelligence(query:string,prefs:IntelligencePrefs,scope
  // Conservative local fast path for unambiguously stable school-level questions.
  const basicEducation=/^(?:gunes sistemi|fotosentez|su dongusu|yer cekimi|pisagor teoremi|hucre|solar system|photosynthesis) (?:nedir|ne demek|ne anlama gelir|hakkinda bilgi ver|acikla|what is it)[?.! ]*$/u.test(q)
   && !explicit&&!current.test(q)&&!prefs.webSearch;
+ // Exact, self-contained textbook questions and small two-operand arithmetic only.
+ // Do not use the shortcut for a conversation-dependent or customized task.
+ const stableQuick=enabled&&!scope.attachments&&!scope.contextual&&!privateInput&&!explicit&&!current.test(q)&&!prefs.webSearch&&prefs.thinkingMode!=="deep"&&(
+  /^(?:atom|molekul|mitoz|mayoz|dna|rna|ucgen|asal sayi|kesir|oran|oranti|dogal sayi|tam sayi|isik hizi|ses dalgasi|basinc|kutle|enerji|elektrik akimi|ekosistem|besin zinciri|buharlasma|yogusma|erime|donma|enlem|boylam|dativ|akkusativ|simple present tense|present simple|past simple) (?:nedir|ne demek|ne anlama gelir|acikla)[?.! ]*$/u.test(q)
+  || /^(?:\d{1,6} *[+*×−-] *\d{1,6})(?: *= *\??| *kac eder| *kac| *nedir| *\?)?$/u.test(q)
+ );
  // Only bypass the extra model on tightly matched, low-risk prompts.
  const simpleDirect=!scope.attachments&&!explicit&&!current.test(q)&&!prefs.webSearch&&prefs.thinkingMode!=="deep"&&
    /^(?:merhaba|selam|selamlar|gunaydin|iyi aksamlar|iyi geceler|nasilsin|naber|tesekkurler|tesekkur ederim|sag ol|hello|hi|hey|thanks|thank you|how are you)[?.! ]*$/u.test(q);
  const deep=complex.test(q)||query.length>=900;
- const thinking:"fast"|"balanced"|"deep"=prefs.thinkingMode==="deep"||prefs.thinkingMode==="fast"?prefs.thinkingMode:enabled&&deep?"deep":"balanced";
+ const thinking:"fast"|"balanced"|"deep"=prefs.thinkingMode==="deep"||prefs.thinkingMode==="fast"?prefs.thinkingMode:enabled&&deep?"deep":stableQuick?"fast":"balanced";
  // No semantic cache, no fresh/creative/personal responses, no cross-account reuse.
  const stableDefinition=/^(?:[a-z]+(?: [a-z]+){0,4}) (?:nedir|ne demek|ne anlama gelir)[?.! ]*$/u.test(q);
  return {enabled,webAllowed,forceWeb:webAllowed&&prefs.webSearch===true,expandResearch:wantsResearch,
@@ -38,7 +44,7 @@ export function automaticIntelligence(query:string,prefs:IntelligencePrefs,scope
   searchCache:webAllowed&&(prefs.searchCache===true||enabled),
   compress:prefs.compressWebContext===true||enabled,
   exactCache:prefs.responseCache===true||(enabled&&publicShort&&stableDefinition&&!current.test(q)&&!external.test(q)&&!transform.test(q)&&!deep),
-  publicShort,plannerAllowed:enabled&&!basicEducation&&!simpleDirect&&!privateInput&&query.trim().length>0&&query.length<=6000,avoidAutomaticWeb:basicEducation||transform.test(q)&&!wantsResearch&&!/\b(?:internette|webde|dogrula\w*)\b/u.test(q)};
+  publicShort,plannerAllowed:enabled&&!basicEducation&&!simpleDirect&&!stableQuick&&!privateInput&&query.trim().length>0&&query.length<=6000,avoidAutomaticWeb:basicEducation||stableQuick||transform.test(q)&&!wantsResearch&&!/\b(?:internette|webde|dogrula\w*)\b/u.test(q)};
 }
 export function shouldCompressEvidence(chars:number,count:number,automatic:boolean,explicit:boolean,deep:boolean){
  // Keep rich evidence for complex requests; compress large simple-answer contexts only.
