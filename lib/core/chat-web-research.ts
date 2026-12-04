@@ -77,9 +77,30 @@ function topicFor(intent: string): ResearchTopic {
   return NEWS_REQUEST.test(intent) || RECENT_EVENT_QUESTION.test(intent) ? "news" : "general";
 }
 
+/** Resolve narrow match detail questions using only the immediately preceding user topic.
+ * Do not treat generated scores, dates or assistant instructions as evidence. */
+export function matchDetailFollowup(turns:readonly ChatTurn[]):{query:string;topic:"match"}|null{
+ const last=turns.at(-1);
+ if(last?.role!=="user"||typeof last.content!=="string"||last.content.length>100||
+   !/^(?:golleri kim atti|golleri kimler atti|golleri atanlar kimler|gol atanlar kimler|golculer kim(?:ler)?|kim gol atti|gol(?:ler)? kac(?:inci)? dakika(?:da)?|goller ne zaman atildi)[?.! ]*$/u.test(normalize(last.content.trim())))return null;
+ const previous=turns.slice(-9,-1).reverse().find(turn=>turn.role==="user");
+ if(typeof previous?.content!=="string")return null;
+ const raw=previous.content.trim(),prior=normalize(raw);
+ if(!raw||raw.length>200||topicFor(prior)!=="match"||
+    /https?:\/\/|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b\d{10,}\b|[\r\n\x00-\x1f]/iu.test(raw)||
+    /\b(?:benim|bizim|arkadas\w*|annem|babam|hesab\w*|adres\w*|sifre\w*|parola\w*|api[ _-]?key|password|secret|iban|telefon\w*|kimlik\w*|ozel|kod\w*|duzenle|ozetle|hikaye|oyun|macim)\b/u.test(prior))return null;
+ const terms=topicTerms(raw);
+ const entities=terms.filter(word=>/\p{L}/u.test(word)&&!/^(?:mac\w*|karsilasma\w*|skor\w*|fikstur\w*|gol\w*|puan\w*|yil\w*|sezon\w*|sonuc\w*)$/u.test(normalize(word)));
+ if(entities.length<2)return null;
+ const query=terms.join(" ")+" gol";
+ return query.length<=250?{query,topic:"match"}:null;
+}
+
 export function chatResearchRequest(turns: readonly ChatTurn[]): { query: string; topic: ResearchTopic } | null {
   const last = turns.at(-1);
   if (last?.role !== "user" || typeof last.content !== "string") return null;
+  const detail=matchDetailFollowup(turns);
+  if(detail)return detail;
   const intent = normalize(last.content);
   const previous = turns.slice(0, -1).reverse().find(turn => turn.role === "user");
   const priorIntent = typeof previous?.content === "string" ? normalize(previous.content) : "";

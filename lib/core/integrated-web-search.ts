@@ -1,6 +1,6 @@
 import {referenceData} from "./untrusted-reference.ts";
 import {isLocalAnswerRefinement,privacyIntentText} from "./answer-refinement.ts";
-import {chatResearchRequest,searchChatWeb,boundedText,filterMatchSourcesByYear,generalSearchTerms,type SearchResult,type ResearchTopic} from "./chat-web-research.ts";
+import {chatResearchRequest,matchDetailFollowup,searchChatWeb,boundedText,filterMatchSourcesByYear,generalSearchTerms,type SearchResult,type ResearchTopic} from "./chat-web-research.ts";
 
 import {researchPublisherHost,safeResearchUrl,sanitizeWebSources} from "./web-source.ts";
 import {officialReleaseSearch} from "./official-release-search.ts";
@@ -21,6 +21,7 @@ export function integratedResearchRequest(turns:readonly Turn[],forced=false):In
  const last=turns.at(-1);
  if(last?.role!=="user"||typeof last.content!=="string")return null;
  const raw=last.content.trim(), norm=normalize(raw);
+ const detail=matchDetailFollowup(turns);
  const old=chatResearchRequest(turns);
  const explicit=/\b(?:web|webde|internette|internetten|google|online)\b/u.test(norm)&&ask.test(norm);
  const window=newsWindow(raw);
@@ -29,7 +30,7 @@ export function integratedResearchRequest(turns:readonly Turn[],forced=false):In
  if(!raw||raw.length>250||sensitive.test(raw)||sensitive.test(norm)||privateQuestion.test(privacyIntentText(norm)))return {query:"",topic:old?.topic||"general",fresh};
  // Legacy follow-up resolver is restricted to prior user messages; recheck privacy.
  const bare=/^(?:(?:webde|internette|internetten|online)\s+)?(?:ara|arastir|bul|dogrula)[.!?\s]*$/u.test(norm);
- const q=forced&&!bare?raw:window?raw:old?.query ?? raw.replace(/^(?:webde|internette|internetten)\s+(?:ara(?:stir)?\s*)?/iu,"").trim();
+ const q=detail?.query??(forced&&!bare?raw:window?raw:old?.query ?? raw.replace(/^(?:webde|internette|internetten)\s+(?:ara(?:stir)?\s*)?/iu,"").trim());
  if(!q||q.length>250||sensitive.test(q)||sensitive.test(normalize(q))||privateQuestion.test(privacyIntentText(normalize(q))))return {query:"",topic:old?.topic||"general",fresh};
  return {query:q,topic:window?"news":old?.topic||"general",fresh,...(window?{newsWindow:window}:{}),...(forced?{manual:true}:{})};
 }

@@ -81,3 +81,22 @@ test("Google news aggregator retains only syntactically valid publisher labels w
  assert.equal(sanitizeWebSources([{...input[0],publisherHost:"evil.invalid"}])[0].publisherHost,"news.google.com");
  assert.equal(sanitizeWebSources([{...input[0],publisherHost:"www.nasa.gov/path"}])[0].publisherHost,"news.google.com");
 });
+
+test("goal scorer follow-up preserves user match context and ignores generated scores and dates",()=>{
+ const turns=[{role:"user",content:"Galatasaray Fenerbahçe maçı"},{role:"assistant",content:"26 Ekim 2026 tarihinde 2-1 bitti."},{role:"user",content:"Golleri kim attı?"}];
+ for(const forced of [false,true]){
+  const r=integratedResearchRequest(turns,forced);
+  assert.equal(r?.topic,"match");
+  assert.equal(r?.query,"Galatasaray Fenerbahçe gol");
+  assert.doesNotMatch(r.query,/2026|2-1/);
+ }
+ turns[0].content="2025 Galatasaray Fenerbahçe maçı";
+ assert.match(integratedResearchRequest(turns)?.query,/2025/);
+});
+test("goal scorer follow-up does not leak private text or resurrect an unrelated topic",()=>{
+ const q={role:"user",content:"Golleri kim attı?"};
+ for(const previous of ["Benim arkadaşım Galatasaray Fenerbahçe maçı","Galatasaray Fenerbahçe maçı example@example.com","Galatasaray Fenerbahçe maçı https://example.com","Python kodunu düzelt"]){
+  assert.equal(integratedResearchRequest([{role:"user",content:previous},{role:"assistant",content:"2026 maç sonucu" },q]),null,previous);
+ }
+ assert.equal(integratedResearchRequest([q]),null);
+});
