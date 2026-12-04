@@ -7,6 +7,15 @@ export function safeResearchUrl(raw:unknown):string|null{
   u.hash="";return u.href;
  }catch{return null}
 }
+/** Aggregator links may carry a publisher label, not a verified origin. */
+export function researchPublisherHost(url:string,reported:unknown):string{
+ const parsed=new URL(url);
+ if(parsed.hostname==="news.google.com"&&/^\/rss\/articles\/[A-Za-z0-9_-]+$/.test(parsed.pathname)&&typeof reported==="string"&&reported.length<=120&&/^([a-z0-9-]+\.)+[a-z]{2,}$/i.test(reported)){
+  const publisher=safeResearchUrl("https://"+reported+"/");
+  if(publisher)return new URL(publisher).hostname;
+ }
+ return parsed.hostname;
+}
 export function sanitizeWebSources(value:unknown):WebSource[]{
  if(!Array.isArray(value))return [];
  const seen=new Set<string>();
@@ -15,6 +24,6 @@ export function sanitizeWebSources(value:unknown):WebSource[]{
   if(!url||seen.has(url)||typeof row?.title!=="string"||!row.title.trim())return [];
   seen.add(url);
   const clipped=(v:unknown,n:number)=>typeof v==="string"?v.slice(0,n):undefined;
-  return [{title:row.title.slice(0,180),url,excerpt:clipped(row.excerpt,1000),publisherHost:new URL(url).hostname,publishedAt:clipped(row.publishedAt,32),coverage:clipped(row.coverage,100)}];
+  return [{title:row.title.slice(0,180),url,excerpt:clipped(row.excerpt,1000),publisherHost:researchPublisherHost(url,row.publisherHost),publishedAt:clipped(row.publishedAt,32),coverage:clipped(row.coverage,100)}];
  });
 }
