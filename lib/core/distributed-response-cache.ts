@@ -3,12 +3,12 @@ import {distributedRateConfig} from "./distributed-rate-gate.ts";
 type Env=Record<string,string|undefined>;
 type RedisConfig={url:string;token:string};
 const maxBody=16384;
-function cacheConfig(env:Env):{redis:RedisConfig;codec:DistributedCacheEnvelope}|null{
- if(env.NEXUS_DISTRIBUTED_CACHE_ENABLED!=="true"||!env.NEXUS_CACHE_ENCRYPTION_KEY)return null;
+function cacheConfig(env:Env,namespace:"response"|"research"):{redis:RedisConfig;codec:DistributedCacheEnvelope}|null{
+ if((namespace==="research"?env.NEXUS_DISTRIBUTED_RESEARCH_CACHE_ENABLED:env.NEXUS_DISTRIBUTED_CACHE_ENABLED)!=="true"||!env.NEXUS_CACHE_ENCRYPTION_KEY)return null;
  const redis=distributedRateConfig({UPSTASH_REDIS_REST_URL:env.NEXUS_CACHE_REDIS_REST_URL,UPSTASH_REDIS_REST_TOKEN:env.NEXUS_CACHE_REDIS_REST_TOKEN});
  // Keep eviction-prone cache storage separate from security-critical rate counters.
  if(!redis||redis.url===distributedRateConfig(env)?.url)return null;
- try{return {redis,codec:new DistributedCacheEnvelope(env.NEXUS_CACHE_ENCRYPTION_KEY)};}catch{return null;}
+ try{return {redis,codec:new DistributedCacheEnvelope(env.NEXUS_CACHE_ENCRYPTION_KEY,namespace)};}catch{return null;}
 }
 async function readBounded(response:Response){
  if(!response.body)return undefined;
@@ -24,8 +24,8 @@ async function readBounded(response:Response){
   }
  }finally{reader.releaseLock();}
 }
-export function distributedResponseCache(env:Env,account:string,digest:string,signal:AbortSignal,fetcher:typeof fetch=fetch){
- const config=cacheConfig(env);
+export function distributedResponseCache(env:Env,account:string,digest:string,signal:AbortSignal,fetcher:typeof fetch=fetch,namespace:"response"|"research"="response"){
+ const config=cacheConfig(env,namespace);
  const key=config?.codec.keyFor(account,digest);
  if(!config||!key)return undefined;
  async function command(args:string[]):Promise<unknown>{

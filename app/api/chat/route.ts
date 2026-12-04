@@ -32,6 +32,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "../../../utils/supabase/server";
 import { writeUsageLog } from "../../../utils/supabase/admin";
 import {distributedDefinitionAllowed} from "../../../lib/core/distributed-cache-envelope";
+import {distributedResearchCache,sharedResearchAllowed} from "../../../lib/core/distributed-research-cache";
 import {distributedResponseCache} from "../../../lib/core/distributed-response-cache";
 import {privateResponseCache,privatePlannerCache,responseCacheEligible,cachedChatResponse} from "../../../lib/core/private-response-cache";
 import {rankKnowledge} from "../../../lib/core/knowledge-ranker";
@@ -351,7 +352,10 @@ export async function POST(req: NextRequest) {
       freeSearchReserved = !paidChoice;
       const cacheKey=JSON.stringify([research.query,research.topic,research.fresh,research.manual,research.newsWindow,intelligence.multiStep]);
       const useCache=intelligence.searchCache && intelligence.publicShort && !research.fresh && !research.newsWindow;
-      const cached=useCache?searchEvidenceCache.get(user.id,cacheKey):undefined;
+      // Shared evidence requires a separate explicit opt-in, no private context,
+      // and a narrow stable public definition request. Keep quota checks above.
+      const sharedEvidence=useCache&&user.is_anonymous!==true&&preferences.searchCache===true&&preferences.webSearch===true&&memoryMode==="off"&&!scope.attachments&&!scope.specialContext&&!scope.comparison&&!scope.live&&!paidChoice&&sharedResearchAllowed(research,latestUserQuery,body.messages)?distributedResearchCache(process.env,user.id,cacheKey,req.signal):undefined;
+      const cached=useCache?(searchEvidenceCache.get(user.id,cacheKey)??await sharedEvidence?.get()):undefined;
       sourceCacheHit=Boolean(cached);
       if(!cached)researchPasses++;
       webSources = cached ?? await integratedSearch(research,req.signal);
@@ -363,7 +367,10 @@ export async function POST(req: NextRequest) {
           webSources=mergeEvidence(webSources,second);
         }
       }
-      if(useCache&&!cached&&!req.signal.aborted)searchEvidenceCache.put(user.id,cacheKey,webSources);
+      if(useCache&&!cached&&!req.signal.aborted){
+        searchEvidenceCache.put(user.id,cacheKey,webSources);
+        await sharedEvidence?.put(webSources);
+      }
       if (research.topic === "squad") {
         const roster = await discoverUefaSquad(research.query,req.signal).catch(()=>null);
         if(roster) {
