@@ -36,7 +36,8 @@ export function inspectCoreEnv(env){
  if(env.NEXUS_DISTRIBUTED_CACHE_ENABLED!==undefined&&env.NEXUS_DISTRIBUTED_CACHE_ENABLED!==""&&!["true","false"].includes(env.NEXUS_DISTRIBUTED_CACHE_ENABLED))issues.push("NEXUS_DISTRIBUTED_CACHE_ENABLED must be true or false");
  for(const key of ["NEXT_PUBLIC_NEXUS_CACHE_REDIS_REST_TOKEN","NEXT_PUBLIC_NEXUS_CACHE_ENCRYPTION_KEY"])if(env[key])issues.push("Unexpected publicly exposed cache credential: "+key);
  if(env.NEXUS_DISTRIBUTED_RESEARCH_CACHE_ENABLED!==undefined&&env.NEXUS_DISTRIBUTED_RESEARCH_CACHE_ENABLED!==""&&!["true","false"].includes(env.NEXUS_DISTRIBUTED_RESEARCH_CACHE_ENABLED))issues.push("NEXUS_DISTRIBUTED_RESEARCH_CACHE_ENABLED must be true or false");
- if(env.NEXUS_DISTRIBUTED_CACHE_ENABLED==="true"||env.NEXUS_DISTRIBUTED_RESEARCH_CACHE_ENABLED==="true"){
+ if(env.NEXUS_DISTRIBUTED_HEALTH_ENABLED!==undefined&&env.NEXUS_DISTRIBUTED_HEALTH_ENABLED!==""&&!["true","false"].includes(env.NEXUS_DISTRIBUTED_HEALTH_ENABLED))issues.push("NEXUS_DISTRIBUTED_HEALTH_ENABLED must be true or false");
+ if(env.NEXUS_DISTRIBUTED_CACHE_ENABLED==="true"||env.NEXUS_DISTRIBUTED_RESEARCH_CACHE_ENABLED==="true"||env.NEXUS_DISTRIBUTED_HEALTH_ENABLED==="true"){
   const token=env.NEXUS_CACHE_REDIS_REST_TOKEN;
   if(!token||token.length>4096||/\s/.test(token))issues.push("NEXUS_DISTRIBUTED_CACHE_ENABLED requires server-only NEXUS_CACHE_REDIS_REST_TOKEN");
   if(!/^[a-f0-9]{64}$/i.test(env.NEXUS_CACHE_ENCRYPTION_KEY||""))issues.push("NEXUS_DISTRIBUTED_CACHE_ENABLED requires a 32-byte hex NEXUS_CACHE_ENCRYPTION_KEY");
