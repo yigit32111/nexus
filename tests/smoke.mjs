@@ -59,6 +59,7 @@ else {assert.equal(retired.status,410);assert.equal((await retired.json()).code,
   assert.equal((await fetch(base+"/api/admin/model-benchmark",{redirect:"manual"})).status,401);
   assert.equal((await fetch(base+"/api/admin/commercial-readiness",{redirect:"manual"})).status,401);
   assert.equal((await fetch(base+"/api/admin/reconciliation-preview",{method:"POST",redirect:"manual"})).status,401);
+  assert.equal((await fetch(base+"/api/admin/correlation-canary",{method:"POST",redirect:"manual"})).status,401);
   for(const path of ["/api/support","/api/admin/support"]){assert.equal((await fetch(base+path,{redirect:"manual"})).status,401);assert.equal((await post(path,{})).status,401);}
   const help=await fetch(base+"/help",{redirect:"manual"});assert.equal(help.status,200);assert.match(await help.text(),/Yardım merkezi/);
   assert.equal((await fetch(base+"/api/admin/haiku-benchmark",{redirect:"manual"})).status,401);
