@@ -647,6 +647,63 @@ try {
   assert.equal(previewRequests,0);
   console.log("OK static Canvas preview retains layout and SVG inside a no-script sandbox");
 
+  // Exercise explicit cloud controls using a revision-aware simulated server.
+  let canvasCloudRow={revision:0,doc:null},canvasCloudWrites=0;
+  await page.unroute(base+"/api/status");
+  await page.route(base+"/api/status",route=>route.fulfill({json:{model:"auto",provider:"OPENROUTER",configured:true,accountId:user.id,plan:"free",canvasCloudEnabled:true}}));
+  await page.route(base+"/api/canvas/cloud",route=>{
+    const request=route.request();
+    assert.equal(request.headers()["x-nexus-canvas-account"],user.id);
+    if(request.method()==="GET")return route.fulfill({json:canvasCloudRow});
+    assert.equal(request.method(),"POST");
+    canvasCloudWrites++;
+    const body=request.postDataJSON();
+    if(body.revision!==canvasCloudRow.revision)return route.fulfill({status:409,json:{error:"revision_conflict"}});
+    canvasCloudRow={revision:body.revision+1,doc:body.doc};
+    return route.fulfill({json:{revision:canvasCloudRow.revision}});
+  });
+  await page.reload();
+  const cloudEditor=page.getByLabel("Canvas düzenleyici");
+  await cloudEditor.waitFor();
+  const cloudGroup=page.getByRole("group",{name:"Canvas bulut kopyası"});
+  await cloudGroup.waitFor();
+  const cloudButton=name=>cloudGroup.getByRole("button",{name,exact:true});
+  await cloudEditor.fill("<h2>Bulut taslak A</h2>");
+  await page.reload();
+  await cloudEditor.waitFor();
+  assert.equal(await cloudEditor.inputValue(),"<h2>Bulut taslak A</h2>");
+  assert.equal(canvasCloudWrites,0);
+  await cloudButton("Durumu kontrol et").click();
+  await cloudGroup.getByText("Bulut kopyası yok",{exact:true}).waitFor();
+  page.once("dialog",dialog=>dialog.accept());
+  await cloudButton("Buluta kaydet").click();
+  await cloudGroup.getByText("Bulut kopyası mevcut",{exact:true}).waitFor();
+  assert.equal(canvasCloudRow.doc.content,"<h2>Bulut taslak A</h2>");
+  // A simulated second device advanced the revision.
+  canvasCloudRow={revision:canvasCloudRow.revision+1,doc:{...canvasCloudRow.doc,content:"<h2>Diğer cihaz</h2>"}};
+  await cloudEditor.fill("<h2>Yerel taslak B</h2>");
+  page.once("dialog",dialog=>dialog.accept());
+  await cloudButton("Buluta kaydet").click();
+  await cloudGroup.getByText("Bulut durumu kontrol edilmedi",{exact:true}).waitFor();
+  assert.equal(await cloudEditor.inputValue(),"<h2>Yerel taslak B</h2>");
+  assert.equal(canvasCloudRow.doc.content,"<h2>Diğer cihaz</h2>");
+  page.once("dialog",dialog=>dialog.accept());
+  await cloudButton("Yükle").click();
+  await page.waitForFunction(()=>document.querySelector(".canvas-editor")?.value==="<h2>Diğer cihaz</h2>");
+  page.once("dialog",dialog=>dialog.accept());
+  await cloudButton("Buluttan sil").click();
+  await cloudGroup.getByText("Bulut kopyası yok",{exact:true}).waitFor();
+  assert.equal(canvasCloudRow.doc,null);
+  assert.equal(await cloudEditor.inputValue(),"<h2>Diğer cihaz</h2>");
+  page.once("dialog",dialog=>dialog.accept());
+  await page.getByTitle("Canvas'ı kapat",{exact:true}).click();
+  await cloudEditor.waitFor({state:"detached"});
+  await page.unroute(base+"/api/canvas/cloud");
+  await page.unroute(base+"/api/status");
+  await page.route(base+"/api/status",route=>route.fulfill({json:{model:"auto",provider:"OPENROUTER",configured:true,accountId:imageStatusAccount,plan:"free",imageHistoryEnabled:true,imageStudioEnabled:false}}));
+  console.log("OK Canvas cloud manual save, reload, stale-device conflict, restore and deletion (simulated server)");
+
+
   const firstPage = Array.from({length:100}, (_, index) => ({
     id:"page-"+String(index).padStart(3,"0"), user_id:user.id, title:"Geçmiş "+index,
     archived:false, updated_at:"2026-11-01T15:00:00Z", messages:[],

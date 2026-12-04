@@ -148,6 +148,7 @@ export default function Home() {
   const [adminAccountId, setAdminAccountId] = useState("");
   const [imageStudioAccountId,setImageStudioAccountId]=useState("");
   const [imageHistoryAccountId,setImageHistoryAccountId]=useState("");
+  const [canvasCloudAccountId,setCanvasCloudAccountId]=useState("");
   const [imageMode,setImageMode]=useState(false);
   const [imageReservation,setImageReservation]=useState("$0.25");
   const imagePreviewsRef=useRef<{accountId:string;chatId:string;messageId:string;url:string}[]>([]);
@@ -239,6 +240,7 @@ export default function Home() {
       setLoading(true);
       setUserId("");
       setImageHistoryAccountId("");
+      setCanvasCloudAccountId("");
       for(const preview of imagePreviewsRef.current)URL.revokeObjectURL(preview.url);
       imagePreviewsRef.current=[];setImagePreviews([]);
       setChats([]);
@@ -344,6 +346,7 @@ export default function Home() {
         setAdminAccountId(s.isAdmin === true ? String(s.accountId || "") : "");
         setImageStudioAccountId(s.imageStudioEnabled===true&&s.accountId===id?id:"");
         setImageHistoryAccountId(s.imageHistoryEnabled===true&&s.accountId===id?id:"");
+        setCanvasCloudAccountId(s.canvasCloudEnabled===true&&s.accountId===id?id:"");
         setImageReservation(s.imageQuotaDisabled===true?"":s.imageGenerationReservation===100000?"$0.10":"$0.25");
         setPlanStatus(typeof s.accountId === "string" && (s.plan === "pro" || s.plan === "free")
           ? {accountId: s.accountId, plan: s.plan, hasExtraCredits:s.wallet?.pro===true && Number(s.wallet?.extra)>0} : null);
@@ -1261,6 +1264,8 @@ export default function Home() {
 
         {canvasDoc && (
           <CanvasPanel
+            key={userId}
+            cloudAccountId={userId&&canvasCloudAccountId===userId?userId:undefined}
             doc={canvasDoc}
             onChange={changeCanvas}
             onClose={() => {if(confirmCanvasReplacement())changeCanvas(null);}}

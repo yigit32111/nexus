@@ -1,0 +1,2 @@
+-- Superseded by supabase/migrations/20261204054032_nexus_70_canvas_cloud_snapshots.sql.
+-- Do not run twice. The schema is applied; the feature remains disabled pending CI and authenticated testing.
