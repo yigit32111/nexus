@@ -68,3 +68,31 @@ jobs:
         env:
           NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: test-placeholder
+
+  provider-correlation-schema:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: fixture-only
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify least-privilege correlation schema in isolated PostgreSQL
+        run: |
+          container="${{ job.services.postgres.id }}"
+          docker exec -i "$container" psql -U postgres -v ON_ERROR_STOP=1 <<'SQL'
+          create role anon;
+          create role authenticated;
+          create role service_role bypassrls;
+          create table public.nexus_usage_logs(id uuid primary key);
+          alter default privileges in schema public grant all on tables to anon,authenticated,service_role;
+          SQL
+          docker exec -i "$container" psql -U postgres -v ON_ERROR_STOP=1 < supabase/manual/07_provider_generation_id_draft.sql
+          docker exec -i "$container" psql -U postgres -v ON_ERROR_STOP=1 < tests/provider-correlation-schema.sql
