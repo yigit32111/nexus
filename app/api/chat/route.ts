@@ -116,7 +116,7 @@ export async function POST(req: NextRequest) {
     if(greeting){messages=[messages[lastUserIndex]];lastUserIndex=0;}
     const refinement=isLocalAnswerRefinement(messages.slice(0,lastUserIndex+1));
     const routingHint=lastUserIndex===messages.length-1&&!greeting?contextualRoutingHint(messages,refinement):"";
-    const scope={attachments:attachments.length>0,comparison:body.comparison===true,live:preferences.liveVoice===true,contextual:Boolean(projectId||preferences.gemId||preferences.gemInstruction||preferences.systemPrompt||lastUserIndex!==messages.length-1||messages.filter(m=>m.role==="user").length!==1||messages.some(m=>m.role==="assistant"))};
+    const scope={attachments:attachments.length>0,comparison:body.comparison===true,live:preferences.liveVoice===true,specialContext:Boolean(projectId||preferences.gemId||preferences.gemInstruction||preferences.systemPrompt||lastUserIndex!==messages.length-1),contextual:Boolean(projectId||preferences.gemId||preferences.gemInstruction||preferences.systemPrompt||lastUserIndex!==messages.length-1||messages.filter(m=>m.role==="user").length!==1||messages.some(m=>m.role==="assistant"))};
     const fallback=automaticIntelligence(latestUserQuery,{...preferences,intelligenceMode:"auto",multiStepResearch:false,compressWebContext:false,searchCache:false,responseCache:false},scope);
     let intelligence=greeting?{...fallback,thinking:"fast" as const}:fallback;
     const configuredKey = process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY;
