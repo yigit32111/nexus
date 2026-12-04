@@ -100,3 +100,44 @@ test("rollout preflight reports only public provider credential names",()=>{
  assert.ok(issues.every(issue=>issue.startsWith("Unexpected publicly exposed provider credential: NEXT_PUBLIC_")));
  assert.ok(!issues.join(" ").includes(credential));
 });
+
+
+test("response cache bounds aggregate UTF-8 bytes and evicts least recently used",()=>{
+ const c=new PrivateResponseCache(100,10,12);
+ c.put("a","şş",0);c.put("b","öö",1);
+ assert.equal(c.get("a",2),"şş");
+ c.put("c","ğğ",3);
+ assert.equal(c.get("a",4),"şş");
+ assert.equal(c.get("b",4),undefined);
+ assert.equal(c.get("c",4),"ğğ");
+});
+test("response cache updates and expiry release byte capacity",()=>{
+ const c=new PrivateResponseCache(10,10,10);
+ c.put("a","123456",0);c.put("a","1",1);
+ c.put("b","1234567",2);
+ assert.equal(c.get("a",3),"1");
+ assert.equal(c.get("b",3),"1234567");
+ assert.equal(c.get("a",11),undefined);
+ c.put("c","123456789",12);
+ assert.equal(c.get("c",12),"123456789");
+ assert.equal(c.get("b",12),undefined);
+});
+test("oversized or invalid response cache writes do not evict valid entries",()=>{
+ const c=new PrivateResponseCache(100,10,8);
+ c.put("a","ok",0);
+ c.put("a","ş".repeat(5),1);
+ c.put("b","bad",NaN);
+ c.put("x".repeat(257),"bad",1);
+ assert.equal(c.get("a",2),"ok");
+ assert.equal(c.get("a",NaN),undefined);
+ assert.equal(c.get("b",2),undefined);
+ assert.equal(c.get("a",3),"ok");
+});
+test("response cache account keys remain isolated under byte eviction",()=>{
+ const c=new PrivateResponseCache(100,10,140);
+ const a=c.key("account-a","same"),b=c.key("account-b","same");
+ c.put(a,"first",0);c.put(b,"second",1);
+ assert.equal(c.get(a,2),"first");
+ assert.equal(c.get(b,2),"second");
+ assert.equal(c.get(c.key("account-c","same"),2),undefined);
+});

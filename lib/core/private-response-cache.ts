@@ -1,25 +1,45 @@
 import {createHash} from "node:crypto";
 import type {StageMs} from "./response-metrics.ts";
-type Entry={expires:number;reply:string};
+type Entry={expires:number;reply:string;bytes:number};
+const boundedInt=(value:number,fallback:number,min:number,max:number)=>Number.isFinite(value)?Math.max(min,Math.min(max,Math.floor(value))):fallback;
 export class PrivateResponseCache{
  private entries=new Map<string,Entry>();
  private ttl:number;
  private capacity:number;
- constructor(ttl=120000,capacity=100){this.ttl=ttl;this.capacity=Math.max(1,Math.min(1000,Math.floor(capacity)||1));}
+ private maxBytes:number;
+ private usedBytes=0;
+ constructor(ttl=120000,capacity=100,maxBytes=512*1024){
+  this.ttl=boundedInt(ttl,120000,1,120000);
+  this.capacity=boundedInt(capacity,100,1,1000);
+  this.maxBytes=boundedInt(maxBytes,512*1024,1,4*1024*1024);
+ }
  key(account:string,payload:string){return createHash("sha256").update(JSON.stringify([account,payload])).digest("hex");}
- get(key:string,now=Date.now()){
+ private remove(key:string){
   const entry=this.entries.get(key);
-  if(!entry||entry.expires<=now){this.entries.delete(key);return undefined;}
+  if(entry){this.usedBytes-=entry.bytes;this.entries.delete(key);}
+ }
+ get(key:string,now=Date.now()){
+  if(!Number.isFinite(now))return undefined;
+  const entry=this.entries.get(key);
+  if(!entry||entry.expires<=now){this.remove(key);return undefined;}
   // Promote recently used entries without extending their absolute expiration.
   this.entries.delete(key);this.entries.set(key,entry);
   return entry.reply;
  }
  put(key:string,reply:string,now=Date.now()){
-  if(!reply.trim()||reply.length>12000)return;
-  for(const [k,v] of this.entries)if(v.expires<=now)this.entries.delete(k);
-  this.entries.delete(key);
-  while(this.entries.size>=this.capacity){const k=this.entries.keys().next().value;if(k===undefined)break;this.entries.delete(k);}
-  this.entries.set(key,{expires:now+this.ttl,reply});
+  if(!Number.isFinite(now)||!key||key.length>256||!reply.trim()||reply.length>12000)return;
+  // Budget UTF-8 payload bytes; JS object/Map overhead is separately bounded by entry count.
+  const bytes=Buffer.byteLength(key,"utf8")+Buffer.byteLength(reply,"utf8");
+  if(bytes>this.maxBytes)return;
+  for(const [k,v] of this.entries)if(v.expires<=now)this.remove(k);
+  this.remove(key);
+  while(this.entries.size>=this.capacity||this.usedBytes+bytes>this.maxBytes){
+   const oldest=this.entries.keys().next().value;
+   if(oldest===undefined)break;
+   this.remove(oldest);
+  }
+  this.entries.set(key,{expires:now+this.ttl,reply,bytes});
+  this.usedBytes+=bytes;
  }
 }
 export const privateResponseCache=new PrivateResponseCache();
