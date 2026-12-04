@@ -14,10 +14,12 @@ import {
 } from "lucide-react";
 import { CanvasDoc } from "../types/nexus";
 import { uid } from "../lib/nexus-utils";
+import {CanvasCloudControls} from "./CanvasCloudControls";
 import {canvasHasUnsavedChanges,saveCanvasVersion,switchCanvasVersion} from "../lib/workspace/canvas-versions";
 import { buildStaticCanvasPreview, canvasPreviewKind } from "../lib/workspace/canvas-preview";
 
 type CanvasPanelProps = {
+  cloudAccountId?:string;
   doc: CanvasDoc;
   onChange: (updated: CanvasDoc) => void;
   onClose: () => void;
@@ -69,6 +71,7 @@ export function CanvasPanel({
   onClose,
   onAskNexusRefine,
   onNotify,
+  cloudAccountId,
 }: CanvasPanelProps) {
   const previewKind = canvasPreviewKind(doc.language, doc.content);
 
@@ -223,7 +226,8 @@ export function CanvasPanel({
         </div>
       </header>
 
-      {/* Version switcher bar */}
+      {cloudAccountId&&<CanvasCloudControls key={cloudAccountId} accountId={cloudAccountId} doc={doc} onLoad={onChange} onNotify={onNotify}/>}
+      {/* Version switcher bar */
       {versions.length > 1 && (
         <div className="canvas-version-bar">
           <span>Sürümler:</span>
