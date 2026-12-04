@@ -63,25 +63,50 @@ export function mergeEvidence(first:readonly SearchResult[],second:readonly Sear
  return sanitizeWebSources([...best.values()].sort((a,b)=>evidenceScore(b)-evidenceScore(a)).slice(0,6));
 }
 /** Explicit opt-in, account-isolated, short-lived retrieval cache; never caches model responses. */
-type Entry={until:number;rows:SearchResult[]};
+type Entry={until:number;rows:SearchResult[];bytes:number};
+const cacheInt=(value:number,fallback:number,min:number,max:number)=>Number.isFinite(value)?Math.max(min,Math.min(max,Math.floor(value))):fallback;
 export class SearchEvidenceCache{
  private entries=new Map<string,Entry>();
  private ttl:number;
  private capacity:number;
- constructor(ttl=120000,capacity=100){this.ttl=ttl;this.capacity=Math.max(1,capacity);}
- private key(account:string,query:string){return JSON.stringify([account,query]);}
+ private maxBytes:number;
+ private usedBytes=0;
+ constructor(ttl=120000,capacity=100,maxBytes=512*1024){
+  this.ttl=cacheInt(ttl,120000,1,120000);
+  this.capacity=cacheInt(capacity,100,1,1000);
+  this.maxBytes=cacheInt(maxBytes,512*1024,1,4*1024*1024);
+ }
+ private key(account:string,query:string){
+  return account&&account.length<=180&&query&&query.length<=4096?JSON.stringify([account,query]):undefined;
+ }
+ private remove(key:string){
+  const old=this.entries.get(key);
+  if(old){this.usedBytes-=old.bytes;this.entries.delete(key);}
+ }
  get(account:string,query:string,now=Date.now()){
-  const k=this.key(account,query),v=this.entries.get(k);
-  if(!v||v.until<=now){this.entries.delete(k);return undefined;}
+  const k=this.key(account,query);
+  if(!k||!Number.isFinite(now))return undefined;
+  const v=this.entries.get(k);
+  if(!v||v.until<=now){this.remove(k);return undefined;}
+  this.entries.delete(k);this.entries.set(k,v);
   return sanitizeWebSources(v.rows);
  }
  put(account:string,query:string,rows:readonly SearchResult[],now=Date.now()){
-  if(!account||!query||!rows.length)return;
-  for(const [k,v] of this.entries)if(v.until<=now)this.entries.delete(k);
   const k=this.key(account,query);
-  this.entries.delete(k);
-  while(this.entries.size>=this.capacity){const oldest=this.entries.keys().next().value;if(oldest===undefined)break;this.entries.delete(oldest);}
-  this.entries.set(k,{until:now+this.ttl,rows:sanitizeWebSources(rows)});
+  if(!k||!Number.isFinite(now))return;
+  const valid=sanitizeWebSources(rows);
+  if(!valid.length)return;
+  const bytes=new TextEncoder().encode(k+JSON.stringify(valid)).byteLength;
+  if(bytes>this.maxBytes)return;
+  for(const [key,v] of this.entries)if(v.until<=now)this.remove(key);
+  this.remove(k);
+  while(this.entries.size>=this.capacity||this.usedBytes+bytes>this.maxBytes){
+   const oldest=this.entries.keys().next().value;
+   if(oldest===undefined)break;
+   this.remove(oldest);
+  }
+  this.entries.set(k,{until:now+this.ttl,rows:valid,bytes});
+  this.usedBytes+=bytes;
  }
 }
 export const searchEvidenceCache=new SearchEvidenceCache();
