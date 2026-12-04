@@ -211,7 +211,7 @@ export function filterMatchSourcesByYear(results: readonly SearchResult[], query
   if (!requestedYears) return results;
   return results.filter(result => {
     const evidence = `${result.title} ${result.excerpt ?? ""} ${result.publishedAt ?? ""}`;
-    const evidenceYears = evidence.match(MATCH_YEARS) ?? [];
+    const evidenceYears: readonly string[] = evidence.match(MATCH_YEARS) ?? [];
     return requestedYears.some(year => evidenceYears.includes(year));
   });
 }
