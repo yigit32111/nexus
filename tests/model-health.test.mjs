@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {ModelHealth} from "../lib/core/model-health.ts";
+import {combinedHealthPenalty,persistedHealthPenalty} from "../lib/core/health-weight.ts";
 import {chooseModel} from "../lib/core/model-policy.ts";
 const mk=id=>({id,context:64000,vision:false,prompt:0,completion:0,request:0,image:0,supported:[]});
 test("health scoring uses observed reliability and latency without additional calls",()=>{
@@ -21,4 +22,31 @@ test("health scoring never makes paid or vision-incompatible models eligible",()
  const paid={...mk("paid"),prompt:0.01,vision:true};
  const vision={...mk("vision"),vision:true};
  assert.equal(chooseModel([paid,mk("fast"),vision],"auto","","image",1,100,id=>id==="paid"?100:0).id,"vision");
+});
+
+
+test("overlapping model observations are not counted twice",()=>{
+ assert.equal(combinedHealthPenalty(-2,-2),-2);
+ assert.equal(combinedHealthPenalty(-1,-3),-3);
+ assert.equal(combinedHealthPenalty(0,-2),-2);
+ assert.equal(combinedHealthPenalty(-2,NaN),-2);
+ assert.equal(combinedHealthPenalty(100,Infinity),0);
+ assert.equal(combinedHealthPenalty(-100,0),-5);
+});
+test("stored health observations require valid measurements and timestamp",()=>{
+ const now=Date.parse("2026-12-04T10:00:00Z");
+ const row={samples:10,latency_ms:15000,failure_rate:0.5,updated_at:new Date(now).toISOString()};
+ assert.ok(persistedHealthPenalty(row,now)<0);
+ for(const change of [{samples:2},{samples:NaN},{samples:3.5},{latency_ms:-1},{latency_ms:120001},{failure_rate:-0.1},{failure_rate:1.1},{updated_at:"invalid"},{updated_at:new Date(now+1).toISOString()},{updated_at:new Date(now-86400000).toISOString()}]){
+  assert.equal(persistedHealthPenalty({...row,...change},now),0,JSON.stringify(change));
+ }
+ assert.equal(persistedHealthPenalty(null,now),0);
+});
+test("stored health penalizes recent reliable evidence proportionately",()=>{
+ const now=Date.parse("2026-12-04T10:00:00Z");
+ const row={samples:20,latency_ms:15000,failure_rate:0.5,updated_at:new Date(now).toISOString()};
+ const recent=persistedHealthPenalty(row,now);
+ assert.ok(persistedHealthPenalty({...row,samples:3},now)>recent);
+ assert.ok(persistedHealthPenalty({...row,updated_at:new Date(now-43200000).toISOString()},now)>recent);
+ assert.ok(persistedHealthPenalty({...row,failure_rate:0,latency_ms:100},now)>recent);
 });

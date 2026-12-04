@@ -1,5 +1,6 @@
 import "server-only";
 import {modelHealth} from "./model-health";
+import {combinedHealthPenalty} from "./health-weight";
 import {refreshPersistentHealth,persistentHealthScore} from "./persistent-model-health";
 export {modelHealth} from "./model-health";
 import {affordableOutput,chooseModel,estimateReservation,modelOutputLimit} from "./model-policy";
@@ -53,7 +54,7 @@ export async function routeModel(args:{base:string;key:string;requested:string;d
  async function timed<T>(stage:"catalog"|"health",work:()=>Promise<T>){const started=Date.now();try{return await work();}finally{args.onTiming?.(stage,Date.now()-started);}}
  const [free]=await Promise.all([timed("catalog",()=>getFreeCatalog(args.base,args.key)),args.requested==="auto"?timed("health",()=>refreshPersistentHealth()):Promise.resolve()]);
  const catalog=args.freeOnly===false && args.requested!=="auto" ? [...free,...await getPremiumCatalog(args.base,args.key)] : free;
- const model=chooseModel(catalog.filter(m=>m.id!==args.exclude&&(args.freeOnly===false||costSafe(m.id))&&(args.requested!=="auto"||(availableFree(m.id)&&modelHealth.available(m.id)))),args.requested,args.defaultId,args.query,args.images,args.inputTokens,id=>modelHealth.score(id)+persistentHealthScore(id),args.purpose);
+ const model=chooseModel(catalog.filter(m=>m.id!==args.exclude&&(args.freeOnly===false||costSafe(m.id))&&(args.requested!=="auto"||(availableFree(m.id)&&modelHealth.available(m.id)))),args.requested,args.defaultId,args.query,args.images,args.inputTokens,id=>combinedHealthPenalty(modelHealth.score(id),persistentHealthScore(id)),args.purpose);
  if(!model)throw new Error(args.requested==="auto"&&free.some(m=>!availableFree(m.id)||!modelHealth.available(m.id)||!costSafe(m.id))?"CORE_COOLDOWN":"CORE_MODEL");
  const desired=modelOutputLimit(model,args.inputTokens,args.maxCompletionTokens);
  const maxCompletionTokens = args.budget === undefined ? desired
