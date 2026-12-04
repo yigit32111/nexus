@@ -286,6 +286,11 @@ export async function POST(req: NextRequest) {
     const adminPro = isCoreAdminId(user.id);
     const billingAccessStarted=Date.now();
     // Independent, read-only entitlement lookups. Reservation/settlement remain unchanged.
+    // A verified admin never takes the gift path. Overlap only these read-only
+    // admin checks; ordinary users still pass membership checks first.
+    const readRemaining=()=>Promise.resolve().then(()=>createAdminClient().rpc(ownerChat?"nexus_core_owner_chat_remaining":"nexus_core_chat_remaining",{p_user:user.id})).catch(()=>({data:null,error:true}));
+    const adminAvailability=paidChoice&&adminPro?billingAvailability(user.id).catch(()=>({mode:null,paymentsEnabled:false,premiumModels:[],budget:undefined})):null;
+    const adminRemaining=paidChoice&&adminPro?readRemaining():null;
     const [wallet,gift]=await Promise.all([
       paidChoice||(!adminPro&&pdfs.length)?balance(user.id).catch(()=>null):null,
       !adminPro&&(paidChoice||pdfs.length>0)?giftStatus(user.id):inactiveGift,
@@ -297,10 +302,11 @@ export async function POST(req: NextRequest) {
     if (paidChoice) {
       if (!adminPro && !giftChoice && !wallet) return fail("Üyelik şu anda doğrulanamıyor. Auto ile devam edebilirsin.", 503);
       if (!adminPro && !giftChoice && !wallet?.pro) return fail("Bu model için etkin Pro üyeliği gerekir.", 403);
-      // Both are read-only, after membership validation. Actual reservation remains atomic.
+      // Ordinary users start these checks after membership validation; admin reads
+      // may already be in flight. No reservation is speculative.
       const [{premiumModels,budget},{data:remaining,error:remainingError}]=await Promise.all([
-        giftChoice && giftBilling ? giftBilling : billingAvailability(adminPro ? user.id : undefined),
-        Promise.resolve().then(()=>createAdminClient().rpc(ownerChat?"nexus_core_owner_chat_remaining":"nexus_core_chat_remaining",{p_user:user.id})).catch(()=>({data:null,error:true})),
+        giftChoice && giftBilling ? giftBilling : adminAvailability??billingAvailability(adminPro ? user.id : undefined),
+        adminRemaining??readRemaining(),
       ]);
       if (!budget || !premiumModels.some(candidate => candidate.id === model)) {
         return fail("Bu ücretli model şu anda kullanılamıyor. Auto ile devam edebilirsin.", 503);
