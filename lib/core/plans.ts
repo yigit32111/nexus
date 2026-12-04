@@ -28,8 +28,15 @@ export const FREE_MODELS = Object.freeze({
 export function routingTask(query:string,images:number,inputTokens=0):"vision"|"code"|"reasoning"|"long"|"chat" {
  if(images>0)return "vision";
  const q=query.toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"");
- if(/\b(?:kod\w*|code|python|typescript|javascript|debug|programla\w*|yazilim\w*|algoritma\w*)\b/u.test(q))return "code";
- if(/\b(?:matematik\w*|ispat\w*|denklem\w*|analiz\w*|reasoning|math|karsilastir\w*|mantik\w*|hesapla\w*)\b/u.test(q))return "reasoning";
+ // Prefer a coding model for actual implementation/debug tasks, not every mention of a product.
+ const implementation=/\b(?:yaz|yazin|olustur\w*|gelistir\w*|duzelt\w*|calismiyor|coz\w*|debug\w*|implement\w*|fix\w*|build\w*|write|sorgu\w*|hata\w*|error\w*|exception\w*)\b/u;
+ const technical=/\b(?:sql|postgresql|mysql|sqlite|react|next\.js|node\.js|html|css|rust|golang|java|csharp|api|endpoint\w*|fonksiyon\w*|function\w*|unit test|regresyon test\w*)\b/u;
+ const codeBlock=/```(?:python|javascript|typescript|js|ts|tsx|jsx|sql|rust|java|csharp|cpp|html|css|bash|json|go)(?:\s|$)/u.test(q);
+ const errorTrace=/\b(?:typeerror|referenceerror|syntaxerror|traceback|stack trace|nullpointerexception)\b/u.test(q);
+ if(/\b(?:kod\w*|code|python|typescript|javascript|debug|programla\w*|yazilim\w*|algoritma\w*)\b/u.test(q)||codeBlock||errorTrace||technical.test(q)&&implementation.test(q))return "code";
+ // Recognize short numeric problems and common reasoning requests without requiring the word "math".
+ const arithmetic=/^\s*\d{1,12}(?:[.,]\d+)?\s*[+*×÷/%−-]\s*\d{1,12}(?:[.,]\d+)?(?:\s*[+*×÷/%−-]\s*\d{1,12}(?:[.,]\d+)?){0,4}\s*(?:=\s*\??|kac eder|kac|nedir|\?)?\s*[.!?]?$/u.test(q);
+ if(arithmetic||/\b(?:matematik\w*|ispat\w*|denklem\w*|analiz\w*|reasoning|math|karsilastir\w*|mantik\w*|hesapla\w*|olasili[kg]\w*|turev\w*|integral\w*|geometri\w*|istatistik\w*|optimizasyon\w*|tradeoffs|prove|solve)\b/u.test(q))return "reasoning";
  if(inputTokens>12000||query.length>1200)return "long";
  return "chat";
 }
