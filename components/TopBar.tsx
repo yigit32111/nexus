@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {filterModelCatalog,sortModelCatalog,type ModelPickerFilter} from "../lib/core/model-picker";
 import Image from "next/image";
 import {
   Check,
@@ -84,7 +85,7 @@ export function TopBar({
   onMenuToggle,
 }: TopBarProps) {
   const [dropdownOpen, setDropdownOpen] = useState(false);
-  const [filter, setFilter] = useState<"all" | "free" | "pro" | "vision" | "favorites">("all");
+  const [filter, setFilter] = useState<ModelPickerFilter>("all");
   const [query, setQuery] = useState("");
   const [refreshing,setRefreshing]=useState(false);
   const popRef = useRef<HTMLDivElement>(null);
@@ -97,35 +98,25 @@ export function TopBar({
   }
 
   useEffect(() => {
-    function onClickOutside(e: MouseEvent) {
+    function onClickOutside(e: PointerEvent) {
       if (popRef.current && !popRef.current.contains(e.target as Node)) {
         setDropdownOpen(false);
       }
     }
     if (dropdownOpen) {
-      document.addEventListener("mousedown", onClickOutside);
+      document.addEventListener("pointerdown", onClickOutside);
     }
-    return () => document.removeEventListener("mousedown", onClickOutside);
+    return () => document.removeEventListener("pointerdown", onClickOutside);
   }, [dropdownOpen]);
 
   const currentModel = models.find((m) => m.id === selectedModelId);
   const displayModelName = selectedModelId==="auto"?"NEXUS Auto":currentModel?.name || selectedModelId || `${provider} Varsayılan`;
 
-  const favorites = new Set(favoriteModelIds);
-  const catalog = [...models].sort((a,b)=>Number(favorites.has(b.id))-Number(favorites.has(a.id))||Number(Boolean(b.free))-Number(Boolean(a.free))||a.name.localeCompare(b.name,"tr"));
+  const favorites = useMemo(()=>new Set(favoriteModelIds),[favoriteModelIds]);
+  const catalog = useMemo(()=>sortModelCatalog(models,favoriteModelIds),[models,favoriteModelIds]);
   const freeCount=catalog.filter(m=>m.free).length;
   const proCount=catalog.length-freeCount;
-  const filteredModels = catalog.filter((m) => {
-    if (filter === "favorites" && !favorites.has(m.id)) return false;
-    if (filter === "free" && !m.free) return false;
-    if (filter === "pro" && m.free) return false;
-    if (filter === "vision" && !m.vision) return false;
-    if (query.trim()) {
-      const q = query.toLowerCase();
-      return m.name.toLowerCase().includes(q) || m.id.toLowerCase().includes(q);
-    }
-    return true;
-  });
+  const filteredModels = useMemo(()=>filterModelCatalog(catalog,favoriteModelIds,filter,query),[catalog,favoriteModelIds,filter,query]);
 
   return (
     <header className="topbar">
@@ -173,13 +164,14 @@ export function TopBar({
           </button>
 
           {dropdownOpen && (
-            <div className="model-popover" id="nexus-model-picker">
+            <div className="model-popover" id="nexus-model-picker" role="region" aria-label="Model kataloğu">
               <div className="model-popover-search">
                 <Search size={14} />
                 <input
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   aria-label="Model ara"
+                  maxLength={200}
                   placeholder="Model ara (ör. gemini, qwen, llama)…"
                   autoFocus
                 />
@@ -215,7 +207,8 @@ export function TopBar({
 
               {modelsError && <div role="status" className="model-popover-empty">{modelsError}</div>}
               <div className="model-popover-list">
-                <button type="button" className={`model-option ${selectedModelId === "auto" ? "selected" : ""}`} onClick={() => chooseModel("auto")}>
+                <div className="model-picker-count" role="status">{filteredModels.length} model</div>
+                <button type="button" className={`model-option ${selectedModelId === "auto" ? "selected" : ""}`} aria-pressed={selectedModelId==="auto"} onClick={() => chooseModel("auto")}>
                   <ModelLogo id="auto" />
                   <div className="model-option-text"><b>NEXUS Auto</b><small>Bağlama ve zorluğa göre bir ücretsiz model seçer</small></div>
                   {selectedModelId === "auto" && <Check size={14} />}
