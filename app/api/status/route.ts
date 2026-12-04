@@ -51,6 +51,7 @@ export async function GET() {
     imageQuotaDisabled: isCoreOwnerId(user.id)&&ownerImageQuotaDisabled(imageProviderConfig()),
     imageGenerationReservation: isCoreOwnerId(user.id)&&imageProviderConfig()?.name==="openrouter"?OPENROUTER_GENERATION_RESERVATION:250000,
     imageStudioEnabled: isCoreOwnerId(user.id)&&Boolean(imageProviderConfig()),
+    canvasCloudEnabled: process.env.NEXUS_CANVAS_CLOUD_ENABLED==="true"&&user.is_anonymous!==true,
     imageHistoryEnabled: imageHistoryAccessAllowed(process.env,user.id,isCoreOwnerId(user.id),user.is_anonymous===true),
     accountId: user.id,
     configured: Boolean((process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY)
