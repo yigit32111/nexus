@@ -13,7 +13,15 @@ test("compression preserves citation order and limits passage size",()=>{
 });
 test("second research only for insufficient evidence and merges safe unique sources",()=>{
  assert.ok(followupQuery("NVIDIA ekran kartı fiyatları",[]));
- assert.equal(followupQuery("model pricing",Array.from({length:3},(_,i)=>({...row,url:(i===0?"https://example.org/":"https://example.com/")+i}))),null);
+ const independent=Array.from({length:3},(_,i)=>({...row,url:(i===0?"https://example.org/":"https://example.com/")+i,excerpt:("Token pricing and model limits for "+["input tokens","output tokens","cached tokens"][i]+". ").repeat(15)}));
+ assert.equal(followupQuery("model pricing",independent),null);
+ const duplicates=independent.map((source,i)=>({...source,excerpt:i===1?row.excerpt.toUpperCase().replaceAll(".","!"):row.excerpt}));
+ const quality=assessEvidence("model pricing",duplicates);
+ assert.equal(quality.usable,3);
+ assert.equal(quality.distinctHosts,2);
+ assert.equal(quality.distinctExcerpts,1);
+ assert.equal(quality.adequate,false);
+ assert.ok(followupQuery("model pricing",duplicates));
  assert.ok(followupQuery("model pricing",Array.from({length:3},(_,i)=>({...row,url:"https://example.com/"+i}))));
  assert.ok(assessEvidence("Gemini Claude",[{...row,excerpt:"Gemini model. ".repeat(20)}]).missing.includes("claude"));
  assert.equal(mergeEvidence([row],[row,{...row,url:"https://example.org/doc"},{...row,url:"https://127.0.0.1/"}]).length,2);
