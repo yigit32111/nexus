@@ -14,7 +14,7 @@ import {FixedWindowRateGate} from "../../../lib/core/fixed-window-rate-gate";
 import {newProviderStreamState,consumeProviderStream} from "../../../lib/chat/provider-stream";
 import {contextBudget} from "../../../lib/core/context-budget";
 import {prepareChatAttachments,MAX_ATTACHMENTS,MAX_TEXT_LENGTH,type Attachment} from "../../../lib/core/chat-attachments";
-import {resolveChatPreferences,buildChatSystem} from "../../../lib/core/chat-system-prompt";
+import {resolveChatPreferences,buildChatSystem,compactCasualPromptAllowed,buildCompactCasualSystem} from "../../../lib/core/chat-system-prompt";
 import {settleKnownCost,paidRejectionCost,type SettlementResult} from "../../../lib/core/credit-settlement";
 import {referenceData} from "../../../lib/core/untrusted-reference";
 import {readJsonLimited} from "../../../lib/core/request-guard";
@@ -244,7 +244,9 @@ export async function POST(req: NextRequest) {
     if(compact.compacted){messages=compact.messages;lastUserIndex=messages.length-1;}
     const oldHistory=!greeting&&memoryMode==="on"?summarizeHistory(body.messages.slice(0,-32).filter((m:any)=>m&&["user","assistant"].includes(m.role)&&typeof m.content==="string")):"";
 
-    const system=buildChatSystem({...chatPreferences,hasImages:imageParts.length>0,projectContext,recalledHistory,oldHistory,memory,ragContext})+(greeting?"\n"+GREETING_INSTRUCTION:"");
+    const systemArgs={...chatPreferences,hasImages:imageParts.length>0,projectContext,recalledHistory,oldHistory,memory,ragContext};
+    const compactCasual=compactCasualPromptAllowed(systemArgs,{greeting,messages,blocked:Boolean(research||refinement||scope.attachments||scope.comparison||scope.live||scope.specialContext||preferences.webSearch===true||preferences.thinkingMode==="deep"||preferences.codeExecution===true)});
+    const system=(compactCasual?buildCompactCasualSystem(systemArgs):buildChatSystem(systemArgs))+(greeting?"\n"+GREETING_INSTRUCTION:"");
 
     if (extractedTexts.length) {
       messages[lastUserIndex].content = `${String(
