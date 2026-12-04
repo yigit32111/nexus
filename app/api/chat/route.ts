@@ -1,6 +1,7 @@
 import {generationLogFields} from "../../../lib/chat/provider-generation-id";
 import {reserveCompletion} from "../../../lib/chat/reservation-policy";
 import {requestProviderCompletion} from "../../../lib/chat/provider-request";
+import {providerRejection} from "../../../lib/chat/provider-rejection";
 import {isContinuationPrompt} from "../../../lib/chat/completion-state";
 import {classifyChatCompletion} from "../../../lib/chat/completion-policy";
 import {loadChatContext} from "../../../lib/chat/context-loader";
@@ -21,7 +22,6 @@ import {compactHistory} from "../../../lib/core/smart-context";
 import { extractPdfText, PDF_PAGE_LIMIT } from "../../../lib/core/pdf-text";
 import { asksForDeveloper, DEVELOPER_CREDIT, developerCreditResponse } from "../../../lib/core/developer-credit";
 import { selectPdfContext } from "../../../lib/core/pdf-context";
-import { boundedText } from "../../../lib/core/chat-web-research";
 import { integratedResearchRequest, integratedSearch, researchContext, MANUAL_WEB_INSTRUCTION, manualWebEvidence } from "../../../lib/core/integrated-web-search";
 import { safeResearchUrl, type WebSource } from "../../../lib/core/web-source";
 import { localChatResponse } from "../../../lib/core/local-chat-response";
@@ -43,7 +43,7 @@ import {requestModelDecision,applyModelDecision,plannerInstruction,parseModelDec
 import {compressEvidence,followupQuery,mergeEvidence,searchEvidenceCache} from "../../../lib/core/research-intelligence";
 import { responseMetrics, unexpectedFreeCost } from "../../../lib/core/response-metrics";
 import { estimateTokens } from "../../../lib/nexus-utils";
-import { canRetryFreeModel, thinkingProfile, retryAfterSeconds, completionTokenLimit, providerRateScope } from "../../../lib/core/chat-profiles";
+import { canRetryFreeModel, thinkingProfile, completionTokenLimit } from "../../../lib/core/chat-profiles";
 import { routeModel, getFreeCatalog, noteFreeRateLimit, noteUnexpectedFreeCost } from "../../../lib/core/model-router";
 import {giftStatus,giftAvailability,inactiveGift} from "../../../lib/billing/gift-pro";
 import {balance,billingAvailability} from "../../../lib/billing/server";
@@ -479,26 +479,9 @@ export async function POST(req: NextRequest) {
       ? "Günlük istek veya API bütçesi sınırına ulaşıldı. Daha kısa bir yanıt, Auto veya daha ekonomik bir model dene."
       : "Günlük istek kotası doldu. UTC 00:00'da yenilenir.",429);
     if (!response.ok) {
-      if(paidChoice) await settle(paidRejectionCost(response.status));
-      if (response.status === 429) {
-        const wait = retryAfterSeconds(response.headers.get("retry-after"));
-        const raw=await boundedText(new Response(response.body,{status:200}),32768).catch(()=>"");
-        let scope:"account"|"model"|"unknown"="unknown";
-        try{scope=providerRateScope(JSON.parse(raw))}catch{}
-        if(!paidChoice)noteFreeRateLimit(effectiveModel,wait,scope);
-        const detail=scope==="account"?"OpenRouter hesabının ortak kullanım kotasına ulaşıldı.":scope==="model"?"Seçili model sağlayıcısı geçici olarak yoğun.":"AI sağlayıcısının kullanım sınırına ulaşıldı; sınırın kapsamı doğrulanamadı.";
-        return NextResponse.json(
-          {error:detail+(wait?" "+wait+" saniye sonra tekrar dene.":" Daha sonra tekrar dene.")+(!paidChoice?" Auto ücretli modele geçmez.":"")},
-          {status:429,headers:{"Cache-Control":"no-store",...(wait ? {"Retry-After":wait} : {})}}
-        );
-      }
-      await response.body?.cancel().catch(() => {});
-      const message = response.status === 401
-        ? "AI sağlayıcısına bağlanılamadı."
-        : response.status === 402
-        ? "AI sağlayıcısının hesap bakiyesi veya kullanım sınırı nedeniyle istek tamamlanamadı."
-        : `AI sağlayıcı hatası (${response.status}).`;
-      return NextResponse.json({ error: message }, { status: 502, headers:{"Cache-Control":"no-store"} });
+      if(paidChoice)await settle(paidRejectionCost(response.status));
+      const rejection=await providerRejection(response,{paid:paidChoice,model:effectiveModel,noteRateLimit:noteFreeRateLimit});
+      return NextResponse.json(rejection.body,{status:rejection.status,headers:rejection.headers});
     }
 
     if (wantStream && response.body) {
