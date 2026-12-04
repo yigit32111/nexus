@@ -68,3 +68,35 @@ test("environment preflight checks credentials only for enabled durable features
  assert.equal(inspectCoreEnv(knowledge).length,3);
  assert.deepEqual(inspectCoreEnv({...knowledge,NEXUS_SEMANTIC_EMBEDDINGS:"true",NEXUS_EMBEDDING_KEY:"fixture",SUPABASE_SERVICE_ROLE_KEY:"fixture-role"}),[]);
 });
+
+
+test("rollout preflight rejects misspelled switches without leaking values",()=>{
+ const env={NEXT_PUBLIC_SUPABASE_URL:"https://example.supabase.co",NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:"example"};
+ assert.deepEqual(inspectCoreEnv({...env,NEXUS_DURABLE_MEMORY_ENABLED:"false",NEXUS_DURABLE_MEMORY_ALL_USERS:"true"}),[]);
+ const issues=inspectCoreEnv({...env,NEXUS_DURABLE_MEMORY_ALL_USERS:"TRUE",NEXUS_IMAGE_STORAGE_WRITE_ENABLED:"yes"});
+ assert.equal(issues.length,2);
+ assert.ok(issues.every(issue=>issue.endsWith("must be true or false")));
+ assert.ok(!issues.join(" ").includes("TRUE"));
+});
+
+test("rollout preflight accepts only distinct bounded canary account UUIDs",()=>{
+ const env={NEXT_PUBLIC_SUPABASE_URL:"https://example.supabase.co",NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:"example"};
+ const a="00000000-0000-4000-8000-00000000000a";
+ const b="00000000-0000-4000-8000-00000000000b";
+ for(const value of ["",a,a+", "+b])assert.deepEqual(inspectCoreEnv({...env,NEXUS_ALPHA4_CANARY_ACCOUNT_IDS:value}),[]);
+ for(const value of ["invalid",a+","+a.toUpperCase(),a+","+b+","+a,a+","," ".repeat(101)]){
+  const issues=inspectCoreEnv({...env,NEXUS_ALPHA4_CANARY_ACCOUNT_IDS:value});
+  assert.equal(issues.length,1);
+  assert.equal(issues[0],"NEXUS_ALPHA4_CANARY_ACCOUNT_IDS must contain at most two distinct UUIDs");
+ }
+});
+
+test("rollout preflight reports only public provider credential names",()=>{
+ const env={NEXT_PUBLIC_SUPABASE_URL:"https://example.supabase.co",NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:"example"};
+ const credential="synthetic-value-never-log";
+ assert.deepEqual(inspectCoreEnv({...env,OPENROUTER_API_KEY:credential}),[]);
+ const issues=inspectCoreEnv({...env,NEXT_PUBLIC_OPENROUTER_API_KEY:credential,NEXT_PUBLIC_NEXUS_EMBEDDING_KEY:credential});
+ assert.equal(issues.length,2);
+ assert.ok(issues.every(issue=>issue.startsWith("Unexpected publicly exposed provider credential: NEXT_PUBLIC_")));
+ assert.ok(!issues.join(" ").includes(credential));
+});

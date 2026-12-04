@@ -11,6 +11,31 @@ export function inspectCoreEnv(env){
  const publicKey=env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||env.NEXT_PUBLIC_SUPABASE_ANON_KEY||"";
  if(publicKey.startsWith("sb_secret_")||[env.SUPABASE_SECRET_KEY,env.SUPABASE_SERVICE_ROLE_KEY].some(secret=>secret&&publicKey===secret))issues.push("Supabase privileged credentials must not be exposed as a public key");
  for(const name of Object.keys(env))if(/^NEXT_PUBLIC_.*(?:SECRET|SERVICE_ROLE|PRIVATE_KEY|WEBHOOK_SECRET)/i.test(name)&&env[name])issues.push("Unexpected publicly exposed secret variable: "+name);
+ // Validate only known rollout switches; a typo must not silently change launch scope.
+ const rolloutFlags=[
+  "NEXUS_DURABLE_MEMORY_ENABLED","NEXUS_DURABLE_MEMORY_ALL_USERS",
+  "NEXUS_DURABLE_KNOWLEDGE_ENABLED","NEXUS_DURABLE_KNOWLEDGE_ALL_USERS",
+  "NEXUS_SEMANTIC_EMBEDDINGS","NEXUS_IMAGE_STORAGE_ENABLED",
+  "NEXUS_IMAGE_STORAGE_ALL_USERS_READ_ENABLED","NEXUS_IMAGE_STORAGE_WRITE_ENABLED",
+  "NEXUS_IMAGE_STORAGE_DELETE_ENABLED","NEXUS_PROVIDER_GENERATION_LOG_ENABLED"
+ ];
+ for(const flag of rolloutFlags){
+  const value=env[flag];
+  if(value!==undefined&&value!==""&&value!=="true"&&value!=="false")issues.push(flag+" must be true or false");
+ }
+ const canary=env.NEXUS_ALPHA4_CANARY_ACCOUNT_IDS;
+ if(canary){
+  const ids=canary.split(",").map(id=>id.trim().toLowerCase());
+  const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+  if(canary.length>100||ids.length>2||ids.some(id=>!uuid.test(id))||new Set(ids).size!==ids.length){
+   issues.push("NEXUS_ALPHA4_CANARY_ACCOUNT_IDS must contain at most two distinct UUIDs");
+  }
+ }
+ // Keep dependent switches configured while their master is off for safe rollback.
+ // Provider credentials must never be published to browser bundles.
+ for(const name of ["OPENROUTER_API_KEY","OPENAI_API_KEY","AI_API_KEY","NEXUS_EMBEDDING_KEY","TAVILY_API_KEY","BRAVE_SEARCH_API_KEY","NEXUS_NATIVE_SEARCH_KEY"]){
+  if(env["NEXT_PUBLIC_"+name])issues.push("Unexpected publicly exposed provider credential: NEXT_PUBLIC_"+name);
+ }
  const privilegedFeatures=["NEXUS_DURABLE_MEMORY_ENABLED","NEXUS_DURABLE_KNOWLEDGE_ENABLED","NEXUS_IMAGE_STORAGE_ENABLED","NEXUS_IMAGE_STORAGE_WRITE_ENABLED","NEXUS_IMAGE_STORAGE_DELETE_ENABLED"]
   .filter(name=>env[name]==="true");
  if(privilegedFeatures.length&&!(env.SUPABASE_SECRET_KEY||env.SUPABASE_SERVICE_ROLE_KEY)?.trim()){
