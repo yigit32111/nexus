@@ -16,3 +16,9 @@ test("preview requires server credentials, logging, official provider and verifi
   assert.ok(issues.every(s=>!s.includes("fixture-provider")&&!s.includes("fixture-server")));
  }
 });
+
+test("owner-only correlation canary needs valid owner and database credentials, not global rollout",()=>{
+ const canary={...base,NEXUS_PROVIDER_GENERATION_OWNER_CANARY_ENABLED:"true",NEXUS_ADMIN_USER_ID:"10000000-0000-4000-8000-000000000001",SUPABASE_SECRET_KEY:"fixture-server"};
+ assert.deepEqual(inspectCoreEnv(canary),[]);
+ for(const patch of [{NEXUS_ADMIN_USER_ID:""},{SUPABASE_SECRET_KEY:""},{NEXUS_PROVIDER_GENERATION_OWNER_CANARY_ENABLED:"yes"}])assert.ok(inspectCoreEnv({...canary,...patch}).some(s=>s.includes("NEXUS_PROVIDER_GENERATION_OWNER_CANARY_ENABLED")));
+});
