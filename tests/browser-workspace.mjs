@@ -217,6 +217,11 @@ try {
     const haiku = page.getByRole("button", {name:/Claude Haiku 5.5/});
     assert.equal(await haiku.isDisabled(), true);
     assert.equal(await haiku.locator("img").getAttribute("src"), "/model-brands/claude-color.svg");
+    const filters=page.locator(".model-popover-filters");
+    assert.ok(await filters.evaluate(el=>el.scrollWidth<=el.clientWidth+2));
+    await search.fill("FLASH fixture");
+    assert.equal(await page.getByRole("button",{name:/Fixture Flash/}).count(),1);
+    await page.locator(".model-picker-count").getByText("1 model",{exact:true}).waitFor();
     await search.fill("opus");
     assert.equal(await haiku.count(), 0);
     assert.equal(await page.getByRole("button", {name:/Claude Opus 5.5/}).count(), 1);
