@@ -1,5 +1,6 @@
 import {createHmac,timingSafeEqual} from "node:crypto";
 import {distributedRateConfig} from "./distributed-rate-gate.ts";
+import {renderCacheHost,renderCacheCommand,cacheEncryptionKey} from "./render-cache-redis.ts";
 type Env=Record<string,string|undefined>;
 export type HealthRow={model_id:string;latency_ms:number;failure_rate:number;samples:number;updated_at:string};
 const ttl=30000,maxBytes=65536;
@@ -20,14 +21,16 @@ export function sanitizeHealthRows(value:unknown,now=Date.now()):HealthRow[]|und
  return rows;
 }
 export function sharedHealthSnapshot(env:Env,fetcher:typeof fetch=fetch){
- if(env.NEXUS_DISTRIBUTED_HEALTH_ENABLED!=="true"||! /^[a-f0-9]{64}$/i.test(env.NEXUS_CACHE_ENCRYPTION_KEY||""))return undefined;
+ if(env.NEXUS_DISTRIBUTED_HEALTH_ENABLED!=="true"||! /^[a-f0-9]{64}$/i.test(cacheEncryptionKey(env)||""))return undefined;
  const config=distributedRateConfig({UPSTASH_REDIS_REST_URL:env.NEXUS_CACHE_REDIS_REST_URL,UPSTASH_REDIS_REST_TOKEN:env.NEXUS_CACHE_REDIS_REST_TOKEN});
- if(!config)return undefined;
- try{if(env.UPSTASH_REDIS_REST_URL&&new URL(env.UPSTASH_REDIS_REST_URL).origin===config.url)return undefined;}catch{return undefined;}
- const signing=createHmac("sha256",Buffer.from(env.NEXUS_CACHE_ENCRYPTION_KEY!,"hex")).update("nexus:health:signing:v1").digest();
+ const host=renderCacheHost(env);
+ if(env.NEXUS_RENDER_CACHE_REDIS_URL?!host:!config)return undefined;
+ try{if(!host&&env.UPSTASH_REDIS_REST_URL&&new URL(env.UPSTASH_REDIS_REST_URL).origin===config!.url)return undefined;}catch{return undefined;}
+ const signing=createHmac("sha256",Buffer.from(cacheEncryptionKey(env)!,"hex")).update("nexus:health:signing:v1").digest();
  const key="nexus:health:v1:"+createHmac("sha256",signing).update("snapshot").digest("hex");
  const sign=(payload:string)=>createHmac("sha256",signing).update(payload).digest("hex");
  async function command(args:string[]):Promise<unknown>{
+  if(host)return renderCacheCommand(host,args,AbortSignal.timeout(500));
   try{
    const response=await fetcher(config!.url,{method:"POST",headers:{Authorization:"Bearer "+config!.token,"Content-Type":"application/json"},body:JSON.stringify(args),cache:"no-store",redirect:"error",signal:AbortSignal.timeout(500)});
    if(!response.ok||!response.body){await response.body?.cancel().catch(()=>{});return undefined;}
