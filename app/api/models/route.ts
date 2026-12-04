@@ -16,11 +16,13 @@ export async function GET(){
   const base=process.env.AI_BASE_URL||OPENROUTER_BASE;
   const key=process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY;
   if(!key||!validProviderBase(base))return NextResponse.json({models:[],total:0,configured:false,provider:"OPENROUTER",accountId:user.id,note:"Ücretsiz OpenRouter bağlantısı yapılandırılmamış."},{headers:{"Cache-Control":"private, no-store"}});
-  const models: ModelInfo[] = (await getFreeCatalog(base,key)).map(m=>({id:m.id,name:m.name,description:"Ücretsiz OpenRouter modeli",contextLength:m.context,free:true,vision:m.vision,supportedParameters:m.supported})).sort((a,b)=>Number(b.vision)-Number(a.vision)||a.name.localeCompare(b.name));
   const adminPro = isCoreAdminId(user.id);
-  const [wallet,gift,paid] = await Promise.all([
-    balance(user.id).catch(() => null), giftStatus(user.id), getPremiumCatalog(base,key),
+  // Catalog loading and account reads are independent; retain fresh entitlement checks.
+  const [free,paid,wallet,gift] = await Promise.all([
+    getFreeCatalog(base,key), getPremiumCatalog(base,key),
+    balance(user.id).catch(() => null), giftStatus(user.id),
   ]);
+  const models: ModelInfo[] = free.map(m=>({id:m.id,name:m.name,description:"Ücretsiz OpenRouter modeli",contextLength:m.context,free:true,vision:m.vision,supportedParameters:m.supported})).sort((a,b)=>Number(b.vision)-Number(a.vision)||a.name.localeCompare(b.name));
   const eligible = adminPro || wallet?.pro === true;
   const [billing,giftBilling] = await Promise.all([
     eligible ? billingAvailability(adminPro ? user.id : undefined) : null,
