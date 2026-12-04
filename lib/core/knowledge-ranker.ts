@@ -26,9 +26,18 @@ export function rankKnowledge(query:string,chunks:readonly Chunk[],limit=4){
   seen.add(identity);
   return [{fileName:c.fileName.slice(0,200),content,tokens:tokens(content)}];
  });
- const df=new Map(q.map(t=>[t,docs.filter(d=>d.tokens.includes(t)).length]));
+ const documentTerms=docs.map(d=>new Set(d.tokens));
+ const df=new Map(q.map(t=>[t,documentTerms.filter(d=>d.has(t)).length]));
  const idf=(t:string)=>Math.log(1+(docs.length-(df.get(t)||0)+0.5)/((df.get(t)||0)+0.5));
- const qgrams=new Map(q.filter(t=>t.length>=5&&t.length<=40).map(t=>[t,grams(t)]));
+ // Numeric values and alphanumeric identifiers must match exactly, not by spelling similarity.
+ const fuzzyWord=(t:string)=>t.length>=5&&t.length<=40&&/^\p{L}+$/u.test(t);
+ const qgrams=new Map(q.filter(fuzzyWord).map(t=>[t,grams(t)]));
+ // Bound memoization to this invocation; no document terms persist across accounts.
+ const gramCache=new Map<string,Set<string>>();
+ const cachedGrams=(word:string)=>{
+  const cached=gramCache.get(word);if(cached)return cached;
+  const value=grams(word);if(gramCache.size<4096)gramCache.set(word,value);return value;
+ };
  const phrase=q.join(" ");
  const ranked=docs.map((d,i)=>{
   const name=new Set(tokens(d.fileName));
@@ -47,15 +56,15 @@ export function rankKnowledge(query:string,chunks:readonly Chunk[],limit=4){
      if(g){
       let max=0;
       for(const w of freq.keys()){
-       if(w.length<5||w.length>40||Math.abs(w.length-t.length)>2||w.slice(0,2)!==t.slice(0,2))continue;
-       max=Math.max(max,similarity(g,grams(w)));
+       if(!fuzzyWord(w)||Math.abs(w.length-t.length)>2||w.slice(0,2)!==t.slice(0,2))continue;
+       max=Math.max(max,similarity(g,cachedGrams(w)));
       }
       if(max>=0.75){score+=idf(t)*max*0.22;coverage+=0.25;}
      }
     }
    }
    if(coverage===0)return {content,j,score:0};
-   const exactPhrase=q.length>1&&words.join(" ").includes(phrase);
+   const exactPhrase=q.length>1&&(" "+words.join(" ")+" ").includes(" "+phrase+" ");
    score*=0.6+0.4*coverage/q.length;
    if(exactPhrase)score+=1.4;
    score+=q.filter(t=>name.has(t)).length*0.2;
