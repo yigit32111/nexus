@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
+import {wireChatMessages} from "../lib/chat/stream-message-state.ts";
 import {standaloneGreeting,isolateGreeting,GREETING_INSTRUCTION} from "../lib/core/greeting-context.ts";
 const scope={attachments:false,comparison:false,live:false,project:false,gem:false,custom:false,web:false,deep:false,lastUser:true};
 test("exact Turkish and English greetings isolate irrelevant conversation context",()=>{
@@ -32,6 +33,7 @@ test("empty cancelled assistant placeholders are hidden and not forwarded",()=>{
  assert.match(ui,/if\(m.id===streamingMessageId\)return true/);
  assert.match(ui,/cleanContent.replace/);
  assert.match(ui,/thinking && !simpleGreeting/);
- assert.match(page,/outgoing.filter\(m=>m.role==="user"\|\|/);
+ assert.match(page,/messages:wireChatMessages\(outgoing\)/);
+ assert.deepEqual(wireChatMessages([{id:"intro",role:"assistant",content:"Welcome",createdAt:0},{id:"u",role:"user",content:"Selam",createdAt:1},{id:"a",role:"assistant",content:" ",createdAt:2}]),[{role:"user",content:"Selam"}]);
  assert.match(page,/messages:c.messages.filter\(m=>m.id!==assistantId\)/);
 });
