@@ -130,6 +130,7 @@ try {
     id, user_id:user.id, title:id, archived: Boolean(index), updated_at:new Date().toISOString(),
     messages:[{id,role:"user",content:"fixture-" + id,createdAt:1}],
   }));
+  chats[0].messages.push({id:"math-fixture",role:"assistant",createdAt:2,content:"\\[\\frac{x^2+\\sqrt{9}}{2}\\]\n6CO₂ + 6H₂O \\xrightarrow{ışık, klorofil} C₆H₁₂O₆ + 6O₂\n\`\\xrightarrow{literal}\`"});
   chats.push({ ...chats[0], id:"foreign", user_id:"00000000-0000-4000-8000-000000000002", title:"foreign-chat-marker" });
   let releaseChatRead;
   const chatReadGate = new Promise(resolve => { releaseChatRead = resolve; });
@@ -178,6 +179,15 @@ try {
   } finally { releaseChatRead(); releaseStatus(); }
   await page.getByText("fixture-visible", {exact:true}).waitFor();
   assert.equal(await page.getByText("foreign-chat-marker", {exact:true}).count(), 0);
+  const math=page.locator(".rich-text math");
+  await math.waitFor();
+  assert.equal(await math.locator("mfrac").count(),1);
+  assert.equal(await math.locator("msqrt").count(),1);
+  assert.equal(await math.locator("msup").count(),1);
+  assert.equal(await math.evaluate(el=>el.namespaceURI),"http://www.w3.org/1998/Math/MathML");
+  await page.getByText("6CO₂ + 6H₂O → (ışık, klorofil) C₆H₁₂O₆ + 6O₂",{exact:true}).waitFor();
+  assert.equal(await page.locator(".inline-code").filter({hasText:"\\xrightarrow{literal}"}).count(),1);
+  console.log("OK structured MathML, chemical arrow, preserved literal code");
   const deep = page.getByRole("button", { name: "Derin düşünme" });
   await deep.click();
   assert.equal(await deep.getAttribute("aria-pressed"), "true");

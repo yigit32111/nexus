@@ -91,3 +91,10 @@ test("research cache enforces aggregate serialized UTF-8 payload budget",()=>{
  assert.equal(c.get("alice","b",4)[0].excerpt,source.excerpt);
  assert.equal(c.get("bob","b",4),undefined);
 });
+
+test("near-identical syndicated passages do not satisfy research coverage",()=>{
+ const base=Array.from({length:36},(_,i)=>"model pricing evidence item "+i+" includes a documented input value").join(". ");
+ const rows=["first","second","third"].map((label,i)=>({...row,url:"https://source"+i+".example.com/article",excerpt:base.slice(0,850)+" "+label}));
+ const quality=assessEvidence("model pricing",rows);
+ assert.equal(quality.distinctExcerpts,3);assert.equal(quality.independentExcerptGroups,1);assert.equal(quality.adequate,false);
+});

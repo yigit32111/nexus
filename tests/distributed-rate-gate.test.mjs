@@ -53,3 +53,9 @@ test("deployment preflight requires private credential and exact TLS REST origin
  assert.ok(inspectCoreEnv({...base,...env,UPSTASH_REDIS_REST_TOKEN:""}).some(x=>x.includes("UPSTASH_REDIS_REST_TOKEN")));
  assert.ok(inspectCoreEnv({...base,NEXT_PUBLIC_UPSTASH_REDIS_REST_TOKEN:"fixture"}).some(x=>x.includes("publicly exposed Redis")));
 });
+
+test("local gate canonicalizes verified UUIDs like distributed storage",async()=>{
+ const local=new FixedWindowRateGate(1);
+ assert.equal(await chatRateDecision(id.toUpperCase(),{},local,signal),"allowed");
+ assert.equal(await chatRateDecision(id,{},local,signal),"limited");
+});
