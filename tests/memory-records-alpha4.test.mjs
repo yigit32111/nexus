@@ -50,3 +50,14 @@ test("compound and non-profile memories are not automatically classified",()=>{
  assert.deepEqual(memoryConflicts(rows,profile("new","Adım Ece, tenis oynuyorum")),[]);
  assert.deepEqual(memoryConflicts(rows,record("new","Adım Ece",true)),[]);
 });
+
+test("explicit name and age field variants detect conflicts without guessing compound records",()=>{
+ const rows=[profile("a","Adım Deniz"),profile("b","28 yaşındayım")];
+ for(const value of ["Adım:Ece","Adim = Ece","İsmim Ece","Benim ismim Ece"])assert.equal(memoryConflicts(rows,profile("n",value)).length,1,value);
+ for(const value of ["Yaşım:29","Yasim = 29","29 yasindayim","Benim yaşım 29"])assert.equal(memoryConflicts(rows,profile("n",value)).length,1,value);
+ assert.equal(memoryConflicts(rows,profile("n","İsmim:Deniz")).length,0);
+ assert.equal(memoryConflicts(rows,profile("n","Yaşım:028")).length,0);
+ assert.equal(memoryConflicts(rows,profile("n","Yaşım:29, öğrenciyim")).length,0);
+ const pending=addMemoryRecord(rows,profile("n","Adım:Ece",false));
+ assert.equal(approveMemoryRecord(pending,"n"),pending);
+});
