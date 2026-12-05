@@ -1,4 +1,4 @@
-import {NextResponse} from "next/server";
+import {accountJson} from "../../../lib/core/account-http";
 import {createClient} from "../../../utils/supabase/server";
 import {giftStatus,giftAvailability} from "../../../lib/billing/gift-pro";
 import {balance,billingAvailability} from "../../../lib/billing/server";
@@ -12,10 +12,10 @@ export async function GET(){
  try{
   const supabase=await createClient();
   const {data:{user},error}=await supabase.auth.getUser();
-  if(error||!user)return NextResponse.json({error:"Model listesini görmek için giriş yapmalısın."},{status:401});
+  if(error||!user)return accountJson({error:"Model listesini görmek için giriş yapmalısın."},401);
   const base=process.env.AI_BASE_URL||OPENROUTER_BASE;
   const key=process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY;
-  if(!key||!validProviderBase(base))return NextResponse.json({models:[],total:0,configured:false,provider:"OPENROUTER",accountId:user.id,note:"Ücretsiz OpenRouter bağlantısı yapılandırılmamış."},{headers:{"Cache-Control":"private, no-store"}});
+  if(!key||!validProviderBase(base))return accountJson({models:[],total:0,configured:false,provider:"OPENROUTER",accountId:user.id,note:"Ücretsiz OpenRouter bağlantısı yapılandırılmamış."});
   const adminPro = isCoreAdminId(user.id);
   // Catalog loading and account reads are independent; retain fresh entitlement checks.
   const [free,paid,wallet,gift] = await Promise.all([
@@ -34,9 +34,9 @@ export async function GET(){
     id:m.id, name:m.name, contextLength:m.context, free:false, available:allowed.has(m.id), vision:m.vision, supportedParameters:m.supported,
     costPerMillion: {input: m.prompt * 1e6, output: m.completion * 1e6},
   });
-  return NextResponse.json({models,total:models.length,configured:true,provider:"OPENROUTER",accountId:user.id,plan,hasExtraCredits:wallet?.pro===true && Number(wallet.extra)>0,note:plan==="pro"&&allowed.size===0?"Pro üyeliği etkin, ancak ücretli model erişimi şu anda yapılandırma, katalog veya bütçe nedeniyle kapalı.":undefined,updatedAt:new Date().toISOString()},{headers:{"Cache-Control":"private, no-store"}});
+  return accountJson({models,total:models.length,configured:true,provider:"OPENROUTER",accountId:user.id,plan,hasExtraCredits:wallet?.pro===true && Number(wallet.extra)>0,note:plan==="pro"&&allowed.size===0?"Pro üyeliği etkin, ancak ücretli model erişimi şu anda yapılandırma, katalog veya bütçe nedeniyle kapalı.":undefined,updatedAt:new Date().toISOString()});
  }catch{
-  return NextResponse.json({error:"Ücretsiz model kataloğu alınamadı."},{status:502});
+  return accountJson({error:"Ücretsiz model kataloğu alınamadı."},502);
  }
 }
 
