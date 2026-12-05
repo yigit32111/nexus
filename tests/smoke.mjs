@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {verifyHostedCsp} from "../scripts/hosted-csp-acceptance-lib.mjs";
 const base=process.env.SMOKE_URL||"http://127.0.0.1:3000";
 async function wait(){for(let i=0;i<40;i++){try{const r=await fetch(base+"/login",{signal:AbortSignal.timeout(1000)});if(r.ok)return}catch{}await new Promise(r=>setTimeout(r,500))}throw Error("server not ready")}
 await wait();
@@ -60,6 +61,17 @@ if(!live){
  assert.match(missingShare.headers.get("x-robots-tag")??"",/noindex/);
  await missingShare.arrayBuffer();
  console.log("OK invalid share identifier response security headers");
+ // Use the same acceptance implementation against the locally built candidate.
+ // Never redirect the hosted CLI or forward credentials to another origin.
+ if(expectedBuildCommit&&new URL(base).hostname==="127.0.0.1"){
+  const result=await verifyHostedCsp({expectedCommit:expectedBuildCommit,auth:true,publicInfo:true,shared:true,fetcher:(url,init)=>{
+   const source=new URL(url);
+   assert.equal(source.origin,"https://nexus-ifn5.onrender.com");
+   return fetch(new URL(source.pathname,new URL(base).origin),init);
+  }});
+  assert.deepEqual(result,{commit:expectedBuildCommit,pages:8,auth:true,publicInfo:true,shared:true,passed:true});
+  console.log("OK exact-build document acceptance against local production server");
+ }
 }
 for(const path of ["/workspace","/admin",...(live?[]:["/dashboard","/admin/support","/admin/floorplan","/studio/images"])]){const r=await fetch(base+path,{redirect:"manual"});assert.ok([302,303,307,308,401,404].includes(r.status),path+" returned "+r.status);console.log("OK protected",path)}
 for(const path of ["/api/chat","/api/artifacts","/api/research","/api/share","/api/gems/docs"]){const r=await fetch(base+path,{method:"POST",headers:{"Content-Type":"application/json"},body:"{}",redirect:"manual"});assert.equal(r.status,401,path);console.log("OK unauthorized API",path)}
