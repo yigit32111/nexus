@@ -1,3 +1,4 @@
+import {ReleaseReadiness} from "../../components/ReleaseReadiness";
 import {OpenAISpecialTools} from "../../components/OpenAISpecialTools";
 import {OpenAIReadiness} from "../../components/OpenAIReadiness";
 import {MemoryReadiness} from "../../components/MemoryReadiness";
@@ -38,7 +39,7 @@ export default async function AdminPage(){
   return <main className="n51-admin">
     <aside className="n51-nav">
       <Link className="n51-brand" href="/"><NexusLogo size={42}/><div><strong>NEXUS</strong><small>6.5 / ADMIN CENTER</small></div></Link>
-      <nav aria-label="Yönetim bölümleri"><a href="#overview">Genel bakış</a><a href="#cost">Kullanım ve maliyet</a><a href="#limits">Kota ve üyelik</a><Link href="/admin/support">Destek talepleri</Link>{isCoreOwnerId(admin.id)&&<Link href="/admin/floorplan">Sistem haritası</Link>}{isCoreOwnerId(admin.id)&&<a href="#commercial-readiness">Satışa hazırlık</a>}</nav>
+      <nav aria-label="Yönetim bölümleri"><a href="#overview">Genel bakış</a><a href="#cost">Kullanım ve maliyet</a><a href="#limits">Kota ve üyelik</a><Link href="/admin/support">Destek talepleri</Link>{isCoreOwnerId(admin.id)&&<Link href="/admin/floorplan">Sistem haritası</Link>}{isCoreOwnerId(admin.id)&&<a href="#release-readiness">7.0 yayın hazırlığı</a>}{isCoreOwnerId(admin.id)&&<a href="#commercial-readiness">Satışa hazırlık</a>}</nav>
       <Link className="n51-back" href="/">← NEXUS sohbet</Link>
     </aside>
     <div className="n51-main">
@@ -62,6 +63,7 @@ export default async function AdminPage(){
         <div className="n51-card"><h3>Üyelik ve ödeme</h3><p>Ödeme ortamı · {configured()?process.env.NEXUS_BILLING_MODE:"Kapalı"}</p><Link href="/plans">Planlar ve kullanım limitleri</Link></div>
       </section>
       <section className="n51-section"><div className="n51-card"><h2>Destek yönetimi</h2><p>Yardım merkezinden gelen talepleri ayrı destek panelinde incele ve yanıtla.</p><Link href="/admin/support">Destek taleplerini aç →</Link></div></section>
+      {isCoreOwnerId(admin.id)&&<ReleaseReadiness/>}
       {isCoreOwnerId(admin.id)&&<OpenAIReadiness/>}
       {isCoreOwnerId(admin.id)&&<ImageStorageReadiness/>}
       {isCoreOwnerId(admin.id)&&<MemoryReadiness/>}
