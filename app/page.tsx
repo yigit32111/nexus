@@ -588,7 +588,7 @@ export default function Home() {
 
   async function send(
     text?: string,
-    opts?: { regenerateFrom?: Message[]; editIndex?: number; liveVoice?: boolean; voiceLanguage?: VoiceLanguage; signal?: AbortSignal; quickRefine?: boolean; continuationModel?:string }
+    opts?: { regenerateFrom?: Message[]; editIndex?: number; liveVoice?: boolean; voiceLanguage?: VoiceLanguage; signal?: AbortSignal; onVoiceProgress?:(text:string)=>void; quickRefine?: boolean; continuationModel?:string }
   ): Promise<string> {
     const rawContent = (text ?? input).trim();
     if ((!rawContent && !files.length && !opts?.regenerateFrom) || busy || abortRef.current || !activeChat || opts?.signal?.aborted) return "";
@@ -687,8 +687,15 @@ export default function Home() {
         }),
       });
 
+      let lastVoiceContent="";
       await consumeChatResponse(res,state,{
-        onUpdate:()=>batcher.push(),
+        onUpdate:()=>{
+          batcher.push();
+          if(opts?.liveVoice&&opts.onVoiceProgress&&!state.done&&!state.protocolError&&!controller.signal.aborted&&state.content!==lastVoiceContent){
+            lastVoiceContent=state.content;
+            opts.onVoiceProgress(state.content);
+          }
+        },
         onNotice:setNotice,
         onUsage:(model,metrics)=>recordUsage(model||requestModel||"default",metrics.promptTokens,metrics.completionTokens),
       });
@@ -719,7 +726,7 @@ export default function Home() {
         window.speechSynthesis.speak(utterance);
       }
 
-      return state.content;
+      return opts?.liveVoice&&state.completionStatus==="interrupted"?"":state.content;
     } catch (error: any) {
       if (controller.signal.aborted || error?.name === "AbortError") {
         batcher.flush();
@@ -1116,7 +1123,7 @@ export default function Home() {
       <LiveVoiceModal
         open={liveVoiceOpen}
         onClose={() => setLiveVoiceOpen(false)}
-        onSendVoiceMessage={(transcript, voiceLanguage, signal) => send(transcript, { liveVoice: true, voiceLanguage, signal })}
+        onSendVoiceMessage={(transcript, voiceLanguage, signal, onVoiceProgress) => send(transcript, { liveVoice: true, voiceLanguage, signal, onVoiceProgress })}
       />
 
       {gemModalState.open && !loading && prefsLoaded && userId && (

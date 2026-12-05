@@ -431,11 +431,17 @@ try {
   assert.deepEqual(await page.evaluate(()=>window.testUtterances.map(item=>[item.text,item.lang,item.voice?.name])),[
     ["Hello Read the guide.","en-US","Local English"],
   ]);
+  // Late TTS failure after the response is complete must not leave Live thinking.
+  await page.evaluate(()=>window.testUtterances[0].onerror?.());
+  await voice.getByText("Mikrofon sessize alındı",{exact:true}).waitFor();
+  await voice.getByText(/Seslendirme tamamlanamadı/).waitFor();
+  await voice.getByRole("button",{name:"Yanıtı seslendir",exact:true}).click();
+  await voice.getByText("NEXUS konuşuyor…",{exact:true}).waitFor();
   await interruptVoice.click();
   await voice.getByText("Dinliyor…",{exact:true}).waitFor();
   assert.equal(await page.evaluate(()=>{
     const current=window.testRecognizer;
-    window.testUtterances[0].onend?.();
+    window.testUtterances.at(-1).onend?.();
     return current===window.testRecognizer;
   }),true);
   await page.evaluate(()=>window.testRecognizer.onresult({results:[{isFinal:true,0:{transcript:"Second voice turn"}}]}));
@@ -446,7 +452,7 @@ try {
     await interruptVoice.click();
     await stoppedVoiceRequest;
     await voice.getByText("Dinliyor…",{exact:true}).waitFor();
-    assert.equal(await page.evaluate(()=>window.testUtterances.length),1);
+    assert.equal(await page.evaluate(()=>window.testUtterances.length),2);
   }finally{releaseSlowVoice();}
   await page.getByTitle("Canlı sohbeti bitir").click();
   assert.equal(await page.locator(".composer-box textarea").inputValue(),"Merhaba Nexus");
