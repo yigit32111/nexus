@@ -405,13 +405,19 @@ try {
     Object.defineProperty(window,"speechSynthesis",{configurable:true,value:{
       cancel(){},
       getVoices(){return [
-        {name:"Remote English",lang:"en-US",localService:false},
-        {name:"Local English",lang:"en-US",localService:true},
+        {name:"Remote English",lang:"en-US",voiceURI:"remote-en",localService:false},
+        {name:"Local English",lang:"en-US",voiceURI:"local-en",localService:true},
+        {name:"Local English alternate",lang:"en-GB",voiceURI:"alternate-en",localService:true},
+        {name:"Local Turkish",lang:"tr-TR",voiceURI:"local-tr",localService:true},
       ];},
       speak(utterance){window.testUtterances.push(utterance);},
     }});
   });
   await voice.getByLabel("Konuşma dili").selectOption("en-US");
+  const voicePicker=voice.getByLabel("Ses seçimi");
+  assert.deepEqual(await voicePicker.locator("option").allTextContents(),["Otomatik","Local English","Local English alternate"]);
+  await voicePicker.selectOption("alternate-en");
+  await voice.getByLabel("Konuşma duraklaması").selectOption("1600");
   const enableMic=voice.getByRole("button",{name:"Mikrofonu aç",exact:true});
   const sendVoice=voice.getByRole("button",{name:"Konuşmayı gönder",exact:true});
   const interruptVoice=voice.getByRole("button",{name:"Yanıtı kes",exact:true});
@@ -429,7 +435,7 @@ try {
   await sendVoice.click();
   await voice.getByText("Hello Read the guide.",{exact:true}).waitFor();
   assert.deepEqual(await page.evaluate(()=>window.testUtterances.map(item=>[item.text,item.lang,item.voice?.name])),[
-    ["Hello Read the guide.","en-US","Local English"],
+    ["Hello Read the guide.","en-US","Local English alternate"],
   ]);
   // Late TTS failure after the response is complete must not leave Live thinking.
   await page.evaluate(()=>window.testUtterances[0].onerror?.());
@@ -454,6 +460,9 @@ try {
     await voice.getByText("Dinliyor…",{exact:true}).waitFor();
     assert.equal(await page.evaluate(()=>window.testUtterances.length),2);
   }finally{releaseSlowVoice();}
+  await page.evaluate(()=>window.dispatchEvent(new Event("pagehide")));
+  await voice.getByText("Mikrofon sessize alındı",{exact:true}).waitFor();
+  await voice.getByText(/Uygulama arka plana geçti/).waitFor();
   await page.getByTitle("Canlı sohbeti bitir").click();
   assert.equal(await page.locator(".composer-box textarea").inputValue(),"Merhaba Nexus");
   console.log("OK browser voice permission, finalized transcripts, locale, local voice and turn cancellation");

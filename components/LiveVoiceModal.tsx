@@ -4,8 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowUp, AudioLines, Mic, MicOff, PhoneOff, Radio, RotateCcw, SlidersHorizontal, X } from "lucide-react";
 import {NexusLogo} from "./NexusBrand";
 import {createVoiceSpeechQueue,voicePlaybackTimeout} from "../lib/core/voice-stream";
+import {chooseLocalVoice,localVoicesForLanguage,voicePause,type VoicePause} from "../lib/core/voice-preferences";
 
-import {speechError, speechLanguage, speechText, spokenReply, speechCanAutoFinish, VOICE_FINAL_PAUSE_MS, VOICE_START_TIMEOUT_MS, VOICE_LISTEN_TIMEOUT_MS, VOICE_FINISH_TIMEOUT_MS, type VoiceLanguage} from "../lib/core/speech";
+import {speechError, speechLanguage, speechText, spokenReply, speechCanAutoFinish, VOICE_START_TIMEOUT_MS, VOICE_LISTEN_TIMEOUT_MS, VOICE_FINISH_TIMEOUT_MS, type VoiceLanguage} from "../lib/core/speech";
 
 type LiveVoiceModalProps = {
   open: boolean;
@@ -15,16 +16,16 @@ type LiveVoiceModalProps = {
 
 type SpokenReply = { text: string; language: VoiceLanguage };
 
-function playReply(reply: SpokenReply, rate: number, onEnd: () => void, onError: () => void) {
+function availableVoices():SpeechSynthesisVoice[]{
+  try{return window.speechSynthesis?.getVoices?.()??[];}catch{return [];}
+}
+function playReply(reply: SpokenReply, rate: number, voiceUri:string|undefined, onEnd: () => void, onError: () => void) {
   if (typeof SpeechSynthesisUtterance !== "function" || !window.speechSynthesis?.speak || !reply.text) return false;
   try {
     const utterance = new SpeechSynthesisUtterance(reply.text);
     utterance.lang = reply.language;
     utterance.rate = rate;
-    const locale = reply.language.toLowerCase();
-    const voices = window.speechSynthesis.getVoices?.().filter(voice => voice.localService) ?? [];
-    const voice = voices.find(voice => voice.lang.toLowerCase() === locale) ??
-      voices.find(voice => voice.lang.toLowerCase().split("-")[0] === locale.split("-")[0]);
+    const voice=chooseLocalVoice(availableVoices(),reply.language,voiceUri);
     if (voice) utterance.voice = voice;
     utterance.onend = onEnd;
     utterance.onerror = onError;
@@ -59,8 +60,12 @@ export function LiveVoiceModal({ open, onClose, onSendVoiceMessage }: LiveVoiceM
   const playbackTimer=useRef<number|undefined>(undefined);
   const [language,setLanguage]=useState<VoiceLanguage>("tr-TR");
   const [rate,setRate]=useState(1);
-  const voiceSettings = useRef({ language, rate });
-  voiceSettings.current = { language, rate };
+  const [pause,setPause]=useState<VoicePause>(1000);
+  const [voices,setVoices]=useState<SpeechSynthesisVoice[]>([]);
+  const [voiceChoices,setVoiceChoices]=useState<Partial<Record<VoiceLanguage,string>>>({});
+  const refreshVoices=useCallback(()=>setVoices(availableVoices()),[]);
+  const voiceSettings=useRef({language,rate,pause,voiceChoices});
+  voiceSettings.current={language,rate,pause,voiceChoices};
   const generation=useRef(0);
   const sendRef=useRef(onSendVoiceMessage);sendRef.current=onSendVoiceMessage;
   const [lastReply,setLastReply]=useState<SpokenReply | null>(null);
@@ -80,7 +85,7 @@ export function LiveVoiceModal({ open, onClose, onSendVoiceMessage }: LiveVoiceM
     };
     const timer=window.setTimeout(()=>finish(true),voicePlaybackTimeout(reply.text,speed));
     playbackTimer.current=timer;
-    if(!playReply(reply,speed,()=>finish(false),()=>finish(true)))finish(true);
+    if(!playReply(reply,speed,voiceSettings.current.voiceChoices[reply.language],()=>finish(false),()=>finish(true)))finish(true);
     return true; // all failures are reported through the guarded callback
   },[]);
 
@@ -111,8 +116,9 @@ export function LiveVoiceModal({ open, onClose, onSendVoiceMessage }: LiveVoiceM
   }, [clearRecognitionTimers]);
 
   const startListening = useCallback(() => {
-    if (!activeRef.current) return;
+    if(!activeRef.current||document.visibilityState==="hidden")return;
     stopAllAudio();
+    refreshVoices();
     const w = window as any;
     const Speech = w.SpeechRecognition || w.webkitSpeechRecognition;
     if (!Speech) {
@@ -125,6 +131,7 @@ export function LiveVoiceModal({ open, onClose, onSendVoiceMessage }: LiveVoiceM
     try { rec = new Speech(); } catch { setStatus("muted"); setAiResponse(speechError("")); return; }
     const turn=generation.current;
     const turnLanguage = voiceSettings.current.language;
+    const turnPause=voiceSettings.current.pause;
     rec.lang = turnLanguage;
     rec.interimResults = true;
     rec.continuous = false;
@@ -170,7 +177,7 @@ export function LiveVoiceModal({ open, onClose, onSendVoiceMessage }: LiveVoiceM
       visibleTranscript = speechText(event.results);
       setUserTranscript(visibleTranscript);
       window.clearTimeout(recognitionTimers.current.pause);
-      if(!finishing&&speechCanAutoFinish(event.results))recognitionTimers.current.pause=window.setTimeout(finish,VOICE_FINAL_PAUSE_MS);
+      if(!finishing&&speechCanAutoFinish(event.results))recognitionTimers.current.pause=window.setTimeout(finish,turnPause);
     };
 
     rec.onend = async () => {
@@ -242,7 +249,7 @@ export function LiveVoiceModal({ open, onClose, onSendVoiceMessage }: LiveVoiceM
       setStatus("muted");
       setAiResponse(speechError(err instanceof Error ? err.name : ""));
     }
-  }, [stopAllAudio,clearRecognitionTimers,playSpeech]);
+  }, [stopAllAudio,clearRecognitionTimers,playSpeech,refreshVoices]);
 
   useEffect(() => {
     if (open) {
@@ -262,8 +269,30 @@ export function LiveVoiceModal({ open, onClose, onSendVoiceMessage }: LiveVoiceM
     return ()=>{if(previous instanceof HTMLElement&&previous.isConnected)previous.focus();};
   },[open]);
 
+  useEffect(()=>{
+    if(!open)return;
+    refreshVoices();
+    const synthesis=window.speechSynthesis;
+    synthesis?.addEventListener?.("voiceschanged",refreshVoices);
+    return ()=>synthesis?.removeEventListener?.("voiceschanged",refreshVoices);
+  },[open,refreshVoices]);
+
+  useEffect(()=>{
+    if(!open)return;
+    const suspend=()=>{
+      stopAllAudio();setStatus("muted");
+      setAudioNotice("Uygulama arka plana geçti. Devam etmek için mikrofonu yeniden aç.");
+    };
+    const visibility=()=>{if(document.visibilityState==="hidden")suspend();};
+    document.addEventListener("visibilitychange",visibility);
+    window.addEventListener("pagehide",suspend);
+    return ()=>{document.removeEventListener("visibilitychange",visibility);window.removeEventListener("pagehide",suspend);};
+  },[open,stopAllAudio]);
+
   if (!open) return null;
 
+  const matchingVoices=localVoicesForLanguage(voices,language);
+  const chosenVoice=matchingVoices.find(voice=>voice.voiceURI===voiceChoices[language])?.voiceURI??"";
   const endCall=()=>{stopAllAudio();onClose();};
   const statusLabel={
     starting:"Mikrofon açılıyor…",
@@ -293,7 +322,7 @@ export function LiveVoiceModal({ open, onClose, onSendVoiceMessage }: LiveVoiceM
       else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
     }}>
       <header className="live-voice-header">
-        <div className="live-brand-lockup"><NexusLogo size={34} decorative/><div><strong>NEXUS <span>Live</span></strong><small>Sesli sohbet · 2.2</small></div></div>
+        <div className="live-brand-lockup"><NexusLogo size={34} decorative/><div><strong>NEXUS <span>Live</span></strong><small>Sesli sohbet · 2.3</small></div></div>
         <button className="live-close" type="button" aria-label="Sohbete dön" title="Sohbete dön" onClick={endCall}><X size={22}/></button>
       </header>
 
@@ -330,9 +359,12 @@ export function LiveVoiceModal({ open, onClose, onSendVoiceMessage }: LiveVoiceM
         <div className="live-voice-settings">
           <div className="live-settings-title"><SlidersHorizontal size={15}/> Ses ayarları</div>
           <div className="live-settings-fields">
-            <label>Dil<select aria-label="Konuşma dili" value={language} onChange={e=>setLanguage(speechLanguage(e.target.value)??"tr-TR")}><option value="tr-TR">Türkçe</option><option value="en-US">English</option><option value="de-DE">Deutsch</option></select></label>
-            <label className="live-rate">Hız <output>{rate.toFixed(1)}×</output><input aria-label="Konuşma hızı" type="range" min=".7" max="1.4" step=".1" value={rate} onChange={e=>setRate(Number(e.target.value))}/></label>
+            <label>Dil<select aria-label="Konuşma dili" value={language} disabled={!muted} onChange={e=>{setLanguage(speechLanguage(e.target.value)??"tr-TR");refreshVoices();}}><option value="tr-TR">Türkçe</option><option value="en-US">English</option><option value="de-DE">Deutsch</option></select></label>
+            <label className="live-rate">Hız <output>{rate.toFixed(1)}×</output><input aria-label="Konuşma hızı" type="range" min=".7" max="1.4" step=".1" value={rate} disabled={!muted} onChange={e=>setRate(Number(e.target.value))}/></label>
+            <label>Ses<select aria-label="Ses seçimi" value={chosenVoice} disabled={!muted} onChange={e=>{const uri=e.target.value;setVoiceChoices(previous=>({...previous,[language]:uri}));}}><option value="">Otomatik</option>{matchingVoices.map(voice=><option key={voice.voiceURI} value={voice.voiceURI}>{voice.name}</option>)}</select></label>
+            <label>Duraklama<select aria-label="Konuşma duraklaması" value={pause} disabled={!muted} onChange={e=>setPause(voicePause(Number(e.target.value)))}><option value={1000}>Hızlı</option><option value={1600}>Dengeli</option><option value={2200}>Uzun</option></select></label>
           </div>
+          <p className="live-settings-note">{matchingVoices.length?"Cihazındaki seslerden seçim yapabilirsin.":"Bu dil için yerel ses bulunamadı; otomatik mod tarayıcının varsayılan sesini kullanabilir."}</p>
         </div>
         <div className="live-turn-actions">
           <button type="button" disabled={status!=="listening"} onClick={()=>finishRef.current?.()}><ArrowUp size={17}/> Konuşmayı gönder</button>
