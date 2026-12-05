@@ -1,0 +1,23 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {contentSecurityPolicy,landingSecurityHeaders} from "../lib/core/content-security-policy.ts";
+test("landing CSP uses a fresh random nonce and does not trust incoming policy",()=>{
+ const input=new Headers({"x-nonce":"untrusted","content-security-policy":"script-src 'unsafe-inline'","cookie":"fixture"});
+ const a=landingSecurityHeaders(input,false),b=landingSecurityHeaders(input,false);
+ const nonce=a.headers.get("x-nonce");
+ assert.match(nonce,/^[A-Za-z0-9+/]{22}==$/);
+ assert.notEqual(nonce,b.headers.get("x-nonce"));
+ assert.equal(a.headers.get("content-security-policy"),a.policy);
+ assert.equal(a.headers.get("cookie"),"fixture");
+ const script=a.policy.split("; ").find(v=>v.startsWith("script-src "));
+ assert.equal(script,"script-src 'self' 'nonce-"+nonce+"'");
+ assert.match(a.policy,/object-src 'none'/);
+ assert.match(a.policy,/frame-ancestors 'none'/);
+ assert.equal(input.get("x-nonce"),"untrusted");
+});
+test("existing CSP baseline and development-only eval remain explicit",()=>{
+ assert.match(contentSecurityPolicy(false),/script-src 'self' 'unsafe-inline';/);
+ assert.doesNotMatch(contentSecurityPolicy(false),/unsafe-eval/);
+ assert.match(landingSecurityHeaders(new Headers(),true).policy,/unsafe-eval/);
+ assert.throws(()=>contentSecurityPolicy(false,"invalid; script-src *"));
+});

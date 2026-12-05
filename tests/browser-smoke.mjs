@@ -12,6 +12,10 @@ for(const mode of modes){
   const landingSize=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,width:window.innerWidth}));
   assert.ok(landingSize.scroll<=landingSize.width+2,mode.name+" landing overflow");
   await page.getByRole("heading",{name:"NEXUS ile neler yapabilirsin?"}).waitFor();
+  const layer=page.getByRole("button",{name:"AI motorları",exact:true}).first();
+  await layer.click();
+  await page.waitForFunction(()=>Array.from(document.querySelectorAll("button")).some(b=>b.textContent?.trim()==="AI motorları"&&b.getAttribute("aria-pressed")==="true"));
+  console.log("OK nonce-protected landing hydration",mode.name);
   await page.getByRole("link",{name:"Yardım merkezine git"}).waitFor();
   assert.equal(await page.locator(".nexus-hero-mark img").getAttribute("src"),"/icon.svg");
   await page.getByRole("link",{name:"NEXUS\u0027u kullanmaya başla",exact:true}).click();

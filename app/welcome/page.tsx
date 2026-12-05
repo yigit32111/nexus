@@ -4,6 +4,8 @@ import {ArrowRight,ArrowUpRight,Brain,FileText,Globe,Layers,Mic,ShieldCheck,Spar
 import {NexusLogo,NexusWordmark} from "../../components/NexusBrand";
 import {FloorplanPreview} from "../../components/FloorplanPreview";
 import s from "./landing.module.css";
+// Next.js must render this page per request to attach the proxy-generated nonce.
+export const dynamic="force-dynamic";
 export const metadata:Metadata={title:"NEXUS AI — Tek Platform. Sonsuz Olasılık.",description:"Türkçe yapay zekâ sohbeti, kaynaklı araştırma ve kişisel çalışma alanı.",alternates:{canonical:"https://nexus-ifn5.onrender.com/welcome"},openGraph:{title:"NEXUS AI — Tek Platform. Sonsuz Olasılık.",description:"Türkçe yapay zekâ sohbeti, kaynaklı araştırma ve kişisel çalışma alanı.",url:"https://nexus-ifn5.onrender.com/welcome",siteName:"NEXUS AI",locale:"tr_TR",type:"website"}};
 const features=[
  {icon:Zap,title:"Yapay zekâ sohbeti",text:"NEXUS Auto ve seçili modellerle düşün, öğren.",href:"/login"},
