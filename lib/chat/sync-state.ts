@@ -1,5 +1,6 @@
 import type {Chat} from "../../types/nexus";
 import type {CloudChat} from "./cloud-history";
+import {localChatTime,remoteChatTime} from "./chat-timestamps.ts";
 
 export function sameLocalDraft(left:Chat,right:Chat){
  return left===right||(left.title===right.title&&left.messages===right.messages&&
@@ -11,7 +12,7 @@ export function planChatWrites(chats:readonly Chat[],dirtyIds:ReadonlySet<string
   snapshot:c,expected:c.cloudVersion,values:{
    id:c.id,user_id:accountId,title:c.title.slice(0,100),messages:c.messages,
    pinned:Boolean(c.pinned),archived:Boolean(c.archived),project_id:c.projectId||null,
-   updated_at:new Date(c.updatedAt||now).toISOString(),
+   updated_at:new Date(localChatTime(c.updatedAt,now)).toISOString(),
   }
  }));
 }
@@ -33,7 +34,7 @@ export function mergeRemoteChatRows(current:Chat[],rows:readonly CloudChat[],sco
   if(!row||typeof row.id!=="string"||!row.id||row.user_id!==scope.accountId||scope.removed.has(row.id)||scope.dirty.has(row.id)||scope.conflicts.has(row.id))continue;
   const local=merged.get(row.id);
   // Match readCloudChat's timestamp semantics before decoding the potentially large messages.
-  const updatedAt=row.updated_at===null?0:typeof row.updated_at==="string"&&row.updated_at?Date.parse(row.updated_at):NaN;
+  const updatedAt=remoteChatTime(row.updated_at);
   if(!Number.isFinite(updatedAt)||(local&&updatedAt<=local.updatedAt))continue;
   const remote=decode(row,local?.gemId);
   if(!Number.isFinite(remote.updatedAt)||(local&&remote.updatedAt<=local.updatedAt))continue;
