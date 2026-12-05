@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {speechError, speechLanguage, speechText, spokenReply} from "../lib/core/speech.ts";
+import {speechError, speechLanguage, speechText, spokenReply, speechCanAutoFinish} from "../lib/core/speech.ts";
 import {resolveChatPreferences} from "../lib/core/chat-system-prompt.ts";
 
 test("speech snapshots preserve all phrases and tolerate missing alternatives",()=>{
@@ -25,4 +25,13 @@ test("voice prompts use a supported language and read link labels without markup
   assert.doesNotMatch(resolveChatPreferences({liveVoice:true,voiceLanguage:"arbitrary input"}).liveVoiceRule,/arbitrary input/);
   assert.equal(resolveChatPreferences({voiceLanguage:"en-US"}).liveVoiceRule,"");
   assert.equal(spokenReply("## Hello\n**Read** [the guide](https://example.com/guide).\n\x60\x60\x60js\nconsole.log('example');\n\x60\x60\x60\nUse \x60C#\x60."),"Hello Read the guide. Use C#.");
+});
+
+test("automatic speech endpoint requires a finalized nonempty transcript and no interim suffix",()=>{
+ const final={isFinal:true,0:{transcript:"Merhaba"}},interim={isFinal:false,0:{transcript:"devam"}};
+ assert.equal(speechCanAutoFinish([]),false);
+ assert.equal(speechCanAutoFinish([interim]),false);
+ assert.equal(speechCanAutoFinish([final,interim]),false);
+ assert.equal(speechCanAutoFinish([final,{isFinal:false,0:{transcript:" "}}]),true);
+ assert.equal(speechCanAutoFinish([final]),true);
 });

@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Mic, MicOff, PhoneOff, Radio, Volume2 } from "lucide-react";
+import { ArrowUp, AudioLines, Mic, MicOff, PhoneOff, Radio, RotateCcw, SlidersHorizontal, X } from "lucide-react";
+import {NexusLogo} from "./NexusBrand";
 
-import {speechError, speechLanguage, speechText, spokenReply, type VoiceLanguage} from "../lib/core/speech";
+import {speechError, speechLanguage, speechText, spokenReply, speechCanAutoFinish, VOICE_FINAL_PAUSE_MS, VOICE_START_TIMEOUT_MS, VOICE_LISTEN_TIMEOUT_MS, VOICE_FINISH_TIMEOUT_MS, type VoiceLanguage} from "../lib/core/speech";
 
 type LiveVoiceModalProps = {
   open: boolean;
@@ -34,14 +35,23 @@ function playReply(reply: SpokenReply, rate: number, onEnd: () => void, onError:
 }
 
 export function LiveVoiceModal({ open, onClose, onSendVoiceMessage }: LiveVoiceModalProps) {
-  const [status, setStatus] = useState<"listening" | "thinking" | "speaking" | "muted">(
+  const [status, setStatus] = useState<"starting" | "listening" | "finalizing" | "thinking" | "speaking" | "muted">(
     "muted"
   );
   const [userTranscript, setUserTranscript] = useState("");
   const [aiResponse, setAiResponse] = useState("Başlamak için mikrofonu aç.");
   const muted = status === "muted";
+  const dialogRef=useRef<HTMLDivElement>(null);
+  const micButtonRef=useRef<HTMLButtonElement>(null);
 
   const recognitionRef = useRef<any>(null);
+  const finishRef=useRef<(() => void)|null>(null);
+  const recognitionTimers=useRef<{deadline?:number;pause?:number}>({});
+  const clearRecognitionTimers=useCallback(()=>{
+    window.clearTimeout(recognitionTimers.current.deadline);
+    window.clearTimeout(recognitionTimers.current.pause);
+    recognitionTimers.current={};
+  },[]);
   const pendingTurn = useRef<AbortController | null>(null);
   const [language,setLanguage]=useState<VoiceLanguage>("tr-TR");
   const [rate,setRate]=useState(1);
@@ -55,6 +65,8 @@ export function LiveVoiceModal({ open, onClose, onSendVoiceMessage }: LiveVoiceM
 
   const stopAllAudio = useCallback(() => {
     generation.current++;
+    finishRef.current=null;
+    clearRecognitionTimers();
     pendingTurn.current?.abort();
     pendingTurn.current = null;
     if (typeof window !== "undefined") window.speechSynthesis?.cancel();
@@ -63,13 +75,15 @@ export function LiveVoiceModal({ open, onClose, onSendVoiceMessage }: LiveVoiceM
         recognitionRef.current.onend=null;
         recognitionRef.current.onerror=null;
         recognitionRef.current.onresult=null;
+        recognitionRef.current.onstart=null;
+        recognitionRef.current.onspeechstart=null;
         recognitionRef.current.abort();
       } catch {
         /* ignore */
       }
       recognitionRef.current = null;
     }
-  }, []);
+  }, [clearRecognitionTimers]);
 
   const startListening = useCallback(() => {
     if (!activeRef.current) return;
@@ -88,25 +102,56 @@ export function LiveVoiceModal({ open, onClose, onSendVoiceMessage }: LiveVoiceM
     const turnLanguage = voiceSettings.current.language;
     rec.lang = turnLanguage;
     rec.interimResults = true;
+    rec.continuous = false;
     rec.maxAlternatives = 1;
     recognitionRef.current = rec;
-    setStatus("listening");
+    setStatus("starting");
     setAiResponse("");
     setUserTranscript("");
 
     let finalTranscript = "";
     let visibleTranscript = "";
+    let finishing=false;
+    const current=()=>activeRef.current&&turn===generation.current;
+    const fail=(message:string)=>{
+      if(!current())return;
+      stopAllAudio();setStatus("muted");setAiResponse(message);
+    };
+    const deadline=(delay:number,callback:()=>void)=>{
+      window.clearTimeout(recognitionTimers.current.deadline);
+      recognitionTimers.current.deadline=window.setTimeout(()=>{if(current())callback();},delay);
+    };
+    const finish=()=>{
+      if(!current()||finishing)return;
+      finishing=true;
+      clearRecognitionTimers();
+      setStatus("finalizing");
+      // A broken browser implementation may never send onend after stop().
+      deadline(VOICE_FINISH_TIMEOUT_MS,()=>fail("Konuşma tamamlanamadı. Mikrofonu yeniden açıp tekrar dene."));
+      try{rec.stop();}catch{fail("Konuşma tamamlanamadı. Mikrofonu yeniden açıp tekrar dene.");}
+    };
+    finishRef.current=finish;
+    rec.onstart=()=>{
+      if(!current()||finishing)return;
+      setStatus("listening");
+      deadline(VOICE_LISTEN_TIMEOUT_MS,finish);
+    };
+    rec.onspeechstart=()=>{if(current())window.clearTimeout(recognitionTimers.current.pause);};
     rec.onresult = (event: any) => {
       if (turn !== generation.current) return;
       finalTranscript = speechText(event.results, true);
       visibleTranscript = speechText(event.results);
       setUserTranscript(visibleTranscript);
+      window.clearTimeout(recognitionTimers.current.pause);
+      if(!finishing&&speechCanAutoFinish(event.results))recognitionTimers.current.pause=window.setTimeout(finish,VOICE_FINAL_PAUSE_MS);
     };
 
     rec.onend = async () => {
       if (turn !== generation.current || !activeRef.current) return;
       recognitionRef.current = null;
-      rec.onend = rec.onresult = rec.onerror = null;
+      finishRef.current=null;
+      clearRecognitionTimers();
+      rec.onend = rec.onresult = rec.onerror = rec.onstart = rec.onspeechstart = null;
       const clean = finalTranscript;
       if (!clean) {
         setAiResponse(visibleTranscript ? "Konuşma metni kesinleşmedi. Mikrofonu açıp tekrar konuş." : speechError("no-speech"));
@@ -146,12 +191,13 @@ export function LiveVoiceModal({ open, onClose, onSendVoiceMessage }: LiveVoiceM
       setStatus("muted");
       setAiResponse(speechError(event.error));
     };
+    deadline(VOICE_START_TIMEOUT_MS,()=>fail("Mikrofon başlatılamadı. Tarayıcı izinlerini kontrol edip tekrar dene."));
     try { rec.start(); } catch (err) {
       stopAllAudio();
       setStatus("muted");
       setAiResponse(speechError(err instanceof Error ? err.name : ""));
     }
-  }, [stopAllAudio]);
+  }, [stopAllAudio,clearRecognitionTimers]);
 
   useEffect(() => {
     if (open) {
@@ -163,76 +209,94 @@ export function LiveVoiceModal({ open, onClose, onSendVoiceMessage }: LiveVoiceM
     return stopAllAudio;
   }, [open, stopAllAudio]);
 
+  useEffect(()=>{
+    if(!open)return;
+    const previous=document.activeElement;
+    micButtonRef.current?.focus();
+    return ()=>{if(previous instanceof HTMLElement&&previous.isConnected)previous.focus();};
+  },[open]);
+
   if (!open) return null;
 
-  return (
-    <div className="live-voice-overlay">
-      <div className="live-voice-header">
-        <span className="live-badge">
-          <Radio size={14} /> NEXUS LIVE 2.0
-        </span>
-      </div>
+  const endCall=()=>{stopAllAudio();onClose();};
+  const statusLabel={
+    starting:"Mikrofon açılıyor…",
+    listening:"Dinliyor…",
+    finalizing:"Konuşma tamamlanıyor…",
+    thinking:"NEXUS düşünüyor…",
+    speaking:"NEXUS konuşuyor…",
+    muted:"Mikrofon sessize alındı",
+  }[status];
+  const guidance={
+    starting:"Mikrofon bağlantısı hazırlanıyor.",
+    listening:"Doğal şekilde konuş. Konuşman kesinleşince gönderilir.",
+    finalizing:"Konuşmanın son bölümü işleniyor.",
+    thinking:"Yanıt hazırlanıyor. İstersen yeni bir konuşma başlat.",
+    speaking:"Yanıtı dinleyebilir veya istediğin zaman kesebilirsin.",
+    muted:"Hazır olduğunda mikrofonu aç.",
+  }[status];
 
-      <div className="live-voice-center">
-        <p>Konuşma tanıma ve seslendirme tarayıcının ses servislerini kullanır.</p>
-        <div className={`live-orb ${status}`}>
-          <div className="live-orb-ring" />
-          <div className="live-orb-core">
-            {status === "speaking" ? <Volume2 size={32} /> : <Mic size={32} />}
+  return (
+    <div ref={dialogRef} className="live-voice-overlay live-v21" data-voice-state={status} role="dialog" aria-modal="true" aria-label="NEXUS Live sesli sohbet" onKeyDown={event=>{
+      if(event.key==="Escape"){event.preventDefault();endCall();return;}
+      if(event.key!=="Tab")return;
+      const controls=Array.from(dialogRef.current?.querySelectorAll<HTMLElement>("button:not(:disabled),select:not(:disabled),input:not(:disabled)")??[]).filter(el=>el.getClientRects().length>0);
+      const first=controls[0],last=controls.at(-1);
+      if(!first||!last)return;
+      if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
+      else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
+    }}>
+      <header className="live-voice-header">
+        <div className="live-brand-lockup"><NexusLogo size={34} decorative/><div><strong>NEXUS <span>Live</span></strong><small>Sesli sohbet · 2.1</small></div></div>
+        <button className="live-close" type="button" aria-label="Sohbete dön" title="Sohbete dön" onClick={endCall}><X size={22}/></button>
+      </header>
+
+      <main className="live-voice-center">
+        <section className="live-stage" aria-label="Konuşma durumu">
+          <div className="live-badge"><span className="live-state-dot" aria-hidden="true"/>Canlı sesli sohbet</div>
+          <div className={`live-orb ${status}`} aria-hidden="true">
+            <div className="live-orb-ring"/>
+            <div className="live-orb-ring-inner"/>
+            <div className="live-orb-core"><NexusLogo size={86} decorative/></div>
+            <span className="live-orb-state-icon">{status==="speaking"?<AudioLines size={19}/>:status==="thinking"||status==="finalizing"?<Radio size={19}/>:muted?<MicOff size={19}/>:<Mic size={19}/>}</span>
+          </div>
+          <h1 className="live-status-text" role="status">{statusLabel}</h1>
+          <p className="live-guidance">{guidance}</p>
+        </section>
+
+        <section className="live-caption-panel" aria-label="Konuşma metni">
+          <div className="live-caption-heading"><span><AudioLines size={15}/> Konuşma</span><small>Altyazılar</small></div>
+          {userTranscript&&<div className="live-caption-turn"><span>Sen</span><p className="live-user-caption">“{userTranscript}”</p></div>}
+          {aiResponse&&<div className="live-caption-turn live-caption-answer"><span>NEXUS</span><p className="live-ai-caption">{aiResponse}</p></div>}
+          {!userTranscript&&!aiResponse&&<p className="live-caption-empty">Konuşma metni burada görünecek.</p>}
+          {lastReply&&typeof window.speechSynthesis?.speak==="function"&&<button className="live-replay" type="button" onClick={()=>{
+            stopAllAudio();
+            const turn=generation.current;
+            const mutedIfCurrent=()=>{if(turn===generation.current)setStatus("muted");};
+            setStatus("speaking");
+            if(!playReply(lastReply,rate,mutedIfCurrent,mutedIfCurrent))mutedIfCurrent();
+          }}><RotateCcw size={15}/> Yanıtı seslendir</button>}
+        </section>
+      </main>
+
+      <footer className="live-bottom">
+        <div className="live-voice-settings">
+          <div className="live-settings-title"><SlidersHorizontal size={15}/> Ses ayarları</div>
+          <div className="live-settings-fields">
+            <label>Dil<select aria-label="Konuşma dili" value={language} onChange={e=>setLanguage(speechLanguage(e.target.value)??"tr-TR")}><option value="tr-TR">Türkçe</option><option value="en-US">English</option><option value="de-DE">Deutsch</option></select></label>
+            <label className="live-rate">Hız <output>{rate.toFixed(1)}×</output><input aria-label="Konuşma hızı" type="range" min=".7" max="1.4" step=".1" value={rate} onChange={e=>setRate(Number(e.target.value))}/></label>
           </div>
         </div>
-
-        <div className="live-status-text" role="status">
-          {status === "listening" && "Dinliyor…"}
-          {status === "thinking" && "NEXUS düşünüyor…"}
-          {status === "speaking" && "NEXUS konuşuyor…"}
-          {status === "muted" && "Mikrofon sessize alındı"}
+        <div className="live-turn-actions">
+          <button type="button" disabled={status!=="listening"} onClick={()=>finishRef.current?.()}><ArrowUp size={17}/> Konuşmayı gönder</button>
+          <button type="button" disabled={status!=="thinking"&&status!=="speaking"} onClick={startListening}><AudioLines size={17}/> Yanıtı kes</button>
         </div>
-
-        {userTranscript && <p className="live-user-caption">“{userTranscript}”</p>}
-        <p className="live-ai-caption">{aiResponse}</p>
-        {lastReply && typeof window.speechSynthesis?.speak === "function" && <button type="button" onClick={()=>{
-          stopAllAudio();
-          const turn=generation.current;
-          const mutedIfCurrent = () => { if (turn === generation.current) setStatus("muted"); };
-          setStatus("speaking");
-          if (!playReply(lastReply,rate,mutedIfCurrent,mutedIfCurrent)) mutedIfCurrent();
-        }}>Yanıtı seslendir</button>}
-      </div>
-
-      <div style={{display:"flex",justifyContent:"center",gap:10,flexWrap:"wrap"}}>
-        <button type="button" disabled={status!=="listening"} onClick={()=>{try{recognitionRef.current?.stop()}catch{/* ignore */}}}>Konuşmayı gönder</button>
-        <select aria-label="Konuşma dili" value={language} onChange={e=>setLanguage(speechLanguage(e.target.value)??"tr-TR")}><option value="tr-TR">Türkçe</option><option value="en-US">English</option><option value="de-DE">Deutsch</option></select>
-        <label>Hız <input type="range" min=".7" max="1.4" step=".1" value={rate} onChange={e=>setRate(Number(e.target.value))}/></label>
-        <button type="button" disabled={status!=="thinking"&&status!=="speaking"} onClick={startListening}>Yanıtı kes</button>
-      </div>
-      <div className="live-voice-controls">
-        <button
-          type="button"
-          className={`live-ctrl-btn ${muted ? "muted" : ""}`}
-          onClick={() => {
-            if (muted) startListening();
-            else { stopAllAudio(); setStatus("muted"); }
-          }}
-          title={muted ? "Mikrofonu aç" : "Sessize al"}
-        >
-          {muted ? <Mic size={20} /> : <MicOff size={20} />}
-          <span>{muted ? "Mikrofonu aç" : "Sessize al"}</span>
-        </button>
-
-        <button
-          type="button"
-          className="live-end-btn"
-          onClick={() => {
-            stopAllAudio();
-            onClose();
-          }}
-          title="Canlı sohbeti bitir"
-        >
-          <PhoneOff size={20} />
-          <span>Bitir</span>
-        </button>
-      </div>
+        <div className="live-voice-controls">
+          <button ref={micButtonRef} type="button" className={`live-ctrl-btn ${muted?"muted":""}`} onClick={()=>{if(muted)startListening();else{stopAllAudio();setStatus("muted");}}} title={muted?"Mikrofonu aç":"Sessize al"}>{muted?<Mic size={21}/>:<MicOff size={21}/>}<span>{muted?"Mikrofonu aç":"Sessize al"}</span></button>
+          <button type="button" className="live-end-btn" onClick={endCall} title="Canlı sohbeti bitir"><PhoneOff size={21}/><span>Bitir</span></button>
+        </div>
+        <p className="live-service-note">Konuşma tanıma ve seslendirme tarayıcının ses servislerini kullanır.</p>
+      </footer>
     </div>
   );
 }
