@@ -19,7 +19,7 @@ function termMatch(a:string,b:string){
  return shorter.length>=5&&longer.startsWith(shorter)&&suffix.test(longer.slice(shorter.length))?1:0;
 }
 // Preserve explicit references to earlier decisions, corrections and numbered items.
-const historicalReference=/\b(?:daha once|az once|once soyledigim|once verdigim|ilk verdigim|en basta|gecen sefer|kararlastirdigimiz|anlastigimiz|belirledigimiz|sectigimiz|hatirliyor musun|onceki mesaj\w*|madde\s*\d+|\d+\s*[.)]\s*(?:madde|adim|secenek)|previously|last time|earlier in (?:this|our) chat|we agreed|we decided|you said|i told you|step \d+|option \d+|point \d+)\b/u;
+const historicalReference=/\b(?:daha once|az once|once soyledigim|once verdigim|ilk verdigim|en basta|gecen sefer|kararlastirdigimiz|anlastigimiz|belirledigimiz|sectigimiz|hatirliyor musun|onceki mesaj\w*|madde\s*\d+|\d+\s*[.)]\s*(?:madde|adim|secenek)|previously|last time|earlier in (?:this|our) chat|we agreed|we decided|did we agree|did we decide|you said|i told you|step \d+|option \d+|point \d+)\b/u;
 const referentialRequest=/\b(?:bu (?:konudaki|listedeki|planda|listede|yanittaki)|(?:ilk|ikinci|ucuncu|dorduncu|besinci|son) (?:madde|adim|oneri|secen(?:ek|eg)|orne[kğg])\w*|hangisini secmistik|ne demistik|ne konusmustuk|(?:that|the) (?:first|second|third|last) (?:step|option|point)|as we discussed)\b/u;
 const exactRequest=/(?:\b(?:code|file|source|quote|verbatim|exact|previous|earlier|recall|resume|continue|summarize|summary|document|pdf|json|csv|table|debug|fix|edit|rewrite)\b|kod|dosya|belge|kaynak|alıntı|aynen|birebir|önceki|geçmiş|hatırla|devam|özet|düzelt|düzenle|tablo|metin)/iu;
 const size=(messages:readonly TextMessage[])=>JSON.stringify(messages).length;
