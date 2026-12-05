@@ -8,6 +8,7 @@ import {InteractiveCalculator} from "./InteractiveCalculator";
 import {ArtifactCard} from "./ArtifactCard";
 import {parseArtifact} from "../lib/workspace/cards";
 import {displayMathInProse} from "../lib/workspace/math-display";
+import {MathFormula} from "./MathFormula";
 
 type RichTextProps = {
   text: string;
@@ -15,10 +16,11 @@ type RichTextProps = {
 };
 
 function renderInline(text: string, keyPrefix: string) {
-  const parts = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^)]+\))/g);
+  const parts = text.split(/(\\\([^\n]{1,4000}?\\\)|\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^)]+\))/g);
   return parts.map((part, idx) => {
+    if (part.startsWith("\\(") && part.endsWith("\\)")) return <MathFormula key={`${keyPrefix}-math-${idx}`} raw={part.slice(2,-2)} />;
     if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
-      return <strong key={`${keyPrefix}-b-${idx}`}>{part.slice(2, -2)}</strong>;
+      return <strong key={`${keyPrefix}-b-${idx}`}>{renderInline(part.slice(2, -2), `${keyPrefix}-nested-${idx}`)}</strong>;
     }
     if (
       part.startsWith("*") &&
@@ -26,7 +28,7 @@ function renderInline(text: string, keyPrefix: string) {
       !part.startsWith("**") &&
       part.length > 2
     ) {
-      return <em key={`${keyPrefix}-i-${idx}`}>{part.slice(1, -1)}</em>;
+      return <em key={`${keyPrefix}-i-${idx}`}>{renderInline(part.slice(1, -1), `${keyPrefix}-nested-${idx}`)}</em>;
     }
     if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
       return (
@@ -125,6 +127,12 @@ function renderTextSegment(segment: string, baseKey: string) {
 
     if (!trimmed) {
       elements.push(<div className="text-gap" key={`${baseKey}-gap-${i}`} />);
+      i++;
+      continue;
+    }
+
+    if (trimmed.startsWith("\\[") && trimmed.endsWith("\\]")) {
+      elements.push(<MathFormula key={`${baseKey}-math-${i}`} raw={trimmed.slice(2,-2)} block />);
       i++;
       continue;
     }
@@ -254,7 +262,7 @@ export const RichText = memo(function RichText({ text, onOpenCanvas }: RichTextP
           return <CodeBlock key={i} lang={lang} code={part} onOpenCanvas={onOpenCanvas} />;
         }
         if (i % 3 === 1) return null;
-        return renderTextSegment(displayMathInProse(part), `seg-${i}`);
+        return renderTextSegment(displayMathInProse(part,true), `seg-${i}`);
       })}
     </div>
   );

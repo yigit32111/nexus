@@ -1959,3 +1959,8 @@ button, input, textarea, select { font-family: inherit !important; }
 .appearance-swatch[data-swatch="ocean"]{background:#86cbe6}
 .appearance-swatch[data-swatch="lavender"]{background:#c1b0ff}
 .appearance-swatch[data-swatch="sage"]{background:#a1d5b5}
+
+/* Native, allowlisted MathML. Wide equations scroll inside the message. */
+.rich-math-block{max-width:100%;overflow-x:auto;padding:.5rem 0;}
+.rich-math-inline{display:inline-block;max-width:100%;vertical-align:middle;}
+.rich-math-block math,.rich-math-inline math{font-size:1.08em;}
