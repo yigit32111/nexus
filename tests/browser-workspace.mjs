@@ -1,9 +1,18 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { chromium, webkit } from "playwright";
+import {landingSecurityHeaders} from "../lib/core/content-security-policy.ts";
 
 const base = process.env.SMOKE_URL || "http://127.0.0.1:3001";
 const html = await readFile(".next/server/app/workspace.html", "utf8");
+// Use trusted build output only. This fixture exercises browser compatibility with
+// the proposed document policy, not the production proxy or authenticated SSR.
+async function fulfillNonceDocument(route,source){
+ const {headers,policy}=landingSecurityHeaders(new Headers(),false);
+ const nonce=headers.get("x-nonce");
+ const html=source.replace(/<script(?=[\s>])/gi,'<script nonce="'+nonce+'"');
+ await route.fulfill({contentType:"text/html",headers:{"Content-Security-Policy":policy,"Cache-Control":"private, no-store"},body:html});
+}
 const engine = process.env.SMOKE_BROWSER === "webkit" ? webkit : chromium;
 const browser = await engine.launch();
 try {
@@ -13,7 +22,7 @@ try {
   await context.addCookies([{ name: "sb-example-auth-token", value: "base64-" + Buffer.from(JSON.stringify(session)).toString("base64url"), url: base }]);
   const page = await context.newPage();
   // Render the production client bundle with a fake session. The HTTP smoke suite tests the real middleware separately.
-  await page.route(base + "/workspace", route => route.fulfill({ contentType: "text/html", body: html }));
+  await page.route(base + "/workspace", route => fulfillNonceDocument(route,html));
   await page.route("https://example.supabase.co/**", route => route.fulfill({
     headers: { "access-control-allow-origin": "*" },
     json: route.request().url().includes("/auth/v1/user") ? user : [],
@@ -29,7 +38,16 @@ try {
     } });
   });
 
-  await page.goto(base + "/workspace#code");
+  const workspaceResponse=await page.goto(base + "/workspace#code");
+  assert.match(workspaceResponse?.headers()["content-security-policy"]??"",/script-src 'self' 'nonce-/);
+  // A harmless marker verifies that an unapproved inline script cannot execute.
+  assert.equal(await page.evaluate(()=>{
+    const script=document.createElement("script");
+    script.textContent="document.documentElement.dataset.nexusCspFixture = 'ran'";
+    document.head.append(script);script.remove();
+    return document.documentElement.dataset.nexusCspFixture??null;
+  }),null);
+  console.log("OK workspace fixture rejects unapproved inline script");
   await page.getByRole("button",{name:"Code Lab",exact:true}).waitFor();
   await page.getByLabel("Sayısal kod").waitFor();
   assert.equal(await page.getByRole("button",{name:"Code Lab",exact:true}).getAttribute("aria-pressed"),"true");
@@ -125,7 +143,7 @@ try {
   console.log("OK separate JavaScript runtime, disabled host APIs, memory and time limits, bounded output and stop");
 
   const home = await readFile(".next/server/app/index.html", "utf8");
-  await page.route(base + "/", route => route.fulfill({contentType:"text/html",body:home}));
+  await page.route(base + "/", route => fulfillNonceDocument(route,home));
   const chats = ["visible", "archived"].map((id, index) => ({
     id, user_id:user.id, title:id, archived: Boolean(index), updated_at:new Date().toISOString(),
     messages:[{id,role:"user",content:"fixture-" + id,createdAt:1}],
@@ -696,7 +714,7 @@ try {
   assert.equal(await previewBody.getByText("Örnek bağlantı").getAttribute("href"),null);
   assert.equal(await previewBody.locator("[data-fixture=ran]").count(),0);
   assert.equal(previewRequests,0);
-  console.log("OK static Canvas preview retains layout and SVG inside a no-script sandbox");
+  console.log("OK static Canvas preview retains layout and SVG inside a no-script sandbox under nonce CSP");
 
   // Exercise explicit cloud controls using a revision-aware simulated server.
   let canvasCloudRow={revision:0,doc:null},canvasCloudWrites=0;

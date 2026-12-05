@@ -65,8 +65,8 @@ jobs:
           for i in {1..30}; do curl -fsS http://127.0.0.1:3001/login >/dev/null && break; sleep 1; done
           kill -0 "$pid"
           SMOKE_URL=http://127.0.0.1:3001 node tests/browser-smoke.mjs
-          SMOKE_URL=http://127.0.0.1:3001 node tests/browser-workspace.mjs
-          SMOKE_URL=http://127.0.0.1:3001 SMOKE_BROWSER=webkit node tests/browser-workspace.mjs
+          SMOKE_URL=http://127.0.0.1:3001 node --experimental-strip-types tests/browser-workspace.mjs
+          SMOKE_URL=http://127.0.0.1:3001 SMOKE_BROWSER=webkit node --experimental-strip-types tests/browser-workspace.mjs
           node tests/local-load.mjs
         env:
           NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
