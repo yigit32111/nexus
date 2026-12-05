@@ -1,5 +1,6 @@
 name: NEXUS Release CI
 on:
+  workflow_dispatch:
   push:
     branches: ["main", "feature/nexus-3.3-alpha1", "feature/nexus-4.0", "feature/nexus-5.0"]
   pull_request:

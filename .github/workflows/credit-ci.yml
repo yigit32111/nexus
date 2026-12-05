@@ -1,7 +1,8 @@
 name: NEXUS Credit Engine CI
 on:
+  workflow_dispatch:
   push:
-    branches: ["feature/nexus-5.0"]
+    branches: ["main", "feature/nexus-5.0"]
   pull_request:
     branches: ["main"]
 permissions:
