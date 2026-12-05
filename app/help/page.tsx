@@ -27,12 +27,12 @@ const groups=[
 ];
 export default function HelpPage(){
  return <main className="plans-page"><div className="plans-inner" style={{maxWidth:900}}>
-  <header className="plans-top"><Link href="/" className="plans-brand"><NexusWordmark size={34}/></Link><Link href="/plans" className="plans-back"><ArrowLeft size={16}/> Üyelik planları</Link></header>
+  <header className="plans-top"><a href="/" className="plans-brand"><NexusWordmark size={34}/></a><Link href="/plans" className="plans-back"><ArrowLeft size={16}/> Üyelik planları</Link></header>
   <section className="plans-hero" style={{padding:"32px 0"}}><p className="plans-kicker"><HelpCircle size={18}/> NEXUS · HELP CENTER 2.0</p><h1 className="plans-headline" style={{fontSize:"clamp(32px,6vw,52px)"}}>Yardım merkezi</h1><p>Hesap, model kullanımı ve üyelik hakkında sık sorulan sorular.</p></section>
   <nav aria-label="Yardım merkezi işlemleri" style={{display:"flex",flexWrap:"wrap",gap:12,marginBottom:24}}><a className="plans-action plans-primary" href="#support-tickets">Destek talebi oluştur / taleplerim</a><a className="plans-action plans-secondary" href="#faq">Sık sorulan sorular</a></nav>
   <div id="faq"/>
   {groups.map(group=><section key={group.title} className="plans-faq"><h2>{group.title}</h2>{group.items.map(([q,a])=><details key={q}><summary>{q}</summary><p>{a}</p></details>)}</section>)}
   <SupportCenter/>
-  <footer className="plans-footer"><Link href="/">NEXUS sohbet</Link> · <Link href="/plans">Planlar ve kullanım hakları</Link></footer>
+  <footer className="plans-footer"><a href="/">NEXUS sohbet</a> · <Link href="/plans">Planlar ve kullanım hakları</Link></footer>
  </div></main>;
 }

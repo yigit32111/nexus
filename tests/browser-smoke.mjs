@@ -77,6 +77,15 @@ for(const mode of modes){
   await faq.click();
   await page.getByText("Auto, uygun ücretsiz modeller arasından seçim yapar.",{exact:false}).waitFor({state:"visible"});
   console.log("OK nonce-protected help and plans",mode.name);
+  // The root is session-dependent: cross this boundary with a full document navigation,
+  // not an automatically prefetched RSC response from the public information page.
+  const rootDocument=page.waitForResponse(response=>response.request().isNavigationRequest()&&new URL(response.url()).pathname==="/"&&response.request().resourceType()==="document");
+  await page.getByRole("link",{name:"NEXUS sohbet",exact:true}).click();
+  const returned=await rootDocument;
+  assert.equal(returned.status(),200);
+  assert.match(returned.headers()["content-security-policy"]??"",/script-src 'self' 'nonce-/);
+  await page.getByRole("heading",{name:"Tek yapay zekâ platformu"}).waitFor();
+  console.log("OK public help to root full document boundary",mode.name);
   assert.deepEqual(errors,[],mode.name+" browser errors");
   console.log("OK browser",mode.name);await context.close();
  }finally{await browser.close()}

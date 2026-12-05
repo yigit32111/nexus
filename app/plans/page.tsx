@@ -26,7 +26,7 @@ export default async function PlansPage(){
  const wallet=user && mode?await balance(user.id).catch(() => null):null;
  const recent=user && wallet?await createAdminClient().from("nexus_billing_holds").select("id,model,created_at,amount,actual").eq("user_id",user.id).order("created_at",{ascending:false}).limit(10):null;
  return <main className="plans-page"><div className="plans-inner">
-  <header className="plans-top"><Link href="/" className="plans-brand"><NexusWordmark size={34}/></Link><Link href="/" className="plans-back"><ArrowLeft size={16}/> Sohbete dön</Link></header>
+  <header className="plans-top"><a href="/" className="plans-brand"><NexusWordmark size={34}/></a><a href="/" className="plans-back"><ArrowLeft size={16}/> Sohbete dön</a></header>
   <section className="plans-hero">
     <p className="plans-kicker">NEXUS · MEMBERSHIP</p>
     <h1>Üyelik planları</h1>
@@ -49,7 +49,7 @@ export default async function PlansPage(){
         <div className="pass-value"><span className="pass-amount">Auto</span><p>Günlük ücretsiz model kotası dahilinde.</p></div>
         <div className="pass-detail">Ücretsiz modeller · Abonelik gerekmez</div>
       </div>
-      <div className="pass-benefits"><Features items={["NEXUS Auto ve ücretsiz modeller","Sohbet ve Gems asistanları","Workspace araçları","Günlük kullanım kotası"]}/><Link href="/" className="plans-action plans-secondary">Auto ile sohbet et</Link><p className="pass-note">Ücretli model kullanım hakkı dahil değildir.</p></div>
+      <div className="pass-benefits"><Features items={["NEXUS Auto ve ücretsiz modeller","Sohbet ve Gems asistanları","Workspace araçları","Günlük kullanım kotası"]}/><a href="/" className="plans-action plans-secondary">Auto ile sohbet et</a><p className="pass-note">Ücretli model kullanım hakkı dahil değildir.</p></div>
       <PassFooter code="FREE" period="ÜCRETSİZ"/>
     </article>
     {offerIds.filter(id=>id!=="extra").map(id=>{
