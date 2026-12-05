@@ -24,3 +24,14 @@ test("release panel is owner-only and does not claim stable acceptance",()=>{
  assert.ok(!panel.includes('"use client"'));
  assert.match(panel,/Stable onayı değildir/);
 });
+
+test("release panel rejects invalid REST hosts, tokens and overlapping rate/cache storage",()=>{
+ const env={NEXUS_DISTRIBUTED_CACHE_ENABLED:"true",NEXUS_DISTRIBUTED_HEALTH_ENABLED:"true",NEXUS_DISTRIBUTED_RATE_ENABLED:"true",NEXUS_CACHE_REDIS_REST_URL:"https://fixture.upstash.io",NEXUS_CACHE_REDIS_REST_TOKEN:"fixture-cache-token",NEXUS_CACHE_ENCRYPTION_KEY:"a".repeat(64),UPSTASH_REDIS_REST_URL:"https://fixture-rate.upstash.io",UPSTASH_REDIS_REST_TOKEN:"fixture-rate-token"};
+ assert.equal(find(env,"response"),"enabled");
+ assert.equal(find(env,"rate"),"enabled");
+ const shared={...env,UPSTASH_REDIS_REST_URL:env.NEXUS_CACHE_REDIS_REST_URL};
+ for(const id of ["response","health","rate"])assert.equal(find(shared,id),"incomplete");
+ assert.equal(find({...env,NEXUS_CACHE_REDIS_REST_URL:"https://example.invalid"},"response"),"incomplete");
+ assert.equal(find({...env,UPSTASH_REDIS_REST_TOKEN:"bad token"},"rate"),"incomplete");
+ assert.equal(find({...env,NEXUS_RENDER_CACHE_REDIS_URL:"invalid"},"response"),"incomplete");
+});
