@@ -29,3 +29,27 @@ test("transport errors preserve already received text",async()=>{
  await assert.rejects(consumeChatResponse(new Response(body,{headers:{"Content-Type":"text/event-stream"}}),s,observers()),/network/);
  assert.equal(s.content,"partial");assert.equal(s.done,false);
 });
+
+test("a malformed or conflicting content stream is never marked complete",async()=>{
+ for(const bad of ["bad-json",null,{type:"content",text:42},{type:"completion_status",status:"unexpected"},{type:"completion_status",status:"length"}]){
+  const state=newChatResponseState();
+  await consumeChatResponse(stream([{type:"content",text:"partial"},{type:"completion_status",status:"complete"},bad,"[DONE]"]),state,observers());
+  assert.equal(state.content,"partial");
+  assert.equal(state.completionStatus,"interrupted");
+ }
+});
+test("empty terminal responses are not complete, while explicit filtering is preserved",async()=>{
+ for(const response of [stream(["[DONE]"]),Response.json({reply:"",completionStatus:"complete"})]){
+  const s=newChatResponseState();await consumeChatResponse(response,s,observers());
+  assert.equal(s.completionStatus,"interrupted");
+ }
+ const s=newChatResponseState();await consumeChatResponse(stream([{type:"completion_status",status:"filtered"},"[DONE]"]),s,observers());
+ assert.equal(s.completionStatus,"filtered");
+});
+test("terminal marker closes the reader without requiring EOF or cancellation acknowledgement",async()=>{
+ let cancelled=false;
+ const body=new ReadableStream({start(c){c.enqueue(new TextEncoder().encode('data: {"type":"content","text":"finished"}\n\ndata: [DONE]\n\n'));},cancel(){cancelled=true;return new Promise(()=>{});}});
+ const s=newChatResponseState();
+ await consumeChatResponse(new Response(body,{headers:{"Content-Type":"text/event-stream"}}),s,observers());
+ assert.equal(s.completionStatus,"complete");assert.equal(s.content,"finished");assert.equal(cancelled,true);assert.equal(body.locked,false);
+});
