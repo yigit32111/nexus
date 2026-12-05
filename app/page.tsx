@@ -49,7 +49,8 @@ import { MessageList } from "../components/MessageList";
 import {createStreamBatcher} from "../lib/core/stream-batcher";
 import {newChatResponseState,consumeChatResponse} from "../lib/chat/response-transport";
 import {prepareOutgoingTurn,streamMessagePatch,wireChatMessages} from "../lib/chat/stream-message-state";
-import {CHAT_CLOUD_FIELDS,readCloudChatHistory,writeCloudChat,type CloudChat} from "../lib/chat/cloud-history";
+import {readCloudChatHistory,writeCloudChat,type CloudChat} from "../lib/chat/cloud-history";
+import {readCloudChatChanges} from "../lib/chat/cloud-changes";
 import {createHistoryRefreshGate,HISTORY_REFRESH_INTERVAL_MS} from "../lib/chat/history-refresh";
 import {planChatWrites,resolveChatWriteVersion,acknowledgeChatDraft,mergeRemoteChatRows,type ChatWriteAcknowledgement} from "../lib/chat/sync-state";
 import {chatStorageKey,draftStorageKey,readStoredChats,storeChatDrafts as persistChatDrafts,readCloudChat as decodeCloudChat} from "../lib/chat/browser-storage";
@@ -85,6 +86,8 @@ export default function Home() {
   const [syncStatus, setSyncStatus] = useState("Bağlanıyor");
 
   const [chats, setChats] = useState<Chat[]>([]);
+  const refreshSnapshot=useRef<Chat[]>([]);
+  useEffect(()=>{refreshSnapshot.current=chats;},[chats]);
   const [activeId, setActiveId] = useState("");
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -439,12 +442,8 @@ export default function Home() {
           historyIncomplete.current = false;
           setSyncStatus("Buluttan yüklendi");
         } else {
-          const result = await supabase.from("nexus_chats")
-            .select(CHAT_CLOUD_FIELDS).eq("user_id", userId)
-            .order("updated_at", { ascending: false })
-            .abortSignal(controller.signal);
-          if (result.error || controller.signal.aborted || pendingCloudWrites.current) return;
-          data = result.data;
+          data=await readCloudChatChanges(supabase,userId,refreshSnapshot.current,controller.signal);
+          if(controller.signal.aborted||pendingCloudWrites.current)return;
         }
         if (!data) return;
         const rows=data;
