@@ -7,15 +7,17 @@ export async function updateSession(request: NextRequest) {
   if(["/robots.txt","/sitemap.xml","/api/mcp","/api/developer-mcp","/.well-known/oauth-protected-resource/api/developer-mcp","/.well-known/oauth-authorization-server","/nexus-code-worker.js"].includes(request.nextUrl.pathname))return NextResponse.next({request});
   let response = NextResponse.next({ request });
   const pathname = request.nextUrl.pathname;
-  function welcome() {
+  const authDocument=pathname==="/login"||pathname==="/reset-password";
+  function nonceDocument(target:string) {
     const url = request.nextUrl.clone();
-    url.pathname = "/welcome";
+    url.pathname = target;
     // Both rendering and the browser receive the same fresh nonce policy.
     const {headers,policy}=landingSecurityHeaders(request.headers,process.env.NODE_ENV==="development");
-    const landing=pathname==="/welcome"?NextResponse.next({request:{headers}}):NextResponse.rewrite(url,{request:{headers}});
+    const landing=pathname===target?NextResponse.next({request:{headers}}):NextResponse.rewrite(url,{request:{headers}});
     response.cookies.getAll().forEach(cookie=>landing.cookies.set(cookie));
     landing.headers.set("Content-Security-Policy",policy);
     landing.headers.set("Cache-Control","private, no-store");
+    if(authDocument)landing.headers.set("X-Robots-Tag","noindex, nofollow");
     return landing;
   }
 
@@ -25,7 +27,7 @@ export async function updateSession(request: NextRequest) {
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   if (!supabaseUrl || !supabaseKey) {
-    return pathname === "/" || pathname === "/welcome" ? welcome() : response;
+    return pathname === "/" || pathname === "/welcome" ? nonceDocument("/welcome") : authDocument ? nonceDocument(pathname) : response;
   }
 
   const supabase = createServerClient(supabaseUrl, supabaseKey, {
@@ -47,7 +49,7 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if ((!user && pathname === "/") || pathname === "/welcome") return welcome();
+  if ((!user && pathname === "/") || pathname === "/welcome") return nonceDocument("/welcome");
   if (pathname === "/") response.headers.set("Cache-Control","private, no-store");
   if (!["/welcome","/plans","/help"].includes(pathname)) response.headers.set("X-Robots-Tag","noindex, nofollow");
   const isPublicPage =
@@ -80,5 +82,5 @@ export async function updateSession(request: NextRequest) {
     return redirect;
   }
 
-  return response;
+  return authDocument?nonceDocument(pathname):response;
 }

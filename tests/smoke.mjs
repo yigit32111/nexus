@@ -31,7 +31,7 @@ if(live&&[302,303,307,308].includes(root.status)){assert.equal(new URL(root.head
 else {assert.equal(root.status,200,"public landing root");assert.match(await root.text(),/Fikirlerinden fazlasını/);const welcome=await fetch(base+"/welcome");assert.equal(welcome.status,200);assert.match(await welcome.text(),/NEXUS AI/);console.log("OK public landing");}
 if(!live){
  const nonces=[];
- for(const path of ["/","/welcome","/"]){
+ for(const path of ["/","/welcome","/login","/reset-password","/"]){
   const response=await fetch(base+path,{headers:{"x-nonce":"caller-nonce","content-security-policy":"script-src 'unsafe-inline'"}});
   assert.equal(response.status,200,path);
   const policy=response.headers.get("content-security-policy")??"";
@@ -46,10 +46,11 @@ if(!live){
   const inline=[...html.matchAll(/<script\b([^>]*)>/gi)].filter(m=>!/\bsrc\s*=/.test(m[1]));
   assert.ok(inline.length>0,path);
   for(const m of inline)assert.ok(m[1].includes('nonce="'+nonce+'"'),path+" missing matching nonce");
+  if(path==="/login"||path==="/reset-password")assert.match(response.headers.get("x-robots-tag")??"",/noindex/);
   nonces.push(nonce);
  }
  assert.equal(new Set(nonces).size,nonces.length);
- console.log("OK landing CSP response and inline-script nonce integrity");
+ console.log("OK public and auth CSP response and inline-script nonce integrity");
 }
 for(const path of ["/workspace","/admin",...(live?[]:["/dashboard","/admin/support"])]){const r=await fetch(base+path,{redirect:"manual"});assert.ok([302,303,307,308,401,404].includes(r.status),path+" returned "+r.status);console.log("OK protected",path)}
 for(const path of ["/api/chat","/api/artifacts","/api/research","/api/share","/api/gems/docs"]){const r=await fetch(base+path,{method:"POST",headers:{"Content-Type":"application/json"},body:"{}",redirect:"manual"});assert.equal(r.status,401,path);console.log("OK unauthorized API",path)}
