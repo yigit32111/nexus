@@ -1,4 +1,5 @@
 import {createHash} from "node:crypto";
+import {requestedKnowledgeIdentifiers,matchesKnowledgeIdentifier} from "./knowledge-identifiers.ts";
 import {rankKnowledge} from "./knowledge-ranker.ts";
 import {VECTOR_THRESHOLD,type VectorDiagnostics} from "./vector-filter.ts";
 export const PASSAGE_PROFILE="v4:nemotron-3.5-embed-1b:1024:search-query-document:sentence-v1";
@@ -54,6 +55,8 @@ export function rankPassageHits(query:string,rows:unknown[],scope:readonly Passa
  const diagnostics:VectorDiagnostics&{weakThreshold:number;lexicalThreshold:number;weakAccepted:number;lexicalSupported:number}={rpcRows:rows.length,rejectedScope:0,rejectedVersion:0,rejectedInvalid:0,rejectedLowScore:0,vectorThreshold:VECTOR_THRESHOLD,weakThreshold:WEAK_THRESHOLD,lexicalThreshold:LEXICAL_THRESHOLD,weakAccepted:0,lexicalSupported:0};
  const candidates:Array<{doc:Passage;similarity:number}>=[];
  const seen=new Set<string>();
+ const identifiers=requestedKnowledgeIdentifiers(query);
+ let rejectedIdentifier=0;
  for(const raw of rows){
   if(!raw||typeof raw!=="object"||Array.isArray(raw)){diagnostics.rejectedInvalid++;continue;}
   const h=raw as Record<string,unknown>;
@@ -65,6 +68,8 @@ export function rankPassageHits(query:string,rows:unknown[],scope:readonly Passa
   seen.add(p.hash);
   const similarity=Math.max(-1,Math.min(1,h.similarity));
   diagnostics.rawBestSimilarity=Math.max(diagnostics.rawBestSimilarity??-1,similarity);
+  // Returned context must actually contain the requested identifier; high cosine similarity is insufficient.
+  if(!matchesKnowledgeIdentifier(identifiers,p.context)){rejectedIdentifier++;continue;}
   candidates.push({doc:p,similarity});
  }
  candidates.sort((a,b)=>b.similarity-a.similarity);
@@ -78,6 +83,6 @@ export function rankPassageHits(query:string,rows:unknown[],scope:readonly Passa
   if(c===best&&c.similarity>=WEAK_THRESHOLD&&clearLead){diagnostics.weakAccepted++;return true;}
   return false;
  });
- diagnostics.rejectedLowScore=candidates.length-accepted.length;
+ diagnostics.rejectedLowScore=rejectedIdentifier+candidates.length-accepted.length;
  return {accepted,diagnostics};
 }
