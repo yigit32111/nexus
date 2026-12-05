@@ -1,5 +1,5 @@
 import type {SearchResult} from "./chat-web-research.ts";
-import {safeResearchUrl,sanitizeWebSources} from "./web-source.ts";
+import {sanitizeWebSources} from "./web-source.ts";
 import {generalSearchTerms} from "./chat-web-research.ts";
 
 /** Extractive compression: no generated text or new claims; citation order is unchanged. */
@@ -41,7 +41,7 @@ function similarExcerpts(a:Set<string>,b:Set<string>){
 export function assessEvidence(query:string,rows:readonly SearchResult[]){
  const terms=topicWords(query);
  const usable=sanitizeWebSources(rows).filter(s=>{
-  if(!s.excerpt||s.excerpt.length<80||s.coverage==="Yayıncının RSS haber özeti")return false;
+  if(!s.excerpt||s.excerpt.length<80||(s.coverage==="Yayıncının RSS haber özeti"||s.coverage==="Haber başlığı (tam metin değil)"))return false;
   const text=normalize(s.title+" "+s.excerpt);
   // Keyword overlap is a conservative quality signal, not fact verification.
   return !terms.length||terms.some(t=>text.includes(t));
@@ -73,13 +73,23 @@ export function followupQuery(query:string,rows:readonly SearchResult[]):string|
 }
 export function mergeEvidence(first:readonly SearchResult[],second:readonly SearchResult[]){
  const best=new Map<string,SearchResult>();
- const evidenceScore=(s:SearchResult)=>(s.coverage==="Yayıncının RSS haber özeti"?0:1000)+Math.min(s.excerpt?.length||0,1000);
- for(const row of [...first,...second]){
-  const url=safeResearchUrl(row.url);if(!url)continue;
-  const old=best.get(url);
-  if(!old||evidenceScore(row)>evidenceScore(old))best.set(url,row);
+ const evidenceScore=(s:SearchResult)=>((s.coverage==="Yayıncının RSS haber özeti"||s.coverage==="Haber başlığı (tam metin değil)")?0:1000)+Math.min(s.excerpt?.length||0,1000);
+ // Validate each candidate before ranking or deduplication, so malformed rows cannot
+ // occupy a result slot or replace a usable source.
+ for(const raw of [...first.slice(0,6),...second.slice(0,6)]){
+  const row=sanitizeWebSources([raw])[0];if(!row)continue;
+  const old=best.get(row.url);
+  if(!old||evidenceScore(row)>evidenceScore(old))best.set(row.url,row);
  }
- return sanitizeWebSources([...best.values()].sort((a,b)=>evidenceScore(b)-evidenceScore(a)).slice(0,6));
+ const ordered=[...best.values()].sort((a,b)=>evidenceScore(b)-evidenceScore(a));
+ const chosen:SearchResult[]=[],deferred:SearchResult[]=[];
+ const hosts=new Map<string,number>();
+ for(const row of ordered){
+  const host=(row.publisherHost||new URL(row.url).hostname).replace(/^www\./i,"");
+  if((hosts.get(host)||0)>=2){deferred.push(row);continue;}
+  hosts.set(host,(hosts.get(host)||0)+1);chosen.push(row);
+ }
+ return sanitizeWebSources([...chosen,...deferred].slice(0,6));
 }
 /** Explicit opt-in, account-isolated, short-lived retrieval cache; never caches model responses. */
 type Entry={until:number;rows:SearchResult[];bytes:number};

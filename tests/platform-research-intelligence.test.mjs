@@ -98,3 +98,17 @@ test("near-identical syndicated passages do not satisfy research coverage",()=>{
  const quality=assessEvidence("model pricing",rows);
  assert.equal(quality.distinctExcerpts,3);assert.equal(quality.independentExcerptGroups,1);assert.equal(quality.adequate,false);
 });
+
+test("headline-only rows do not count as substantial independent evidence",()=>{
+ const rows=Array.from({length:3},(_,i)=>({...row,url:"https://host"+i+".example.com/story",coverage:"Haber başlığı (tam metin değil)",excerpt:("model pricing headline "+i+" ").repeat(15)}));
+ assert.equal(assessEvidence("model pricing",rows).usable,0);
+});
+test("merged evidence validates candidates first and prefers host diversity",()=>{
+ const same=Array.from({length:6},(_,i)=>({...row,url:"https://example.com/"+i}));
+ const different=[{...row,title:"Other",url:"https://example.org/article",excerpt:"Useful short evidence"},{...row,title:"",url:"https://example.org/article",excerpt:"x".repeat(1000)},{...row,url:"https://example.net/article",excerpt:"More evidence"}];
+ const merged=mergeEvidence(same,different);
+ assert.equal(merged.length,6);
+ assert.ok(merged.some(x=>x.url==="https://example.org/article"&&x.title==="Other"));
+ assert.ok(merged.some(x=>x.url==="https://example.net/article"));
+ assert.equal(merged.filter(x=>x.url==="https://example.org/article").length,1);
+});
