@@ -7,6 +7,7 @@ import {InteractiveChart} from "./InteractiveChart";
 import {InteractiveCalculator} from "./InteractiveCalculator";
 import {ArtifactCard} from "./ArtifactCard";
 import {parseArtifact} from "../lib/workspace/cards";
+import {displayMathInProse} from "../lib/workspace/math-display";
 
 type RichTextProps = {
   text: string;
@@ -253,7 +254,7 @@ export const RichText = memo(function RichText({ text, onOpenCanvas }: RichTextP
           return <CodeBlock key={i} lang={lang} code={part} onOpenCanvas={onOpenCanvas} />;
         }
         if (i % 3 === 1) return null;
-        return renderTextSegment(part, `seg-${i}`);
+        return renderTextSegment(displayMathInProse(part), `seg-${i}`);
       })}
     </div>
   );
