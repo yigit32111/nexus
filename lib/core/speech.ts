@@ -30,3 +30,13 @@ export function spokenReply(text: string) {
     .replace(/`([^`\n]+)`/g, "$1")
     .replace(/\s+/g, " ").trim();
 }
+
+export const VOICE_FINAL_PAUSE_MS=1000;
+export const VOICE_START_TIMEOUT_MS=12000;
+export const VOICE_LISTEN_TIMEOUT_MS=45000;
+export const VOICE_FINISH_TIMEOUT_MS=5000;
+/** A quiet final-only snapshot can end automatically. Interim speech is never sent. */
+export function speechCanAutoFinish(results:ArrayLike<{isFinal?:boolean;0?:{transcript?:string}}>){
+ const items=Array.from(results);
+ return Boolean(speechText(items,true))&&!items.some(item=>item.isFinal!==true&&Boolean(item[0]?.transcript?.trim()));
+}

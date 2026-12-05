@@ -418,7 +418,7 @@ try {
   await page.evaluate(()=>window.testRecognizer.onresult({results:[{isFinal:true,0:{transcript:"Second voice turn"}}]}));
   const stoppedVoiceRequest=page.waitForEvent("requestfailed",{predicate:request=>request.url()===base+"/api/chat",timeout:10000});
   try{
-    await sendVoice.click();
+    // Final-only speech automatically sends without tapping the send control.
     await voice.getByText("NEXUS düşünüyor…",{exact:true}).waitFor();
     await interruptVoice.click();
     await stoppedVoiceRequest;
@@ -426,6 +426,7 @@ try {
     assert.equal(await page.evaluate(()=>window.testUtterances.length),1);
   }finally{releaseSlowVoice();}
   await page.getByTitle("Canlı sohbeti bitir").click();
+  assert.equal(await page.locator(".composer-box textarea").inputValue(),"Merhaba Nexus");
   console.log("OK browser voice permission, finalized transcripts, locale, local voice and turn cancellation");
   // Verify that the chat toggle reaches the server and returned evidence renders as a clickable source.
   await page.unroute(base+"/api/chat");

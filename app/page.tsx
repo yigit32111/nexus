@@ -601,7 +601,7 @@ export default function Home() {
 
     const requestModel=opts?.continuationModel||effectiveModelId;
     const requestModelInfo=models.find(m=>m.id===requestModel);
-    const selectedFiles = [...files];
+    const selectedFiles = opts?.liveVoice ? [] : [...files];
     const meta = selectedFiles.map(({ name, type, size }) => ({ name, type, size }));
     const {outgoing,userText}=prepareOutgoingTurn({history:activeChat.messages,regenerateFrom:opts?.regenerateFrom,editIndex:opts?.editIndex,rawContent,attachments:meta,uid,now:Date.now});
 
@@ -622,9 +622,8 @@ export default function Home() {
     };
 
     patchMessages(targetChatId, [...outgoing, initialAssistant]);
-    setInput("");
-    setFiles([]);
-    setEditingMessageId(null);
+    // Live is a separate input surface; leave the unsent text and attachments intact.
+    if(!opts?.liveVoice){setInput("");setFiles([]);setEditingMessageId(null);}
     setBusy(true);
     setStreamingMessageId(assistantId);
     setNotice("");
