@@ -31,3 +31,8 @@ export function landingSecurityHeaders(original:Headers,development:boolean){
 export function isPrivateNonceDocument(pathname:string){
  return ["/admin","/admin/support","/admin/floorplan","/dashboard","/studio/images"].includes(pathname);
 }
+
+/** The shared document renderer handles one path segment, including its not-found state. */
+export function isSharedNonceDocument(pathname:string){
+ return /^\/share\/[^/]+$/.test(pathname);
+}

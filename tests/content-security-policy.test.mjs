@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {contentSecurityPolicy,landingSecurityHeaders,isPrivateNonceDocument} from "../lib/core/content-security-policy.ts";
+import {contentSecurityPolicy,landingSecurityHeaders,isPrivateNonceDocument,isSharedNonceDocument} from "../lib/core/content-security-policy.ts";
 test("landing CSP uses a fresh random nonce and does not trust incoming policy",()=>{
  const input=new Headers({"x-nonce":"untrusted","content-security-policy":"script-src 'unsafe-inline'","cookie":"fixture"});
  const a=landingSecurityHeaders(input,false),b=landingSecurityHeaders(input,false);
@@ -25,4 +25,9 @@ test("existing CSP baseline and development-only eval remain explicit",()=>{
 test("private nonce documents are explicitly scoped and exclude APIs and interactive workspace",()=>{
  for(const path of ["/admin","/admin/support","/admin/floorplan","/dashboard","/studio/images"])assert.equal(isPrivateNonceDocument(path),true,path);
  for(const path of ["/","/workspace","/admin-other","/api/admin","/api/admin/support","/share/test","/login","/studio/images-extra","/admin/unknown"])assert.equal(isPrivateNonceDocument(path),false,path);
+});
+
+test("shared document CSP is scoped to the share page, including invalid identifier rendering",()=>{
+ for(const path of ["/share/"+"a".repeat(32),"/share/"+"b".repeat(14),"/share/not-a-share"])assert.equal(isSharedNonceDocument(path),true,path);
+ for(const path of ["/share","/share/","/share/id/extra","/api/share","/shared/id","/workspace"])assert.equal(isSharedNonceDocument(path),false,path);
 });

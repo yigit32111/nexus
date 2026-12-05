@@ -6,6 +6,7 @@ import { RichText } from "../../../components/RichText";
 import { buildStaticCanvasPreview, canvasPreviewKind } from "../../../lib/workspace/canvas-preview";
 
 export const dynamic = "force-dynamic";
+export const metadata={title:"NEXUS — Paylaşılan çalışma",robots:{index:false,follow:false}};
 
 export default async function SharedPage({
   params,
@@ -36,7 +37,7 @@ export default async function SharedPage({
       <header className="share-topbar">
         <div className="share-brand">
           <Sparkles size={18} />
-          <b>NEXUS AI 5.1.2</b>
+          <b>NEXUS AI</b>
           <span>· Paylaşılan Çalışma</span>
         </div>
         <Link href="/" className="done-button" style={{ textDecoration: "none" }}>

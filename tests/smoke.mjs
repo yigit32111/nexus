@@ -52,6 +52,14 @@ if(!live){
  }
  assert.equal(new Set(nonces).size,nonces.length);
  console.log("OK public and auth CSP response and inline-script nonce integrity");
+ const missingShare=await fetch(base+"/share/not-a-share",{redirect:"manual"});
+ assert.ok([200,404].includes(missingShare.status));
+ assert.match(missingShare.headers.get("content-security-policy")??"",/script-src 'self' 'nonce-/);
+ assert.match(missingShare.headers.get("cache-control")??"",/no-store/);
+ assert.equal(missingShare.headers.get("referrer-policy"),"no-referrer");
+ assert.match(missingShare.headers.get("x-robots-tag")??"",/noindex/);
+ await missingShare.arrayBuffer();
+ console.log("OK invalid share identifier response security headers");
 }
 for(const path of ["/workspace","/admin",...(live?[]:["/dashboard","/admin/support","/admin/floorplan","/studio/images"])]){const r=await fetch(base+path,{redirect:"manual"});assert.ok([302,303,307,308,401,404].includes(r.status),path+" returned "+r.status);console.log("OK protected",path)}
 for(const path of ["/api/chat","/api/artifacts","/api/research","/api/share","/api/gems/docs"]){const r=await fetch(base+path,{method:"POST",headers:{"Content-Type":"application/json"},body:"{}",redirect:"manual"});assert.equal(r.status,401,path);console.log("OK unauthorized API",path)}
