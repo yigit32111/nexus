@@ -109,3 +109,14 @@ test("direct lookup shortcut preserves complex, contextual and privacy gates",()
  assert.equal(plan("Webde iki modelin performansını detaylı karşılaştır ve kaynak bul").plannerAllowed,true);
  assert.equal(plan("Webde benim hesabım hakkında bilgi bul").expandResearch,false);
 });
+
+test("basic educational fast paths honor deep mode, contextual tasks and special instructions",()=>{
+ for(const q of ["Fotosentez nedir?","Güneş sistemi hakkında bilgi ver","Atom nedir?"]){
+  assert.equal(plan(q).plannerAllowed,false,q);
+  assert.equal(plan(q,{thinkingMode:"deep"}).plannerAllowed,true,q);
+  assert.equal(plan(q,{}, {contextual:true}).plannerAllowed,true,q);
+  assert.equal(plan(q,{}, {specialContext:true}).plannerAllowed,true,q);
+  assert.equal(plan(q,{}, {attachments:true}).plannerAllowed,true,q);
+ }
+ assert.equal(plan("Merhaba",{}, {specialContext:true}).plannerAllowed,true);
+});

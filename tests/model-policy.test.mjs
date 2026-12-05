@@ -1,4 +1,4 @@
-import test from "node:test";import assert from "node:assert/strict";import {chooseModel,estimateReservation,parsePrice} from "../lib/core/model-policy.ts";
+import test from "node:test";import assert from "node:assert/strict";import {chooseModel,estimateReservation,parsePrice,modelOutputLimit} from "../lib/core/model-policy.ts";
 const mk=(id,extra={})=>({id,context:64000,vision:false,prompt:0,completion:0,request:0,image:0,supported:[],...extra});
 test("auto excludes paid and vision-incompatible models",()=>assert.equal(chooseModel([mk("paid",{vision:true,prompt:.001}),mk("text"),mk("vision",{vision:true})],"auto","","",1,100).id,"vision"));
 test("invalid manual selection rejected",()=>assert.equal(chooseModel([mk("text")],"bad","","",0,100),undefined));
@@ -82,4 +82,22 @@ test("short algebra equations route to reasoning without matching arbitrary text
  for(const q of ["3x+7=28","2x - 5 = 11","3x+7=28 x kaç?","y=2*x+4"])assert.equal(routingTask(q,0),"reasoning",q);
  assert.equal(routingTask("React nedir?",0),"chat");
  assert.equal(routingTask("x = açıklama",0),"chat");
+});
+
+test("model output caps reject invalid dimensions instead of returning NaN",()=>{
+ const model=mk("fixture/free:free",{context:8000,maxCompletionTokens:2000});
+ assert.equal(modelOutputLimit(model,7000,4096),1000);
+ assert.equal(modelOutputLimit(model,100,4096),2000);
+ for(const invalid of [-1,NaN,Infinity,1.5]){
+  assert.equal(modelOutputLimit(model,invalid,4096),0);
+  assert.equal(modelOutputLimit(model,100,invalid),0);
+  assert.equal(modelOutputLimit({...model,context:invalid},100,4096),0);
+ }
+});
+test("linear model selection preserves deterministic ties for large catalogs",()=>{
+ const models=Array.from({length:200},(_,i)=>mk("fixture/model-"+String(i).padStart(3,"0")+":free"));
+ let calls=0;
+ const chosen=chooseModel([...models].reverse(),"auto","","Merhaba",0,100,()=>{calls++;return 0;});
+ assert.equal(chosen.id,models[0].id);assert.equal(calls,200);
+ assert.equal(chooseModel(models,"auto","","Merhaba",0,100).id,chosen.id);
 });
