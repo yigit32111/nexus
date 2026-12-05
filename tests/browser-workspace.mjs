@@ -358,6 +358,29 @@ try {
   await page.evaluate(()=>window.testRecognizer.onerror({error:"not-allowed"}));
   await page.getByText(/Mikrofon veya konuşma tanıma izni verilmedi/).waitFor();
   const voice = page.locator(".live-voice-overlay");
+  // The Live screen uses the same theme tokens as the ordinary application.
+  const originalViewport=page.viewportSize();
+  const originalTheme=await page.evaluate(()=>document.documentElement.getAttribute("data-theme"));
+  try{
+    for(const theme of ["dark","light"]){
+      await page.evaluate(theme=>document.documentElement.setAttribute("data-theme",theme),theme);
+      await page.setViewportSize({width:320,height:568});
+      const dimensions=await voice.evaluate(el=>{
+        const style=getComputedStyle(el);
+        const controls=Array.from(el.querySelectorAll(".live-voice-controls button"));
+        return {scroll:el.scrollWidth,width:el.clientWidth,color:style.color,themeColor:style.getPropertyValue("--text").trim(),touch:controls.every(button=>button.getBoundingClientRect().height>=44)};
+      });
+      assert.ok(dimensions.scroll<=dimensions.width+2,"Live narrow-screen horizontal overflow");
+      assert.equal(dimensions.color,await page.evaluate(()=>{const probe=document.createElement("span");probe.style.color="var(--text)";document.body.append(probe);const color=getComputedStyle(probe).color;probe.remove();return color;}));
+      assert.ok(dimensions.touch,"Live touch targets");
+      await voice.getByRole("button",{name:"Bitir",exact:true}).scrollIntoViewIfNeeded();
+      assert.equal(await voice.getByRole("button",{name:"Bitir",exact:true}).isVisible(),true);
+    }
+  }finally{
+    await page.evaluate(theme=>{if(theme===null)document.documentElement.removeAttribute("data-theme");else document.documentElement.setAttribute("data-theme",theme);},originalTheme);
+    if(originalViewport)await page.setViewportSize(originalViewport);
+  }
+  console.log("OK Live branded dark/light layout and 320px touch controls");
   let voiceRequests = 0;
   let releaseSlowVoice;
   const slowVoice = new Promise(resolve => { releaseSlowVoice = resolve; });
