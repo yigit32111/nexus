@@ -2,6 +2,7 @@
 import {useEffect} from "react";
 import {usePathname,useRouter} from "next/navigation";
 import {createClient} from "../utils/supabase/client";
+import {createPresencePulse,PRESENCE_INTERVAL_MS} from "../lib/core/presence-pulse";
 
 export function Presence(){
   const path=usePathname();
@@ -9,18 +10,17 @@ export function Presence(){
   useEffect(()=>{
     if (!["/", "/workspace", "/admin"].includes(path)) return;
     const db=createClient();
-    let active=true;
-    async function pulse(){
-      if(document.visibilityState!=="visible") return;
-      const {data}=await db.auth.getSession();
-      if(!active || !data.session) return;
-      await db.rpc("nexus_touch_presence");
-      if(active && path==="/admin") router.refresh();
-    }
+    const {pulse,stop}=createPresencePulse({
+      visible:()=>document.visibilityState==="visible",
+      now:()=>performance.now(),
+      hasSession:async()=>{const {data,error}=await db.auth.getSession();return !error&&Boolean(data.session);},
+      touch:async()=>{const {error}=await db.rpc("nexus_touch_presence");return !error;},
+      onSuccess:()=>{if(path==="/admin")router.refresh();}
+    });
     void pulse();
-    const timer=window.setInterval(pulse,60000);
+    const timer=window.setInterval(pulse,PRESENCE_INTERVAL_MS);
     document.addEventListener("visibilitychange",pulse);
-    return ()=>{active=false;clearInterval(timer);document.removeEventListener("visibilitychange",pulse)};
+    return ()=>{stop();clearInterval(timer);document.removeEventListener("visibilitychange",pulse);};
   },[path,router]);
   return null;
 }
