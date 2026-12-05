@@ -10,10 +10,19 @@ const specs=[
  * No service role, provider calls, user content logs, automatic retries or account deletion.
  * A preflight failure aborts before any write. Cleanup never overwrites unexpected content.
  */
-export async function hostedSnapshotAcceptance({a,b,expectedA,expectedB,confirmed=false}){
+export async function hostedSnapshotAcceptance({a,b,expectedA,expectedB,expectedCommit,confirmed=false}){
  const results=[];const note=(name,passed)=>results.push({name,passed});
- const report=()=>({passed:results.every(r=>r.passed),checks:results});
+ const report=()=>({passed:results.every(r=>r.passed),commit:/^[a-f0-9]{40}$/.test(expectedCommit??"")?expectedCommit:null,checks:results});
  if(!confirmed||!uuid.test(expectedA??"")||!uuid.test(expectedB??"")||expectedA.toLowerCase()===expectedB.toLowerCase()){note("disposable_account_confirmation",false);return report();}
+ const verifyBuild=async()=>{
+  if(!/^[a-f0-9]{40}$/.test(expectedCommit??""))return false;
+  try{
+   const builds=await Promise.all([a,b].map(session=>session.request("/manifest.webmanifest",{method:"GET",headers:{}})));
+   return builds.every(x=>x.status===200&&x.buildCommit===expectedCommit);
+  }catch{return false;}
+ };
+ if(!await verifyBuild()){note("expected_deployed_commit",false);return report();}
+ note("expected_deployed_commit",true);
  const call=async(session,spec,id,body)=>session.request(spec.path,{method:body===undefined?"GET":"POST",headers:{[spec.header]:id},...(body===undefined?{}:{body})});
  const accounts=await Promise.all([a,b].map(async session=>{try{return await session.request("/api/status",{method:"GET",headers:{}});}catch{return null;}}));
  if(accounts[0]?.status!==200||accounts[1]?.status!==200||accounts[0]?.body?.accountId!==expectedA||accounts[1]?.body?.accountId!==expectedB||accounts.some(x=>x?.body?.isAdmin!==false)){note("distinct_non_admin_sessions",false);return report();}
@@ -39,6 +48,7 @@ export async function hostedSnapshotAcceptance({a,b,expectedA,expectedB,confirme
    note(spec.name+"_read",await read(a,expectedA,{revision:1,[spec.field]:fixture}));
    note(spec.name+"_other_account_empty",await read(b,expectedB,empty(spec)));
    note(spec.name+"_mismatched_read_denied",await rejected(b,expectedA,undefined,"account_changed"));
+   note(spec.name+"_mismatched_write_denied",await rejected(b,expectedA,payload,"account_changed"));
    note(spec.name+"_stale_write_denied",await rejected(a,expectedA,payload,"revision_conflict"));
   }catch{note(spec.name+"_operation",false);}
   finally{
@@ -51,6 +61,11 @@ export async function hostedSnapshotAcceptance({a,b,expectedA,expectedB,confirme
      else if(current.status===200&&same(current.body,{revision:1,[spec.field]:fixture})){
       const cleared=await call(client,spec,id,{revision:1,[spec.field]:spec.empty});
       clean=cleared.status===200&&cleared.body?.revision===2&&await read(client,id,{revision:2,[spec.field]:spec.empty});
+      if(clean){
+       const denied=await rejected(client,id,payload,"revision_conflict");
+       note(spec.name+"_stale_restore_denied_"+(id===expectedA?"a":"b"),denied);
+       clean=denied&&await read(client,id,{revision:2,[spec.field]:spec.empty});
+      }
      }
     }catch{}
     note(spec.name+"_cleanup_"+(id===expectedA?"a":"b"),clean);
@@ -58,5 +73,6 @@ export async function hostedSnapshotAcceptance({a,b,expectedA,expectedB,confirme
   }
   if(results.some(x=>!x.passed))break;
  }
+ note("same_deployed_commit_at_finish",await verifyBuild());
  return report();
 }
