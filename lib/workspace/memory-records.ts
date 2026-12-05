@@ -20,9 +20,9 @@ export function addMemoryRecord(records:MemoryItem[],candidate:MemoryItem):Memor
 function profileField(item:Pick<MemoryItem,"text"|"category">):{field:"name"|"age";value:string}|undefined{
  if(item.category!=="Profil")return undefined;
  const text=key(item.text).replace(/\.$/u,"");
- const name=text.match(/^(?:benim )?adım\s*[:=]?\s+([\p{L}][\p{L}'’-]{1,39}(?:\s+[\p{L}][\p{L}'’-]{1,39})?)$/u);
+ const name=text.match(/^(?:benim )?(?:ad[ıi]m|ismim)(?:\s*[:=]\s*|\s+)([\p{L}][\p{L}'’-]{1,39}(?:\s+[\p{L}][\p{L}'’-]{1,39})?)$/u);
  if(name)return {field:"name",value:name[1]};
- const age=text.match(/^(?:ben )?(\d{1,3}) yaşındayım$/u);
+ const age=text.match(/^(?:ben )?(\d{1,3}) ya[şs][ıi]nday[ıi]m$/u)??text.match(/^(?:benim )?ya[şs][ıi]m(?:\s*[:=]\s*|\s+)(\d{1,3})$/u);
  if(age&&Number(age[1])>=1&&Number(age[1])<=120)return {field:"age",value:String(Number(age[1]))};
  return undefined;
 }

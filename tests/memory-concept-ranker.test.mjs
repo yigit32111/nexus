@@ -80,3 +80,15 @@ test("explicit project references do not pull unrelated projects or partial iden
  assert.equal(rankCloudMemory(items,'"Missing Project" projem'),"");
  assert.ok(rankCloudMemory(items,"Projem").includes("AB-7291"));
 });
+
+test("short and underscore project identifiers match only complete approved identifiers",()=>{
+ const items=[row("a","Proje OR-7 tamamlandı.","Proje"),row("b","Proje OR-7-A bekliyor.","Proje"),row("c","Proje NX_42 hazır.","Proje"),row("d","Proje NX_420 bekliyor.","Proje"),row("e","Proje OR-8 gizli.","Proje",false)];
+ assert.match(rankCloudMemory(items,"OR-7"),/OR-7 tamamlandı/);
+ assert.doesNotMatch(rankCloudMemory(items,"OR-7"),/OR-7-A/);
+ assert.match(rankCloudMemory(items,"NX_42"),/NX_42 hazır/);
+ assert.doesNotMatch(rankCloudMemory(items,"NX_42"),/NX_420/);
+ assert.equal(rankCloudMemory(items,"OR-8"),"");
+ assert.equal(rankCloudMemory(items,"NX_99 projem"),"");
+ const both=rankCloudMemory(items,"OR-7 ve NX_42");
+ assert.match(both,/OR-7 tamamlandı/);assert.match(both,/NX_42 hazır/);
+});

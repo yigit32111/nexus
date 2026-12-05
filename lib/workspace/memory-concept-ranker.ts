@@ -1,4 +1,5 @@
 import type {MemoryItem} from "../../types/nexus";
+import {knowledgeIdentifiers,requestedKnowledgeIdentifiers} from "../core/knowledge-identifiers.ts";
 import {utf8Bytes} from "../core/context-budget.ts";
 /** Bounded, local concept ranking; no embeddings or external requests. */
 const normalize=(s:string)=>s.normalize("NFKC").toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"");
@@ -33,8 +34,7 @@ export function rankCloudMemory(records:readonly MemoryItem[],query:string,maxBy
  if(/\bhow old am i\b/i.test(query))q.push("age");
  const overview=/^(beni hatirliyor musun|benim hakkimda ne biliyorsun|hakkimda ne biliyorsun|what do you know about me)[?.!\s]*$/u.test(normalize(query.trim()));
  // Explicit hyphenated identifiers and quoted project labels must match a full record token/phrase.
- const identifiers=(value:string)=>[...new Set(normalize(value).match(/\b[a-z]{2,16}-\d{2,12}\b/gu)||[])].slice(0,4);
- const requestedIds=identifiers(query.slice(0,2048));
+ const requestedIds=requestedKnowledgeIdentifiers(query);
  const projectQuery=q.some(w=>concepts.get(w)==="project");
  const phraseKey=(value:string)=>normalize(value).match(/[\p{L}\p{N}]+/gu)?.join(" ")??"";
  const quotedProjects=projectQuery?[...query.slice(0,2048).matchAll(/["“]([^"”\n]{2,80})["”]/gu)].map(m=>phraseKey(m[1])).filter(Boolean).slice(0,3):[];
@@ -44,16 +44,18 @@ export function rankCloudMemory(records:readonly MemoryItem[],query:string,maxBy
  // Multiple aliases of the same concept should not inflate the score.
  const termGroups=new Map<string,string[]>();
  for(const term of q){const key=concepts.get(term)??term;const group=termGroups.get(key)??[];group.push(term);termGroups.set(key,group);}
- if(!q.length&&!overview)return "";
+ if(!q.length&&!overview&&!requestedIds.length)return "";
  const ranked=records.slice(0,100).filter(r=>r.approved).map((r,i)=>{
   const tokens=words(r.text),meanings=new Set(tokens.map(w=>concepts.get(w)).filter(Boolean));
-  if(requestedIds.length&&!requestedIds.some(id=>identifiers(r.text).includes(id)))return {r,score:0,i};
+  const recordIds=new Set(knowledgeIdentifiers(r.text));
+  const matchedIds=requestedIds.filter(id=>recordIds.has(id)).length;
+  if(requestedIds.length&&!matchedIds)return {r,score:0,i};
   if(quotedProjects.length&&!quotedProjects.some(phrase=>(" "+phraseKey(r.text)+" ").includes(" "+phrase+" ")))return {r,score:0,i};
   if([...meanings].some(c=>c&&sports.has(c)))meanings.add("sport");
   // A record explicitly about a different sport cannot match just generic surrounding words.
   const recordSports=[...meanings].filter((c):c is string=>Boolean(c&&sports.has(c)));
   if(specificSports.size&&recordSports.length&&!recordSports.some(c=>specificSports.has(c)))return {r,score:0,i};
-  let score=0;
+  let score=matchedIds*8;
   for(const [concept,terms] of termGroups){
    if(terms.some(term=>tokens.includes(term)))score+=4;
    else if(meanings.has(concept))score+=3;
