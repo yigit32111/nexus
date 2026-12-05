@@ -3,7 +3,7 @@ import {sanitizeMetrics,type ResponseMetrics} from "../core/response-metrics.ts"
 import {sanitizeWebSources,type WebSource} from "../core/web-source.ts";
 import {readSseData} from "../core/sse-data.ts";
 import type {RagSource} from "../../types/nexus";
-export type ChatResponseState={content:string;reasoning:string;ragSources:RagSource[];webSources:WebSource[];metrics?:ResponseMetrics;model?:string;completionStatus?:CompletionStatus;done:boolean};
+export type ChatResponseState={content:string;reasoning:string;ragSources:RagSource[];webSources:WebSource[];metrics?:ResponseMetrics;model?:string;completionStatus?:CompletionStatus;done:boolean;protocolError?:boolean};
 export function newChatResponseState():ChatResponseState{return {content:"",reasoning:"",ragSources:[],webSources:[],done:false};}
 type Observers={onUpdate:()=>void;onNotice:(text:string)=>void;onUsage:(model:string|undefined,metrics:ResponseMetrics)=>void};
 const object=(value:unknown):value is Record<string,unknown>=>Boolean(value&&typeof value==="object"&&!Array.isArray(value));
@@ -21,16 +21,20 @@ function usage(value:unknown,state:ChatResponseState,observer:Observers){
 export function applyChatFrame(raw:string,state:ChatResponseState,observer:Observers){
  if(state.done)return;
  if(raw==="[DONE]"){state.done=true;return;}
- let frame:unknown;try{frame=JSON.parse(raw);}catch{return;}
- if(!object(frame))return;
+ let frame:unknown;try{frame=JSON.parse(raw);}catch{state.protocolError=true;return;}
+ if(!object(frame)){state.protocolError=true;return;}
  switch(frame.type){
   case "response_model":state.model=modelId(frame.model)??state.model;break;
-  case "completion_status":state.completionStatus=sanitizeCompletionStatus(frame.status)??state.completionStatus;break;
+  case "completion_status":{
+   const status=sanitizeCompletionStatus(frame.status);
+   if(!status||(state.completionStatus&&state.completionStatus!==status)){state.protocolError=true;break;}
+   state.completionStatus=status;break;
+  }
   case "sources":state.ragSources=ragSources(frame.sources);break;
   case "web_sources":state.webSources=sanitizeWebSources(frame.sources);break;
   case "completion_notice":notice(frame.text,observer);break;
   case "reasoning":if(typeof frame.text==="string")state.reasoning+=frame.text;break;
-  case "content":if(typeof frame.text==="string")state.content+=frame.text;break;
+  case "content":if(typeof frame.text==="string")state.content+=frame.text;else state.protocolError=true;break;
   case "usage":usage(frame.usage,state,observer);break;
   default:return;
  }
@@ -45,7 +49,10 @@ export async function consumeChatResponse(response:Response,state:ChatResponseSt
  if(pdf){try{observer.onNotice(decodeURIComponent(pdf));}catch{observer.onNotice("PDF kapsamı bilgisi okunamadı.");}}
  const type=response.headers.get("content-type")||"";
  if(type.includes("text/event-stream")&&response.body){
-  for await(const frame of readSseData(response.body))applyChatFrame(frame,state,observer);
+  for await(const frame of readSseData(response.body)){
+   applyChatFrame(frame,state,observer);
+   if(state.done)break;
+  }
  }else if(type.includes("application/json")){
   const answer:unknown=await response.json();
   if(!object(answer))throw Error("Geçersiz model yanıtı.");
@@ -57,6 +64,7 @@ export async function consumeChatResponse(response:Response,state:ChatResponseSt
   usage(answer.usage,state,observer);notice(answer.completionNotice,observer);
   state.done=true;observer.onUpdate();
  }else throw Error("Desteklenmeyen yanıt biçimi.");
- state.completionStatus=transportCompletionStatus(state.completionStatus,state.done);
+ state.completionStatus=transportCompletionStatus(state.completionStatus,state.done&&!state.protocolError);
+ if(state.completionStatus==="complete"&&!state.content.trim())state.completionStatus="interrupted";
  return state;
 }

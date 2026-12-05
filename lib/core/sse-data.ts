@@ -4,7 +4,7 @@
  */
 export async function* readSseData(body:ReadableStream<Uint8Array>,maxLineChars=1_048_576):AsyncGenerator<string>{
  const reader=body.getReader();
- const decoder=new TextDecoder();
+ const decoder=new TextDecoder("utf-8",{fatal:true});
  let buffer="",ended=false;
  function payload(line:string){
   const trimmed=line.trim();
@@ -33,7 +33,9 @@ export async function* readSseData(body:ReadableStream<Uint8Array>,maxLineChars=
    if(buffer.length>maxLineChars)throw Error("SSE_FRAME_LIMIT");
   }
  }finally{
-  if(!ended)await reader.cancel().catch(()=>{});
+  // Cancellation of an optional/tee stream may await its other consumer. Do not
+  // keep the terminal response or error blocked on that acknowledgement.
+  if(!ended)void reader.cancel().catch(()=>{});
   reader.releaseLock();
  }
 }
