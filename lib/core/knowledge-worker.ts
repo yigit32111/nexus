@@ -41,9 +41,12 @@ export async function runClaimedKnowledgeJob(claim:Claim,ops:Ops,signal:AbortSig
   // A full scope may be truncated; do not claim that an entire oversized source is indexed.
   if(!scope.length||scope.length>=120){reason="unsupported_scope";throw Error(reason);}
   const hashes=scope.map(p=>p.hash);
+  const scoped=new Set(hashes);
+  const confirmedHashes=(rows:unknown[])=>new Set(rows.flatMap(r=>r&&typeof r==="object"&&typeof (r as Record<string,unknown>).content_hash==="string"&&scoped.has((r as {content_hash:string}).content_hash)?[(r as {content_hash:string}).content_hash]:[]));
   let rows=await ops.status(claim,hashes,signal);
   for(let i=0;i<=MAX_WORKER_BATCHES;i++){
    if(!Array.isArray(rows)||signal.aborted){reason="index_unavailable";break;}
+   const previous=confirmedHashes(rows);
    const plan=planIndexBatch("",scope,rows);
    if(!plan.remainingBefore){
     if(await active()){completed=true;reason="completed";}else reason="scope_or_consent";
@@ -61,8 +64,8 @@ export async function runClaimedKnowledgeJob(claim:Claim,ops:Ops,signal:AbortSig
    batches++;
    rows=await ops.status(claim,hashes,signal);
    if(!Array.isArray(rows)){reason="index_unavailable";break;}
-   const confirmed=new Set(rows.flatMap(r=>r&&typeof r==="object"&&typeof (r as Record<string,unknown>).content_hash==="string"?[(r as Record<string,unknown>).content_hash]:[]));
-   if(!plan.batch.every(p=>confirmed.has(p.hash))||planIndexBatch("",scope,rows).indexedBefore<=plan.indexedBefore){reason="write_unconfirmed";break;}
+   const confirmed=confirmedHashes(rows);
+   if(![...previous].every(hash=>confirmed.has(hash))||!plan.batch.every(p=>confirmed.has(p.hash))||planIndexBatch("",scope,rows).indexedBefore<=plan.indexedBefore){reason="write_unconfirmed";break;}
   }
  }catch{/* Unknown outcome must not be retried. */}
  let settled=false;

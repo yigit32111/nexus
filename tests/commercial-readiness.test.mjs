@@ -47,3 +47,9 @@ test("all ledger counts remain separate and a missing correlation table blocks r
  assert.equal(check({...input,correlationEnabled:false},"provider-correlation").state,"blocked");
  assert.equal(check(input,"provider-correlation").state,"review");
 });
+
+test("commercial database diagnostics are bounded and missing budget stays unknown",()=>{
+ const server=readFileSync(new URL("../lib/billing/commercial-readiness-server.ts",import.meta.url),"utf8");
+ for(const line of server.split("\n").filter(l=>l.includes("db.from(")))assert.match(line,/abortSignal\(AbortSignal.timeout\(2500\)\)/);
+ assert.match(server,/user_budget_microusd!=null/);
+});

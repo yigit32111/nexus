@@ -28,6 +28,16 @@ export function compressEvidence(rows:readonly SearchResult[],query:string,maxCh
 }
 const normalize=(s:string)=>s.toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"");
 const topicWords=(q:string)=>generalSearchTerms(q).map(normalize).filter(t=>t.length>=3&&!/^(?:kaynak\w*|ayrinti\w*|karsilastir\w*|analiz\w*|model\w*|fiyat\w*|ozellik\w*|performans\w*)$/u.test(t));
+// Conservative bounded near-duplicate heuristic; never claims independent publisher ownership.
+function excerptShingles(text:string){
+ const tokens=normalize(text).match(/[\p{L}\p{N}]+/gu)??[];
+ return new Set(tokens.slice(0,240).flatMap((_,i)=>i+2<Math.min(tokens.length,240)?[tokens.slice(i,i+3).join(" ")]:[]));
+}
+function similarExcerpts(a:Set<string>,b:Set<string>){
+ if(!a.size||!b.size)return false;
+ let overlap=0;for(const term of a)if(b.has(term))overlap++;
+ return overlap/(a.size+b.size-overlap)>=0.8;
+}
 export function assessEvidence(query:string,rows:readonly SearchResult[]){
  const terms=topicWords(query);
  const usable=sanitizeWebSources(rows).filter(s=>{
@@ -40,9 +50,18 @@ export function assessEvidence(query:string,rows:readonly SearchResult[]){
  // Identical excerpts copied across URLs are not three independent pieces of evidence.
  // This is a bounded exact-content heuristic, not a claim or publisher verification.
  const distinctExcerpts=new Set(usable.map(s=>normalize(s.excerpt??"").replace(/[^\p{L}\p{N}]+/gu," ").trim()).filter(Boolean));
+ const independent:Array<{words:Set<string>;hosts:Set<string>}>=[];
+ for(const row of usable){
+  const words=excerptShingles(row.excerpt??"");
+  const host=new URL(row.url).hostname.replace(/^www\./,"");
+  const duplicate=independent.find(group=>similarExcerpts(group.words,words));
+  if(duplicate)duplicate.hosts.add(host);else independent.push({words,hosts:new Set([host])});
+ }
+ // Distinct excerpt groups must also span at least two independently located hosts.
+ const independentHosts=independent.length>=3&&independent.some((group,i)=>independent.slice(i+1).some(other=>[...group.hosts].some(h=>[...other.hosts].some(k=>k!==h))));
  const corpus=normalize(usable.map(s=>s.title+" "+s.excerpt).join(" "));
  const missing=terms.filter(t=>!corpus.includes(t));
- return {usable:usable.length,distinctHosts:hosts.size,distinctExcerpts:distinctExcerpts.size,missing,adequate:distinctExcerpts.size>=3&&hosts.size>=2&&(terms.length===0||missing.length<=Math.floor(terms.length/3))};
+ return {usable:usable.length,distinctHosts:hosts.size,distinctExcerpts:distinctExcerpts.size,independentExcerptGroups:independent.length,missing,adequate:distinctExcerpts.size>=3&&independent.length>=3&&independentHosts&&hosts.size>=2&&(terms.length===0||missing.length<=Math.floor(terms.length/3))};
 }
 export function followupQuery(query:string,rows:readonly SearchResult[]):string|null{
  const quality=assessEvidence(query,rows);

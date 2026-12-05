@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {knowledgeSourceHash,runClaimedKnowledgeJob} from "../lib/core/knowledge-worker.ts";
+import {passageScope} from "../lib/core/passage-retrieval.ts";
 import {EMBEDDING_MODEL,EMBEDDING_DIMENSIONS} from "../lib/core/embedding-compat.ts";
 const doc={id:"fixture-doc",userId:"fixture-owner",gemId:"fixture-gem",fileName:"fixture.txt",content:Array.from({length:12},(_,i)=>"Synthetic sentence "+i+".").join(" ")};
 const claim={userId:doc.userId,gemId:doc.gemId,docId:doc.id,sourceHash:knowledgeSourceHash(doc),token:"fixture-token"};
@@ -47,4 +48,12 @@ test("cancellation stops before embedding and oversized scope is not marked comp
  const large={...doc,content:"Sentence. ".repeat(120)};
  const g=fixture(),s=await runClaimedKnowledgeJob({...claim,sourceHash:knowledgeSourceHash(large)},{...g.ops,load:async()=>large},new AbortController().signal);
  assert.equal(s.completed,false);assert.equal(g.calls.embed,0);
+});
+
+test("a previously confirmed index disappearing stops the job rather than re-embedding",async()=>{
+ const f=fixture(),prior=passageScope([{id:doc.id,fileName:doc.fileName,content:doc.content}])[0].hash;
+ f.hashes.add(prior);
+ const status=f.ops.status;let reads=0;
+ const result=await run({...f.ops,status:async()=>{if(++reads===2)f.hashes.delete(prior);return status();}});
+ assert.equal(result.completed,false);assert.equal(result.reason,"write_unconfirmed");assert.equal(f.calls.embed,1);assert.equal(f.calls.write,1);assert.deepEqual(f.calls.finish,[false]);
 });

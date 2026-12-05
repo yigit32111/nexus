@@ -11,6 +11,7 @@ function benchmarkModel(value:unknown):string|null{
 export async function measureAutoChatResponse(response:Response,test:BenchmarkCase){
  let text="",model:string|null=null,metrics:ResponseMetrics|undefined;
  let done=false,complete=false,incomplete=false;
+ try{
  if(response.headers.get("content-type")?.includes("text/event-stream")&&response.body){
   for await(const frame of readSseData(response.body)){
    if(done)continue;
@@ -42,6 +43,7 @@ export async function measureAutoChatResponse(response:Response,test:BenchmarkCa
   complete=payload.completionStatus==="complete";
   incomplete=Boolean(payload.completionNotice)||reply.length>MAX_ANSWER_CHARS;
  }
- const measured=Boolean(model&&metrics&&!metrics.estimated&&!metrics.cacheHit&&!metrics.costAnomaly&&done&&complete&&!incomplete);
+ }catch{incomplete=true;}
+ const measured=Boolean(response.ok&&model&&metrics&&!metrics.estimated&&!metrics.cacheHit&&!metrics.costAnomaly&&done&&complete&&!incomplete);
  return {model,metrics,measured,passed:measured&&scoreBenchmark(test,text)};
 }

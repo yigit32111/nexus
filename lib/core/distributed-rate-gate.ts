@@ -46,7 +46,7 @@ async function smallBody(response:Response):Promise<string>{
 export async function chatRateDecision(account:string,env:Env,local:FixedWindowRateGate,signal:AbortSignal,fetcher:typeof fetch=fetch):Promise<Decision>{
  if(!accountId.test(account)||signal.aborted)return "unavailable";
  if(env.NEXUS_DISTRIBUTED_RATE_ENABLED===undefined||env.NEXUS_DISTRIBUTED_RATE_ENABLED===""||env.NEXUS_DISTRIBUTED_RATE_ENABLED==="false"){
-  return local.allow(account)?"allowed":"limited";
+  return local.allow(account.toLowerCase())?"allowed":"limited";
  }
  if(env.NEXUS_DISTRIBUTED_RATE_ENABLED!=="true")return "unavailable";
  const config=distributedRateConfig(env);
