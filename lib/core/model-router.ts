@@ -58,7 +58,7 @@ export async function routeModel(args:{base:string;key:string;requested:string;d
  if(!model)throw new Error(args.requested==="auto"&&free.some(m=>!availableFree(m.id)||!modelHealth.available(m.id)||!costSafe(m.id))?"CORE_COOLDOWN":"CORE_MODEL");
  const desired=modelOutputLimit(model,args.inputTokens,args.maxCompletionTokens);
  const maxCompletionTokens = args.budget === undefined ? desired
-   : affordableOutput(model, args.inputTokens, desired, args.budget);
+   : affordableOutput(model, args.inputTokens, desired, args.budget,args.images);
  if (!maxCompletionTokens) throw new Error("CORE_BUDGET");
  return {model,maxCompletionTokens,reserve:estimateReservation(model,args.inputTokens,args.images,false,maxCompletionTokens),maxPrice:{prompt:model.prompt*1e6,completion:model.completion*1e6,request:0,image:0}};
 }

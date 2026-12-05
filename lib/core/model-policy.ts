@@ -48,9 +48,21 @@ export function modelOutputLimit(m:CatalogModel,inputTokens:number,desired:numbe
  const modelMax=Number.isSafeInteger(m.maxCompletionTokens)&&m.maxCompletionTokens!>0?m.maxCompletionTokens!:4096;
  return Math.max(0,Math.min(Math.floor(desired),available,modelMax));
 }
-export function affordableOutput(m: CatalogModel, inputTokens: number, desired: number, budget: number) {
-  const inputCost = (m.cachedInputCeiling ?? m.prompt) * inputTokens + m.request;
-  return Math.min(desired, Math.max(0, Math.floor((budget / 1.25e6 - inputCost) / m.completion)));
+export function affordableOutput(m: CatalogModel, inputTokens: number, desired: number, budget: number, images=0) {
+  const prices=[m.prompt,m.cachedInputCeiling??m.prompt,m.completion,m.request,m.image];
+  if(![inputTokens,desired,budget,images].every(n=>Number.isSafeInteger(n)&&n>=0)||prices.some(n=>!Number.isFinite(n)||n<0))return 0;
+  const fixed=(m.cachedInputCeiling??m.prompt)*inputTokens+m.request+m.image*images;
+  const fits=(tokens:number)=>estimateReservation(m,inputTokens,images,false,tokens)<=budget;
+  if(!Number.isFinite(fixed)||!fits(0))return 0;
+  if(m.completion===0)return desired;
+  // Use the same rounded reservation function as the billing path. Binary search avoids
+  // floating-point boundary errors and accounts for all fixed costs.
+  let low=0,high=desired;
+  while(low<high){
+   const middle=low+Math.ceil((high-low)/2);
+   if(fits(middle))low=middle;else high=middle-1;
+  }
+  return low;
 }
 export function parsePrice(v:unknown):number|null{
   if((typeof v!=="number"&&typeof v!=="string")||String(v).trim()==="")return null;

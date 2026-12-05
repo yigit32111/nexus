@@ -22,7 +22,7 @@ export function applyModelDecision(fallback:Plan,d:ModelDecision,prefs:Intellige
   searchCache:fallback.searchCache&&research,
   compress:d.compress,exactCache:fallback.exactCache&&d.cache};
 }
-export type PlannerFailure="ineligible"|"timeout"|"aborted"|"network"|"rate_limit"|"provider_error"|"invalid_response"|"model_mismatch"|"unexpected_cost"|"incomplete"|"invalid_decision"|"quota"|"routing"|"routing_catalog"|"routing_cooldown"|"routing_no_model";
+export type PlannerFailure="ineligible"|"timeout"|"aborted"|"network"|"rate_limit"|"provider_error"|"invalid_response"|"model_mismatch"|"unexpected_cost"|"unknown_cost"|"incomplete"|"invalid_decision"|"quota"|"routing"|"routing_catalog"|"routing_cooldown"|"routing_no_model";
 export type PlannerRoute={model:{id:string;supported:string[]};maxPrice:{prompt:number;completion:number;request:number;image:number}};
 export async function requestModelDecision(args:{query:string;key:string;route:PlannerRoute;signal:AbortSignal;fetcher?:typeof fetch}){
  if(args.signal.aborted||!args.query.trim()||args.query.length>6000||Object.values(args.route.maxPrice).some(v=>v!==0))return {decision:null,status:0,usage:undefined as any,latencyMs:0,reason:"ineligible" as PlannerFailure};
@@ -43,7 +43,10 @@ export async function requestModelDecision(args:{query:string;key:string;route:P
   try{p=JSON.parse(raw);}catch{return {decision:null,status:r.status,usage:undefined as any,latencyMs:Date.now()-start,reason:"invalid_response" as PlannerFailure};}
   const cost=p?.usage?.cost;
   const reason:PlannerFailure|undefined=p?.model!==args.route.model.id?"model_mismatch":cost!==undefined&&cost!==0?"unexpected_cost":p?.choices?.[0]?.finish_reason!=="stop"?"incomplete":undefined;
-  const decision=reason?null:parseModelDecision(p?.choices?.[0]?.message?.content);
-  return {decision,status:r.status,usage:p?.usage,latencyMs:Date.now()-start,reason:decision?undefined:reason??("invalid_decision" as PlannerFailure)};
+  const parsed=reason?null:parseModelDecision(p?.choices?.[0]?.message?.content);
+  // Missing cost is not a zero-cost observation. Fall back rather than cache an unverified plan.
+  const unverifiedCost=parsed!==null&&cost!==0;
+  const decision=unverifiedCost?null:parsed;
+  return {decision,status:r.status,usage:p?.usage,latencyMs:Date.now()-start,reason:decision?undefined:reason??(unverifiedCost?"unknown_cost":"invalid_decision") as PlannerFailure};
  }catch{return {decision:null,status:0,usage:undefined as any,latencyMs:Date.now()-start,reason:(args.signal.aborted?"aborted":deadline.aborted?"timeout":"network") as PlannerFailure};}
 }
