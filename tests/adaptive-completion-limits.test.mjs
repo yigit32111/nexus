@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {completionTokenLimit} from "../lib/core/chat-profiles.ts";
-import {modelOutputLimit,affordableOutput} from "../lib/core/model-policy.ts";
+import {modelOutputLimit,affordableOutput,estimateReservation} from "../lib/core/model-policy.ts";
 const model={id:"fixture/claude",context:100000,maxCompletionTokens:32000,vision:false,prompt:0.000003,completion:0.000015,request:0,image:0,supported:[]};
 test("code generation gets longer output even with concise style",()=>{
  assert.equal(completionTokenLimit("balanced","concise",false,"Hesap makinesi kodu yaz"),16384);
@@ -21,4 +21,22 @@ test("larger output cannot exceed paid reservation budget",()=>{
  const desired=modelOutputLimit(model,1000,16384);
  assert.ok(affordableOutput(model,1000,desired,50000)<desired);
  assert.equal(affordableOutput(model,1000,desired,1000),0);
+});
+
+test("zero-price completion handles exact zero and fixed-cost boundaries without NaN",()=>{
+ const free={...model,prompt:0,completion:0,request:0,image:0};
+ assert.equal(affordableOutput(free,100,1024,0),1024);
+ const fixed={...free,request:0.001};
+ const cost=estimateReservation(fixed,100,0,false,0);
+ assert.equal(affordableOutput(fixed,100,1024,cost),1024);
+ assert.equal(affordableOutput(fixed,100,1024,cost-1),0);
+ for(const value of [NaN,Infinity,-1,1.5])assert.equal(affordableOutput(free,100,1024,value),0);
+});
+test("vision and rounding use identical reservation and affordability arithmetic",()=>{
+ const vision={...model,image:0.004};
+ for(const budget of [0,9000,10000,20000,50000]){
+  const limit=affordableOutput(vision,1000,4096,budget,2);
+  if(limit>0)assert.ok(estimateReservation(vision,1000,2,false,limit)<=budget);
+  if(limit<4096)assert.ok(estimateReservation(vision,1000,2,false,limit+1)>budget);
+ }
 });

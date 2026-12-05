@@ -61,3 +61,13 @@ test("5.4 basic education fast path preserves explicit web and changing question
  assert.equal(make("Güneş sistemini NASA kaynaklarından araştır").plannerAllowed,true);
  assert.equal(make("Kuantum dolanıklığı nedir?").plannerAllowed,true);
 });
+
+test("valid planner JSON without explicit zero cost uses deterministic fallback",async()=>{
+ for(const usage of [undefined,{}, {cost:null}, {cost:"0"}, {cost:-1}]){
+  const result=await requestModelDecision({query:"Test",key:"fixture",route,signal:new AbortController().signal,fetcher:async()=>Response.json({...payload(),usage})});
+  assert.equal(result.decision,null);
+  assert.ok(["unknown_cost","unexpected_cost"].includes(result.reason));
+ }
+ const result=await requestModelDecision({query:"Test",key:"fixture",route,signal:new AbortController().signal,fetcher:async()=>Response.json(payload())});
+ assert.deepEqual(result.decision,decision);
+});

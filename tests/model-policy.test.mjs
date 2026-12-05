@@ -77,3 +77,9 @@ test("local refinement can inherit task class without leaking previous user text
  assert.equal(contextualRoutingHint(turns,true)," kod");
  assert.equal(contextualRoutingHint(turns,false),"");
 });
+
+test("short algebra equations route to reasoning without matching arbitrary text",()=>{
+ for(const q of ["3x+7=28","2x - 5 = 11","3x+7=28 x kaç?","y=2*x+4"])assert.equal(routingTask(q,0),"reasoning",q);
+ assert.equal(routingTask("React nedir?",0),"chat");
+ assert.equal(routingTask("x = açıklama",0),"chat");
+});
