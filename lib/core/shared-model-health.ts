@@ -1,3 +1,4 @@
+import {readCacheRestResult} from "./cache-rest-response.ts";
 import {createHmac,timingSafeEqual} from "node:crypto";
 import {distributedRateConfig} from "./distributed-rate-gate.ts";
 import {renderCacheHost,renderCacheCommand,cacheEncryptionKey} from "./render-cache-redis.ts";
@@ -32,21 +33,9 @@ export function sharedHealthSnapshot(env:Env,fetcher:typeof fetch=fetch){
  async function command(args:string[]):Promise<unknown>{
   if(host)return renderCacheCommand(host,args,AbortSignal.timeout(500));
   try{
-   const response=await fetcher(config!.url,{method:"POST",headers:{Authorization:"Bearer "+config!.token,"Content-Type":"application/json"},body:JSON.stringify(args),cache:"no-store",redirect:"error",signal:AbortSignal.timeout(500)});
-   if(!response.ok||!response.body){await response.body?.cancel().catch(()=>{});return undefined;}
-   const reader=response.body.getReader(),decoder=new TextDecoder("utf-8",{fatal:true});
-   let total=0,text="";
-   try{
-    while(true){
-     const {done,value}=await reader.read();
-     if(done)break;
-     total+=value.byteLength;
-     if(total>maxBytes){await reader.cancel().catch(()=>{});return undefined;}
-     text+=decoder.decode(value,{stream:true});
-    }
-    const parsed=JSON.parse(text+decoder.decode());
-    return parsed&&typeof parsed==="object"&&!Array.isArray(parsed)&&Object.keys(parsed).length===1?parsed.result:undefined;
-   }finally{reader.releaseLock();}
+   const deadline=AbortSignal.timeout(500);
+   const response=await fetcher(config!.url,{method:"POST",headers:{Authorization:"Bearer "+config!.token,"Content-Type":"application/json"},body:JSON.stringify(args),cache:"no-store",redirect:"error",signal:deadline});
+   return await readCacheRestResult(response,maxBytes,deadline);
   }catch{return undefined;}
  }
  return {

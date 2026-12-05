@@ -39,7 +39,7 @@ export async function renderCacheCommand(host:string,args:string[],signal:AbortS
  try{
   return await new Promise(resolve=>{
    const socket=dial({host,port:6379});
-   let settled=false,data=Buffer.alloc(0);
+   let settled=false,data=Buffer.alloc(1024),used=0;
    const finish=(value:unknown)=>{
     if(settled)return;settled=true;clearTimeout(timer);signal.removeEventListener("abort",abort);socket.destroy();resolve(value);
    };
@@ -48,8 +48,15 @@ export async function renderCacheCommand(host:string,args:string[],signal:AbortS
    signal.addEventListener("abort",abort,{once:true});
    socket.on("error",abort);socket.on("close",abort);socket.on("end",abort);
    socket.on("data",(chunk:Buffer)=>{
-    if(data.length+chunk.length>limit+64)return abort();
-    data=Buffer.concat([data,chunk]);const result=parseCacheReply(data);
+    if(settled)return;
+    const required=used+chunk.length;
+    if(required>limit+64)return abort();
+    if(required>data.length){
+     const next=Buffer.alloc(Math.min(limit+64,Math.max(required,data.length*2)));
+     data.copy(next,0,0,used);data=next;
+    }
+    chunk.copy(data,used);used=required;
+    const result=parseCacheReply(data.subarray(0,used));
     if(result.done)finish(result.value);
    });
    socket.once("connect",()=>{

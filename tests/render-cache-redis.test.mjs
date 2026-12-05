@@ -38,3 +38,12 @@ test("bounded private connection handles fragments, failure and cancellation",as
  const failed=()=>{const s=new EventEmitter();s.destroy=()=>{};queueMicrotask(()=>s.emit("error",Error("offline")));return s;};
  assert.equal(await renderCacheCommand(host,["GET",key],new AbortController().signal,failed),undefined);
 });
+
+test("highly fragmented replies preserve payload and exact size limit",async()=>{
+ const payload="a".repeat(8192);
+ const dial=()=>{const s=new EventEmitter();s.destroy=()=>{};s.write=()=>{
+  const bytes=Buffer.from("$"+payload.length+"\r\n"+payload+"\r\n");
+  for(let i=0;i<bytes.length;i++)s.emit("data",bytes.subarray(i,i+1));
+ };queueMicrotask(()=>s.emit("connect"));return s;};
+ assert.equal(await renderCacheCommand(host,["GET",key],new AbortController().signal,dial),payload);
+});
