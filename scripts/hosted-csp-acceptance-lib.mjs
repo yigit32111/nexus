@@ -1,5 +1,5 @@
 const origin="https://nexus-ifn5.onrender.com";
-export async function verifyHostedCsp({expectedCommit,auth=false,fetcher=fetch}={}){
+export async function verifyHostedCsp({expectedCommit,auth=false,publicInfo=false,fetcher=fetch}={}){
  if(typeof expectedCommit!=="string"||!/^[0-9a-f]{40}$/.test(expectedCommit))throw Error("EXPECTED_BUILD_COMMIT_REQUIRED");
  const get=async path=>{
   const response=await fetcher(origin+path,{method:"GET",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(12000)});
@@ -13,7 +13,7 @@ export async function verifyHostedCsp({expectedCommit,auth=false,fetcher=fetch}=
  };
  await checkBuild();
  const seen=new Set(),pages=[];
- for(const path of ["/","/welcome",...(auth?["/login","/reset-password"]:[]),"/"]){
+ for(const path of ["/","/welcome",...(auth?["/login","/reset-password"]:[]),...(publicInfo?["/plans","/help"]:[]),"/"]){
   const response=await get(path);
   const policy=response.headers.get("content-security-policy")??"";
   const directives=policy.split(";").map(v=>v.trim());
@@ -29,5 +29,5 @@ export async function verifyHostedCsp({expectedCommit,auth=false,fetcher=fetch}=
   seen.add(nonce);pages.push(path);
  }
  await checkBuild();
- return {commit:expectedCommit,pages:pages.length,auth,passed:true};
+ return {commit:expectedCommit,pages:pages.length,auth,publicInfo,passed:true};
 }

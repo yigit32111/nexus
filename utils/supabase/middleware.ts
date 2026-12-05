@@ -8,6 +8,7 @@ export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });
   const pathname = request.nextUrl.pathname;
   const authDocument=pathname==="/login"||pathname==="/reset-password";
+  const publicInfoDocument=pathname==="/plans"||pathname==="/help";
   function nonceDocument(target:string) {
     const url = request.nextUrl.clone();
     url.pathname = target;
@@ -27,7 +28,7 @@ export async function updateSession(request: NextRequest) {
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   if (!supabaseUrl || !supabaseKey) {
-    return pathname === "/" || pathname === "/welcome" ? nonceDocument("/welcome") : authDocument ? nonceDocument(pathname) : response;
+    return pathname === "/" || pathname === "/welcome" ? nonceDocument("/welcome") : (authDocument||publicInfoDocument) ? nonceDocument(pathname) : response;
   }
 
   const supabase = createServerClient(supabaseUrl, supabaseKey, {
@@ -82,5 +83,5 @@ export async function updateSession(request: NextRequest) {
     return redirect;
   }
 
-  return authDocument?nonceDocument(pathname):response;
+  return (authDocument||publicInfoDocument)?nonceDocument(pathname):response;
 }

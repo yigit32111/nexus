@@ -31,7 +31,7 @@ if(live&&[302,303,307,308].includes(root.status)){assert.equal(new URL(root.head
 else {assert.equal(root.status,200,"public landing root");assert.match(await root.text(),/Fikirlerinden fazlasını/);const welcome=await fetch(base+"/welcome");assert.equal(welcome.status,200);assert.match(await welcome.text(),/NEXUS AI/);console.log("OK public landing");}
 if(!live){
  const nonces=[];
- for(const path of ["/","/welcome","/login","/reset-password","/"]){
+ for(const path of ["/","/welcome","/login","/reset-password","/plans","/help","/"]){
   const response=await fetch(base+path,{headers:{"x-nonce":"caller-nonce","content-security-policy":"script-src 'unsafe-inline'"}});
   assert.equal(response.status,200,path);
   const policy=response.headers.get("content-security-policy")??"";
@@ -47,6 +47,7 @@ if(!live){
   assert.ok(inline.length>0,path);
   for(const m of inline)assert.ok(m[1].includes('nonce="'+nonce+'"'),path+" missing matching nonce");
   if(path==="/login"||path==="/reset-password")assert.match(response.headers.get("x-robots-tag")??"",/noindex/);
+  if(path==="/plans"||path==="/help")assert.doesNotMatch(response.headers.get("x-robots-tag")??"",/noindex/);
   nonces.push(nonce);
  }
  assert.equal(new Set(nonces).size,nonces.length);

@@ -18,11 +18,15 @@ function fixture({changed=false,reused=false,wrongHtml=false}={}){
  };
 }
 test("hosted CSP checks exact build before and after distinct nonce-protected documents",async()=>{
- assert.deepEqual(await verifyHostedCsp({expectedCommit:commit,auth:true,fetcher:fixture()}),{commit,pages:5,auth:true,passed:true});
+ assert.deepEqual(await verifyHostedCsp({expectedCommit:commit,auth:true,fetcher:fixture()}),{commit,pages:5,auth:true,publicInfo:false,passed:true});
  await assert.rejects(verifyHostedCsp({expectedCommit:commit,fetcher:fixture({changed:true})}),/BUILD_MISMATCH/);
 });
 test("hosted CSP rejects repeated nonce and missing HTML agreement",async()=>{
  await assert.rejects(verifyHostedCsp({expectedCommit:commit,fetcher:fixture({reused:true})}),/CSP_POLICY_INVALID/);
  await assert.rejects(verifyHostedCsp({expectedCommit:commit,fetcher:fixture({wrongHtml:true})}),/HTML_NONCE_MISMATCH/);
  await assert.rejects(verifyHostedCsp({expectedCommit:"latest",fetcher:()=>{throw Error("must not fetch")}}),/EXPECTED_BUILD_COMMIT_REQUIRED/);
+});
+
+test("hosted CSP can include both public information documents",async()=>{
+ assert.deepEqual(await verifyHostedCsp({expectedCommit:commit,auth:true,publicInfo:true,fetcher:fixture()}),{commit,pages:7,auth:true,publicInfo:true,passed:true});
 });

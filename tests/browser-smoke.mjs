@@ -59,7 +59,8 @@ for(const mode of modes){
   await page.goto(base+"/workspace",{waitUntil:"domcontentloaded"});
   await page.locator('input[type="email"]').waitFor({state:"visible"});
   assert.equal(new URL(page.url()).pathname,"/login");
-  await page.goto(base+"/plans",{waitUntil:"domcontentloaded"});
+  const plansResponse=await page.goto(base+"/plans",{waitUntil:"domcontentloaded"});
+  assert.match(plansResponse?.headers()["content-security-policy"]??"",/script-src 'self' 'nonce-/);
   await page.getByRole("heading",{name:"Üyelik planları"}).waitFor();
   await page.getByRole("heading",{name:"NEXUS Pro Plus"}).waitFor();
   for(const label of ["Pro üyeliği","Pro Plus üyeliği","Ek kredi"]){
@@ -69,6 +70,13 @@ for(const mode of modes){
   const planSize=await page.evaluate(()=>({scroll:document.querySelector(".plans-page").scrollWidth,width:window.innerWidth}));
   assert.ok(planSize.scroll<=planSize.width+2,mode.name+" plans overflow");
   console.log("OK payment preview",mode.name);
+  const helpResponse=await page.goto(base+"/help",{waitUntil:"domcontentloaded"});
+  assert.match(helpResponse?.headers()["content-security-policy"]??"",/script-src 'self' 'nonce-/);
+  await page.getByRole("heading",{name:"Yardım merkezi",exact:true}).waitFor();
+  const faq=page.getByText("NEXUS Auto nedir?",{exact:true});
+  await faq.click();
+  await page.getByText("Auto, uygun ücretsiz modeller arasından seçim yapar.",{exact:false}).waitFor({state:"visible"});
+  console.log("OK nonce-protected help and plans",mode.name);
   assert.deepEqual(errors,[],mode.name+" browser errors");
   console.log("OK browser",mode.name);await context.close();
  }finally{await browser.close()}
