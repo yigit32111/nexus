@@ -5,6 +5,7 @@ import {ArrowLeft,HelpCircle} from "lucide-react";
 import {SupportCenter} from "../../components/SupportCenter";
 import {offers} from "../../lib/billing/offers";
 import "../plans/plans.css";
+export const dynamic="force-dynamic";
 export const metadata:Metadata={title:"NEXUS AI — Yardım merkezi",description:"NEXUS hesabı, modeller, kullanım hakları ve üyelik hakkında yardım."};
 const usd=(n:number)=>(n/1e6).toLocaleString("tr-TR",{maximumFractionDigits:4});
 const groups=[

@@ -1,6 +1,6 @@
 import {verifyHostedCsp} from "./hosted-csp-acceptance-lib.mjs";
 try{
- const result=await verifyHostedCsp({expectedCommit:process.env.NEXUS_ACCEPTANCE_BUILD_COMMIT,auth:process.env.NEXUS_ACCEPTANCE_AUTH_CSP==="yes"});
+ const result=await verifyHostedCsp({expectedCommit:process.env.NEXUS_ACCEPTANCE_BUILD_COMMIT,auth:process.env.NEXUS_ACCEPTANCE_AUTH_CSP==="yes",publicInfo:process.env.NEXUS_ACCEPTANCE_PUBLIC_INFO_CSP==="yes"});
  console.log(JSON.stringify(result));
 }catch(error){
  // Do not emit response contents, headers, nonce values or cookies.
