@@ -36,7 +36,13 @@ export function chooseModel(models:CatalogModel[],requested:string,defaultId:str
       +(long?Math.min(m.context/Math.max(inputTokens*4,1),4):0)
       +(m.id===defaultId?.trim()?0.15:0)+Math.min(m.context,128000)/128000;
   };
-  return free.map(model=>({model,score:score(model)})).sort((a,b)=>b.score-a.score||a.model.id.localeCompare(b.model.id))[0]?.model;
+  // Only the winning model is needed; score each eligible free candidate once.
+  let winner:CatalogModel|undefined,best=-Infinity;
+  for(const model of free){
+    const value=score(model);
+    if(!winner||value>best||(value===best&&model.id.localeCompare(winner.id)<0)){winner=model;best=value;}
+  }
+  return winner;
 }
 export function estimateReservation(m:CatalogModel,inputTokens:number,images:number,web:boolean,outputTokens=4096){
   const total=(m.cachedInputCeiling ?? m.prompt)*inputTokens+m.completion*outputTokens+m.request+m.image*images+(web?0.05:0);
@@ -44,7 +50,8 @@ export function estimateReservation(m:CatalogModel,inputTokens:number,images:num
 }
 
 export function modelOutputLimit(m:CatalogModel,inputTokens:number,desired:number){
- const available=Math.max(0,Math.floor(m.context-inputTokens));
+ if(![m.context,inputTokens,desired].every(n=>Number.isSafeInteger(n)&&n>=0))return 0;
+ const available=Math.max(0,m.context-inputTokens);
  const modelMax=Number.isSafeInteger(m.maxCompletionTokens)&&m.maxCompletionTokens!>0?m.maxCompletionTokens!:4096;
  return Math.max(0,Math.min(Math.floor(desired),available,modelMax));
 }

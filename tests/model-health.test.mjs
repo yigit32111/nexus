@@ -50,3 +50,15 @@ test("stored health penalizes recent reliable evidence proportionately",()=>{
  assert.ok(persistedHealthPenalty({...row,updated_at:new Date(now-43200000).toISOString()},now)>recent);
  assert.ok(persistedHealthPenalty({...row,failure_rate:0,latency_ms:100},now)>recent);
 });
+
+test("malformed and out-of-order observations cannot reset newer failure state",()=>{
+ const h=new ModelHealth();
+ for(let i=0;i<3;i++)h.observe("bad",false,1000,1000+i);
+ const score=h.score("bad",1003);
+ for(const time of [999,NaN,Infinity,-1,1.5])h.observe("bad",true,1,time);
+ h.observe("bad","true",1,1003);
+ assert.equal(h.available("bad",1003),false);
+ assert.equal(h.score("bad",1003),score);
+ h.observe("bad",true,1,61003);
+ assert.equal(h.available("bad",61003),true);
+});

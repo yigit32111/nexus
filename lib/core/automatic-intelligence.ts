@@ -31,16 +31,16 @@ export function automaticIntelligence(query:string,prefs:IntelligencePrefs,scope
   && /\b(?:nedir|ne kadar|kac|kim|hangi\w*|neler|ne oldu|ver|listele|haber\w*|fiyat\w*|durum\w*|skor\w*|model\w*|surum\w*|what|who|which|news|price|weather)\b|\?/u.test(q);
  const wantsResearch=enabled&&webAllowed&&publicShort&&(explicit||productComparison||freshQuestion)&&(!transform.test(q)||/\b(?:internette|webde|dogrula\w*)\b/u.test(q));
  // Conservative local fast path for unambiguously stable school-level questions.
- const basicEducation=/^(?:gunes sistemi|fotosentez|su dongusu|yer cekimi|pisagor teoremi|hucre|solar system|photosynthesis) (?:nedir|ne demek|ne anlama gelir|hakkinda bilgi ver|acikla|what is it)[?.! ]*$/u.test(q)
+ const basicEducation=enabled&&!scope.attachments&&!scope.contextual&&!scope.specialContext&&!privateInput&&prefs.thinkingMode!=="deep"&&/^(?:gunes sistemi|fotosentez|su dongusu|yer cekimi|pisagor teoremi|hucre|solar system|photosynthesis) (?:nedir|ne demek|ne anlama gelir|hakkinda bilgi ver|acikla|what is it)[?.! ]*$/u.test(q)
   && !explicit&&!current.test(q)&&!prefs.webSearch;
  // Exact, self-contained textbook questions and small two-operand arithmetic only.
  // Do not use the shortcut for a conversation-dependent or customized task.
- const stableQuick=enabled&&!scope.attachments&&!scope.contextual&&!privateInput&&!explicit&&!current.test(q)&&!prefs.webSearch&&prefs.thinkingMode!=="deep"&&(
+ const stableQuick=enabled&&!scope.attachments&&!scope.contextual&&!scope.specialContext&&!privateInput&&!explicit&&!current.test(q)&&!prefs.webSearch&&prefs.thinkingMode!=="deep"&&(
   /^(?:atom|molekul|mitoz|mayoz|dna|rna|ucgen|asal sayi|kesir|oran|oranti|dogal sayi|tam sayi|isik hizi|ses dalgasi|basinc|kutle|enerji|elektrik akimi|ekosistem|besin zinciri|buharlasma|yogusma|erime|donma|enlem|boylam|dativ|akkusativ|simple present tense|present simple|past simple) (?:nedir|ne demek|ne anlama gelir|acikla)[?.! ]*$/u.test(q)
   || /^(?:\d{1,6} *[+*×−-] *\d{1,6})(?: *= *\??| *kac eder| *kac| *nedir| *\?)?$/u.test(q)
  );
  // Only bypass the extra model on tightly matched, low-risk prompts.
- const simpleDirect=!scope.attachments&&!explicit&&!current.test(q)&&!prefs.webSearch&&prefs.thinkingMode!=="deep"&&
+ const simpleDirect=enabled&&!scope.specialContext&&!scope.attachments&&!explicit&&!current.test(q)&&!prefs.webSearch&&prefs.thinkingMode!=="deep"&&
    /^(?:merhaba|selam|selamlar|gunaydin|iyi aksamlar|iyi geceler|nasilsin|naber|tesekkurler|tesekkur ederim|sag ol|hello|hi|hey|thanks|thank you|how are you)[?.! ]*$/u.test(q);
  const smallTalk=enabled&&!scope.specialContext&&!scope.attachments&&!scope.comparison&&!scope.live&&!privateInput&&!explicit&&!current.test(q)&&!prefs.webSearch&&prefs.thinkingMode!=="deep"&&isSimpleSmallTalk(query);
  const deep=complex.test(q)||query.length>=900;

@@ -4,8 +4,10 @@ type Sample={latency:number;failure:number;samples:number;updated:number;blocked
 export class ModelHealth {
  private entries=new Map<string,Sample>();
  observe(id:string,success:boolean,ms:number,now=Date.now()){
-  if(!id||!Number.isFinite(ms)||ms<0)return;
+  if(typeof id!=="string"||!id||id.length>180||typeof success!=="boolean"||!Number.isFinite(ms)||ms<0||!Number.isSafeInteger(now)||now<0||now>Number.MAX_SAFE_INTEGER-60000)return;
   const old=this.entries.get(id);
+  // Ignore out-of-order samples rather than clearing a newer circuit-breaker state.
+  if(old&&now<old.updated)return;
   const previous=old&&now-old.updated<3600000?old:undefined;
   const failure=previous?0.75*previous.failure+0.25*Number(!success):Number(!success);
   const latency=previous?0.75*previous.latency+0.25*Math.min(ms,120000):Math.min(ms,120000);
