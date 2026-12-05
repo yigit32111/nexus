@@ -21,6 +21,10 @@ for(const mode of modes){
   await page.getByRole("link",{name:"NEXUS\u0027u kullanmaya başla",exact:true}).click();
   await page.waitForURL(base+"/login");
   console.log("OK public landing and sign-in navigation",mode.name);
+  // Full navigation verifies authentication HTML, not merely the landing document's policy.
+  const authResponse=await page.goto(base+"/login",{waitUntil:"domcontentloaded"});
+  const authPolicy=authResponse?.headers()["content-security-policy"]??"";
+  assert.match(authPolicy,/script-src 'self' 'nonce-/);
   const email=page.locator('input[type="email"]');const pass=page.locator('input[type="password"]');
   await email.waitFor({state:"visible"});await pass.waitFor({state:"visible"});
   const logo=page.getByRole("img",{name:"NEXUS logosu",exact:true});
@@ -46,6 +50,12 @@ for(const mode of modes){
   console.log("OK isolated Code Lab worker",mode.name);
   await page.getByRole("button",{name:"Kayıt ol",exact:true}).click();
   await page.getByRole("button",{name:"HESAP OLUŞTUR",exact:true}).waitFor({state:"visible"});
+  await page.goto(base+"/reset-password",{waitUntil:"domcontentloaded"});
+  await page.getByText("Şifre sıfırlama oturumu bulunamadı veya süresi doldu.",{exact:false}).waitFor();
+  assert.equal(await page.getByRole("button",{name:"ŞİFREYİ GÜNCELLE"}).isDisabled(),true);
+  await page.getByRole("button",{name:"Giriş ekranına dön",exact:true}).click();
+  await page.waitForURL(base+"/login");
+  console.log("OK nonce-protected password reset without session",mode.name);
   await page.goto(base+"/workspace",{waitUntil:"domcontentloaded"});
   await page.locator('input[type="email"]').waitFor({state:"visible"});
   assert.equal(new URL(page.url()).pathname,"/login");
