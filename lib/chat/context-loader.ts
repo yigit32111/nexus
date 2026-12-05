@@ -8,6 +8,12 @@ type ContextScope={
  recallEnabled:boolean;
 };
 
+/** Isolate transport failures without turning them into successful empty reads. */
+async function readContext<T>(read:()=>PromiseLike<T>|null):Promise<T|{data:null;error:{message:string}}|null>{
+ try{return await read();}
+ catch{return {data:null,error:{message:"CHAT_CONTEXT_READ_FAILED"}};}
+}
+
 /** Read only the verified account's selected context. Callers retain authorization and consent checks. */
 export async function loadChatContext(client:SupabaseClient,scope:ContextScope){
  const {userId,gemId,projectId,chatId,recallEnabled}=scope;
@@ -21,9 +27,9 @@ export async function loadChatContext(client:SupabaseClient,scope:ContextScope){
   return query;
  };
  const [docResult,projectResult,historyResult]=await Promise.all([
-  gemId?client.from("nexus_gem_docs").select("id, file_name, content").eq("user_id",userId).eq("gem_id",gemId).limit(120):null,
-  projectId?client.from("nexus_projects").select("name,instructions,notes").eq("id",projectId).eq("user_id",userId).maybeSingle():null,
-  loadHistory()
+  readContext(()=>gemId?client.from("nexus_gem_docs").select("id, file_name, content").eq("user_id",userId).eq("gem_id",gemId).limit(120):null),
+  readContext(()=>projectId?client.from("nexus_projects").select("name,instructions,notes").eq("id",projectId).eq("user_id",userId).maybeSingle():null),
+  readContext(loadHistory)
  ]);
  return {docResult,projectResult,historyResult};
 }

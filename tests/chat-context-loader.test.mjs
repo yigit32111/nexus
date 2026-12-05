@@ -6,7 +6,7 @@ function fixture(results={}){
  const reads=[];
  const client={from(table){
   const calls=[];reads.push({table,calls});
-  const q={then(resolve,reject){return Promise.resolve(results[table]??{data:[],error:null}).then(resolve,reject)}};
+  const q={then(resolve,reject){return Promise.resolve().then(()=>typeof results[table]==="function"?results[table]():results[table]??{data:[],error:null}).then(resolve,reject)}};
   for(const method of ["select","eq","is","neq","order","limit","maybeSingle"]){
    q[method]=(...args)=>{calls.push([method,...args]);return q;};
   }
@@ -55,4 +55,26 @@ test("missing authenticated account fails before issuing any read",async()=>{
  const f=fixture();
  await assert.rejects(loadChatContext(f.client,{...scope,userId:"",gemId:"gem-a"}),/CHAT_CONTEXT_ACCOUNT_REQUIRED/);
  assert.deepEqual(f.reads,[]);
+});
+
+test("rejected optional context reads retain successful project and history reads",async()=>{
+ const f=fixture({nexus_gem_docs:()=>{throw Error("private transport details");},nexus_projects:{data:{name:"example"},error:null},nexus_chats:{data:[{id:"chat-a"}],error:null}});
+ const result=await loadChatContext(f.client,{...scope,gemId:"gem-a",projectId:"project-a",recallEnabled:true});
+ assert.deepEqual(result.docResult,{data:null,error:{message:"CHAT_CONTEXT_READ_FAILED"}});
+ assert.equal(result.projectResult.data.name,"example");
+ assert.deepEqual(result.historyResult.data,[{id:"chat-a"}]);
+});
+test("rejected project read remains an error, never authorization success",async()=>{
+ const f=fixture({nexus_projects:()=>Promise.reject(Error("network")),nexus_gem_docs:{data:[{id:"doc-a"}],error:null}});
+ const result=await loadChatContext(f.client,{...scope,gemId:"gem-a",projectId:"project-a"});
+ assert.deepEqual(result.projectResult,{data:null,error:{message:"CHAT_CONTEXT_READ_FAILED"}});
+ assert.deepEqual(result.docResult.data,[{id:"doc-a"}]);
+ assert.equal(result.historyResult,null);
+});
+test("synchronous query construction failure is isolated from other reads",async()=>{
+ const f=fixture();
+ const client={from(table){if(table==="nexus_chats")throw Error("network");return f.client.from(table);}};
+ const result=await loadChatContext(client,{...scope,gemId:"gem-a",recallEnabled:true});
+ assert.deepEqual(result.docResult,{data:[],error:null});
+ assert.deepEqual(result.historyResult,{data:null,error:{message:"CHAT_CONTEXT_READ_FAILED"}});
 });
