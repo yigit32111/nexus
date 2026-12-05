@@ -21,3 +21,9 @@ test("parser rejects unknown syntax, injection and excessive nesting",()=>{
  assert.equal(parseStructuredMath("x^2+1"),null);
  assert.equal(displayMathInProse("\\[6CO_2 \\rightarrow C_6H_{12}O_6\\]",true).trim(),"6CO₂ → C₆H₁₂O₆");
 });
+
+test("markup-like input is rejected without disabling ordinary comparison operators",()=>{
+ for(const raw of ["\\sqrt{<img src=x>}","\\frac{<svg/>}{2}","\\sqrt{<!--x-->}","\\sqrt{\\text{<b>text</b>}}"])assert.equal(parseStructuredMath(raw),null);
+ assert.ok(parseStructuredMath("\\frac{x<y}{2}"));
+ assert.ok(parseStructuredMath("\\sqrt{x>1}"));
+});

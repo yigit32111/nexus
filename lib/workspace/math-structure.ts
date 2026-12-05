@@ -9,7 +9,7 @@ const commands:Readonly<Record<string,string>>=Object.freeze({
 const functions=new Set(["sin","cos","tan","ln","log","lim","exp","max","min"]);
 export function parseStructuredMath(raw:string):MathNode|null{
  // Simple expressions retain the existing readable Unicode presentation.
- if(raw.length>4000||! /\\{1,2}(?:(?:d|t)?frac|sqrt)\b/.test(raw))return null;
+ if(raw.length>4000||/<\/?[A-Za-z][A-Za-z0-9:_-]*(?:\s[^<>]{0,240})?\/?>|<!--|<!DOCTYPE/i.test(raw)||! /\\{1,2}(?:(?:d|t)?frac|sqrt)\b/.test(raw))return null;
  const s=raw.trim().replace(/\\{1,2}([_^])/g,"$1");let pos=0,nodes=0;
  const fail=():never=>{throw Error("unsupported math");};
  const make=(tag:MathTag,children?:MathNode[],value?:string):MathNode=>{
