@@ -30,10 +30,13 @@ export function mergeRemoteChatRows(current:Chat[],rows:readonly CloudChat[],sco
  const merged=new Map(current.map(chat=>[chat.id,chat]));
  let changed=false;
  for(const row of rows){
-  if(row.user_id!==scope.accountId||scope.removed.has(row.id)||scope.dirty.has(row.id)||scope.conflicts.has(row.id))continue;
+  if(!row||typeof row.id!=="string"||!row.id||row.user_id!==scope.accountId||scope.removed.has(row.id)||scope.dirty.has(row.id)||scope.conflicts.has(row.id))continue;
   const local=merged.get(row.id);
+  // Match readCloudChat's timestamp semantics before decoding the potentially large messages.
+  const updatedAt=row.updated_at===null?0:typeof row.updated_at==="string"&&row.updated_at?Date.parse(row.updated_at):NaN;
+  if(!Number.isFinite(updatedAt)||(local&&updatedAt<=local.updatedAt))continue;
   const remote=decode(row,local?.gemId);
-  if(local&&remote.updatedAt<=local.updatedAt)continue;
+  if(!Number.isFinite(remote.updatedAt)||(local&&remote.updatedAt<=local.updatedAt))continue;
   merged.set(row.id,remote);changed=true;
  }
  return changed?[...merged.values()].sort((a,b)=>b.updatedAt-a.updatedAt):current;

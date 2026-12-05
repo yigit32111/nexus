@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Sparkles } from "lucide-react";
 import { createAdminClient } from "../../../utils/supabase/admin";
@@ -40,9 +39,9 @@ export default async function SharedPage({
           <b>NEXUS AI</b>
           <span>· Paylaşılan Çalışma</span>
         </div>
-        <Link href="/" className="done-button" style={{ textDecoration: "none" }}>
+        <a href="/" className="done-button" style={{ textDecoration: "none" }}>
           NEXUS'ta Aç
-        </Link>
+        </a>
       </header>
 
       <section className="share-container">
