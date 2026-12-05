@@ -25,3 +25,9 @@ export function landingSecurityHeaders(original:Headers,development:boolean){
  headers.set("X-Nonce",nonce);
  return {headers,policy};
 }
+
+// These routes already use request-time rendering. The main chat and workspace
+// retain their existing policy pending interactive preview compatibility tests.
+export function isPrivateNonceDocument(pathname:string){
+ return ["/admin","/admin/support","/admin/floorplan","/dashboard","/studio/images"].includes(pathname);
+}

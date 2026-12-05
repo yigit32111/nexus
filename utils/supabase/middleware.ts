@@ -1,6 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import {landingSecurityHeaders} from "../../lib/core/content-security-policy";
+import {landingSecurityHeaders,isPrivateNonceDocument} from "../../lib/core/content-security-policy";
 
 export async function updateSession(request: NextRequest) {
   // These exact public routes and assets do not need a Supabase session.
@@ -9,6 +9,7 @@ export async function updateSession(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const authDocument=pathname==="/login"||pathname==="/reset-password";
   const publicInfoDocument=pathname==="/plans"||pathname==="/help";
+  const privateDocument=isPrivateNonceDocument(pathname);
   function nonceDocument(target:string) {
     const url = request.nextUrl.clone();
     url.pathname = target;
@@ -18,7 +19,7 @@ export async function updateSession(request: NextRequest) {
     response.cookies.getAll().forEach(cookie=>landing.cookies.set(cookie));
     landing.headers.set("Content-Security-Policy",policy);
     landing.headers.set("Cache-Control","private, no-store");
-    if(authDocument)landing.headers.set("X-Robots-Tag","noindex, nofollow");
+    if(authDocument||privateDocument)landing.headers.set("X-Robots-Tag","noindex, nofollow");
     return landing;
   }
 
@@ -83,5 +84,5 @@ export async function updateSession(request: NextRequest) {
     return redirect;
   }
 
-  return (authDocument||publicInfoDocument)?nonceDocument(pathname):response;
+  return (authDocument||publicInfoDocument||(Boolean(user)&&privateDocument))?nonceDocument(pathname):response;
 }
