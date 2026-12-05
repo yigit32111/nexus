@@ -14,3 +14,14 @@ test("common math, inline delimiters and unknown commands",()=>{
 test("preserves literal code, links, prices and unfinished math",()=>{
  for(const s of ["`\\(x^2\\)`","[\\(x^2\\)](https://example.com)","$5 and $10","\\[x^2"])assert.equal(displayMathInProse(s),s);
 });
+
+test("bare reaction arrows preserve conditions and literal code",()=>{
+ const raw="6CO₂ + 6H₂O \\xrightarrow{ışık, klorofil} C₆H₁₂O₆ + 6O₂";
+ for(const structured of [false,true]){
+  assert.equal(displayMathInProse(raw,structured),"6CO₂ + 6H₂O → (ışık, klorofil) C₆H₁₂O₆ + 6O₂");
+  assert.equal(displayMathInProse("\\["+raw+"\\]",structured).trim(),"6CO₂ + 6H₂O → (ışık, klorofil) C₆H₁₂O₆ + 6O₂");
+  assert.equal(displayMathInProse("`"+raw+"`",structured),"`"+raw+"`");
+  assert.equal(displayMathInProse("A \\xleftarrow{\\text{ısı}} B",structured),"A ← (ısı) B");
+ }
+ assert.equal(displayMathInProse("\\xrightarrow{incomplete"),"\\xrightarrow{incomplete");
+});
