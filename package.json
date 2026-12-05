@@ -6,6 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "prestart": "node --experimental-strip-types scripts/cache-readiness.mjs",
     "lint": "eslint app components lib utils types tests proxy.ts next.config.ts",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "prebuild": "node scripts/generate-app-icons.mjs && node scripts/floorplan.mjs && node scripts/build-code-lab-worker.mjs",
