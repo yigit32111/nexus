@@ -1,7 +1,7 @@
 import {canvasCloudRolloutAllowed} from "../../../lib/workspace/canvas-cloud";
 import {imageHistoryAccessAllowed} from "../../../lib/providers/image-assets";
 import {ownerImageQuotaDisabled,imageProviderConfig,OPENROUTER_GENERATION_RESERVATION} from "../../../lib/providers/image-provider";
-import { NextResponse } from "next/server";
+import {accountJson} from "../../../lib/core/account-http";
 import { createClient } from "../../../utils/supabase/server";
 import { validProviderBase,OPENROUTER_BASE } from "../../../lib/core/free-catalog";
 import {giftStatus,giftAvailability} from "../../../lib/billing/gift-pro";
@@ -12,6 +12,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+ try {
   const supabase = await createClient();
   const {
     data: { user },
@@ -19,7 +20,7 @@ export async function GET() {
   } = await supabase.auth.getUser();
 
   if (error || !user) {
-    return NextResponse.json({ error: "Yetkisiz erişim." }, { status: 401 });
+    return accountJson({ error: "Yetkisiz erişim." },401);
   }
 
   const base = (process.env.AI_BASE_URL || "https://openrouter.ai/api/v1").toLowerCase();
@@ -40,7 +41,7 @@ export async function GET() {
     giftStatus(user.id),
   ]);
   const giftBilling=await giftAvailability(gift);
-  return NextResponse.json({
+  return accountJson({
     gift,
     model: "auto",
     plan: adminPro || wallet?.pro || gift.active ? "pro" : wallet ? "free" : null,
@@ -57,6 +58,9 @@ export async function GET() {
     accountId: user.id,
     configured: Boolean((process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY)
       && validProviderBase(process.env.AI_BASE_URL||OPENROUTER_BASE)),
-  }, { headers: { "Cache-Control": "private, no-store" } });
+  });
+ }catch{
+  return accountJson({error:"Hesap durumu şu anda alınamıyor."},503);
+ }
 }
 
