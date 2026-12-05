@@ -1,3 +1,4 @@
+import {knowledgeIdentifiers,requestedKnowledgeIdentifiers,matchesKnowledgeIdentifier} from "./knowledge-identifiers.ts";
 /** Bounded local passage retrieval over already-authorized documents. No embedding/API calls. */
 type Chunk={fileName:string;content:string};
 const terms=(s:string)=>s.toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"").match(/[\p{L}\p{N}]{3,}/gu)??[];
@@ -16,7 +17,8 @@ function windows(content:string){
  return out;
 }
 export function rankKnowledge(query:string,chunks:readonly Chunk[],limit=4){
- const q=[...new Set(tokens(query.slice(0,1024)))].slice(0,30);
+ const identifiers=requestedKnowledgeIdentifiers(query);
+ const q=[...new Set([...identifiers,...tokens(query.slice(0,1024))])].slice(0,30);
  if(!q.length)return [];
  const seen=new Set<string>();
  const docs=chunks.slice(0,120).flatMap(c=>{
@@ -24,7 +26,7 @@ export function rankKnowledge(query:string,chunks:readonly Chunk[],limit=4){
   const identity=JSON.stringify([c.fileName,content]);
   if(!content.trim()||seen.has(identity))return [];
   seen.add(identity);
-  return [{fileName:c.fileName.slice(0,200),content,tokens:tokens(content)}];
+  return [{fileName:c.fileName.slice(0,200),content,tokens:[...tokens(content),...knowledgeIdentifiers(content)]}];
  });
  const documentTerms=docs.map(d=>new Set(d.tokens));
  const df=new Map(q.map(t=>[t,documentTerms.filter(d=>d.has(t)).length]));
@@ -42,7 +44,8 @@ export function rankKnowledge(query:string,chunks:readonly Chunk[],limit=4){
  const ranked=docs.map((d,i)=>{
   const name=new Set(tokens(d.fileName));
   const best=windows(d.content).map((content,j)=>{
-   const words=tokens(content);
+   if(!matchesKnowledgeIdentifier(identifiers,content))return {content,j,score:0};
+   const words=[...tokens(content),...knowledgeIdentifiers(content)];
    const freq=new Map<string,number>();
    for(const t of words)freq.set(t,(freq.get(t)||0)+1);
    let score=0,coverage=0;
