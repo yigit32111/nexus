@@ -18,6 +18,8 @@ function termMatch(a:string,b:string){
  const shorter=a.length<=b.length?a:b,longer=a.length<=b.length?b:a;
  return shorter.length>=5&&longer.startsWith(shorter)&&suffix.test(longer.slice(shorter.length))?1:0;
 }
+// Preserve explicit references to earlier decisions, corrections and numbered items.
+const historicalReference=/\b(?:daha once|az once|once soyledigim|once verdigim|ilk verdigim|en basta|gecen sefer|kararlastirdigimiz|anlastigimiz|belirledigimiz|sectigimiz|hatirliyor musun|onceki mesaj\w*|madde\s*\d+|\d+\s*[.)]\s*(?:madde|adim|secenek)|previously|last time|earlier in (?:this|our) chat|we agreed|we decided|did we agree|did we decide|you said|i told you|step \d+|option \d+|point \d+)\b/u;
 const referentialRequest=/\b(?:bu (?:konudaki|listedeki|planda|listede|yanittaki)|(?:ilk|ikinci|ucuncu|dorduncu|besinci|son) (?:madde|adim|oneri|secen(?:ek|eg)|orne[kğg])\w*|hangisini secmistik|ne demistik|ne konusmustuk|(?:that|the) (?:first|second|third|last) (?:step|option|point)|as we discussed)\b/u;
 const exactRequest=/(?:\b(?:code|file|source|quote|verbatim|exact|previous|earlier|recall|resume|continue|summarize|summary|document|pdf|json|csv|table|debug|fix|edit|rewrite)\b|kod|dosya|belge|kaynak|alıntı|aynen|birebir|önceki|geçmiş|hatırla|devam|özet|düzelt|düzenle|tablo|metin)/iu;
 const size=(messages:readonly TextMessage[])=>JSON.stringify(messages).length;
@@ -28,11 +30,19 @@ export function compactHistory(messages:readonly TextMessage[],options:{enabled:
  const unchanged=()=>({messages:original,reference:"",savedChars:0,savedBytes:0,compacted:false});
  const q=options.query.trim();
  if(!options.enabled||options.hasAttachments||messages.length<=MIN_RECENT||originalBytes<=budget.recentBytes||
-    q.length<20||exactRequest.test(q)||referentialRequest.test(normalize(q))||messages.at(-1)?.role!=="user")return unchanged();
+    q.length<20||exactRequest.test(q)||referentialRequest.test(normalize(q))||historicalReference.test(normalize(q))||messages.at(-1)?.role!=="user")return unchanged();
  const words=terms(q);if(words.length<2)return unchanged();
- // A contiguous suffix preserves message order and never slices recent text.
+ // JSON array bytes equal two brackets, the serialized items and one comma per gap.
+ // Compute each item once instead of repeatedly serializing the growing suffix.
+ const itemBytes=messages.map(m=>utf8Bytes(JSON.stringify(m)));
  let start=messages.length-MIN_RECENT;
- while(start>0&&utf8Bytes(JSON.stringify(messages.slice(start-1)))<=budget.recentBytes)start--;
+ let suffixBytes=2+MIN_RECENT-1+itemBytes.slice(start).reduce((a,b)=>a+b,0);
+ while(start>0&&suffixBytes+1+itemBytes[start-1]<=budget.recentBytes){
+  suffixBytes+=1+itemBytes[--start];
+ }
+ // Never begin the preserved suffix with an assistant answer detached from its
+ // immediately preceding user question.
+ if(start>0&&messages[start].role==="assistant"&&messages[start-1].role==="user")start--;
  if(start===0)return unchanged();
  const older=messages.slice(0,start);
  const candidates=older.map((m,index)=>{
@@ -50,7 +60,10 @@ export function compactHistory(messages:readonly TextMessage[],options:{enabled:
    return {m,index,score:score*2+(m.role==="user"?1:0),match};
  }).filter(x=>x.match>=0).sort((a,b)=>b.score-a.score||b.index-a.index).slice(0,5).sort((a,b)=>a.index-b.index);
  const excerpts=candidates.map(({m,index,match})=>{
-   const from=Math.max(0,match-90),end=Math.min(m.content.length,from+360);
+   let from=Math.max(0,match-90),end=Math.min(m.content.length,from+360);
+   // Avoid slicing UTF-16 surrogate pairs in multilingual text and emoji.
+   if(from>0&&/[\uDC00-\uDFFF]/u.test(m.content[from]))from--;
+   if(end<m.content.length&&/[\uDC00-\uDFFF]/u.test(m.content[end]))end--;
    return {message:index+1,role:m.role,excerpt:(from?"…":"")+m.content.slice(from,end)+(end<m.content.length?"…":"")};
  });
  // JSON escaping can expand text. Prefer the original if the replacement is not smaller.
