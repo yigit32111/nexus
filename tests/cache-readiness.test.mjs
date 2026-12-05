@@ -23,3 +23,17 @@ test("disabled, malformed and unavailable cache never blocks application startup
  const corrupted=await cacheReadiness(env,async(_,args)=>args[0]==="SET"?"OK":"invalid");
  assert.ok(corrupted.checks.every(x=>x.status==="read_failed"));
 });
+
+test("health readiness uses isolated expiring NX keys and verifies signed values",async()=>{
+ const store=new Map(),health={...env,NEXUS_DISTRIBUTED_CACHE_ENABLED:"false",NEXUS_DISTRIBUTED_RESEARCH_CACHE_ENABLED:"false",NEXUS_DISTRIBUTED_HEALTH_ENABLED:"true"};
+ const command=async(_host,args)=>{
+  assert.match(args[1],/^nexus:health:v1:[a-f0-9]{64}$/);
+  assert.ok(allowedCacheCommand(args));
+  if(args[0]==="SET"){assert.deepEqual(args.slice(3),["PX","30000","NX"]);assert.ok(!store.has(args[1]));store.set(args[1],args[2]);return "OK";}
+  return store.get(args[1]);
+ };
+ assert.deepEqual(await cacheReadiness(health,command),{status:"passed",checks:[{namespace:"health",status:"passed"}]});
+ await cacheReadiness(health,command);assert.equal(store.size,2);
+ const tampered=async(h,args)=>args[0]==="SET"?command(h,args):JSON.stringify({payload:"forged",mac:"0".repeat(64)});
+ assert.equal((await cacheReadiness(health,tampered)).checks[0].status,"read_failed");
+});
