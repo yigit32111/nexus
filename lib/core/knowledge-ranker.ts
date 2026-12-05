@@ -1,4 +1,4 @@
-import {requestedKnowledgeIdentifiers,matchesKnowledgeIdentifier} from "./knowledge-identifiers.ts";
+import {knowledgeIdentifiers,requestedKnowledgeIdentifiers,matchesKnowledgeIdentifier} from "./knowledge-identifiers.ts";
 /** Bounded local passage retrieval over already-authorized documents. No embedding/API calls. */
 type Chunk={fileName:string;content:string};
 const terms=(s:string)=>s.toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"").match(/[\p{L}\p{N}]{3,}/gu)??[];
