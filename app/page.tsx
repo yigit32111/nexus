@@ -50,6 +50,7 @@ import {createStreamBatcher} from "../lib/core/stream-batcher";
 import {newChatResponseState,consumeChatResponse} from "../lib/chat/response-transport";
 import {prepareOutgoingTurn,streamMessagePatch,wireChatMessages} from "../lib/chat/stream-message-state";
 import {CHAT_CLOUD_FIELDS,readCloudChatHistory,writeCloudChat,type CloudChat} from "../lib/chat/cloud-history";
+import {deleteCloudChats} from "../lib/chat/cloud-delete";
 import {createHistoryRefreshGate,HISTORY_REFRESH_INTERVAL_MS} from "../lib/chat/history-refresh";
 import {planChatWrites,resolveChatWriteVersion,acknowledgeChatDraft,mergeRemoteChatRows,type ChatWriteAcknowledgement} from "../lib/chat/sync-state";
 import {chatStorageKey,draftStorageKey,readStoredChats,storeChatDrafts as persistChatDrafts,readCloudChat as decodeCloudChat} from "../lib/chat/browser-storage";
@@ -898,12 +899,13 @@ export default function Home() {
           for(const preview of imagePreviewsRef.current.filter(p=>p.chatId===id))URL.revokeObjectURL(preview.url);
           imagePreviewsRef.current=imagePreviewsRef.current.filter(p=>p.chatId!==id);setImagePreviews(imagePreviewsRef.current);
           chatWrites.current = chatWrites.current.then(async () => {
-            const { error } = await supabase.from("nexus_chats").delete().eq("id", id).eq("user_id", userId);
-            if (error) {
+            const deleted=await deleteCloudChats(supabase,userId,{kind:"single",id});
+            if (!deleted) {
               removedIds.current.delete(id);
               const original = chats.find(c => c.id === id);
               if (draft) {
                 pendingChatDrafts.current.set(id, draft);
+                if(!draft.localReason)dirtyChatIdsRef.current.add(id);
                 storeChatDrafts(userId, pendingChatDrafts.current);
               }
               if (original) setChats(current => current.some(c => c.id === id) ? current : [...current, original]);
@@ -1191,10 +1193,13 @@ export default function Home() {
             pendingChatDrafts.current = new Map();
             storeChatDrafts(userId, pendingChatDrafts.current);
             await chatWrites.current;
-            const {error} = await supabase.from("nexus_chats").delete().eq("user_id", userId);
-            if(error){
+            const deleted=await deleteCloudChats(supabase,userId,{kind:"all"});
+            if(!deleted){
               chats.forEach(c=>removedIds.current.delete(c.id));
-              for (const [id,draft] of drafts) pendingChatDrafts.current.set(id,draft);
+              for (const [id,draft] of drafts){
+                pendingChatDrafts.current.set(id,draft);
+                if(!draft.localReason)dirtyChatIdsRef.current.add(id);
+              }
               storeChatDrafts(userId, pendingChatDrafts.current);
               setNotice("Sohbetler silinemedi.");
               return;
