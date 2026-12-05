@@ -60,3 +60,33 @@ test("explicit references to earlier list items retain the complete available hi
   assert.deepEqual(result.messages,m);
  }
 });
+
+test("historical decisions and numbered references keep available context",()=>{
+ const m=long();
+ for(const query of ["Daha önce belirlediğimiz hedefleri değerlendir","En başta verdiğim bilgileri kullanarak açıkla","Kararlaştırdığımız planı ayrıntılı değerlendir","Madde 3 için daha kapsamlı öneriler ver","What did we agree to implement?","Explain what we decided last time"]){
+  const r=compactHistory(m,{...opts,query});
+  assert.equal(r.compacted,false,query);
+  assert.deepEqual(r.messages,m);
+ }
+});
+test("compaction keeps the user question paired with the first retained assistant answer",()=>{
+ const m=long().map((x,i)=>({...x,role:i%2?"assistant":"user"}));
+ m.at(-1).role="user";
+ m[19].content="Question "+"x".repeat(5000);
+ m[20].role="assistant";m[19].role="user";
+ const r=compactHistory(m,{...opts,thinkingMode:"fast"});
+ assert.equal(r.compacted,true);
+ const original=r.messages.filter(x=>m.includes(x));
+ const start=m.indexOf(original[0]);
+ assert.ok(start>=0);
+ assert.ok(start===0||!(m[start].role==="assistant"&&m[start-1].role==="user"));
+ assert.deepEqual(original,m.slice(start));
+});
+test("excerpts never split an emoji surrogate pair at either boundary",()=>{
+ const m=long().map((x,i)=>({...x,content:i===3?"x".repeat(20)+"😀"+" ".repeat(89)+"veritabanı performansında "+"x".repeat(400):x.content}));
+ const r=compactHistory(m,opts);
+ assert.ok(r.reference.includes("veritabanı"));
+ for(const row of JSON.parse(r.reference)){
+  assert.doesNotMatch(row.excerpt,/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+ }
+});
