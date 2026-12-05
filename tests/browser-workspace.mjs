@@ -679,6 +679,11 @@ try {
   await page.route(base+"/canvas-fixture*",route=>{previewRequests++;return route.fulfill({status:404});});
   await page.reload();
   await page.getByTitle("Canvas çalışma alanında aç",{exact:true}).click();
+  await page.getByLabel("Canvas dosya adı",{exact:true}).fill("Canvas örneği");
+  const canvasDownload=page.waitForEvent("download");
+  await page.locator(".canvas-panel").getByTitle("İndir",{exact:true}).click();
+  assert.equal((await canvasDownload).suggestedFilename(),"Canvas örneği.html");
+  console.log("OK Canvas download retains custom filename and HTML extension");
   await page.getByRole("button",{name:"Önizleme",exact:true}).click();
   const preview = page.locator('iframe[title="Canvas önizlemesi"]');
   assert.equal(await preview.getAttribute("sandbox"),"");
