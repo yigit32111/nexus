@@ -50,6 +50,7 @@ import {createStreamBatcher} from "../lib/core/stream-batcher";
 import {newChatResponseState,consumeChatResponse} from "../lib/chat/response-transport";
 import {prepareOutgoingTurn,streamMessagePatch,wireChatMessages} from "../lib/chat/stream-message-state";
 import {CHAT_CLOUD_FIELDS,readCloudChatHistory,writeCloudChat,type CloudChat} from "../lib/chat/cloud-history";
+import {createHistoryRefreshGate,HISTORY_REFRESH_INTERVAL_MS} from "../lib/chat/history-refresh";
 import {planChatWrites,resolveChatWriteVersion,acknowledgeChatDraft,mergeRemoteChatRows,type ChatWriteAcknowledgement} from "../lib/chat/sync-state";
 import {chatStorageKey,draftStorageKey,readStoredChats,storeChatDrafts as persistChatDrafts,readCloudChat as decodeCloudChat} from "../lib/chat/browser-storage";
 import { Composer } from "../components/Composer";
@@ -425,11 +426,10 @@ export default function Home() {
   useEffect(() => {
     if (!userId || loading || busy) return;
     const controller = new AbortController();
-    let refreshing = false;
+    const refreshGate=createHistoryRefreshGate();
 
     async function refreshChats() {
-      if (document.visibilityState !== "visible" || refreshing || pendingCloudWrites.current) return;
-      refreshing = true;
+      if(!refreshGate.begin(performance.now(),!controller.signal.aborted&&document.visibilityState==="visible"&&!pendingCloudWrites.current))return;
       try {
         let data: CloudChat[] | null;
         if (historyIncomplete.current) {
@@ -452,12 +452,12 @@ export default function Home() {
           accountId:userId,removed:removedIds.current,dirty:dirtyChatIdsRef.current,conflicts:chatWriteConflicts.current,
         },readCloudChat));
       } finally {
-        refreshing = false;
+        refreshGate.finish();
       }
     }
 
     const refresh = () => { void refreshChats().catch(() => {}); };
-    const interval = window.setInterval(refresh, 15000);
+    const interval = window.setInterval(refresh,HISTORY_REFRESH_INTERVAL_MS);
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", refresh);
     return () => {
