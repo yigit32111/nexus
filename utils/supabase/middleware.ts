@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import {landingSecurityHeaders} from "../../lib/core/content-security-policy";
 
 export async function updateSession(request: NextRequest) {
   // These exact public routes and assets do not need a Supabase session.
@@ -9,10 +10,13 @@ export async function updateSession(request: NextRequest) {
   function welcome() {
     const url = request.nextUrl.clone();
     url.pathname = "/welcome";
-    const rewritten = NextResponse.rewrite(url,{request});
-    response.cookies.getAll().forEach(cookie=>rewritten.cookies.set(cookie));
-    rewritten.headers.set("Cache-Control","private, no-store");
-    return rewritten;
+    // Both rendering and the browser receive the same fresh nonce policy.
+    const {headers,policy}=landingSecurityHeaders(request.headers,process.env.NODE_ENV==="development");
+    const landing=pathname==="/welcome"?NextResponse.next({request:{headers}}):NextResponse.rewrite(url,{request:{headers}});
+    response.cookies.getAll().forEach(cookie=>landing.cookies.set(cookie));
+    landing.headers.set("Content-Security-Policy",policy);
+    landing.headers.set("Cache-Control","private, no-store");
+    return landing;
   }
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -21,7 +25,7 @@ export async function updateSession(request: NextRequest) {
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   if (!supabaseUrl || !supabaseKey) {
-    return pathname === "/" ? welcome() : response;
+    return pathname === "/" || pathname === "/welcome" ? welcome() : response;
   }
 
   const supabase = createServerClient(supabaseUrl, supabaseKey, {
@@ -43,7 +47,7 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user && pathname === "/") return welcome();
+  if ((!user && pathname === "/") || pathname === "/welcome") return welcome();
   if (pathname === "/") response.headers.set("Cache-Control","private, no-store");
   if (!["/welcome","/plans","/help"].includes(pathname)) response.headers.set("X-Robots-Tag","noindex, nofollow");
   const isPublicPage =
