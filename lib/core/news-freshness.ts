@@ -12,6 +12,21 @@ export function researchWindow(request:Request){return request.newsWindow??newsW
 export function dayKey(now:Date){
  return new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Istanbul",year:"numeric",month:"2-digit",day:"2-digit"}).format(now);
 }
+/** Calendar dates must round-trip exactly; Date.parse normalizes impossible dates. */
+export function validPublicationDay(value:unknown):value is string{
+ if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
+ const timestamp=Date.parse(value+"T00:00:00Z");
+ return Number.isFinite(timestamp)&&new Date(timestamp).toISOString().slice(0,10)===value;
+}
+export function providerPublicationDay(value:unknown,now=new Date()):string|undefined{
+ if(typeof value!=="string"||!value||value.length>100)return undefined;
+ if(/^\d{4}-\d{2}-\d{2}$/.test(value))return validPublicationDay(value)&&value<=dayKey(now)?value:undefined;
+ // Accept timestamps with an explicit timezone, never a machine-local ambiguous date.
+ const match=value.match(/^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/);
+ if(!match||!validPublicationDay(match[1]))return undefined;
+ const timestamp=Date.parse(value);
+ return Number.isFinite(timestamp)&&timestamp<=now.getTime()?dayKey(new Date(timestamp)):undefined;
+}
 export function isArticle(row:SearchResult){
  try{
  const u=new URL(row.url), path=u.pathname.replace(/\/+$/,"");
@@ -27,7 +42,7 @@ export function isArticle(row:SearchResult){
 export function filterDatedNews(rows:readonly SearchResult[],window:"day"|"week",now=new Date()){
  const today=dayKey(now);
  const start=window==="day"?today:dayKey(new Date(now.getTime()-6*86400000));
- return rows.filter(row=>row.publishedAt&&/^\d{4}-\d{2}-\d{2}$/.test(row.publishedAt)&&row.publishedAt>=start&&row.publishedAt<=today&&isArticle(row)&&!/\bdizin(?:i)?\s+tarihi\b/u.test(norm(row.coverage??"")));
+ return rows.filter(row=>validPublicationDay(row.publishedAt)&&row.publishedAt>=start&&row.publishedAt<=today&&isArticle(row)&&!/\bdizin(?:i)?\s+tarihi\b/u.test(norm(row.coverage??"")));
 }
 
 /** Only rewrite broad technology news requests; preserve named entities and narrower constraints. */

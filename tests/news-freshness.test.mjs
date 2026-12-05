@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {newsWindow,filterDatedNews,dayKey} from "../lib/core/news-freshness.ts";
+import {newsWindow,filterDatedNews,dayKey,providerPublicationDay} from "../lib/core/news-freshness.ts";
 import {searchPlan,parseTavilyResults} from "../lib/core/tavily-search.ts";
 import {integratedResearchRequest,integratedSearch,researchContext} from "../lib/core/integrated-web-search.ts";
 const question="Bugünün dünyadaki en önemli 5 teknoloji haberi nedir?";
@@ -56,4 +56,15 @@ test("date-only provider dates are not rejected after local midnight",()=>{
  const result=parseTavilyResults({results:[{title:"New article",url:"https://example.com/news/article",content:"News evidence",published_date:"2026-11-30"},{title:"Future article",url:"https://example.com/news/future",content:"Future evidence",published_date:"2026-12-01"}]},"technology news",now);
  assert.equal(result[0].publishedAt,"2026-11-30");
  assert.equal(result[1].publishedAt,undefined);
+});
+
+test("impossible dates and ambiguous timestamps never become current publication dates",()=>{
+ const now=new Date("2028-03-01T12:00:00Z");
+ for(const value of ["2028-02-30","2027-02-29","2028-02-30T09:00:00Z","2028-03-01T09:00:00","March 1, 2028","2028-03-01T13:00:00Z"])assert.equal(providerPublicationDay(value,now),undefined,value);
+ assert.equal(providerPublicationDay("2028-02-29",now),"2028-02-29");
+ assert.equal(providerPublicationDay("2028-02-29T22:00:00Z",now),"2028-03-01");
+ const rows=[{title:"Impossible date",url:"https://example.com/story",publishedAt:"2028-02-30"},{title:"Valid date",url:"https://example.com/story2",publishedAt:"2028-02-29"}];
+ assert.deepEqual(filterDatedNews(rows,"week",now).map(x=>x.title),["Valid date"]);
+ const parsed=parseTavilyResults({results:[{title:"Invalid date",url:"https://example.com/story",content:"News evidence",published_date:"2028-02-30"}]},"news",now);
+ assert.equal(parsed[0].publishedAt,undefined);
 });
