@@ -26,3 +26,12 @@ test("ordinary alphabetic typo tolerance and account-local repeatability remain 
  assert.deepEqual(rankKnowledge("tokens",rows),rankKnowledge("tokens",rows));
  assert.deepEqual(rankKnowledge("tokens",[rows[1]]),[]);
 });
+
+test("explicit hyphenated and underscore identifiers require a complete literal match",()=>{
+ const rows=[doc("wrong.txt","ZR-728 projesinin bütçesi 5 milyon."),doc("right.txt","ZR-729 projesinin bütçesi 17 milyon."),doc("prefix.txt","ZR-7291 projesi."),doc("other.txt","ABC-729 projesi.")];
+ assert.deepEqual(rankKnowledge("ZR-729 projesinin bütçesi nedir?",rows).map(r=>r.fileName),["right.txt"]);
+ assert.deepEqual(rankKnowledge("ZR-730 projesinin bütçesi nedir?",rows),[]);
+ assert.deepEqual(rankKnowledge("ZR-728 ve ZR-729 projelerini karşılaştır",rows).map(r=>r.fileName).sort(),["right.txt","wrong.txt"]);
+ assert.equal(rankKnowledge("NX_42",[doc("x","NX_42 kayıt"),doc("y","NX_421 kayıt")])[0]?.fileName,"x");
+ assert.equal(rankKnowledge("OR-72",[doc("short","OR-72")]).length,1);
+});
