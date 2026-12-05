@@ -53,7 +53,7 @@ export function assessEvidence(query:string,rows:readonly SearchResult[]){
  const independent:Array<{words:Set<string>;hosts:Set<string>}>=[];
  for(const row of usable){
   const words=excerptShingles(row.excerpt??"");
-  const host=new URL(row.url).hostname.replace(/^www\\./,"");
+  const host=new URL(row.url).hostname.replace(/^www\./,"");
   const duplicate=independent.find(group=>similarExcerpts(group.words,words));
   if(duplicate)duplicate.hosts.add(host);else independent.push({words,hosts:new Set([host])});
  }

@@ -11,8 +11,8 @@ export async function commercialReadiness(owner:string){
  const stale=new Date(Date.now()-86400000).toISOString();
  // Only bounded counts and singleton configuration. No user records, keys or checkout calls.
  const [environment,limits,pending,old,subs,catalog,core,gift,credit,correlation]=await Promise.all([
-  db.from("nexus_billing_environment").select("mode").eq("id",true).maybeSingle().abortSignal(AbortSignal.timeout(2500)),
-  db.from("nexus_core_limits").select("paid_enabled,user_budget_microusd").eq("id",true).maybeSingle().abortSignal(AbortSignal.timeout(2500)),
+  db.from("nexus_billing_environment").select("mode").eq("id",true).abortSignal(AbortSignal.timeout(2500)).maybeSingle(),
+  db.from("nexus_core_limits").select("paid_enabled,user_budget_microusd").eq("id",true).abortSignal(AbortSignal.timeout(2500)).maybeSingle(),
   db.from("nexus_billing_holds").select("id",{count:"exact",head:true}).is("actual",null).abortSignal(AbortSignal.timeout(2500)),
   db.from("nexus_billing_holds").select("id",{count:"exact",head:true}).is("actual",null).lt("created_at",stale).abortSignal(AbortSignal.timeout(2500)),
   db.from("nexus_billing_subscriptions").select("id",{count:"exact",head:true}).in("status",["active","on_trial"]).abortSignal(AbortSignal.timeout(2500)),
