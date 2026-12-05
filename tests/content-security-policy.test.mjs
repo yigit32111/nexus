@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {contentSecurityPolicy,landingSecurityHeaders} from "../lib/core/content-security-policy.ts";
+import {contentSecurityPolicy,landingSecurityHeaders,isPrivateNonceDocument} from "../lib/core/content-security-policy.ts";
 test("landing CSP uses a fresh random nonce and does not trust incoming policy",()=>{
  const input=new Headers({"x-nonce":"untrusted","content-security-policy":"script-src 'unsafe-inline'","cookie":"fixture"});
  const a=landingSecurityHeaders(input,false),b=landingSecurityHeaders(input,false);
@@ -20,4 +20,9 @@ test("existing CSP baseline and development-only eval remain explicit",()=>{
  assert.doesNotMatch(contentSecurityPolicy(false),/unsafe-eval/);
  assert.match(landingSecurityHeaders(new Headers(),true).policy,/unsafe-eval/);
  assert.throws(()=>contentSecurityPolicy(false,"invalid; script-src *"));
+});
+
+test("private nonce documents are explicitly scoped and exclude APIs and interactive workspace",()=>{
+ for(const path of ["/admin","/admin/support","/admin/floorplan","/dashboard","/studio/images"])assert.equal(isPrivateNonceDocument(path),true,path);
+ for(const path of ["/","/workspace","/admin-other","/api/admin","/api/admin/support","/share/test","/login","/studio/images-extra","/admin/unknown"])assert.equal(isPrivateNonceDocument(path),false,path);
 });
