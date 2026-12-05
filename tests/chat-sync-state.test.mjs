@@ -27,3 +27,19 @@ test("remote refresh cannot overwrite dirty, removed, conflicted or other-accoun
  assert.equal(result[1].gemId,"gem");assert.equal(result[2],current[0]);assert.equal(result[3],current[1]);
  assert.equal(mergeRemoteChatRows(current,[row("newer",new Date(1).toISOString())],scope,decode),current);
 });
+
+test("history refresh skips decoding unchanged and older message payloads",()=>{
+ const current=[chat("same",2000),chat("old",3000)];
+ const scope={accountId:"owner",dirty:new Set(),removed:new Set(),conflicts:new Set()};
+ let calls=0;
+ const result=mergeRemoteChatRows(current,[row("same",new Date(2000).toISOString()),row("old",new Date(1000).toISOString())],scope,(r,g)=>{calls++;return decode(r,g);});
+ assert.equal(result,current);assert.equal(calls,0);
+ const newer=mergeRemoteChatRows(current,[row("same",new Date(4000).toISOString())],scope,(r,g)=>{calls++;return decode(r,g);});
+ assert.equal(calls,1);assert.equal(newer[0].updatedAt,4000);
+});
+test("malformed remote timestamps and identifiers do not overwrite local chats",()=>{
+ const current=[chat("same",2000)];
+ const scope={accountId:"owner",dirty:new Set(),removed:new Set(),conflicts:new Set()};
+ const invalid=[null,row("",new Date(4000).toISOString()),row("same","invalid"),row("new",""),row("other",42)];
+ assert.equal(mergeRemoteChatRows(current,invalid,scope,()=>{throw Error("invalid row must not decode");}),current);
+});
