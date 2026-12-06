@@ -43,15 +43,20 @@ export async function readCompletedVideo(job:Job,transport:VideoJobTransport,sig
  const response=await transport.content(job.id,signal);
  const type=response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
  const declared=response.headers.get("content-length");
- if(!response.ok||!response.body||type!=="video/mp4"||(declared!==null&&(!/^\d+$/.test(declared)||Number(declared)>maxBytes))){
-  await response.body?.cancel().catch(()=>{});
+ if(signal.aborted){void response.body?.cancel().catch(()=>{});fail("VIDEO_CANCELLED");}
+ if(response.status!==200||response.headers.has("content-range")||!response.body||type!=="video/mp4"||(declared!==null&&(!/^\d+$/.test(declared)||Number(declared)>maxBytes))){
+  void response.body?.cancel().catch(()=>{});
   fail("VIDEO_CONTENT");
  }
  const reader=response.body.getReader();const chunks:Uint8Array[]=[];let size=0,done=false;
+ // Cancelling the reader settles a pending read even if the injected transport ignores abort.
+ const onAbort=()=>{void reader.cancel().catch(()=>{});};
+ signal.addEventListener("abort",onAbort,{once:true});
  try{
   while(true){
    cancelled(signal);
    const next=await reader.read();
+   cancelled(signal);
    if(next.done){done=true;break;}
    size+=next.value.byteLength;if(size>maxBytes)fail("VIDEO_SIZE");
    chunks.push(next.value);
@@ -62,5 +67,5 @@ export async function readCompletedVideo(job:Job,transport:VideoJobTransport,sig
   // MP4 container signature; this is not a full media decoder or moderation check.
   if(bytes[4]!==102||bytes[5]!==116||bytes[6]!==121||bytes[7]!==112)fail("VIDEO_CONTENT");
   return {bytes,mime:"video/mp4" as const};
- }finally{if(!done)await reader.cancel().catch(()=>{});reader.releaseLock();}
+ }finally{signal.removeEventListener("abort",onAbort);if(!done)void reader.cancel().catch(()=>{});reader.releaseLock();}
 }
