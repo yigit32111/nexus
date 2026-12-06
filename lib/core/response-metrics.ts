@@ -16,8 +16,24 @@ export function stageTimingRows(value:unknown){
  return stages?STAGE_KEYS.flatMap(key=>stages[key]===undefined?[]:[{key,label:STAGE_LABELS[key],ms:stages[key]}]):[];
 }
 
+export type OutputDiagnostics={
+ allocatedTokens:number;
+ limitReason:"budget"|"model"|"profile";
+ reservedMicrousd:number;
+ deadlineMs:number;
+ finishReason:"stop"|"length"|"content_filter"|"error"|"tool_calls"|"function_call"|"unknown";
+};
+export function sanitizeOutputDiagnostics(value:unknown):OutputDiagnostics|undefined{
+ if(!value||typeof value!=="object"||Array.isArray(value))return undefined;
+ const d=value as Partial<OutputDiagnostics>;
+ const allocatedTokens=count(d.allocatedTokens),reservedMicrousd=count(d.reservedMicrousd),deadlineMs=count(d.deadlineMs);
+ if(!allocatedTokens||reservedMicrousd===undefined||!deadlineMs||deadlineMs>600000||
+   (d.limitReason!=="budget"&&d.limitReason!=="model"&&d.limitReason!=="profile"))return undefined;
+ const finishReason=d.finishReason==="stop"||d.finishReason==="length"||d.finishReason==="content_filter"||d.finishReason==="error"||d.finishReason==="tool_calls"||d.finishReason==="function_call"?d.finishReason:"unknown";
+ return {allocatedTokens,reservedMicrousd,deadlineMs,limitReason:d.limitReason,finishReason};
+}
 export type ResponseMetrics={
- stageMs?:StageMs;knowledge?:KnowledgeMetrics;
+ stageMs?:StageMs;knowledge?:KnowledgeMetrics;outputDiagnostics?:OutputDiagnostics;
  promptTokens:number;completionTokens:number;estimated:boolean;
  cacheHit?:boolean;costMicrousd?:number;cachedTokens?:number;reasoningTokens?:number;
  latencyMs?:number;firstTokenMs?:number;webSourceCount?:number;
@@ -39,14 +55,15 @@ export function sanitizeMetrics(value:unknown):ResponseMetrics|undefined{
  const cached=count(v.cachedTokens),reasoning=count(v.reasoningTokens);
  const stageMs=sanitizeStageMs(v.stageMs);
  const knowledge=sanitizeKnowledgeMetrics(v.knowledge);
- return {...(knowledge?{knowledge}:{}),...(stageMs?{stageMs}:{}),promptTokens,completionTokens,estimated:v.estimated!==false,...(v.cacheHit===true?{cacheHit:true}:{}),
+ const outputDiagnostics=sanitizeOutputDiagnostics(v.outputDiagnostics);
+ return {...(knowledge?{knowledge}:{}),...(stageMs?{stageMs}:{}),...(outputDiagnostics?{outputDiagnostics}:{}),promptTokens,completionTokens,estimated:v.estimated!==false,...(v.cacheHit===true?{cacheHit:true}:{}),
   costMicrousd:count(v.costMicrousd),
   cachedTokens:cached!==undefined&&cached<=promptTokens?cached:undefined,
   reasoningTokens:reasoning!==undefined&&reasoning<=completionTokens?reasoning:undefined,
   latencyMs:count(v.latencyMs),firstTokenMs:count(v.firstTokenMs),
   webSourceCount:count(v.webSourceCount),...(count(v.plannerMs)!==undefined?{plannerMs:count(v.plannerMs)}:{}),...(["model","fallback","skipped","cached"].includes(v.plannerMode??"")?{plannerMode:v.plannerMode}:{}),...(typeof v.plannerModel==="string"&&/^[a-z0-9._-]+\/[a-z0-9._:-]+$/i.test(v.plannerModel)&&v.plannerModel.length<=180?{plannerModel:v.plannerModel}:{}),...(["ineligible","timeout","aborted","network","rate_limit","provider_error","invalid_response","model_mismatch","unexpected_cost","unknown_cost","incomplete","invalid_decision","quota","routing","routing_catalog","routing_cooldown","routing_no_model"].includes(v.plannerFailure??"")?{plannerFailure:v.plannerFailure}:{}),...(v.searchMode==="manual"||v.searchMode==="auto"?{searchMode:v.searchMode}:{}),...(v.costAnomaly===true?{costAnomaly:true}:{}),...(count(v.researchPasses)!==undefined?{researchPasses:count(v.researchPasses)}:{}),...(v.sourceCacheHit===true?{sourceCacheHit:true}:{}),...(count(v.compressedChars)!==undefined?{compressedChars:count(v.compressedChars)}:{}),...(count(v.historySavedBytes)!==undefined?{historySavedBytes:count(v.historySavedBytes)}:{}),...(["fast","balanced","deep"].includes(v.thinkingMode??"")?{thinkingMode:v.thinkingMode}:{})};
 }
-export function responseMetrics(usage:unknown,estPrompt:number,estCompletion:number,details:{stageMs?:StageMs;knowledge?:KnowledgeMetrics;costMicrousd?:number;latencyMs:number;firstTokenMs?:number;webSourceCount:number;searchMode?:"manual"|"auto";costAnomaly?:boolean;researchPasses?:number;sourceCacheHit?:boolean;compressedChars?:number;historySavedBytes?:number;thinkingMode?:"fast"|"balanced"|"deep";plannerMode?:"model"|"fallback"|"skipped"|"cached";plannerMs?:number;plannerModel?:string;plannerFailure?:string}):ResponseMetrics{
+export function responseMetrics(usage:unknown,estPrompt:number,estCompletion:number,details:{stageMs?:StageMs;knowledge?:KnowledgeMetrics;outputDiagnostics?:unknown;costMicrousd?:number;latencyMs:number;firstTokenMs?:number;webSourceCount:number;searchMode?:"manual"|"auto";costAnomaly?:boolean;researchPasses?:number;sourceCacheHit?:boolean;compressedChars?:number;historySavedBytes?:number;thinkingMode?:"fast"|"balanced"|"deep";plannerMode?:"model"|"fallback"|"skipped"|"cached";plannerMs?:number;plannerModel?:string;plannerFailure?:string}):ResponseMetrics{
  const u=(usage&&typeof usage==="object"?usage:{}) as {prompt_tokens?:unknown;completion_tokens?:unknown;prompt_tokens_details?:{cached_tokens?:unknown};completion_tokens_details?:{reasoning_tokens?:unknown}};
  const p=count(u.prompt_tokens),c=count(u.completion_tokens);
  return sanitizeMetrics({promptTokens:p??estPrompt,completionTokens:c??estCompletion,estimated:p===undefined||c===undefined,

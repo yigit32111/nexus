@@ -316,7 +316,7 @@ export function MessageList({
                           {message.metrics.thinkingMode&&<div>Yanıt profili: {message.metrics.thinkingMode==="deep"?"Derin analiz":message.metrics.thinkingMode==="fast"?"Hızlı":"Dengeli"}</div>}
                           {message.metrics.researchPasses!==undefined&&message.metrics.researchPasses>0&&<div>Web araştırması: {message.metrics.researchPasses} aşama</div>}
                           {message.metrics.searchMode&&<div>Web araması: {message.metrics.searchMode==="manual"?"Kullanıcı tarafından etkinleştirildi":"Sistem tarafından seçildi"}</div>}
-                          {message.metrics.costAnomaly&&<div role="alert">Ücretsiz model beklenmedik ücret bildirdi. Geçici olarak devre dışı bırakıldı.</div>}
+                          {message.metrics.costAnomaly&&<div role="alert">Sağlayıcının bildirdiği maliyet beklenen sınırı aştı. Kullanım kaydı incelenmeli.</div>}
                           {message.metrics.sourceCacheHit&&<div>Kaynaklar kısa süreli önbellekten alındı</div>}
                           {message.metrics.historySavedBytes!==undefined&&message.metrics.historySavedBytes>0&&<div>Sohbet bağlamı: {message.metrics.historySavedBytes.toLocaleString("tr-TR")} bayt azaltıldı</div>}
                           {message.metrics.compressedChars!==undefined&&message.metrics.compressedChars>0&&<div>Kaynak bağlamı: {message.metrics.compressedChars.toLocaleString("tr-TR")} karakter azaltıldı</div>}
@@ -324,7 +324,14 @@ export function MessageList({
                           <div>{message.metrics.estimated?"Tahmini tokenler":"Sağlayıcı tokenleri"}: {message.metrics.promptTokens.toLocaleString("tr-TR")} giriş · {message.metrics.completionTokens.toLocaleString("tr-TR")} çıkış</div>
                           {message.metrics.costMicrousd!==undefined && <div>Model maliyeti: ${(message.metrics.costMicrousd/1e6).toFixed(6)} (harici arama ücreti hariç)</div>}
                           {message.metrics.cachedTokens!==undefined && <div>Önbellekten okunan giriş: {message.metrics.cachedTokens.toLocaleString("tr-TR")} token</div>}
-                          {message.metrics.reasoningTokens!==undefined && <div>Akıl yürütme: {message.metrics.reasoningTokens.toLocaleString("tr-TR")} token</div>}
+                          {message.metrics.reasoningTokens!==undefined && <div>Akıl yürütme (çıkışa dahil): {message.metrics.reasoningTokens.toLocaleString("tr-TR")} token</div>}
+                           {message.metrics.outputDiagnostics&&<div style={{marginTop:8,borderTop:"1px solid var(--line)",paddingTop:6}}>
+                             <div>Ayrılan çıktı tavanı: {message.metrics.outputDiagnostics.allocatedTokens.toLocaleString("tr-TR")} token</div>
+                             <div>Tavan nedeni: {message.metrics.outputDiagnostics.limitReason==="budget"?"Bütçe rezervasyonu":message.metrics.outputDiagnostics.limitReason==="profile"?"Yanıt profili":"Model / bağlam sınırı"}</div>
+                             <div>Sağlayıcı bitiş nedeni: {({stop:"Normal bitiş",length:"Token sınırı",content_filter:"İçerik sınırı",error:"Sağlayıcı hatası",tool_calls:"Araç çağrısı",function_call:"İşlev çağrısı",unknown:"Bildirilmedi"})[message.metrics.outputDiagnostics.finishReason]}</div>
+                             <div>Tahmini maliyet rezervasyonu: ${(message.metrics.outputDiagnostics.reservedMicrousd/1e6).toFixed(6)}</div>
+                             <div>İstek zaman sınırı: {message.metrics.outputDiagnostics.deadlineMs/1000} sn</div>
+                           </div>}
                           {message.metrics.latencyMs!==undefined && <div>Toplam sunucu süresi: {(message.metrics.latencyMs/1000).toFixed(2)} sn</div>}
                           {message.metrics.firstTokenMs!==undefined && <div>İlk görünür yanıt: {(message.metrics.firstTokenMs/1000).toFixed(2)} sn</div>}
                           {streamedTokenRate(message.metrics)!==undefined && <div>Sağlayıcı çıkış hızı (yaklaşık): {streamedTokenRate(message.metrics)} token/sn</div>}

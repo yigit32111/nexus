@@ -25,11 +25,26 @@ export function retryAfterSeconds(value: unknown): string | undefined {
   return n >= 1 && n <= 3600 ? String(n) : undefined;
 }
 
+/** Explicit creation requests, not questions about games or applications. */
+export function codeImplementationRequest(query:string){
+ const normalized=query.toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"");
+ if(/\b(?:kod\w*|code|python|typescript|javascript|html|css|debug|programla\w*|yazilim\w*|algoritma\w*)\b/u.test(normalized))return true;
+ const artifact=/\b(?:oyun\w*|game|uygulama\w*|app|web sitesi|website)\b/u.test(normalized);
+ const creation=/\b(?:yap|yapar misin|yaz|yazar misin|olustur\w*|gelistir\w*|kodla\w*|uret\w*|make|create|build|implement|write)\b/u.test(normalized);
+ return artifact&&creation;
+}
+/** Preserve the user's requested artifact, prioritize a complete runnable implementation.
+ * No separate call and no increase to any financial reservation or entitlement. */
+export function codeCompletionInstruction(query:string,live=false){
+ return !live&&codeImplementationRequest(query)
+  ?"\nKod üretimi istendiyse uzun planlama ve tekrarlı açıklama yerine doğrudan uygulanabilir, tamamlanmış kodu önceliklendir. Kullanıcının zorunlu gereksinimlerini koru; çıktı bütçesine sığmayan isteğe bağlı efektleri sadeleştir. Tek dosya istendiyse açılış ve kapanış etiketleri, işlevler ve kod bloğu eksiksiz olsun. Kapsam sığmadıysa tamamlanan ve kalan kısımları dürüstçe belirt; çalıştırmadığın kodu test edilmiş gibi sunma."
+  :"";
+}
 export function completionTokenLimit(mode:unknown,style:unknown,web:boolean,query="",live=false){
  const profile=thinkingProfile(mode);
  // Code must remain complete even when the user prefers concise prose.
  const normalized=query.toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"");
- if(!live&&/\b(?:kod\w*|code|python|typescript|javascript|html|css|debug|programla\w*|yazilim\w*|algoritma\w*|devam et|continue|kaldigin yerden)\b/u.test(normalized))return 16384;
+ if(!live&&(codeImplementationRequest(query)||/\b(?:devam et|continue|kaldigin yerden)\b/u.test(normalized)))return 16384;
  if(query.trim()&&!live&&mode==="deep")return 16384;
  if(query.trim()&&!live&&mode!=="fast"&&style!=="concise")return 8192;
  return web?Math.max(2048,profile.maxTokens):mode!=="deep"&&style==="concise"?Math.min(profile.maxTokens,512):profile.maxTokens;

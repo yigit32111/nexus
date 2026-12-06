@@ -51,7 +51,7 @@ import {requestModelDecision,applyModelDecision,plannerInstruction,parseModelDec
 import {compressEvidence,followupQuery,mergeEvidence,searchEvidenceCache} from "../../../lib/core/research-intelligence";
 import { responseMetrics, unexpectedFreeCost } from "../../../lib/core/response-metrics";
 import { estimateTokens } from "../../../lib/nexus-utils";
-import { canRetryFreeModel, thinkingProfile, completionTokenLimit, prefersModelOutputCapacity } from "../../../lib/core/chat-profiles";
+import { canRetryFreeModel, thinkingProfile, completionTokenLimit, prefersModelOutputCapacity, codeCompletionInstruction } from "../../../lib/core/chat-profiles";
 import { routeModel, getFreeCatalog, noteFreeRateLimit, noteUnexpectedFreeCost } from "../../../lib/core/model-router";
 import {capChatRequestBudget,MAX_CHAT_REQUEST_MICROUSD} from "../../../lib/core/model-policy";
 import {accountBudgetChoiceConfirmed} from "../../../lib/core/chat-spending";
@@ -441,6 +441,7 @@ export async function POST(req: NextRequest) {
       }else completionSystem += researchContext(webSources,new Date(),research.newsWindow);
       addStage("evidence",Date.now()-evidenceStarted);
     }
+    completionSystem+=codeCompletionInstruction(latestUserQuery+routingHint,isLiveVoice);
     const systemMessage = { role: "system", content: completionSystem };
     const serializedText = () => JSON.stringify([systemMessage, ...messages.map(m => ({
       role: m.role, content: Array.isArray(m.content) ? m.content.filter(part => part.type === "text") : m.content,
@@ -496,6 +497,9 @@ export async function POST(req: NextRequest) {
 
     let providerStarted=0;
     let effectiveRoute=first;
+    const outputDiagnostics=(finishReason:unknown)=>({allocatedTokens:effectiveRoute.maxCompletionTokens,
+      reservedMicrousd:effectiveRoute.reserve,limitReason:effectiveRoute.limitReason,
+      deadlineMs:providerCompletionTimeout(effectiveRoute.maxCompletionTokens),finishReason});
     async function complete(route: Awaited<ReturnType<typeof routeModel>>,retry=false) {
       if(req.signal.aborted)throw new Error("CORE_CANCELLED_BEFORE_DISPATCH");
       // Independent last check: never reserve or dispatch a model request over the cap.
@@ -639,7 +643,7 @@ export async function POST(req: NextRequest) {
                   type: "usage",
                   usage: {
                     model: effectiveModel,
-                    ...responseMetrics(providerUsage,promptTokensEst,completionTokensEst,{costMicrousd:reportedCost(providerUsage),latencyMs:Date.now()-requestStarted,firstTokenMs,webSourceCount:webSources.length,searchMode,costAnomaly,researchPasses,sourceCacheHit,compressedChars,historySavedBytes:compact.savedBytes,thinkingMode:intelligence.thinking,plannerMode,plannerMs,plannerModel,plannerFailure,stageMs,knowledge}),
+                    ...responseMetrics(providerUsage,promptTokensEst,completionTokensEst,{outputDiagnostics:outputDiagnostics(finishReason),costMicrousd:reportedCost(providerUsage),latencyMs:Date.now()-requestStarted,firstTokenMs,webSourceCount:webSources.length,searchMode,costAnomaly,researchPasses,sourceCacheHit,compressedChars,historySavedBytes:compact.savedBytes,thinkingMode:intelligence.thinking,plannerMode,plannerMs,plannerModel,plannerFailure,stageMs,knowledge}),
                   },
                 })}\n\n`
               )
@@ -702,7 +706,7 @@ export async function POST(req: NextRequest) {
       completionNotice: (costAnomaly?costWarning:undefined)||(settlement&&settlement!=="settled"?"Bu isteğin maliyet mutabakatı henüz doğrulanamadı; rezervasyon beklemede olabilir.":undefined)||outcome.notice,
       reasoning: greeting?"":choice?.message?.reasoning || "",
       model: effectiveModel,
-      usage:responseMetrics(payload?.usage,promptTokensEst,estimateTokens(reply),{costMicrousd:reportedCost(payload?.usage),latencyMs:Date.now()-requestStarted,webSourceCount:webSources.length,searchMode,costAnomaly,researchPasses,sourceCacheHit,compressedChars,historySavedBytes:compact.savedBytes,thinkingMode:intelligence.thinking,plannerMode,plannerMs,plannerModel,plannerFailure,stageMs,knowledge}),
+      usage:responseMetrics(payload?.usage,promptTokensEst,estimateTokens(reply),{outputDiagnostics:outputDiagnostics(choice?.finish_reason),costMicrousd:reportedCost(payload?.usage),latencyMs:Date.now()-requestStarted,webSourceCount:webSources.length,searchMode,costAnomaly,researchPasses,sourceCacheHit,compressedChars,historySavedBytes:compact.savedBytes,thinkingMode:intelligence.thinking,plannerMode,plannerMs,plannerModel,plannerFailure,stageMs,knowledge}),
       ragSources,
       webSources,
     }, { headers: responseHeaders });

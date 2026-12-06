@@ -48,3 +48,13 @@ test("billing and planner phases survive metric transport",()=>{
  const stageMs={plannerQuota:300,plannerLog:400,billingAccess:500,completionReserve:600,billingSettlement:700,healthWrite:100,usageLog:200};
  assert.deepEqual(responseMetrics(undefined,1,1,{latencyMs:8270,webSourceCount:0,stageMs}).stageMs,stageMs);
 });
+
+test("output diagnostics survive both provider and local message metric serialization",()=>{
+ const outputDiagnostics={allocatedTokens:6128,limitReason:"budget",reservedMicrousd:400000,deadlineMs:240000,finishReason:"length"};
+ const m=responseMetrics({prompt_tokens:1000,completion_tokens:6128},1,1,{latencyMs:90000,webSourceCount:0,outputDiagnostics});
+ assert.deepEqual(m.outputDiagnostics,outputDiagnostics);
+ assert.deepEqual(sanitizeMetrics(JSON.parse(JSON.stringify(m))).outputDiagnostics,outputDiagnostics);
+ assert.equal(sanitizeMetrics({...m,outputDiagnostics:{...outputDiagnostics,allocatedTokens:0}}).outputDiagnostics,undefined);
+ assert.equal(sanitizeMetrics({...m,outputDiagnostics:{...outputDiagnostics,limitReason:"unlimited"}}).outputDiagnostics,undefined);
+ assert.equal(sanitizeMetrics({...m,outputDiagnostics:{...outputDiagnostics,finishReason:"untrusted provider text"}}).outputDiagnostics.finishReason,"unknown");
+});
