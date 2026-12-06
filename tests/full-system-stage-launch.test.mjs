@@ -17,6 +17,8 @@ test("staging child uses only explicitly designated keys and local site",()=>{
  assert.equal(app.SUPABASE_SECRET_KEY,base.NEXUS_TEST_STAGE_SECRET_KEY);
  assert.equal(app.NEXT_PUBLIC_APP_URL,stageOrigin);
  assert.equal(app.NEXUS_IMAGE_STORAGE_ENABLED,"false");
+ assert.equal(app.NEXUS_EXPLICIT_FREE_CATALOG_ONLY,"true");
+ assert.equal(Object.hasOwn(client,"NEXUS_EXPLICIT_FREE_CATALOG_ONLY"),false);
  assert.equal(app.NEXUS_DURABLE_MEMORY_ALL_USERS,"false");
  assert.equal(app.NEXUS_ALPHA4_CANARY_ACCOUNT_IDS,base.NEXUS_TEST_ACCOUNT_A+","+base.NEXUS_TEST_ACCOUNT_B);
  for(const name of ["LEMON_API_KEY","TAVILY_API_KEY","OPENROUTER_API_KEY","NEXUS_ADMIN_USER_ID"])assert.equal(Object.hasOwn(app,name),false);

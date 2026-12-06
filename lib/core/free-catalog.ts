@@ -30,3 +30,9 @@ export function parseFreeCatalog(payload:unknown,now=Date.now(),includeZeroPrice
  }
  return result;
 }
+
+/** The staging acceptance suite requires an explicit :free variant in addition
+ * to zero verified prices. Production retains its existing catalog policy. */
+export function includeUnlabelledZeroPriceModels(env:Record<string,string|undefined>):boolean{
+ return env.NEXUS_EXPLICIT_FREE_CATALOG_ONLY!=="true";
+}
