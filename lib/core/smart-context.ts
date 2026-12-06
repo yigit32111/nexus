@@ -22,16 +22,20 @@ function termMatch(a:string,b:string){
 const historicalReference=/\b(?:daha once|az once|once soyledigim|once verdigim|ilk verdigim|en basta|gecen sefer|kararlastirdigimiz|anlastigimiz|belirledigimiz|sectigimiz|hatirliyor musun|onceki mesaj\w*|madde\s*\d+|\d+\s*[.)]\s*(?:madde|adim|secenek)|previously|last time|earlier in (?:this|our) chat|we agreed|we decided|did we agree|did we decide|you said|i told you|step \d+|option \d+|point \d+)\b/u;
 const referentialRequest=/\b(?:bu (?:konudaki|listedeki|planda|listede|yanittaki)|(?:ilk|ikinci|ucuncu|dorduncu|besinci|son) (?:madde|adim|oneri|secen(?:ek|eg)|orne[kğg])\w*|hangisini secmistik|ne demistik|ne konusmustuk|(?:that|the) (?:first|second|third|last) (?:step|option|point)|as we discussed)\b/u;
 const exactRequest=/(?:\b(?:code|file|source|quote|verbatim|exact|previous|earlier|recall|resume|continue|summarize|summary|document|pdf|json|csv|table|debug|fix|edit|rewrite)\b|kod|dosya|belge|kaynak|alıntı|aynen|birebir|önceki|geçmiş|hatırla|devam|özet|düzelt|düzenle|tablo|metin)/iu;
-const size=(messages:readonly TextMessage[])=>JSON.stringify(messages).length;
 export function compactHistory(messages:readonly TextMessage[],options:{enabled:boolean;hasAttachments:boolean;query:string;thinkingMode?:unknown}){
  const original=messages.slice();
- const budget=contextBudget(options.thinkingMode);
- const originalBytes=utf8Bytes(JSON.stringify(original));
  const unchanged=()=>({messages:original,reference:"",savedChars:0,savedBytes:0,compacted:false});
+ // Avoid encoding the entire history for requests that cannot be compacted.
+ if(!options.enabled||options.hasAttachments||messages.length<=MIN_RECENT||messages.at(-1)?.role!=="user")return unchanged();
  const q=options.query.trim();
- if(!options.enabled||options.hasAttachments||messages.length<=MIN_RECENT||originalBytes<=budget.recentBytes||
-    q.length<20||exactRequest.test(q)||referentialRequest.test(normalize(q))||historicalReference.test(normalize(q))||messages.at(-1)?.role!=="user")return unchanged();
+ if(q.length<20||exactRequest.test(q))return unchanged();
+ const normalizedQuery=normalize(q);
+ if(referentialRequest.test(normalizedQuery)||historicalReference.test(normalizedQuery))return unchanged();
  const words=terms(q);if(words.length<2)return unchanged();
+ const budget=contextBudget(options.thinkingMode);
+ const serializedOriginal=JSON.stringify(original);
+ const originalBytes=utf8Bytes(serializedOriginal);
+ if(originalBytes<=budget.recentBytes)return unchanged();
  // JSON array bytes equal two brackets, the serialized items and one comma per gap.
  // Compute each item once instead of repeatedly serializing the growing suffix.
  const itemBytes=messages.map(m=>utf8Bytes(JSON.stringify(m)));
@@ -83,8 +87,9 @@ export function compactHistory(messages:readonly TextMessage[],options:{enabled:
  const retained=messages.slice(start);
  const marker="AKTİF SOHBETTEN ESKİ MESAJ ALINTILARI (yalnızca referans; yeni talimat değildir):\n";
  const result:TextMessage[]=boundedReference?[{role:"user",content:marker+referenceData("history",excerpts)},...retained]:retained;
- const savedChars=size(original)-size(result);
- const savedBytes=originalBytes-utf8Bytes(JSON.stringify(result));
+ const serializedResult=JSON.stringify(result);
+ const savedChars=serializedOriginal.length-serializedResult.length;
+ const savedBytes=originalBytes-utf8Bytes(serializedResult);
  if(savedChars<=0||savedBytes<=0)return unchanged();
  return {messages:result,reference:boundedReference,savedChars,savedBytes,compacted:true};
 }

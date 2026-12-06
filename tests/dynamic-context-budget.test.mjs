@@ -45,3 +45,24 @@ test("history savings metrics reject invalid values",()=>{
  assert.equal(sanitizeMetrics({promptTokens:10,completionTokens:5,historySavedBytes:1234})?.historySavedBytes,1234);
  assert.equal(sanitizeMetrics({promptTokens:10,completionTokens:5,historySavedBytes:-1})?.historySavedBytes,undefined);
 });
+
+test("ineligible histories bypass JSON serialization entirely",()=>{
+ const original=history().map(m=>({...m,toJSON(){throw new Error("unexpected serialization");}}));
+ for(const extra of [{enabled:false},{hasAttachments:true},{query:"Devam"},{query:"önceki metni aynen yaz"}]){
+  const result=compactHistory(original,{...opts,...extra});
+  assert.equal(result.compacted,false);
+  assert.equal(result.savedChars,0);
+  assert.equal(result.savedBytes,0);
+  assert.deepEqual(result.messages,original);
+ }
+ assert.equal(compactHistory(original.slice(-4),opts).compacted,false);
+});
+test("history compaction reports exact UTF-8 and UTF-16 savings for multilingual content",()=>{
+ const original=history().map(m=>({...m,content:m.content+" 日本語 🧪 şğü".repeat(120)}));
+ const result=compactHistory(original,{...opts,thinkingMode:"fast"});
+ assert.equal(result.compacted,true);
+ assert.deepEqual(result.messages.slice(-12),original.slice(-12));
+ const before=JSON.stringify(original),after=JSON.stringify(result.messages);
+ assert.equal(result.savedChars,before.length-after.length);
+ assert.equal(result.savedBytes,new TextEncoder().encode(before).byteLength-new TextEncoder().encode(after).byteLength);
+});
