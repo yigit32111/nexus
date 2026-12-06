@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {passageScope,splitPassages,orderMissing,rankPassageHits,MAX_PASSAGES} from "../lib/core/passage-retrieval.ts";
+import {createHash} from "node:crypto";
+import {passageScope,splitPassages,orderMissing,rankPassageHits,MAX_PASSAGES,PASSAGE_PROFILE} from "../lib/core/passage-retrieval.ts";
 import {sanitizeKnowledgeMetrics,newKnowledgeMetrics} from "../lib/core/knowledge-metrics.ts";
 const doc=(id,content)=>({id,fileName:id+".txt",content});
 const hit=(p,similarity)=>({doc_id:p.id,content_hash:p.hash,similarity});
@@ -47,4 +48,23 @@ test("never accept stale, foreign, duplicate, malformed or nonfinite hits",()=>{
 test("metrics count multiple passages per record and retain provisional score safely",()=>{
  const m={...newKnowledgeMetrics(1),mode:"vector",vectorStatus:"used",selected:1,selectedVectors:1,vectorMatches:2,passagesScanned:5,indexedBefore:5,indexWritten:0,bestSimilarity:0.2449,rpcRows:3,rejectedScope:0,rejectedVersion:0,rejectedInvalid:0,rejectedLowScore:1,rawBestSimilarity:0.2449,vectorThreshold:0.45,weakThreshold:0.22,lexicalThreshold:0.30,weakAccepted:1,lexicalSupported:1};
  const out=sanitizeKnowledgeMetrics(m);assert.equal(out.passagesScanned,5);assert.equal(out.vectorMatches,2);assert.equal(out.indexedBefore,5);assert.equal(out.bestSimilarity,0.2449);assert.equal(out.weakAccepted,1);
+});
+
+test("bounded passage selection matches legacy round-robin identities exactly",()=>{
+ const hash=s=>createHash("sha256").update(s).digest("hex");
+ const legacy=input=>{
+  const groups=input.slice(0,120).map(d=>splitPassages(d.content).map((p,index)=>({id:d.id,fileName:d.fileName,...p,index,hash:hash(JSON.stringify([PASSAGE_PROFILE,d.id,hash(d.content),index,p.content]))})));
+  const result=[];
+  for(let i=0;result.length<MAX_PASSAGES&&groups.some(g=>g.length>i);i++){
+   for(const group of groups){if(group[i])result.push(group[i]);if(result.length===MAX_PASSAGES)break;}
+  }
+  return result;
+ };
+ const long=Array.from({length:90},(_,i)=>"Passage "+i+".").join(" ");
+ for(const input of [[],[doc("empty"," "),doc("a",long),doc("b","Short.")],Array.from({length:125},(_,i)=>doc(String(i),i%7===0?"":long)),[doc("tail","x".repeat(12001)+"a")]]){
+  assert.deepEqual(passageScope(input),legacy(input));
+ }
+ const a=passageScope([doc("tail","x".repeat(12001)+"a")]);
+ const b=passageScope([doc("tail","x".repeat(12001)+"b")]);
+ assert.notEqual(a[0].hash,b[0].hash);
 });
