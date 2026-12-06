@@ -53,6 +53,7 @@ import { responseMetrics, unexpectedFreeCost } from "../../../lib/core/response-
 import { estimateTokens } from "../../../lib/nexus-utils";
 import { canRetryFreeModel, thinkingProfile, completionTokenLimit, prefersModelOutputCapacity } from "../../../lib/core/chat-profiles";
 import { routeModel, getFreeCatalog, noteFreeRateLimit, noteUnexpectedFreeCost } from "../../../lib/core/model-router";
+import {capChatRequestBudget,MAX_CHAT_REQUEST_MICROUSD} from "../../../lib/core/model-policy";
 import {giftStatus,giftAvailability,inactiveGift} from "../../../lib/billing/gift-pro";
 import {balance,billingAvailability} from "../../../lib/billing/server";
 import {isCoreAdminId} from "../../../lib/core/permissions";
@@ -335,7 +336,7 @@ export async function POST(req: NextRequest) {
       if (remainingError || remaining == null || !Number.isSafeInteger(Number(remaining))) {
         return fail("Günlük bütçe doğrulanamıyor. Lütfen tekrar dene.",503);
       }
-      paidBudget = Math.min(budget,Number(remaining));
+      paidBudget = capChatRequestBudget(Math.min(budget,Number(remaining)));
       if (paidBudget <= 0) return fail("Günlük API bütçesi doldu. UTC 00:00'da yenilenir. Auto ile devam edebilirsin.",429);
     }
     addStage("billingAccess",Date.now()-billingAccessStarted);
@@ -354,11 +355,16 @@ export async function POST(req: NextRequest) {
     let researchPasses=0,sourceCacheHit=false,compressedChars=0;
     const searchMode=linkRequest?"manual":research?(intelligence.forceWeb?"manual":"auto"):undefined;
     function checkUnexpectedCost(usage:unknown){
-      const anomaly=unexpectedFreeCost(paidChoice,reportedCost(usage));
-      if(anomaly){noteUnexpectedFreeCost(effectiveModel);console.error("NEXUS FREE MODEL COST ANOMALY",effectiveModel);}
-      return anomaly;
+      const cost=reportedCost(usage);
+      const freeAnomaly=unexpectedFreeCost(paidChoice,cost);
+      if(freeAnomaly){noteUnexpectedFreeCost(effectiveModel);console.error("NEXUS FREE MODEL COST ANOMALY",effectiveModel);}
+      const capAnomaly=paidChoice&&cost!==undefined&&cost>MAX_CHAT_REQUEST_MICROUSD;
+      if(capAnomaly)console.error("NEXUS CHAT REQUEST COST CAP OVERRUN");
+      return freeAnomaly||capAnomaly;
     }
-    const costWarning="Ücretsiz model beklenmedik ücret bildirdi. Model geçici olarak devre dışı bırakıldı; sağlayıcı kullanım kaydı kontrol edilmeli.";
+    const costWarning=paidChoice
+      ?"Sağlayıcının bildirdiği gerçek maliyet 0,40 dolar istek tavanını aştı. Kullanım kaydı incelenmeli; otomatik tekrar yapılmadı."
+      :"Ücretsiz model beklenmedik ücret bildirdi. Model geçici olarak devre dışı bırakıldı; sağlayıcı kullanım kaydı kontrol edilmeli.";
     if(refinement)completionSystem+=isContinuationPrompt(latestUserQuery)?"\nÖnceki yanıtın bittiği yerden devam et; mevcut içeriği yeniden yazma. Eksik kodu veya açıklamayı tamamla.": "\nKullanıcı önceki asistan yanıtını düzenlemek istiyor. Önceki yanıtı ve asıl konuyu kullan; istenen biçimde yeniden anlat. Yeni web araştırması yapıldığını iddia etme.";
     if(linkUrl){
       const researchStarted=Date.now();
@@ -483,6 +489,9 @@ export async function POST(req: NextRequest) {
     let effectiveRoute=first;
     async function complete(route: Awaited<ReturnType<typeof routeModel>>,retry=false) {
       if(req.signal.aborted)throw new Error("CORE_CANCELLED_BEFORE_DISPATCH");
+      // Independent last check: never reserve or dispatch a model request over the cap.
+      if(!Number.isSafeInteger(route.reserve)||route.reserve<0||route.reserve>MAX_CHAT_REQUEST_MICROUSD||
+        (paidChoice&&(paidBudget===undefined||route.reserve>paidBudget)))return null;
       const reservationStarted=Date.now();
       const reserved=await reserveCompletion({ownerChat,giftChoice,paidChoice,complimentary,freeSearchReserved,retry},{
         owner:()=>reserveOwnerChat(user!.id,paidChoice?requestId:null,paidChoice?route.reserve:0),

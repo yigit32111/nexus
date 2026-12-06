@@ -4,7 +4,7 @@ import {readCatalogResponse} from "./catalog-response";
 import {combinedHealthPenalty} from "./health-weight";
 import {refreshPersistentHealth,persistentHealthScore} from "./persistent-model-health";
 export {modelHealth} from "./model-health";
-import {answerOutputLimit,chooseModel,estimateReservation} from "./model-policy";
+import {answerOutputLimit,chooseModel,estimateReservation,MAX_CHAT_REQUEST_MICROUSD} from "./model-policy";
 import {OPENROUTER_BASE,parseFreeCatalog,validProviderBase,includeUnlabelledZeroPriceModels,type FreeCatalogModel} from "./free-catalog";
 import {premiumCatalog} from "../billing/premium";
 import {FEATURED_PRO_MODELS} from "./plans";
@@ -57,7 +57,8 @@ export async function routeModel(args:{base:string;key:string;requested:string;d
  const model=chooseModel(catalog.filter(m=>m.id!==args.exclude&&(args.freeOnly===false||costSafe(m.id))&&(args.requested!=="auto"||(availableFree(m.id)&&modelHealth.available(m.id)))),args.requested,args.defaultId,args.query,args.images,args.inputTokens,id=>combinedHealthPenalty(modelHealth.score(id),persistentHealthScore(id)),args.purpose);
  if(!model)throw new Error(args.requested==="auto"&&free.some(m=>!availableFree(m.id)||!modelHealth.available(m.id)||!costSafe(m.id))?"CORE_COOLDOWN":"CORE_MODEL");
  const {maxCompletionTokens,limitReason}=answerOutputLimit(model,args.inputTokens,args.maxCompletionTokens,args.budget,args.images,args.purpose!=="planner"&&args.preferModelCapacity===true);
- if (!maxCompletionTokens) throw new Error("CORE_BUDGET");
- return {model,maxCompletionTokens,limitReason,reserve:estimateReservation(model,args.inputTokens,args.images,false,maxCompletionTokens),maxPrice:{prompt:model.prompt*1e6,completion:model.completion*1e6,request:0,image:0}};
+ const reserve=estimateReservation(model,args.inputTokens,args.images,false,maxCompletionTokens);
+ if(!maxCompletionTokens||!Number.isSafeInteger(reserve)||reserve<0||reserve>MAX_CHAT_REQUEST_MICROUSD)throw new Error("CORE_BUDGET");
+ return {model,maxCompletionTokens,limitReason,reserve,maxPrice:{prompt:model.prompt*1e6,completion:model.completion*1e6,request:0,image:0}};
 }
 

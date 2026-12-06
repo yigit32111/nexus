@@ -1,5 +1,11 @@
 import {modelPriorityForTask,routingTask} from "./plans.ts";
 export type CatalogModel = {id:string; context:number; vision:boolean; prompt:number; completion:number; request:number; image:number; supported:string[]; cachedInputCeiling?:number; created?:number; description?:string; maxCompletionTokens?:number};
+/** Maximum reserved model cost per chat request (input + output + margin).
+ * Existing smaller daily, wallet and account limits still apply. */
+export const MAX_CHAT_REQUEST_MICROUSD=400_000;
+export function capChatRequestBudget(budget:unknown){
+ return typeof budget==="number"&&Number.isSafeInteger(budget)&&budget>=0?Math.min(budget,MAX_CHAT_REQUEST_MICROUSD):0;
+}
 export function isFreeModel(m: CatalogModel) {
   return m.prompt === 0 && m.completion === 0 && m.request === 0 && m.image === 0 &&
     (m.cachedInputCeiling === undefined || m.cachedInputCeiling === 0);
@@ -61,10 +67,13 @@ export function modelOutputLimit(m:CatalogModel,inputTokens:number,desired:numbe
  * Never infer an unknown output maximum, and never bypass the existing paid budget. */
 export function answerOutputLimit(m:CatalogModel,inputTokens:number,profileLimit:number,budget:number|undefined,images=0,preferCapacity=false){
  const advertised=Number.isSafeInteger(m.maxCompletionTokens)&&m.maxCompletionTokens!>0?m.maxCompletionTokens!:undefined;
- const permitted=preferCapacity&&(isFreeModel(m)||(Number.isSafeInteger(budget)&&budget!>=0));
+ const free=isFreeModel(m);
+ // Paid routing must never invent a budget when an entitlement lookup failed.
+ const boundedBudget=free&&budget===undefined?undefined:capChatRequestBudget(budget);
+ const permitted=preferCapacity&&(free||(boundedBudget!==undefined&&boundedBudget>0));
  const desired=permitted&&advertised!==undefined?Math.max(profileLimit,advertised):profileLimit;
  const providerLimit=modelOutputLimit(m,inputTokens,desired);
- const maxCompletionTokens=budget===undefined?providerLimit:affordableOutput(m,inputTokens,providerLimit,budget,images);
+ const maxCompletionTokens=boundedBudget===undefined?providerLimit:affordableOutput(m,inputTokens,providerLimit,boundedBudget,images);
  const limitReason=maxCompletionTokens<providerLimit?"budget":providerLimit<desired||permitted&&advertised!==undefined?"model":"profile";
  return {maxCompletionTokens,limitReason} as const;
 }
