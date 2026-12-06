@@ -45,7 +45,7 @@ test("Auto penalizes unhealthy models without letting positive telemetry dominat
  assert.equal(chooseModel([fast,other],"auto","","Merhaba",0,100,id=>id===other.id?1e9:0).id,fast.id);
 });
 
-import {routingTask,contextualRoutingHint} from "../lib/core/plans.ts";
+import {routingTask,contextualRoutingHint,modelPriority,modelPriorityForTask,FREE_MODELS} from "../lib/core/plans.ts";
 test("routing recognizes implementation tasks without treating product names as code",()=>{
  for(const q of ["SQL sorgusu yaz","React bileşeni oluştur","Next.js hata düzelt","TypeError: undefined","API endpoint geliştir","\u0060\u0060\u0060html\n<div>test</div>\n\u0060\u0060\u0060"])assert.equal(routingTask(q,0),"code",q);
  for(const q of ["React nedir?","SQL nedir?","API fiyatı nedir?"])assert.equal(routingTask(q,0),"chat",q);
@@ -100,4 +100,22 @@ test("linear model selection preserves deterministic ties for large catalogs",()
  const chosen=chooseModel([...models].reverse(),"auto","","Merhaba",0,100,()=>{calls++;return 0;});
  assert.equal(chosen.id,models[0].id);assert.equal(calls,200);
  assert.equal(chooseModel(models,"auto","","Merhaba",0,100).id,chosen.id);
+});
+
+test("classified priority preserves routing preferences for all task classes",()=>{
+ const {vision,code,recentCode,reasoning,chat,fallback}=FREE_MODELS;
+ for(const [query,images,input,task,expected] of [
+  ["Explain image",1,100,"vision",[vision,fallback]],
+  ["SQL sorgusu yaz",0,100,"code",[code,recentCode,reasoning,chat,fallback]],
+  ["3x+7=28",0,100,"reasoning",[reasoning,chat,fallback]],
+  ["Merhaba",0,13000,"long",[reasoning,chat,fallback]],
+  ["Merhaba",0,100,"chat",[chat,fallback,reasoning,code,recentCode]]
+ ]){
+  assert.equal(routingTask(query,images,input),task);
+  assert.deepEqual(modelPriorityForTask(task),expected);
+  assert.deepEqual(modelPriority(query,images,input),expected);
+ }
+});
+test("Auto with no eligible free candidates does not sample health",()=>{
+ assert.equal(chooseModel([mk("paid",{prompt:.01}),mk("small",{context:100})],"auto","","Merhaba",0,100,()=>{throw Error("health must not be sampled");}),undefined);
 });

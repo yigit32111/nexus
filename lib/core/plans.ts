@@ -58,7 +58,11 @@ export function contextualRoutingHint(turns:readonly {role:string;content:unknow
  return "";
 }
 export function modelPriority(query:string,images:number,inputTokens=0): readonly string[] {
- switch(routingTask(query,images,inputTokens)){
+ return modelPriorityForTask(routingTask(query,images,inputTokens));
+}
+/** Reuse an already classified task without normalizing or scanning the query again. */
+export function modelPriorityForTask(task:ReturnType<typeof routingTask>): readonly string[] {
+ switch(task){
   case "vision":return [FREE_MODELS.vision,FREE_MODELS.fallback];
   case "code":return [FREE_MODELS.code,FREE_MODELS.recentCode,FREE_MODELS.reasoning,FREE_MODELS.chat,FREE_MODELS.fallback];
   case "reasoning":
