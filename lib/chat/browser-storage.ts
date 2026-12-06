@@ -1,5 +1,6 @@
 import type {Chat} from "../../types/nexus";
 import type {CloudChat} from "./cloud-history";
+import {localChatTime,remoteChatTime} from "./chat-timestamps.ts";
 type Reader=Pick<Storage,"getItem">;
 type Writer=Pick<Storage,"setItem"|"removeItem">;
 type Decode=(value:unknown)=>Chat["messages"];
@@ -14,7 +15,7 @@ export function readStoredChats(storage:Reader,key:string,{decode,uid,now=Date.n
   if(!Array.isArray(rows))return [];
   return rows.filter(row=>row&&typeof row==="object").map(row=>({
    id:String(row.id||uid()),title:String(row.title||"Yeni sohbet"),messages:decode(row.messages),
-   updatedAt:Number(row.updatedAt)||now(),
+   updatedAt:localChatTime(row.updatedAt,now()),
    cloudVersion:typeof row.cloudVersion==="string"||row.cloudVersion===null?row.cloudVersion:undefined,
    localReason:row.localReason==="conflict"||row.localReason==="recovered"?row.localReason:undefined,
    pinned:Boolean(row.pinned),archived:Boolean(row.archived),
@@ -31,6 +32,6 @@ export function storeChatDrafts(storage:Writer,accountId:string,drafts:ReadonlyM
 }
 export function readCloudChat(row:CloudChat,decode:Decode,gemId?:string):Chat{
  return {id:row.id,title:row.title||"Yeni sohbet",messages:decode(row.messages),
-  updatedAt:row.updated_at?new Date(row.updated_at).getTime():0,cloudVersion:row.updated_at,
+  updatedAt:remoteChatTime(row.updated_at),cloudVersion:row.updated_at,
   pinned:Boolean(row.pinned),archived:Boolean(row.archived),gemId,projectId:row.project_id??undefined};
 }

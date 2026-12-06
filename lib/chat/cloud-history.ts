@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import {remoteChatTime,validChatTime} from "./chat-timestamps.ts";
 
 export const CHAT_CLOUD_FIELDS = "id,user_id,title,messages,updated_at,pinned,archived,project_id";
 const PAGE_SIZE = 100;
@@ -52,7 +53,7 @@ export async function readCloudChatHistory(client: SupabaseClient, userId: strin
       let valid = true;
       for (const row of data) {
         if (!row || row.user_id !== userId || typeof row.id !== "string" || !row.id ||
-            (last !== undefined && row.id <= last)) {
+            (last !== undefined && row.id <= last) || !validChatTime(remoteChatTime(row.updated_at))) {
           valid = false;
           break;
         }

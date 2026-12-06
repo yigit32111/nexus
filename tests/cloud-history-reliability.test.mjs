@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import {readCloudChatHistory} from "../lib/chat/cloud-history.ts";
 
 const account="account-a";
-const page=Array.from({length:100},(_,i)=>({id:String(i+1).padStart(4,"0"),user_id:account}));
-const row=(id,user_id=account)=>({id,user_id});
+const page=Array.from({length:100},(_,i)=>({id:String(i+1).padStart(4,"0"),user_id:account,updated_at:null}));
+const row=(id,user_id=account)=>({id,user_id,updated_at:null});
 function clientWith(pages){
  const cursors=[];
  let requests=0;
@@ -61,4 +61,13 @@ test("abort discards an unconfirmed final page and stops reading",async()=>{
  const fixture=clientWith([ok(page),()=>{controller.abort();return ok([row("0101")]);}]);
  assert.deepEqual(await read(fixture,controller.signal),{data:page,complete:false});
  assert.equal(fixture.requests(),2);
+});
+
+test("invalid cloud timestamps cannot certify a complete history or replace confirmed pages",async()=>{
+ for(const updated_at of [undefined,"", "not-a-date",42]){
+  const fixture=clientWith([ok(page),ok([{...row("0101"),updated_at}])]);
+  assert.deepEqual(await read(fixture),{data:page,complete:false});
+ }
+ const valid={...row("0101"),updated_at:"2026-12-05T12:00:00Z"};
+ assert.deepEqual(await read(clientWith([ok(page),ok([valid])])),{data:[...page,valid],complete:true});
 });
