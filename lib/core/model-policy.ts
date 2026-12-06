@@ -1,4 +1,4 @@
-import {modelPriority,routingTask} from "./plans.ts";
+import {modelPriorityForTask,routingTask} from "./plans.ts";
 export type CatalogModel = {id:string; context:number; vision:boolean; prompt:number; completion:number; request:number; image:number; supported:string[]; cachedInputCeiling?:number; created?:number; description?:string; maxCompletionTokens?:number};
 export function isFreeModel(m: CatalogModel) {
   return m.prompt === 0 && m.completion === 0 && m.request === 0 && m.image === 0 &&
@@ -14,8 +14,10 @@ export function chooseModel(models:CatalogModel[],requested:string,defaultId:str
     if(requested) return undefined;
   }
   const free=eligible.filter(isFreeModel);
-  const preferred=modelPriority(query,images,inputTokens);
+  if(!free.length)return undefined;
   const task=routingTask(query,images,inputTokens);
+  const preferred=modelPriorityForTask(task);
+  const defaultModelId=defaultId?.trim();
   const code=task==="code",reason=task==="reasoning";
   const complex=reason||code||task==="long"||query.length>800||inputTokens>12000;
   const long=inputTokens>12000||query.length>1200;
@@ -34,7 +36,7 @@ export function chooseModel(models:CatalogModel[],requested:string,defaultId:str
       +(complex&&/reason|think|math|analysis/.test(meta)?4:0)
       +(!complex&&/mini|flash|lite|small|fast|haiku/.test(meta)?3:0)
       +(long?Math.min(m.context/Math.max(inputTokens*4,1),4):0)
-      +(m.id===defaultId?.trim()?0.15:0)+Math.min(m.context,128000)/128000;
+      +(m.id===defaultModelId?0.15:0)+Math.min(m.context,128000)/128000;
   };
   // Only the winning model is needed; score each eligible free candidate once.
   let winner:CatalogModel|undefined,best=-Infinity;
