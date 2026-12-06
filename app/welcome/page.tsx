@@ -19,8 +19,8 @@ const features=[
 ];
 export default function Welcome(){
  return <main className={s.landing}>
-  <header className={s.nav}><Link className={s.brand} href="/welcome" prefetch={false} aria-label="NEXUS ana sayfa"><NexusWordmark size={40}/></Link>
-   <nav className={s.links} aria-label="Ana menü"><Link href="/welcome" prefetch={false} className={s.active}>Ana sayfa</Link><a href="#ozellikler">Özellikler</a><Link href="/plans">Planlar</Link><Link href="/help">Yardım</Link></nav>
+  <header className={s.nav}><a className={s.brand} href="/welcome" aria-label="NEXUS ana sayfa"><NexusWordmark size={40}/></a>
+   <nav className={s.links} aria-label="Ana menü"><a href="/welcome" className={s.active}>Ana sayfa</a><a href="#ozellikler">Özellikler</a><Link href="/plans">Planlar</Link><Link href="/help">Yardım</Link></nav>
    <Link href="/login" className={s.navCta}>Giriş yap <ArrowUpRight size={16}/></Link>
   </header>
   <section className={s.hero+" nexus-gold-atmosphere"}><div className={s.heroBody}><NexusWordmark hero size={150}/>
@@ -34,6 +34,6 @@ export default function Welcome(){
   </section><aside className={s.help}><NexusLogo size={72} decorative/><h2>NEXUS Yardım Merkezi</h2><p>Rehberler ve insan destekli yardım talepleriyle NEXUS'tan en iyi şekilde yararlan.</p><nav aria-label="Destek"><Link href="/help#faq"><BookOpen size={19}/> Sık sorulan sorular <ArrowRight size={16}/></Link><Link href="/help#support-tickets"><HelpCircle size={19}/> Destek talepleri <ArrowRight size={16}/></Link></nav><Link href="/help" className={s.helpCta}>Yardım merkezine git <ArrowUpRight size={17}/></Link></aside></div>
   <FloorplanPreview/>
   <section className={s.bottom}><span><Sparkles size={24}/> Çoklu model seçenekleri</span><span><FileText size={24}/> Belge çalışma araçları</span><span><Globe size={24}/> Türkçe deneyim</span><span><ShieldCheck size={24}/> Hesap tercihleri</span></section>
-  <footer className={s.footer}><Link href="/welcome" prefetch={false} className={s.brand}><NexusWordmark size={28}/></Link><span>© 2026 NEXUS AI</span><Link href="/plans">Üyelik planları</Link><Link href="/help">Yardım merkezi</Link></footer>
+  <footer className={s.footer}><a href="/welcome" className={s.brand}><NexusWordmark size={28}/></a><span>© 2026 NEXUS AI</span><Link href="/plans">Üyelik planları</Link><Link href="/help">Yardım merkezi</Link></footer>
  </main>
 }
