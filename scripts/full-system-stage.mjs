@@ -1,6 +1,7 @@
 import {chromium} from "playwright";
 import {createInterface} from "node:readline/promises";
 import {performance} from "node:perf_hooks";
+import {stageLoginPair} from "./full-system-stage-accounts-lib.mjs";
 import {hostedSnapshotAcceptance} from "./hosted-snapshot-acceptance-lib.mjs";
 import {stageConfig,stageAccount,providerCases,providerResult,stageStreamPayload} from "./full-system-stage-lib.mjs";
 // Fixed loopback target; never accepts a production or arbitrary URL.
@@ -17,13 +18,21 @@ try{
   const budget=await terminal.question("Confirm dedicated provider-side zero-spend credentials, disabled paid search/embedding and at most six sequential chat requests. Type FREE: ");
   if(budget!=="FREE")throw Error("Provider budget not confirmed.");
  }
- browser=await chromium.launch({headless:false});
+ const pair=stageLoginPair(process.env);
+ // Only generated synthetic credentials are automated; normal login UI is used.
+ browser=await chromium.launch({headless:Boolean(pair)});
  const sessions=[];
  for(const label of ["A","B"]){
   const context=await browser.newContext();
   const page=await context.newPage();
   await page.goto(origin+"/login",{waitUntil:"domcontentloaded"});
-  await terminal.question("Sign in to disposable staging account "+label+" in the browser; press Enter. Do not enter credentials here. ");
+  if(pair){
+   const account=pair[label==="A"?0:1];
+   await page.locator("#auth-email").fill(account.email);
+   await page.locator("#auth-password").fill(account.password);
+   await page.getByRole("button",{name:"GİRİŞ YAP",exact:true}).click();
+   await page.waitForURL(url=>url.origin===origin&&url.pathname==="/",{timeout:30000});
+  }else await terminal.question("Sign in to disposable staging account "+label+" in the browser; press Enter. Do not enter credentials here. ");
   sessions.push({request:async(path,{method,headers,body})=>{
    const response=await context.request.fetch(origin+path,{method,headers:{...headers,Origin:origin,...(body===undefined?{}:{"Content-Type":"application/json"})},...(body===undefined?{}:{data:body}),timeout:45000,maxRedirects:0,maxRetries:0});
    try{
@@ -57,7 +66,7 @@ try{
    // No retries; stop on unknown cost or failed measurement.
    if(!evidence.passed)throw Error("Provider acceptance failed or cost was not verified.");
   }
- }else report.checks.push({name:"real_provider",status:"not_run"});
+ }else report.checks.push({name:"real_provider",status:"not_selected"});
  report.checks.push({name:"same_stage_at_finish",passed:await preflight()});
 }catch{report.checks.push({name:"stage_stopped",passed:false});console.error("Staging acceptance stopped. No retries. Inspect only disposable accounts if a write occurred.");}
 finally{
