@@ -1,10 +1,14 @@
-# NEXUS AI 6.5
+# NEXUS AI 7.0 RC.1
 
-![Version](https://img.shields.io/badge/version-6.5.0-6366f1) ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Supabase](https://img.shields.io/badge/database-Supabase-3ecf8e) ![OpenRouter](https://img.shields.io/badge/AI-OpenRouter-purple) [![Release CI](https://github.com/yigit32111/nexus/actions/workflows/alpha-ci.yml/badge.svg)](https://github.com/yigit32111/nexus/actions)
+![Version](https://img.shields.io/badge/version-7.0.0--rc.1-6366f1) ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Supabase](https://img.shields.io/badge/database-Supabase-3ecf8e) ![OpenRouter](https://img.shields.io/badge/AI-OpenRouter-purple) [![Release CI](https://github.com/yigit32111/nexus/actions/workflows/alpha-ci.yml/badge.svg)](https://github.com/yigit32111/nexus/actions)
 
 NEXUS, Türkçe sohbet, kaynaklı araştırma, kişisel hafıza, belge üretimi ve sesli konuşmayı aynı hesapta birleştiren AI çalışma alanıdır.
 
 **[NEXUS'u aç](https://nexus-ifn5.onrender.com/)** · [Değişiklikler ve testler](https://github.com/yigit32111/nexus/actions) · [Üyelik ve bütçe](docs/billing.md)
+
+## 7.0.0-rc.1 — Release candidate
+
+Integrated Research/Link Reader, Knowledge, Memory, Intelligence, Live, performance and product FAQ improvements. RC is a prerelease candidate, not Stable certification. Paid access, quotas and feature flags are unchanged. Remote PDF link parsing remains experimental; actual availability depends on configuration. See [candidate gates](docs/7.0.0-rc.1.md) and [release readiness](docs/7.0-release-readiness.md).
 
 ## 6.5.0 — Personal Control Panel
 
