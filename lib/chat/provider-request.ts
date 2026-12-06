@@ -2,8 +2,12 @@ import {fetchUntilHeaders} from "../core/provider-timeout.ts";
 import {validProviderBase} from "../core/free-catalog.ts";
 type ProviderRoute={model:{id:string;supported:string[]};maxCompletionTokens:number;maxPrice:{prompt:number;completion:number;request:number;image:number}};
 type RequestOptions={base:string;key:string;referer:string;route:ProviderRoute;messages:readonly unknown[];temperature:number;stream:boolean;signal:AbortSignal;fetcher?:typeof fetch};
-export function providerHeaderTimeout(maxCompletionTokens:number){
- return maxCompletionTokens>4096?60000:20000;
+export function providerCompletionTimeout(maxCompletionTokens:number){
+ return maxCompletionTokens>16384?480000:maxCompletionTokens>4096?240000:120000;
+}
+export function providerHeaderTimeout(maxCompletionTokens:number,stream=true){
+ if(!stream&&maxCompletionTokens>4096)return providerCompletionTimeout(maxCompletionTokens);
+ return maxCompletionTokens>16384?120000:maxCompletionTokens>4096?60000:20000;
 }
 /** Transport only: callers must authenticate and reserve usage before calling. No retries. */
 export async function requestProviderCompletion(options:RequestOptions):Promise<Response>{
@@ -17,5 +21,5 @@ export async function requestProviderCompletion(options:RequestOptions):Promise<
    provider:{max_price:route.maxPrice},usage:{include:true},
    ...(route.model.supported.includes("temperature")?{temperature}:{})
   })
- }),signal,providerHeaderTimeout(route.maxCompletionTokens));
+ }),signal,providerHeaderTimeout(route.maxCompletionTokens,stream));
 }

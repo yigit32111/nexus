@@ -29,3 +29,10 @@ test("foreign catalog is hidden while legacy unscoped catalog confers no plan",(
  const legacy=normalizeAccountModels({models,plan:"pro"},"a");
  assert.equal(legacy.matches,false);assert.equal(legacy.plan,null);assert.deepEqual(legacy.models,models);
 });
+
+test("spending consent hydrates only recognized account choices; no default opt-out",()=>{
+ assert.equal(hydrateAccountPrefs(null,null).chatSpendingPreference,undefined);
+ assert.equal(hydrateAccountPrefs({chatSpendingPreference:"unlimited"},null).chatSpendingPreference,undefined);
+ assert.equal(hydrateAccountPrefs({chatSpendingPreference:"capped"},{chatSpendingPreference:"account_budget"}).chatSpendingPreference,"capped");
+ assert.equal(hydrateAccountPrefs(null,{chatSpendingPreference:"account_budget"}).chatSpendingPreference,"account_budget");
+});

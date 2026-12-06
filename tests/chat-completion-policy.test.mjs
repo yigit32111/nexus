@@ -34,3 +34,12 @@ test("unknown cost, mismatched model, unexpected charges and empty replies canno
   assert.equal(classify(extra).cacheable,false);
  }
 });
+
+test("empty stop is incomplete rather than a successful answer",()=>{
+ const r=classify({reply:" "});
+ assert.equal(r.status,"interrupted");assert.equal(r.healthy,false);assert.ok(r.notice);
+});
+test("length notice reports the actual dispatched cap and warns about paid continuation",()=>{
+ const r=classify({finishReason:"length",outputLimit:12345,outputLimitReason:"budget",paid:true});
+ assert.equal(r.status,"length");assert.match(r.notice,/12345 token/);assert.match(r.notice,/bütçe/);assert.match(r.notice,/yeni bir ücretli istek/);
+});

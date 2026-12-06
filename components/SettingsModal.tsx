@@ -1,5 +1,6 @@
 "use client";
 import {APPEARANCE_ACCENTS,normalizeAppearance} from "../lib/core/appearance";
+import {normalizeChatSpendingPreference} from "../lib/core/chat-spending";
 
 import { type RefObject, useEffect, useRef } from "react";
 import {
@@ -245,6 +246,18 @@ export function SettingsModal({
                   </select>
                 </label>
                 <p className="settings-model-summary">Model seçimini sohbetin üstündeki menüden yapabilirsin.</p>
+                <label className="setting-label">
+                  Sohbet harcama sınırı
+                  <select value={normalizeChatSpendingPreference(prefs.chatSpendingPreference)??""} onChange={e=>{
+                    const choice=normalizeChatSpendingPreference(e.target.value);
+                    if(choice)onUpdatePrefs(p=>({...p,chatSpendingPreference:choice}));
+                  }}>
+                    <option value="" disabled>Henüz seçilmedi</option>
+                    <option value="capped">İstek başına 0,40 dolar tavanı</option>
+                    <option value="account_budget">Mevcut hesap bütçesi</option>
+                  </select>
+                </label>
+                <p className="settings-description">Hesap bütçesi seçeneği 0,40 dolarlık istek tavanını kaldırır; bir yanıt daha pahalı olabilir. Günlük limit, bakiye, model erişimi ve güvenlik kontrolleri değişmez. Ücretsiz modeller için ücretli erişim açılmaz. Sağlayıcının gerçek faturası tahmini rezervasyondan farklı olabilir.</p>
 
                 <label className="setting-label spaced">
                   Yaratıcılık seviyesi{" "}

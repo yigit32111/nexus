@@ -330,6 +330,27 @@ try {
   await page.setViewportSize({width:1280,height:740});
   assert.equal(await mobile.isVisible(),false);
   console.log("OK warm welcome, dedicated mobile tabs, drawer, account, and composer bounds");
+  let unexpectedSpendPromptDispatch=0;
+  await page.route(base+"/api/chat",route=>{unexpectedSpendPromptDispatch++;return route.fulfill({json:{reply:"unexpected"}});});
+  await page.locator(".composer-box textarea").fill("Harcama tercihi taslağı");
+  await page.getByTitle("Gönder",{exact:true}).click();
+  const spending=page.getByRole("dialog",{name:"Sohbet harcama sınırı"});
+  await spending.waitFor({state:"visible"});
+  await page.keyboard.press("Escape");
+  assert.equal(await spending.isVisible(),true);
+  await page.mouse.click(1,1);
+  assert.equal(await spending.isVisible(),true);
+  await page.setViewportSize({width:320,height:568});
+  assert.ok(await spending.evaluate(el=>el.scrollWidth<=el.clientWidth+2));
+  await spending.getByRole("button",{name:"0,40 dolar sınırını koru",exact:true}).click();
+  await spending.waitFor({state:"hidden"});
+  assert.equal(await page.locator(".composer-box textarea").inputValue(),"Harcama tercihi taslağı");
+  assert.equal(unexpectedSpendPromptDispatch,0);
+  await page.waitForFunction(id=>JSON.parse(localStorage.getItem("nexus_prefs_v3_"+id)||"{}").chatSpendingPreference==="capped",user.id);
+  await page.locator(".composer-box textarea").fill("");
+  await page.setViewportSize({width:1280,height:740});
+  await page.unroute(base+"/api/chat");
+  console.log("OK one-time spending preference, no dismissal without choice, draft retained and zero dispatch");
   await page.evaluate(() => {
     window.SpeechRecognition=class {
       start(){ window.testRecognizer=this;this.onstart?.(); }

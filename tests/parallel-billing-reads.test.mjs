@@ -8,7 +8,10 @@ test("paid catalog and remaining budget complete before atomic reservation; only
  const end=route.indexOf(']);',parallel);
  const catalogCheck=route.indexOf('if (!budget || !premiumModels.some',end);
  const remainingCheck=route.indexOf('if (remainingError || remaining == null',catalogCheck);
- const budget=route.indexOf('paidBudget = Math.min(budget,Number(remaining))',remainingCheck);
+ const budget=route.indexOf('paidBudget = capChatRequestBudget(Math.min(budget,Number(remaining)),accountBudgetApproved)',remainingCheck);
+ const verifiedPreference=route.indexOf('accountBudgetApproved=!saved.error&&accountBudgetChoiceConfirmed',remainingCheck);
+ assert.ok(verifiedPreference>remainingCheck&&budget>verifiedPreference);
+ assert.match(route,/supabase\.from\("nexus_user_settings"\)\.select\("prefs"\)\.eq\("user_id",user\.id\)/);
  const reservation=route.indexOf('await reserveCompletion(',budget);
  assert.ok(membership>=0&&parallel>membership&&end>parallel&&catalogCheck>end&&remainingCheck>catalogCheck&&budget>remainingCheck&&reservation>budget);
  const reads=route.slice(parallel,end);

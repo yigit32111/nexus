@@ -4,7 +4,7 @@ import {readCatalogResponse} from "./catalog-response";
 import {combinedHealthPenalty} from "./health-weight";
 import {refreshPersistentHealth,persistentHealthScore} from "./persistent-model-health";
 export {modelHealth} from "./model-health";
-import {affordableOutput,chooseModel,estimateReservation,modelOutputLimit} from "./model-policy";
+import {answerOutputLimit,chooseModel,estimateReservation,capChatRequestBudget,MAX_CHAT_REQUEST_MICROUSD} from "./model-policy";
 import {OPENROUTER_BASE,parseFreeCatalog,validProviderBase,includeUnlabelledZeroPriceModels,type FreeCatalogModel} from "./free-catalog";
 import {premiumCatalog} from "../billing/premium";
 import {FEATURED_PRO_MODELS} from "./plans";
@@ -49,17 +49,17 @@ export async function getPremiumCatalog(base:string,key:string){
  await getFreeCatalog(base,key);
  return catalog?.paid ?? [];
 }
-export async function routeModel(args:{base:string;key:string;requested:string;defaultId:string;query:string;images:number;inputTokens:number;maxCompletionTokens:number;budget?:number;web:boolean;freeOnly?:boolean;exclude?:string;purpose?:"answer"|"planner";onTiming?:(stage:"catalog"|"health",ms:number)=>void}){
+export async function routeModel(args:{base:string;key:string;requested:string;defaultId:string;query:string;images:number;inputTokens:number;maxCompletionTokens:number;budget?:number;web:boolean;freeOnly?:boolean;exclude?:string;purpose?:"answer"|"planner";preferModelCapacity?:boolean;accountBudgetApproved?:boolean;onTiming?:(stage:"catalog"|"health",ms:number)=>void}){
  if(args.web)throw new Error("CORE_PAID_DISABLED");
  async function timed<T>(stage:"catalog"|"health",work:()=>Promise<T>){const started=Date.now();try{return await work();}finally{args.onTiming?.(stage,Date.now()-started);}}
  const [free]=await Promise.all([timed("catalog",()=>getFreeCatalog(args.base,args.key)),args.requested==="auto"?timed("health",()=>refreshPersistentHealth()):Promise.resolve()]);
  const catalog=args.freeOnly===false && args.requested!=="auto" ? [...free,...await getPremiumCatalog(args.base,args.key)] : free;
  const model=chooseModel(catalog.filter(m=>m.id!==args.exclude&&(args.freeOnly===false||costSafe(m.id))&&(args.requested!=="auto"||(availableFree(m.id)&&modelHealth.available(m.id)))),args.requested,args.defaultId,args.query,args.images,args.inputTokens,id=>combinedHealthPenalty(modelHealth.score(id),persistentHealthScore(id)),args.purpose);
  if(!model)throw new Error(args.requested==="auto"&&free.some(m=>!availableFree(m.id)||!modelHealth.available(m.id)||!costSafe(m.id))?"CORE_COOLDOWN":"CORE_MODEL");
- const desired=modelOutputLimit(model,args.inputTokens,args.maxCompletionTokens);
- const maxCompletionTokens = args.budget === undefined ? desired
-   : affordableOutput(model, args.inputTokens, desired, args.budget,args.images);
- if (!maxCompletionTokens) throw new Error("CORE_BUDGET");
- return {model,maxCompletionTokens,reserve:estimateReservation(model,args.inputTokens,args.images,false,maxCompletionTokens),maxPrice:{prompt:model.prompt*1e6,completion:model.completion*1e6,request:0,image:0}};
+ const {maxCompletionTokens,limitReason}=answerOutputLimit(model,args.inputTokens,args.maxCompletionTokens,args.budget,args.images,args.purpose!=="planner"&&args.preferModelCapacity===true,args.accountBudgetApproved===true);
+ const reserve=estimateReservation(model,args.inputTokens,args.images,false,maxCompletionTokens);
+ const cap=args.budget===undefined?MAX_CHAT_REQUEST_MICROUSD:capChatRequestBudget(args.budget,args.accountBudgetApproved===true);
+ if(!maxCompletionTokens||!Number.isSafeInteger(reserve)||reserve<0||reserve>cap)throw new Error("CORE_BUDGET");
+ return {model,maxCompletionTokens,limitReason,reserve,maxPrice:{prompt:model.prompt*1e6,completion:model.completion*1e6,request:0,image:0}};
 }
 

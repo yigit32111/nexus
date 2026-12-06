@@ -1,5 +1,6 @@
 import {DEFAULT_PREFS,EMPTY_USAGE_STATS,type Prefs,type ModelInfo} from "../../types/nexus.ts";
 import {normalizeAppearance} from "./appearance.ts";
+import {normalizeChatSpendingPreference} from "./chat-spending.ts";
 const record=(value:unknown):Record<string,any>|null=>value!==null&&typeof value==="object"&&!Array.isArray(value)?value as Record<string,any>:null;
 export type AccountPlan={accountId:string;plan:"free"|"pro";hasExtraCredits:boolean};
 export const preferenceStorageKey=(accountId:string)=>`nexus_prefs_v3_${accountId}`;
@@ -12,6 +13,7 @@ export function hydrateAccountPrefs(cloud:unknown,local:unknown):Prefs{
   usageStats:{...EMPTY_USAGE_STATS,...(record(source.usageStats)??{})},
   theme:source.theme==="light"?"light":"dark",
   appearance:normalizeAppearance(source.appearance),
+  chatSpendingPreference:normalizeChatSpendingPreference(source.chatSpendingPreference),
  };
 }
 export function accountPlan(accountId:string,plan:unknown,extra:boolean):AccountPlan|null{
