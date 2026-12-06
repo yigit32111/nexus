@@ -43,3 +43,9 @@ test("malformed remote timestamps and identifiers do not overwrite local chats",
  const invalid=[null,row("",new Date(4000).toISOString()),row("same","invalid"),row("new",""),row("other",42)];
  assert.equal(mergeRemoteChatRows(current,invalid,scope,()=>{throw Error("invalid row must not decode");}),current);
 });
+
+test("one invalid local date cannot abort an otherwise valid dirty-write batch",()=>{
+ const rows=planChatWrites([chat("a",Infinity),chat("b",1e300),chat("c",500)],new Set(["a","b","c"]),"owner",1000);
+ assert.deepEqual(rows.map(row=>row.values.updated_at),[new Date(1000).toISOString(),new Date(1000).toISOString(),new Date(500).toISOString()]);
+ assert.deepEqual(rows.map(row=>row.snapshot.id),["a","b","c"]);
+});

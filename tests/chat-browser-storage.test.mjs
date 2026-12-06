@@ -34,3 +34,12 @@ test("legacy local and cloud row decoding preserve metadata and use the injected
  const remote=readCloudChat({id:"r",user_id:"owner",title:null,messages:"invalid",updated_at:null,pinned:true,archived:false,project_id:"p"},options.decode,"g");
  assert.deepEqual(remote,{id:"r",title:"Yeni sohbet",messages:[],updatedAt:0,cloudVersion:null,pinned:true,archived:false,gemId:"g",projectId:"p"});
 });
+
+test("unserializable local timestamps recover without dropping the chat contents",()=>{
+ const storage=memoryStorage();
+ storage.setItem("old",JSON.stringify(["Infinity","1e300",{},true,"bad",0,55,"70"].map((updatedAt,i)=>({id:String(i),title:"Saved",messages:[{role:"user",content:"draft"}],updatedAt}))));
+ const chats=readStoredChats(storage,"old",options);
+ assert.deepEqual(chats.map(c=>c.updatedAt),[100,100,100,100,100,100,55,70]);
+ assert.equal(chats.length,8);
+ assert.ok(chats.every(c=>c.messages[0].content==="draft"));
+});
