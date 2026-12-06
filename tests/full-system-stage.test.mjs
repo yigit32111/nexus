@@ -57,3 +57,17 @@ test("fixed Turkish and code output checks do not execute model-generated code",
  assert.equal(providerResult(providerCases.find(c=>c.id==="code"),{status:200,body:{...body,reply:"20"}}).passed,true);
  assert.equal(providerResult(providerCases.find(c=>c.id==="code"),{status:200,body:{...body,reply:"21"}}).passed,false);
 });
+
+test("failed provider evidence exposes bounded reasons without raw response content",()=>{
+ const result=providerResult(providerCases.find(c=>c.id==="research"),{status:200,body:{reply:"secret arbitrary message",completionStatus:"complete",webSources:[]}});
+ assert.equal(result.passed,false);
+ assert.ok(result.failures.includes("free_model_not_verified"));
+ assert.ok(result.failures.includes("zero_cost_not_verified"));
+ assert.equal(result.sourceCount,0);
+ assert.doesNotMatch(JSON.stringify(result),/secret arbitrary message/);
+ const rate=providerResult(providerCases[0],{status:429,body:null});
+ assert.equal(rate.httpStatus,429);
+ assert.ok(rate.failures.includes("http_status"));
+ assert.equal(providerCases.at(-1).id,"research");
+ assert.equal(providerCases.length,6);
+});
