@@ -112,3 +112,32 @@ test("merged evidence validates candidates first and prefers host diversity",()=
  assert.ok(merged.some(x=>x.url==="https://example.net/article"));
  assert.equal(merged.filter(x=>x.url==="https://example.org/article").length,1);
 });
+
+test("research cache expires stale entries before evicting promoted live entries",()=>{
+ const c=new SearchEvidenceCache(10,2);
+ c.put("alice","a",[row],0);
+ c.put("alice","b",[row],5);
+ assert.ok(c.get("alice","a",8));
+ c.put("alice","c",[row],10);
+ assert.equal(c.get("alice","a",10),undefined);
+ assert.ok(c.get("alice","b",10));
+ assert.ok(c.get("alice","c",10));
+});
+test("research cache keeps absolute expiry after replacement and nonmonotonic timestamps",()=>{
+ const c=new SearchEvidenceCache(10,4);
+ c.put("alice","a",[row],10);
+ c.put("alice","a",[{...row,title:"Replacement"}],12);
+ c.put("alice","b",[row],0);
+ c.put("alice","c",[row],11);
+ assert.equal(c.get("alice","b",11),undefined);
+ assert.equal(c.get("alice","a",20)[0].title,"Replacement");
+ assert.ok(c.get("alice","c",20));
+ assert.equal(c.get("alice","c",21),undefined);
+ assert.equal(c.get("alice","a",22),undefined);
+});
+test("research compression preserves Turkish matching, source order and output budget",()=>{
+ const source={...row,excerpt:"İstanbul hakkında bilgi. Antalya hakkında bilgi. İSTANBUL iklimi."};
+ const result=compressEvidence([source],"İstanbul iklimi",20);
+ assert.equal(result[0].url,source.url);
+ assert.equal(result[0].excerpt,"İSTANBUL iklimi.");
+});

@@ -15,7 +15,10 @@ export function compressEvidence(rows:readonly SearchResult[],query:string,maxCh
   const text=row.excerpt??"";
   if(text.length<=limit)return row;
   const sentences=text.match(/[^.!?\n]+(?:[.!?]+(?=\s|$)|$)/g)??[text];
-  const chosen=sentences.map((s,i)=>({s:s.trim(),i,score:terms.filter(t=>s.toLocaleLowerCase("tr-TR").includes(t)).length}))
+  const chosen=sentences.map((s,i)=>{
+   const lower=s.toLocaleLowerCase("tr-TR");
+   return {s:s.trim(),i,score:terms.filter(t=>lower.includes(t)).length};
+  })
     .filter(x=>x.s.length>0).sort((a,b)=>b.score-a.score||a.i-b.i);
   let used=0;const selected:typeof chosen=[];
   for(const item of chosen){
@@ -31,7 +34,10 @@ const topicWords=(q:string)=>generalSearchTerms(q).map(normalize).filter(t=>t.le
 // Conservative bounded near-duplicate heuristic; never claims independent publisher ownership.
 function excerptShingles(text:string){
  const tokens=normalize(text).match(/[\p{L}\p{N}]+/gu)??[];
- return new Set(tokens.slice(0,240).flatMap((_,i)=>i+2<Math.min(tokens.length,240)?[tokens.slice(i,i+3).join(" ")]:[]));
+ const end=Math.min(tokens.length,240);
+ const shingles=new Set<string>();
+ for(let i=0;i+2<end;i++)shingles.add(tokens[i]+" "+tokens[i+1]+" "+tokens[i+2]);
+ return shingles;
 }
 function similarExcerpts(a:Set<string>,b:Set<string>){
  if(!a.size||!b.size)return false;
@@ -100,6 +106,8 @@ export class SearchEvidenceCache{
  private capacity:number;
  private maxBytes:number;
  private usedBytes=0;
+ // Conservative lower bound; removal may leave an earlier stale value, never a later one.
+ private nextExpiry=Infinity;
  constructor(ttl=120000,capacity=100,maxBytes=512*1024){
   this.ttl=cacheInt(ttl,120000,1,120000);
   this.capacity=cacheInt(capacity,100,1,1000);
@@ -127,14 +135,22 @@ export class SearchEvidenceCache{
   if(!valid.length)return;
   const bytes=new TextEncoder().encode(k+JSON.stringify(valid)).byteLength;
   if(bytes>this.maxBytes)return;
-  for(const [key,v] of this.entries)if(v.until<=now)this.remove(key);
+  if(now>=this.nextExpiry){
+   this.nextExpiry=Infinity;
+   for(const [key,v] of this.entries){
+    if(v.until<=now)this.remove(key);
+    else this.nextExpiry=Math.min(this.nextExpiry,v.until);
+   }
+  }
   this.remove(k);
   while(this.entries.size>=this.capacity||this.usedBytes+bytes>this.maxBytes){
    const oldest=this.entries.keys().next().value;
    if(oldest===undefined)break;
    this.remove(oldest);
   }
-  this.entries.set(k,{until:now+this.ttl,rows:valid,bytes});
+  const until=now+this.ttl;
+  this.entries.set(k,{until,rows:valid,bytes});
+  this.nextExpiry=Math.min(this.nextExpiry,until);
   this.usedBytes+=bytes;
  }
 }
