@@ -1,5 +1,6 @@
 name: NEXUS Benchmark Budget CI
 on:
+  workflow_call:
   workflow_dispatch:
   push:
     branches: [main]
