@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {stagingAccountInput,validSyntheticAccount,stageLoginPair,safeStageLimits,dedicatedStageRef,stagingWorkflowApproval,stagingWorkflowMetadata} from "../scripts/full-system-stage-accounts-lib.mjs";
+import {stagingAccountInput,validSyntheticAccount,stageLoginPair,safeStageLimits,dedicatedStageRef,stagingWorkflowApproval,stagingWorkflowMetadata,stageCredentialIssue,stageDiagnostic,stagingGitArgs} from "../scripts/full-system-stage-accounts-lib.mjs";
 import {stageLaunchEnvironment} from "../scripts/full-system-stage-launch-env.mjs";
 const base={NEXUS_TEST_ISOLATED_ONLY:"yes",NEXUS_TEST_PROVISION_ACCOUNTS:"yes",NEXUS_TEST_STAGE_PROJECT_REF:dedicatedStageRef,NEXUS_TEST_BUILD_COMMIT:"a".repeat(40)};
 test("provisioning only permits explicit dedicated staging",()=>{
@@ -37,4 +37,21 @@ test("manual workflow approval is tied to main, exact commit and selected cost m
  for(const patch of [{GITHUB_EVENT_NAME:"pull_request"},{GITHUB_REF:"refs/heads/other"},{GITHUB_SHA:"b".repeat(40)},{NEXUS_TEST_FREE_PROVIDER:"yes"},{NEXUS_TEST_STAGE_PROJECT_REF:"a".repeat(20)},{NEXUS_TEST_PROVISION_ACCOUNTS:"no"}])assert.throws(()=>stagingWorkflowApproval({...approved,...patch}));
  assert.equal(stagingWorkflowApproval({...approved,NEXUS_TEST_FREE_PROVIDER:"yes",NEXUS_TEST_CI_CONFIRMATION:"ISOLATED_FREE"}),true);
  assert.equal(Object.hasOwn(stagingWorkflowMetadata({...approved,SUPABASE_SECRET_KEY:"dummy"}),"SUPABASE_SECRET_KEY"),false);
+});
+
+test("staging diagnostics never include raw errors or key values",()=>{
+ assert.deepEqual(stageDiagnostic("limits_http",{httpStatus:401,code:"unexpected secret"}),{phase:"limits_http",httpStatus:401});
+ assert.deepEqual(stageDiagnostic("untrusted raw error",{httpStatus:"secret",code:"secret"}),{phase:"unknown"});
+ assert.deepEqual(stageDiagnostic("credential_configuration",{code:"invalid_secret"}),{phase:"credential_configuration",code:"invalid_secret"});
+ const keys={NEXUS_TEST_STAGE_PUBLISHABLE_KEY:"sb_publishable_fixture_only_12345",NEXUS_TEST_STAGE_SECRET_KEY:"sb_secret_fixture_only_12345"};
+ assert.equal(stageCredentialIssue({}),"missing_publishable");
+ assert.equal(stageCredentialIssue({...keys,NEXUS_TEST_STAGE_SECRET_KEY:"invalid"}),"invalid_secret");
+ assert.equal(stageCredentialIssue({...keys,NEXUS_TEST_FREE_PROVIDER:"yes"}),"missing_openrouter");
+ assert.equal(stageCredentialIssue(keys),null);
+});
+test("workflow git checks trust only the exact checkout and two read-only commands",()=>{
+ assert.deepEqual(stagingGitArgs(true,"/__w/nexus/nexus",["rev-parse","HEAD"]),["-c","safe.directory=/__w/nexus/nexus","rev-parse","HEAD"]);
+ assert.deepEqual(stagingGitArgs(false,"/local",["status","--porcelain","--untracked-files=no"]),["status","--porcelain","--untracked-files=no"]);
+ assert.throws(()=>stagingGitArgs(true,"/",["rev-parse","HEAD"]));
+ assert.throws(()=>stagingGitArgs(true,"/__w/nexus/nexus",["config","--global","safe.directory","*"]));
 });
