@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {requestedPageLinks,publicPageUrl,publicIpv4,extractPageText,readPublicPage,pageEvidence} from "../lib/core/public-link-reader.ts";
+import {requestedPageLinks,publicPageUrl,publicIpv4,extractPageText,readPublicPage,pageEvidence,selectPageText} from "../lib/core/public-link-reader.ts";
 test("bare and explicitly requested links are detected; examples and opt-outs do not trigger",()=>{
  assert.deepEqual(requestedPageLinks("https://example.com/article"),["https://example.com/article"]);
  assert.deepEqual(requestedPageLinks("Şu linki analiz et: https://example.com/a."),["https://example.com/a"]);
@@ -80,4 +80,27 @@ test("empty or failed PDF extraction is never treated as read content",async()=>
  const resolve=async()=>["93.184.216.34"],download=async()=>({pdf:Buffer.from("%PDF-1.7 fixture")});
  assert.equal(await readPublicPage(url,signal,resolve,download,async()=>"   "),null);
  assert.equal(await readPublicPage(url,signal,resolve,download,async()=>{throw Error("fixture failure");}),null);
+});
+
+test("long page evidence selects relevant later text within the same budget",()=>{
+ const intro="Introduction. "+"filler ".repeat(1500);
+ const text=intro+" ORION budget 17 million. "+"unrelated ".repeat(1800);
+ const result=selectPageText(text,"https://example.com/article ORION budget nedir?");
+ assert.equal(result.limited,true);
+ assert.match(result.text,/ORION budget 17 million/);
+ assert.match(result.text,/Introduction/);
+ assert.ok(result.text.length<=8000);
+ assert.match(result.text,/Ara bölüm atlandı/);
+});
+test("short pages remain intact and generic or unmatched queries keep the original prefix",()=>{
+ const short="A short article.";
+ assert.deepEqual(selectPageText(short,"budget"),{text:short,limited:false});
+ const long="filler ".repeat(2000);
+ for(const q of ["https://example.com/article","Bu sayfayı özetle","ORION budget"])assert.deepEqual(selectPageText(long,q),{text:long.slice(0,8000),limited:true});
+});
+test("link reader forwards only selected text from the fetched page",async()=>{
+ const raw="filler ".repeat(2000)+" ORION budget 17 million. "+"other ".repeat(200);
+ const page=await readPublicPage("https://example.com/article",new AbortController().signal,async()=>["93.184.216.34"],async()=>({raw,html:false}),undefined,"ORION budget nedir?");
+ assert.match(page.text,/ORION budget 17 million/);
+ assert.ok(page.text.length<=8000);assert.equal(page.limited,true);
 });

@@ -357,7 +357,7 @@ export async function POST(req: NextRequest) {
       const researchStarted=Date.now();
       if(!(await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0))))return fail("Günlük araştırma kotası doldu.",429);
       freeSearchReserved=!paidChoice;
-      const page=await readPublicPage(linkUrl,req.signal,undefined,undefined,process.env.NEXUS_LINK_PDF_ENABLED==="true"?extractPdfText:undefined);
+      const page=await readPublicPage(linkUrl,req.signal,undefined,undefined,process.env.NEXUS_LINK_PDF_ENABLED==="true"?extractPdfText:undefined,latestUserQuery);
       if(req.signal.aborted)return fail("Bağlantı okuma iptal edildi.",499);
       if(!page)return localChatResponse("Bağlantının okunabilir içeriğine erişemedim. Sayfa giriş, JavaScript, farklı bir dosya biçimi veya desteklenmeyen bir yönlendirme gerektiriyor olabilir. İçeriği buraya yapıştırabilirsin.",body.stream!==false);
       researchPasses=1;
