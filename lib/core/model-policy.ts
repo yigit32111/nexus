@@ -3,8 +3,10 @@ export type CatalogModel = {id:string; context:number; vision:boolean; prompt:nu
 /** Maximum reserved model cost per chat request (input + output + margin).
  * Existing smaller daily, wallet and account limits still apply. */
 export const MAX_CHAT_REQUEST_MICROUSD=400_000;
-export function capChatRequestBudget(budget:unknown){
- return typeof budget==="number"&&Number.isSafeInteger(budget)&&budget>=0?Math.min(budget,MAX_CHAT_REQUEST_MICROUSD):0;
+export function capChatRequestBudget(budget:unknown,accountBudgetApproved=false){
+ if(typeof budget!=="number"||!Number.isSafeInteger(budget)||budget<0)return 0;
+ // The account's previously authorized finite budget is always the outer ceiling.
+ return accountBudgetApproved?budget:Math.min(budget,MAX_CHAT_REQUEST_MICROUSD);
 }
 export function isFreeModel(m: CatalogModel) {
   return m.prompt === 0 && m.completion === 0 && m.request === 0 && m.image === 0 &&
@@ -65,11 +67,11 @@ export function modelOutputLimit(m:CatalogModel,inputTokens:number,desired:numbe
 }
 /** Long-form requests may use the advertised model capacity rather than a fixed profile cap.
  * Never infer an unknown output maximum, and never bypass the existing paid budget. */
-export function answerOutputLimit(m:CatalogModel,inputTokens:number,profileLimit:number,budget:number|undefined,images=0,preferCapacity=false){
+export function answerOutputLimit(m:CatalogModel,inputTokens:number,profileLimit:number,budget:number|undefined,images=0,preferCapacity=false,accountBudgetApproved=false){
  const advertised=Number.isSafeInteger(m.maxCompletionTokens)&&m.maxCompletionTokens!>0?m.maxCompletionTokens!:undefined;
  const free=isFreeModel(m);
  // Paid routing must never invent a budget when an entitlement lookup failed.
- const boundedBudget=free&&budget===undefined?undefined:capChatRequestBudget(budget);
+ const boundedBudget=free&&budget===undefined?undefined:capChatRequestBudget(budget,accountBudgetApproved);
  const permitted=preferCapacity&&(free||(boundedBudget!==undefined&&boundedBudget>0));
  const desired=permitted&&advertised!==undefined?Math.max(profileLimit,advertised):profileLimit;
  const providerLimit=modelOutputLimit(m,inputTokens,desired);

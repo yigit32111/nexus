@@ -54,6 +54,7 @@ import { estimateTokens } from "../../../lib/nexus-utils";
 import { canRetryFreeModel, thinkingProfile, completionTokenLimit, prefersModelOutputCapacity } from "../../../lib/core/chat-profiles";
 import { routeModel, getFreeCatalog, noteFreeRateLimit, noteUnexpectedFreeCost } from "../../../lib/core/model-router";
 import {capChatRequestBudget,MAX_CHAT_REQUEST_MICROUSD} from "../../../lib/core/model-policy";
+import {accountBudgetChoiceConfirmed} from "../../../lib/core/chat-spending";
 import {giftStatus,giftAvailability,inactiveGift} from "../../../lib/billing/gift-pro";
 import {balance,billingAvailability} from "../../../lib/billing/server";
 import {isCoreAdminId} from "../../../lib/core/permissions";
@@ -321,6 +322,7 @@ export async function POST(req: NextRequest) {
     const giftChoice=!!giftBilling?.premiumModels.some(candidate=>candidate.id===model);
     const complimentary = ownerChat || (adminPro && !wallet?.pro);
     let paidBudget: number | undefined;
+    let accountBudgetApproved=false;
     if (paidChoice) {
       if (!adminPro && !giftChoice && !wallet) return fail("Üyelik şu anda doğrulanamıyor. Auto ile devam edebilirsin.", 503);
       if (!adminPro && !giftChoice && !wallet?.pro) return fail("Bu model için etkin Pro üyeliği gerekir.", 403);
@@ -336,7 +338,13 @@ export async function POST(req: NextRequest) {
       if (remainingError || remaining == null || !Number.isSafeInteger(Number(remaining))) {
         return fail("Günlük bütçe doğrulanamıyor. Lütfen tekrar dene.",503);
       }
-      paidBudget = capChatRequestBudget(Math.min(budget,Number(remaining)));
+      // Request preference is not sufficient by itself. Read only the authenticated account's saved choice.
+      if(preferences.chatSpendingPreference==="account_budget"){
+        const saved=await supabase.from("nexus_user_settings").select("prefs").eq("user_id",user.id).abortSignal(AbortSignal.timeout(3000)).maybeSingle();
+        accountBudgetApproved=!saved.error&&accountBudgetChoiceConfirmed(preferences.chatSpendingPreference,saved.data?.prefs?.chatSpendingPreference);
+        if(!accountBudgetApproved)return fail("Harcama tercihi doğrulanamadı. Ayarlardan kaydet veya 0,40 dolar sınırını kullan.",409);
+      }
+      paidBudget = capChatRequestBudget(Math.min(budget,Number(remaining)),accountBudgetApproved);
       if (paidBudget <= 0) return fail("Günlük API bütçesi doldu. UTC 00:00'da yenilenir. Auto ile devam edebilirsin.",429);
     }
     addStage("billingAccess",Date.now()-billingAccessStarted);
@@ -358,12 +366,12 @@ export async function POST(req: NextRequest) {
       const cost=reportedCost(usage);
       const freeAnomaly=unexpectedFreeCost(paidChoice,cost);
       if(freeAnomaly){noteUnexpectedFreeCost(effectiveModel);console.error("NEXUS FREE MODEL COST ANOMALY",effectiveModel);}
-      const capAnomaly=paidChoice&&cost!==undefined&&cost>MAX_CHAT_REQUEST_MICROUSD;
+      const capAnomaly=paidChoice&&cost!==undefined&&paidBudget!==undefined&&cost>paidBudget;
       if(capAnomaly)console.error("NEXUS CHAT REQUEST COST CAP OVERRUN");
       return freeAnomaly||capAnomaly;
     }
     const costWarning=paidChoice
-      ?"Sağlayıcının bildirdiği gerçek maliyet 0,40 dolar istek tavanını aştı. Kullanım kaydı incelenmeli; otomatik tekrar yapılmadı."
+      ?"Sağlayıcının bildirdiği gerçek maliyet bu istek için ayrılan bütçe tavanını aştı. Kullanım kaydı incelenmeli; otomatik tekrar yapılmadı."
       :"Ücretsiz model beklenmedik ücret bildirdi. Model geçici olarak devre dışı bırakıldı; sağlayıcı kullanım kaydı kontrol edilmeli.";
     if(refinement)completionSystem+=isContinuationPrompt(latestUserQuery)?"\nÖnceki yanıtın bittiği yerden devam et; mevcut içeriği yeniden yazma. Eksik kodu veya açıklamayı tamamla.": "\nKullanıcı önceki asistan yanıtını düzenlemek istiyor. Önceki yanıtı ve asıl konuyu kullan; istenen biçimde yeniden anlat. Yeni web araştırması yapıldığını iddia etme.";
     if(linkUrl){
@@ -473,6 +481,7 @@ export async function POST(req: NextRequest) {
       maxCompletionTokens: completionTokenLimit(intelligence.thinking,preferences.style,webSources.length>0,latestUserQuery+routingHint,isLiveVoice),
       preferModelCapacity: prefersModelOutputCapacity(intelligence.thinking,preferences.style,latestUserQuery+routingHint,isLiveVoice),
       budget: paidBudget,
+      accountBudgetApproved,
       web: false, // external source retrieval, not paid provider-native search
       freeOnly: !paidChoice,
       exclude: excludedModel,
@@ -490,8 +499,8 @@ export async function POST(req: NextRequest) {
     async function complete(route: Awaited<ReturnType<typeof routeModel>>,retry=false) {
       if(req.signal.aborted)throw new Error("CORE_CANCELLED_BEFORE_DISPATCH");
       // Independent last check: never reserve or dispatch a model request over the cap.
-      if(!Number.isSafeInteger(route.reserve)||route.reserve<0||route.reserve>MAX_CHAT_REQUEST_MICROUSD||
-        (paidChoice&&(paidBudget===undefined||route.reserve>paidBudget)))return null;
+      const requestCap=paidChoice?paidBudget:MAX_CHAT_REQUEST_MICROUSD;
+      if(requestCap===undefined||!Number.isSafeInteger(route.reserve)||route.reserve<0||route.reserve>requestCap)return null;
       const reservationStarted=Date.now();
       const reserved=await reserveCompletion({ownerChat,giftChoice,paidChoice,complimentary,freeSearchReserved,retry},{
         owner:()=>reserveOwnerChat(user!.id,paidChoice?requestId:null,paidChoice?route.reserve:0),

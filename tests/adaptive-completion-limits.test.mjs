@@ -89,3 +89,13 @@ test("all paid model reservations include input, completion, cache ceiling and m
  const free={...model,prompt:0,completion:0};
  assert.equal(estimateReservation(free,1000,0,false,answerOutputLimit(free,1000,16384,undefined,0,true).maxCompletionTokens),0);
 });
+
+test("an explicitly approved existing account budget may replace only the fixed request cap",()=>{
+ const opted=answerOutputLimit(model,1000,16384,1000000,0,true,true);
+ assert.equal(opted.maxCompletionTokens,32000);
+ assert.ok(estimateReservation(model,1000,0,false,opted.maxCompletionTokens)<=1000000);
+ assert.equal(capChatRequestBudget(120000,true),120000);
+ assert.equal(capChatRequestBudget(1000000,true),1000000);
+ for(const bad of [undefined,null,NaN,Infinity,-1,1.5])assert.equal(capChatRequestBudget(bad,true),0);
+ assert.equal(answerOutputLimit(model,1000,16384,undefined,0,true,true).maxCompletionTokens,0);
+});
