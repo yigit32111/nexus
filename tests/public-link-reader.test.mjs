@@ -57,3 +57,27 @@ test("redirects fail closed on origin changes, unsafe syntax, queries, loops or 
  assert.equal(await readPublicPage("https://example.com/a",new AbortController().signal,async()=>["93.184.216.34"],async()=>({redirect:"/next-"+(++hops)})),null);
  assert.equal(hops,3);
 });
+
+test("remote PDF parsing requires an explicit parser and valid bounded PDF bytes",async()=>{
+ const url="https://example.com/file.pdf",signal=new AbortController().signal,resolve=async()=>["93.184.216.34"];
+ const bytes=Buffer.from("%PDF-1.7 fixture");
+ let calls=0;
+ const parse=async(data,limit)=>{calls++;assert.deepEqual(data,bytes);assert.equal(limit,10);return "Extracted document text.";};
+ const download=async()=>({pdf:bytes});
+ assert.equal(await readPublicPage(url,signal,resolve,download),null);
+ assert.equal(calls,0);
+ for(const invalid of [Buffer.from("not a PDF"),Buffer.concat([bytes,Buffer.alloc(512*1024)])]){
+  assert.equal(await readPublicPage(url,signal,resolve,async()=>({pdf:invalid}),parse),null);
+ }
+ assert.equal(calls,0);
+ const page=await readPublicPage(url,signal,resolve,async(u,ip,s,allowPdf)=>{assert.equal(allowPdf,true);return {pdf:bytes};},parse);
+ assert.equal(page.text,"Extracted document text.");
+ assert.equal(page.kind,"pdf");assert.equal(page.pageLimit,10);assert.equal(page.limited,true);
+ assert.equal(calls,1);
+});
+test("empty or failed PDF extraction is never treated as read content",async()=>{
+ const url="https://example.com/file.pdf",signal=new AbortController().signal;
+ const resolve=async()=>["93.184.216.34"],download=async()=>({pdf:Buffer.from("%PDF-1.7 fixture")});
+ assert.equal(await readPublicPage(url,signal,resolve,download,async()=>"   "),null);
+ assert.equal(await readPublicPage(url,signal,resolve,download,async()=>{throw Error("fixture failure");}),null);
+});

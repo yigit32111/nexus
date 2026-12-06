@@ -357,11 +357,11 @@ export async function POST(req: NextRequest) {
       const researchStarted=Date.now();
       if(!(await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0))))return fail("Günlük araştırma kotası doldu.",429);
       freeSearchReserved=!paidChoice;
-      const page=await readPublicPage(linkUrl,req.signal);
+      const page=await readPublicPage(linkUrl,req.signal,undefined,undefined,process.env.NEXUS_LINK_PDF_ENABLED==="true"?extractPdfText:undefined);
       if(req.signal.aborted)return fail("Bağlantı okuma iptal edildi.",499);
       if(!page)return localChatResponse("Bağlantının okunabilir içeriğine erişemedim. Sayfa giriş, JavaScript, farklı bir dosya biçimi veya desteklenmeyen bir yönlendirme gerektiriyor olabilir. İçeriği buraya yapıştırabilirsin.",body.stream!==false);
       researchPasses=1;
-      webSources=[{title:page.title,url:page.url,publisherHost:new URL(page.url).hostname,excerpt:page.text.slice(0,1000),coverage:page.limited?"Sayfadan alınan sınırlı metin":"Sayfadan alınan metin"}];
+      webSources=[{title:page.title,url:page.url,publisherHost:new URL(page.url).hostname,excerpt:page.text.slice(0,1000),coverage:page.kind==="pdf"?"PDF metni (ilk 10 sayfaya kadar)":page.limited?"Sayfadan alınan sınırlı metin":"Sayfadan alınan metin"}];
       completionSystem+=pageEvidence(page);
       addStage("research",Date.now()-researchStarted);
     }
