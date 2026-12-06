@@ -113,3 +113,22 @@ test("short game and application creation prompts enter existing code completion
   assert.equal(codeCompletionInstruction(q),"");
  }
 });
+
+test("subscription profile caps do not limit catalog-backed paid output; existing financial protections still apply",async()=>{
+ const {subscriptionChatBudget,paidChatUsesModelCapacity}=await import("../lib/core/chat-spending.ts");
+ const longModel={...model,context:200_000,maxCompletionTokens:100_000,completion:0.00001,prompt:0.000001};
+ const prefer=paidChatUsesModelCapacity(true,false,true,true);
+ for(const monthly of [0,92_000,400_000,2_000_000,5_000_000]){
+  for(const approved of [false,true]){
+   const capped=capChatRequestBudget(5_000_000,approved);
+   const budget=subscriptionChatBudget(capped,{pro:true,monthly,extra:5_000_000});
+   const results=[512,1024,8192,16384].map(profile=>answerOutputLimit(longModel,1000,profile,budget,0,prefer,approved));
+   assert.ok(results.every(r=>r.maxCompletionTokens===results[0].maxCompletionTokens));
+   const r=results[0];
+   assert.ok(r.maxCompletionTokens<=longModel.maxCompletionTokens);
+   if(r.maxCompletionTokens>0)assert.ok(estimateReservation(longModel,1000,0,false,r.maxCompletionTokens)<=Math.min(monthly,capped));
+   if(monthly===0)assert.equal(r.maxCompletionTokens,0);
+   if(monthly>=2_000_000&&approved)assert.equal(r.maxCompletionTokens,100_000);
+  }
+ }
+});
