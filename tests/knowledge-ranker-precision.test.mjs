@@ -35,3 +35,21 @@ test("explicit hyphenated and underscore identifiers require a complete literal 
  assert.equal(rankKnowledge("NX_42",[doc("x","NX_42 kayıt"),doc("y","NX_421 kayıt")])[0]?.fileName,"x");
  assert.equal(rankKnowledge("OR-72",[doc("short","OR-72")]).length,1);
 });
+
+test("query weights preserve exact BM25 scores and filename bonus across documents",()=>{
+ const rows=[doc("alpha.txt","alpha alpha gamma"),doc("other.txt","alpha beta"),doc("third.txt","beta delta")];
+ const result=rankKnowledge("alpha",rows);
+ const idf=Math.log(1+(3-2+0.5)/(2+0.5));
+ const expected=(frequency,length,bonus)=>idf*(frequency*2.2)/(frequency+1.2*(0.25+0.75*length/220))+bonus;
+ assert.deepEqual(result.map(r=>r.fileName),["alpha.txt","other.txt"]);
+ assert.equal(result[0].score,expected(2,3,0.2));
+ assert.equal(result[1].score,expected(1,2,0));
+});
+test("equal scores retain original document order and late passages remain eligible",()=>{
+ const content="unrelated ".repeat(400)+"alpha beta";
+ const rows=[doc("first.txt",content),doc("second.txt",content)];
+ const result=rankKnowledge("alpha beta",rows);
+ assert.deepEqual(result.map(r=>r.fileName),["first.txt","second.txt"]);
+ assert.equal(result[0].score,result[1].score);
+ assert.match(result[0].content,/alpha beta/);
+});
