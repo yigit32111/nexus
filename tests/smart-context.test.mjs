@@ -90,3 +90,18 @@ test("excerpts never split an emoji surrogate pair at either boundary",()=>{
   assert.doesNotMatch(row.excerpt,/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
  }
 });
+
+test("exact term outranks earlier suffix matches, retaining first exact occurrence",()=>{
+ const m=long().map((x,i)=>({...x,content:i===31?"Bellek sensör performansı hakkında açıklama yap":i===3?"bellekler "+"x".repeat(450)+" bellek EXACT_FIRST "+"x".repeat(450)+" bellek EXACT_SECOND "+"x".repeat(3500):"x".repeat(3500)}));
+ const r=compactHistory(m,{...opts,query:m.at(-1).content});
+ assert.equal(r.compacted,true);
+ assert.match(r.reference,/EXACT_FIRST/);
+ assert.doesNotMatch(r.reference,/EXACT_SECOND|bellekler/);
+});
+test("suffix-only term matching retains the first normalized occurrence",()=>{
+ const m=long().map((x,i)=>({...x,content:i===31?"Bellek sensör performansı hakkında açıklama yap":i===3?"BELLEKLER FIRST_SUFFIX "+"x".repeat(450)+" belleklerin SECOND_SUFFIX "+"x".repeat(3500):"x".repeat(3500)}));
+ const r=compactHistory(m,{...opts,query:m.at(-1).content});
+ assert.equal(r.compacted,true);
+ assert.match(r.reference,/FIRST_SUFFIX/);
+ assert.doesNotMatch(r.reference,/SECOND_SUFFIX/);
+});
