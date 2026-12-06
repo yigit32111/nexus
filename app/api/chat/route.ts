@@ -26,6 +26,7 @@ import { selectPdfContext } from "../../../lib/core/pdf-context";
 import {matchDetailFollowup} from "../../../lib/core/chat-web-research";
 import { integratedResearchRequest, integratedSearch, researchContext, MANUAL_WEB_INSTRUCTION, manualWebEvidence } from "../../../lib/core/integrated-web-search";
 import { safeResearchUrl, type WebSource } from "../../../lib/core/web-source";
+import { requestedPageLinks,publicPageUrl,readPublicPage,pageEvidence } from "../../../lib/core/public-link-reader";
 import { localChatResponse } from "../../../lib/core/local-chat-response";
 import { discoverUefaSquad } from "../../../lib/core/uefa-squad";
 import { NextRequest, NextResponse } from "next/server";
@@ -125,6 +126,13 @@ export async function POST(req: NextRequest) {
     const routingHint=lastUserIndex===messages.length-1&&!greeting?contextualRoutingHint(messages,refinement):"";
     const scope={attachments:attachments.length>0,comparison:body.comparison===true,live:preferences.liveVoice===true,specialContext:Boolean(projectId||preferences.gemId||preferences.gemInstruction||preferences.systemPrompt||lastUserIndex!==messages.length-1),contextual:Boolean(projectId||preferences.gemId||preferences.gemInstruction||preferences.systemPrompt||lastUserIndex!==messages.length-1||messages.filter(m=>m.role==="user").length!==1||messages.some(m=>m.role==="assistant"))};
     const fallback=automaticIntelligence(latestUserQuery,{...preferences,intelligenceMode:"auto",multiStepResearch:false,compressWebContext:false,searchCache:false,responseCache:false},scope);
+    const linkRequest=lastUserIndex===messages.length-1?requestedPageLinks(latestUserQuery):null;
+    const linkUrl=linkRequest?.length===1?publicPageUrl(linkRequest[0]):null;
+    if(linkRequest){
+      if(!fallback.webAllowed)return localChatResponse("Web erişimi kapalı olduğu için bağlantıyı açmadım.",body.stream!==false);
+      if(scope.comparison||scope.live)return localChatResponse("Bağlantı okumayı normal sohbet modunda kullanabilirsin.",body.stream!==false);
+      if(!linkUrl)return localChatResponse("Bir defada bir herkese açık HTTPS bağlantısı gönder. İlk sürüm giriş gerektiren, özel ağ ve sorgu parametreli bağlantıları açmaz.",body.stream!==false);
+    }
     let intelligence=greeting?{...fallback,thinking:"fast" as const}:fallback;
     const configuredKey = process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY;
     if (!configuredKey) return fail("Yapay zekâ sağlayıcısı sunucuda yapılandırılmamış.", 503);
@@ -176,7 +184,7 @@ export async function POST(req: NextRequest) {
     if(req.signal.aborted)return fail("İstek iptal edildi.",499);
     if(directMatchDetail&&!cachedDecision)intelligence={...fallback,thinking:"fast",avoidAutomaticWeb:false};
     const canResearch=!greeting&&!refinement&&intelligence.webAllowed&&(intelligence.forceWeb||(!attachments.length&&body.comparison!==true&&preferences.liveVoice!==true&&(!intelligence.enabled||(intelligence.publicShort&&!intelligence.avoidAutomaticWeb))));
-    const research=canResearch?integratedResearchRequest(messages.slice(0,lastUserIndex+1),intelligence.forceWeb||intelligence.expandResearch):null;
+    const research=!linkRequest&&canResearch?integratedResearchRequest(messages.slice(0,lastUserIndex+1),intelligence.forceWeb||intelligence.expandResearch):null;
     if(research&&intelligence.expandResearch&&!intelligence.forceWeb)research.manual=false;
     if (research && !research.query) return localChatResponse("Webde aramak için kişisel veya gizli bilgi içermeyen kısa ve açık bir konu yaz. Kişisel sohbet bilgileri arama sağlayıcısına gönderilmez.", body.stream !== false);
     let webSources: WebSource[] = [];
@@ -225,14 +233,14 @@ export async function POST(req: NextRequest) {
     const memoryMode = preferences.memoryMode === "off" ? "off" : "on";
     let memory =
       !cloudSelected && !greeting && !projectId && memoryMode === "on" && typeof body.memory === "string" ? relevantMemory(body.memory,latestUserQuery) : "";
-    if(allowCloudRecall({selected:cloudSelected,off:memoryMode==="off",greeting,project:Boolean(projectId),gem:Boolean(gemId||gemInstruction),attachments:attachments.length>0,research:Boolean(research),live:isLiveVoice,comparison:body.comparison===true})&&user.is_anonymous!==true&&memoryAccessAllowed(process.env,user.id,isCoreOwnerId(user.id))&&matchesMemoryAccount(user.id,preferences.cloudMemoryAccountId)&&!req.signal.aborted){
+    if(allowCloudRecall({selected:cloudSelected,off:memoryMode==="off",greeting,project:Boolean(projectId),gem:Boolean(gemId||gemInstruction),attachments:attachments.length>0,research:Boolean(research||linkRequest),live:isLiveVoice,comparison:body.comparison===true})&&user.is_anonymous!==true&&memoryAccessAllowed(process.env,user.id,isCoreOwnerId(user.id))&&matchesMemoryAccount(user.id,preferences.cloudMemoryAccountId)&&!req.signal.aborted){
       try{
         const {data,error}=await createAdminClient().from("nexus_memory_snapshots").select("revision,records").eq("user_id",user.id).abortSignal(AbortSignal.any([req.signal,AbortSignal.timeout(3000)])).maybeSingle();
         if(!error&&data)memory=recallCloudMemory(data,latestUserQuery,contextBudget(intelligence.thinking).referenceBytes);
       }catch{/* Cloud memory unavailable: do not resurrect old client or history records. */}
     }
     // Separate paid memory opt-in. No document, project, Gem, web or live-voice context is transmitted.
-    if(!cloudSelected&&!greeting&&!projectId&&!gemId&&!preferences.gemInstruction&&!attachments.length&&!research&&!isLiveVoice&&body.comparison!==true&&preferences.memoryMode==="hybrid"&&preferences.openaiMemory===true&&isCoreOwnerId(user.id)&&process.env.NEXUS_MEMORY_ENABLED==="true"&&process.env.NEXUS_OPENAI_SPECIAL_ENABLED==="true"&&process.env.OPENAI_API_KEY?.trim()&&typeof body.memory==="string"&&body.memory.trim()&&latestUserQuery.length<=400&&!req.signal.aborted){
+    if(!cloudSelected&&!greeting&&!projectId&&!gemId&&!preferences.gemInstruction&&!attachments.length&&!research&&!linkRequest&&!isLiveVoice&&body.comparison!==true&&preferences.memoryMode==="hybrid"&&preferences.openaiMemory===true&&isCoreOwnerId(user.id)&&process.env.NEXUS_MEMORY_ENABLED==="true"&&process.env.NEXUS_OPENAI_SPECIAL_ENABLED==="true"&&process.env.OPENAI_API_KEY?.trim()&&typeof body.memory==="string"&&body.memory.trim()&&latestUserQuery.length<=400&&!req.signal.aborted){
       try{
         const {data,error}=await supabase.from("nexus_user_settings").select("prefs").eq("user_id",user.id).abortSignal(AbortSignal.any([req.signal,AbortSignal.timeout(3000)])).maybeSingle();
         if(!error&&data?.prefs?.memoryMode==="hybrid"&&data.prefs.openaiMemory===true){
@@ -251,7 +259,7 @@ export async function POST(req: NextRequest) {
     const oldHistory=!greeting&&memoryMode==="on"?summarizeHistory(body.messages.slice(0,-32).filter((m:any)=>m&&["user","assistant"].includes(m.role)&&typeof m.content==="string")):"";
 
     const systemArgs={...chatPreferences,hasImages:imageParts.length>0,projectContext,recalledHistory,oldHistory,memory,ragContext};
-    const compactCasual=compactCasualPromptAllowed(systemArgs,{greeting,messages,blocked:Boolean(research||refinement||scope.attachments||scope.comparison||scope.live||scope.specialContext||preferences.webSearch===true||preferences.thinkingMode==="deep"||preferences.codeExecution===true)});
+    const compactCasual=compactCasualPromptAllowed(systemArgs,{greeting,messages,blocked:Boolean(research||linkRequest||refinement||scope.attachments||scope.comparison||scope.live||scope.specialContext||preferences.webSearch===true||preferences.thinkingMode==="deep"||preferences.codeExecution===true)});
     const system=(compactCasual?buildCompactCasualSystem(systemArgs):buildChatSystem(systemArgs))+(greeting?"\n"+GREETING_INSTRUCTION:"");
 
     if (extractedTexts.length) {
@@ -337,7 +345,7 @@ export async function POST(req: NextRequest) {
       return result;
     }
     let researchPasses=0,sourceCacheHit=false,compressedChars=0;
-    const searchMode=research?(intelligence.forceWeb?"manual":"auto"):undefined;
+    const searchMode=linkRequest?"manual":research?(intelligence.forceWeb?"manual":"auto"):undefined;
     function checkUnexpectedCost(usage:unknown){
       const anomaly=unexpectedFreeCost(paidChoice,reportedCost(usage));
       if(anomaly){noteUnexpectedFreeCost(effectiveModel);console.error("NEXUS FREE MODEL COST ANOMALY",effectiveModel);}
@@ -345,6 +353,18 @@ export async function POST(req: NextRequest) {
     }
     const costWarning="Ücretsiz model beklenmedik ücret bildirdi. Model geçici olarak devre dışı bırakıldı; sağlayıcı kullanım kaydı kontrol edilmeli.";
     if(refinement)completionSystem+=isContinuationPrompt(latestUserQuery)?"\nÖnceki yanıtın bittiği yerden devam et; mevcut içeriği yeniden yazma. Eksik kodu veya açıklamayı tamamla.": "\nKullanıcı önceki asistan yanıtını düzenlemek istiyor. Önceki yanıtı ve asıl konuyu kullan; istenen biçimde yeniden anlat. Yeni web araştırması yapıldığını iddia etme.";
+    if(linkUrl){
+      const researchStarted=Date.now();
+      if(!(await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0))))return fail("Günlük araştırma kotası doldu.",429);
+      freeSearchReserved=!paidChoice;
+      const page=await readPublicPage(linkUrl,req.signal,undefined,undefined,process.env.NEXUS_LINK_PDF_ENABLED==="true"?extractPdfText:undefined,latestUserQuery);
+      if(req.signal.aborted)return fail("Bağlantı okuma iptal edildi.",499);
+      if(!page)return localChatResponse("Bağlantının okunabilir içeriğine erişemedim. Sayfa giriş, JavaScript, farklı bir dosya biçimi veya desteklenmeyen bir yönlendirme gerektiriyor olabilir. İçeriği buraya yapıştırabilirsin.",body.stream!==false);
+      researchPasses=1;
+      webSources=[{title:page.title,url:page.url,publisherHost:new URL(page.url).hostname,excerpt:page.text.slice(0,1000),coverage:page.kind==="pdf"?"PDF metni (ilk 10 sayfaya kadar)":page.limited?"Sayfadan alınan sınırlı metin":"Sayfadan alınan metin"}];
+      completionSystem+=pageEvidence(page);
+      addStage("research",Date.now()-researchStarted);
+    }
     if (research) {
       const researchStarted=Date.now();
       // Search uses existing authenticated quota; paid model usage is still separately reserved.
@@ -498,7 +518,7 @@ export async function POST(req: NextRequest) {
       return providerResponse;
     }
 
-    const cacheEligible=responseCacheEligible({optIn:!!definition&&!refinement&&intelligence.exactCache&&preferences.skipResponseCache!==true,paid:paidChoice,research:Boolean(research),attachments:attachments.length>0,project:Boolean(projectId),gem:Boolean(gemId||gemInstruction),live:isLiveVoice,comparison,memoryOff:memoryMode==="off",singleQuestion:body.messages.filter((m:any)=>m?.role==="user").length===1,customPrompt:Boolean(systemPrompt)});
+    const cacheEligible=responseCacheEligible({optIn:!!definition&&!refinement&&intelligence.exactCache&&preferences.skipResponseCache!==true,paid:paidChoice,research:Boolean(research||linkRequest),attachments:attachments.length>0,project:Boolean(projectId),gem:Boolean(gemId||gemInstruction),live:isLiveVoice,comparison,memoryOff:memoryMode==="off",singleQuestion:body.messages.filter((m:any)=>m?.role==="user").length===1,customPrompt:Boolean(systemPrompt)});
     const responseCacheKey=cacheEligible?privateResponseCache.key(user.id,JSON.stringify([first.model.id,equivalentPayload(textOnly,latestUserQuery),temperature,first.maxCompletionTokens])):undefined;
     // Shared cache is narrower than the existing local cache: explicitly opted in,
     // no anonymous accounts, only isolated public textbook questions.
