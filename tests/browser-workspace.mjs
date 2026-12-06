@@ -193,7 +193,7 @@ try {
   try {
     await Promise.all([page.goto(base + "/"), initialRequests]);
     await page.locator(".nexus-splash img").waitFor({state:"visible"});
-    await page.getByText("6.5.0",{exact:true}).waitFor();
+    await page.getByText(JSON.parse(await readFile("package.json","utf8")).version,{exact:true}).waitFor();
     assert.equal(await page.locator(".nexus-splash img").getAttribute("src"),"/icon.svg");
     console.log("OK branded loading state and parallel initial account reads");
   } finally { releaseChatRead(); releaseStatus(); }
