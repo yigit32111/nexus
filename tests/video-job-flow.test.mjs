@@ -43,3 +43,25 @@ test("content rejects invalid media and oversized streams",async()=>{
  for(const response of [()=>new Response("<html>",{headers:{"Content-Type":"text/html"}}),()=>new Response(new Uint8Array(16),{headers:{"Content-Type":"video/mp4"}}),()=>new Response(mp4,{headers:{"Content-Type":"video/mp4","Content-Length":"999999999"}})])await assert.rejects(readCompletedVideo(job,{...transport,content:async()=>response()},signal()),/VIDEO_CONTENT/);
  await assert.rejects(readCompletedVideo(job,{...transport,content:async()=>new Response(new Uint8Array(13),{headers:{"Content-Type":"video/mp4"}})},signal(),12),/VIDEO_SIZE/);
 });
+
+test("completed video rejects partial responses and range headers",async()=>{
+ const {transport}=fixture();const job={id:"fixture-job",status:"completed"};
+ for(const options of [{status:206,headers:{"Content-Type":"video/mp4"}},{status:200,headers:{"Content-Type":"video/mp4","Content-Range":"bytes 0-11/24"}}]){
+  await assert.rejects(readCompletedVideo(job,{...transport,content:async()=>new Response(mp4,options)},signal()),/VIDEO_CONTENT/);
+ }
+});
+test("abort settles a blocked media read and cancels the source",async()=>{
+ const {transport}=fixture();const job={id:"fixture-job",status:"completed"};const c=new AbortController();
+ let started,cancelled=false;
+ const reading=new Promise(resolve=>{started=resolve;});
+ const stream=new ReadableStream({pull(){started();return new Promise(()=>{});},cancel(){cancelled=true;}},{highWaterMark:0});
+ const result=readCompletedVideo(job,{...transport,content:async()=>new Response(stream,{headers:{"Content-Type":"video/mp4"}})},c.signal);
+ await reading;c.abort();
+ await assert.rejects(result,/VIDEO_CANCELLED/);assert.equal(cancelled,true);
+});
+test("abort during content acquisition cancels the returned body",async()=>{
+ const {transport}=fixture();const job={id:"fixture-job",status:"completed"};const c=new AbortController();let cancelled=false;
+ const response=new Response(new ReadableStream({cancel(){cancelled=true;}},{highWaterMark:0}),{headers:{"Content-Type":"video/mp4"}});
+ await assert.rejects(readCompletedVideo(job,{...transport,content:async()=>{c.abort();return response;}},c.signal),/VIDEO_CANCELLED/);
+ assert.equal(cancelled,true);
+});
