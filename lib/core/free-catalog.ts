@@ -37,9 +37,9 @@ export function includeUnlabelledZeroPriceModels(env:Record<string,string|undefi
  return env.NEXUS_EXPLICIT_FREE_CATALOG_ONLY!=="true";
 }
 
-/** Ask the official catalog for zero prompt AND completion prices explicitly.
- * The returned rows still require all existing price and capability checks. */
-export const FREE_DISCOVERY_URL=OPENROUTER_BASE+"/models?output_modalities=text&max_price=0&max_output_price=0&limit=1000";
+/** OpenRouter documents max_price as the maximum prompt price per million.
+ * Completion and all other prices must still be verified locally. */
+export const FREE_DISCOVERY_URL=OPENROUTER_BASE+"/models?output_modalities=text&max_price=0&sort=pricing-low-to-high";
 /** Supplement missing IDs only. Never replace a model rejected by the primary
  * catalog with a different price, capability, or expiration record. */
 export function discoverFreeCatalog(primary:unknown,supplement:unknown,now=Date.now(),includeZeroPriced=false):FreeCatalogModel[]{

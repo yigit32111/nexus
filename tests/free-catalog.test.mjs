@@ -23,9 +23,11 @@ test("targeted free discovery extends incomplete catalogs without bypassing pric
  assert.equal(url.origin,"https://openrouter.ai");
  assert.equal(url.pathname,"/api/v1/models");
  assert.equal(url.searchParams.get("max_price"),"0");
- assert.equal(url.searchParams.get("max_output_price"),"0");
+ assert.equal(url.searchParams.get("output_modalities"),"text");
+ assert.equal(url.searchParams.get("sort"),"pricing-low-to-high");
+ assert.deepEqual([...url.searchParams.keys()],["output_modalities","max_price","sort"]);
  const primary={data:[item(),item("fixture/paid:free",{pricing:{prompt:"0.01",completion:"0"}}),item("fixture/disabled:free",{active:false})]};
- const supplement={data:[item(),item("fixture/new:free"),item("fixture/zero"),item("fixture/paid:free"),item("fixture/disabled:free"),item("fixture/charge:free",{pricing:{prompt:"0",completion:"0",web_search:"0.01"}}),item("fixture/image:free",{architecture:{input_modalities:["text"],output_modalities:["image"]}}),item("fixture/duplicate:free"),item("fixture/duplicate:free",{pricing:{prompt:"0",completion:"0.01"}})]};
+ const supplement={data:[item(),item("fixture/new:free"),item("fixture/zero"),item("fixture/paid:free"),item("fixture/disabled:free"),item("fixture/charge:free",{pricing:{prompt:"0",completion:"0",web_search:"0.01"}}),item("fixture/paid-output:free",{pricing:{prompt:"0",completion:"0.01"}}),item("fixture/image:free",{architecture:{input_modalities:["text"],output_modalities:["image"]}}),item("fixture/duplicate:free"),item("fixture/duplicate:free",{pricing:{prompt:"0",completion:"0.01"}})]};
  assert.deepEqual(discoverFreeCatalog(primary,supplement,Date.now(),true).map(m=>m.id),["fixture/model:free","fixture/new:free","fixture/zero"]);
  assert.deepEqual(discoverFreeCatalog(primary,supplement,Date.now(),false).map(m=>m.id),["fixture/model:free","fixture/new:free"]);
  assert.deepEqual(discoverFreeCatalog(primary,null).map(m=>m.id),["fixture/model:free"]);
