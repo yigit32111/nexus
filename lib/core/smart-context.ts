@@ -46,13 +46,20 @@ export function compactHistory(messages:readonly TextMessage[],options:{enabled:
  if(start===0)return unchanged();
  const older=messages.slice(0,start);
  const candidates=older.map((m,index)=>{
-   const ts=tokens(m.content);
+   // Exact matches always outrank suffix matches; keep the first occurrence of each term.
+   const firstPositions=new Map<string,number>();
+   for(const token of tokens(m.content)){
+    if(!firstPositions.has(token.word))firstPositions.set(token.word,token.index);
+   }
    let score=0,match=-1,best=0;
    for(const word of words){
     let weight=0,position=-1;
-    for(const token of ts){
-     const value=termMatch(word,token.word);
-     if(value>weight){weight=value;position=token.index;if(value===3)break;}
+    const exact=firstPositions.get(word);
+    if(exact!==undefined){weight=3;position=exact;}
+    else{
+     for(const [term,index] of firstPositions){
+      if(termMatch(word,term)>0){weight=1;position=index;break;}
+     }
     }
     score+=weight;
     if(weight>best){best=weight;match=position;}
