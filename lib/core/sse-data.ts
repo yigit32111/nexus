@@ -21,16 +21,19 @@ export async function* readSseData(body:ReadableStream<Uint8Array>,maxLineChars=
     if(last!==null)yield last;
     return;
    }
+   // The retained prefix has already been scanned and contains no newline.
+   let searchFrom=buffer.length,start=0;
    buffer+=decoder.decode(value,{stream:true});
    let newline:number;
-   while((newline=buffer.indexOf("\n"))>=0){
-    if(newline>maxLineChars)throw Error("SSE_FRAME_LIMIT");
-    const line=buffer.slice(0,newline);
-    buffer=buffer.slice(newline+1);
-    const data=payload(line);
+   while((newline=buffer.indexOf("\n",searchFrom))>=0){
+    if(newline-start>maxLineChars)throw Error("SSE_FRAME_LIMIT");
+    const data=payload(buffer.slice(start,newline));
+    start=newline+1;
+    searchFrom=start;
     if(data!==null)yield data;
    }
-   if(buffer.length>maxLineChars)throw Error("SSE_FRAME_LIMIT");
+   if(buffer.length-start>maxLineChars)throw Error("SSE_FRAME_LIMIT");
+   if(start)buffer=buffer.slice(start);
   }
  }finally{
   // Cancellation of an optional/tee stream may await its other consumer. Do not
