@@ -71,3 +71,17 @@ test("failed provider evidence exposes bounded reasons without raw response cont
  assert.equal(providerCases.at(-1).id,"research");
  assert.equal(providerCases.length,6);
 });
+
+test("provider failure reports safe selected model, completion status and known zero usage without leaking reply",()=>{
+ const body={model:"fixture/zero-price",reply:"",completionStatus:"interrupted",completionNotice:"private arbitrary upstream detail",usage:{estimated:false,costMicrousd:0,promptTokens:500,completionTokens:0,latencyMs:7000}};
+ const result=providerResult(providerCases[0],{status:200,body});
+ assert.equal(result.passed,false);
+ assert.equal(result.selectedModel,"fixture/zero-price");
+ assert.equal(result.completionStatus,"interrupted");
+ assert.equal(result.reportedCostMicrousd,0);
+ assert.equal(result.completionTokens,0);
+ assert.doesNotMatch(JSON.stringify(result),/private arbitrary upstream detail/);
+ const bad=providerResult(providerCases[0],{status:200,body:{...body,model:"some raw private value",usage:{costMicrousd:-1}}});
+ assert.equal(bad.selectedModel,undefined);
+ assert.equal(bad.reportedCostMicrousd,undefined);
+});

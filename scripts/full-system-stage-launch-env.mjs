@@ -35,6 +35,7 @@ export function stageLaunchEnvironment(source,platform){
   NEXUS_IMAGE_STORAGE_DELETE_ENABLED:"false",
   NEXUS_OPENAI_SPECIAL_ENABLED:"false",
   NEXUS_PAID_STREAMING_ENABLED:"false",
+  NEXUS_EXPLICIT_FREE_CATALOG_ONLY:"true",
  });
  if(config.freeProvider)app.OPENROUTER_API_KEY=key;
  const client=fixtureEnvironment(source,platform);

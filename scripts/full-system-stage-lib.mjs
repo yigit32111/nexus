@@ -63,7 +63,10 @@ export function providerResult(test,result){
   if(u?.costAnomaly===true)failures.push("cost_anomaly");
   if(!Number.isSafeInteger(u?.promptTokens)||u.promptTokens<=0||!Number.isSafeInteger(u?.completionTokens)||u.completionTokens<=0)failures.push("token_counts_not_verified");
   const sourceCount=Array.isArray(p?.webSources)?Math.min(100,p.webSources.length):0;
-  return {passed:false,verifiedFreeCompletion:false,failures,sourceCount,...(Number.isInteger(result?.status)&&result.status>=100&&result.status<=599?{httpStatus:result.status}:{})};
+  const selectedModel=typeof p?.model==="string"&&p.model.length<=180&&/^[a-z0-9._-]+\/[a-z0-9._:-]+$/i.test(p.model)?p.model:undefined;
+  const status=["complete","length","interrupted","filtered","stopped"].includes(p?.completionStatus)?p.completionStatus:undefined;
+  const count=v=>Number.isSafeInteger(v)&&v>=0&&v<=1000000000?v:undefined;
+  return {passed:false,verifiedFreeCompletion:false,failures,sourceCount,selectedModel,completionStatus:status,reportedCostMicrousd:count(u?.costMicrousd),promptTokens:count(u?.promptTokens),completionTokens:count(u?.completionTokens),serverLatencyMs:count(u?.latencyMs),...(Number.isInteger(result?.status)&&result.status>=100&&result.status<=599?{httpStatus:result.status}:{})};
  }
  const sources=Array.isArray(p.webSources)?p.webSources:[];
  const usable=sources.filter(s=>typeof s?.title==="string"&&s.title.trim()&&typeof s?.url==="string"&&s.url.startsWith("https://")&&typeof s.excerpt==="string"&&s.excerpt.trim());
