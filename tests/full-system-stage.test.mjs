@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {stageConfig,stageAccount,providerCases,providerResult} from "../scripts/full-system-stage-lib.mjs";
+import {stageConfig,stageAccount,providerCases,providerResult,stageStreamPayload} from "../scripts/full-system-stage-lib.mjs";
 const a="00000000-0000-4000-8000-000000000001",b="00000000-0000-4000-8000-000000000002";
 const env={NEXUS_TEST_ISOLATED_ONLY:"yes",NEXUS_TEST_ACCOUNT_A:a,NEXUS_TEST_ACCOUNT_B:b,NEXUS_TEST_BUILD_COMMIT:"a".repeat(40)};
 test("stage requires distinct disposable IDs and explicit isolation",()=>{
@@ -28,4 +28,32 @@ test("real response measurement fails closed on unknown cost, cache or incomplet
  assert.equal(check({...body,reply:"390"}).passed,false);
  assert.equal(providerResult(providerCases[1],{status:200,body}).passed,false);
  assert.equal(providerResult(providerCases[1],{status:200,body:{...body,webSources:[{title:"Example Domain",url:"https://example.com/",excerpt:"Example Domain test"}]}}).passed,true);
+});
+
+test("provider-only acceptance needs explicit free-provider opt-in",()=>{
+ assert.equal(stageConfig({...env,NEXUS_TEST_STAGE_MODE:"provider"}),null);
+ assert.equal(stageConfig({...env,NEXUS_TEST_STAGE_MODE:"invalid"}),null);
+ assert.equal(stageConfig({...env,NEXUS_TEST_STAGE_MODE:"provider",NEXUS_TEST_FREE_PROVIDER:"yes"}).providerOnly,true);
+ assert.equal(providerCases.length,6);
+});
+test("real SSE measurement requires model identity, final usage and DONE",()=>{
+ const model="fixture/model:free",usage={model,estimated:false,costMicrousd:0,promptTokens:10,completionTokens:2,firstTokenMs:123};
+ const events=[{type:"response_model",model},{type:"content",text:"18"},{type:"content",text:"0"},{type:"completion_status",status:"complete"},{type:"usage",usage}];
+ const wire=items=>items.map(x=>"data: "+JSON.stringify(x)+"\n\n").join("")+"data: [DONE]\n\n";
+ const c=providerCases.find(c=>c.id==="stream");
+ const payload=stageStreamPayload(wire(events));
+ assert.equal(providerResult(c,{status:200,transport:"sse",body:payload}).passed,true);
+ assert.equal(providerResult(c,{status:200,body:payload}).passed,false);
+ assert.equal(stageStreamPayload(wire(events).replace("data: [DONE]","")),null);
+ assert.equal(stageStreamPayload(wire(events.slice(0,-1))),null);
+ assert.equal(stageStreamPayload(wire([...events,{type:"usage",usage}])),null);
+ assert.equal(stageStreamPayload(wire([...events.slice(0,-1),{type:"usage",usage:{...usage,model:"different/model:free"}}])),null);
+ assert.equal(stageStreamPayload(wire(events)+"data: {}\n\n"),null);
+ assert.equal(stageStreamPayload("x".repeat(256001)),null);
+});
+test("fixed Turkish and code output checks do not execute model-generated code",()=>{
+ const body={model:"fixture/model:free",reply:"Günaydın.",completionStatus:"complete",usage:{estimated:false,costMicrousd:0,promptTokens:10,completionTokens:2}};
+ assert.equal(providerResult(providerCases.find(c=>c.id==="turkish"),{status:200,body}).passed,true);
+ assert.equal(providerResult(providerCases.find(c=>c.id==="code"),{status:200,body:{...body,reply:"20"}}).passed,true);
+ assert.equal(providerResult(providerCases.find(c=>c.id==="code"),{status:200,body:{...body,reply:"21"}}).passed,false);
 });
