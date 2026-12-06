@@ -56,7 +56,7 @@ export function VideoStudio(){
  }
  function cancel(){active.current?.();setBusy(false);setProgress(0);setError("Önizleme iptal edildi.");}
  return <section className="n51-section"><div className="n51-card" style={{display:"grid",gap:16}}>
-  <h2>Video Studio · Önizleme</h2>
+  <h2>Yerel animasyon</h2>
   <p>Tarayıcıda hareketli bir başlık klibi oluştur. Bu yerel animasyon demosudur; metinden sahne üreten yapay zekâ değildir. AI video sağlayıcısı henüz etkin değil. Sunucuya metin veya dosya gönderilmez, API kredisi kullanılmaz.</p>
   <label>Video başlığı<input value={title} onChange={e=>setTitle(e.target.value)} maxLength={80} disabled={busy} style={{display:"block",width:"100%",boxSizing:"border-box"}}/></label>
   <label>En-boy oranı <select value={aspect} disabled={busy} onChange={e=>setAspect(e.target.value as VideoAspect)}>{Object.keys(VIDEO_ASPECTS).map(a=><option key={a}>{a}</option>)}</select></label>
@@ -64,7 +64,7 @@ export function VideoStudio(){
   <label>Animasyon <select value={style} disabled={busy} onChange={e=>setStyle(e.target.value as VideoStyle)}>{VIDEO_STYLES.map(s=><option key={s} value={s}>{styleNames[s]}</option>)}</select></label>
   <button type="button" disabled={busy||!title.trim()} onClick={generate}>Yerel video oluştur</button>
   {busy&&<><progress aria-label="Video kayıt ilerlemesi" value={progress} max={100} style={{width:"100%"}}/><button type="button" onClick={cancel}>İptal et</button></>}
-  <canvas ref={canvas} hidden={!busy} aria-label="Animasyon önizlemesi" style={{width:"100%",maxWidth:680,borderRadius:14,background:"#080a10"}}/>
+  <canvas ref={canvas} aria-hidden={!busy} aria-label="Animasyon önizlemesi" style={{display:busy?"block":"none",width:"100%",maxWidth:680,borderRadius:14,background:"#080a10"}}/>
   {error&&<p role="status">{error}</p>}
   {result&&<div style={{display:"grid",gap:12}}><video src={result.url} controls playsInline preload="metadata" style={{width:"100%",maxWidth:680,borderRadius:14}} aria-label="Oluşturulan yerel video"/><a href={result.url} download={"nexus-preview."+result.extension}>Videoyu indir ({result.extension.toUpperCase()})</a><p role="status">Yerel klip hazır. Sayfadan ayrılmadan indir.</p></div>}
  </div></section>;
