@@ -8,6 +8,8 @@ export class PrivateResponseCache{
  private capacity:number;
  private maxBytes:number;
  private usedBytes=0;
+ // Conservative lower bound: removal may leave it stale, but never later than a live expiry.
+ private nextExpiry=Infinity;
  constructor(ttl=120000,capacity=100,maxBytes=512*1024){
   this.ttl=boundedInt(ttl,120000,1,120000);
   this.capacity=boundedInt(capacity,100,1,1000);
@@ -31,14 +33,22 @@ export class PrivateResponseCache{
   // Budget UTF-8 payload bytes; JS object/Map overhead is separately bounded by entry count.
   const bytes=Buffer.byteLength(key,"utf8")+Buffer.byteLength(reply,"utf8");
   if(bytes>this.maxBytes)return;
-  for(const [k,v] of this.entries)if(v.expires<=now)this.remove(k);
+  if(now>=this.nextExpiry){
+   this.nextExpiry=Infinity;
+   for(const [k,v] of this.entries){
+    if(v.expires<=now)this.remove(k);
+    else this.nextExpiry=Math.min(this.nextExpiry,v.expires);
+   }
+  }
   this.remove(key);
   while(this.entries.size>=this.capacity||this.usedBytes+bytes>this.maxBytes){
    const oldest=this.entries.keys().next().value;
    if(oldest===undefined)break;
    this.remove(oldest);
   }
-  this.entries.set(key,{expires:now+this.ttl,reply,bytes});
+  const expires=now+this.ttl;
+  this.entries.set(key,{expires,reply,bytes});
+  this.nextExpiry=Math.min(this.nextExpiry,expires);
   this.usedBytes+=bytes;
  }
 }
