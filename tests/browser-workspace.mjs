@@ -163,7 +163,9 @@ try {
       const rows = query.get("order") === "id.asc"
         ? chats.filter(chat=>chat.user_id===user.id).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0)
         : chats;
-      return route.fulfill({ json: rows });
+      const requested=query.get("id");
+      const filtered=requested?.startsWith("in.(")?rows.filter(row=>requested.slice(4,-1).split(",").includes(row.id)):rows;
+      return route.fulfill({ json: query.get("select")==="id,user_id,updated_at"?filtered.map(({id,user_id,updated_at})=>({id,user_id,updated_at})):filtered });
     }
     if (["POST","PATCH"].includes(request.method())) {
       const {id,updated_at}=request.postDataJSON();
@@ -847,7 +849,12 @@ try {
       return route.fulfill({json:[]});
     }
     if (request.method() !== "GET") return route.fulfill({json:[]});
-    if (query.get("order") !== "id.asc") return route.fulfill({json:firstPage});
+    if(query.get("order")!=="id.asc"){
+      const requested=query.get("id");
+      const all=[...firstPage,remoteOlderChat,...(includeRecoveredChat?[recoveredChat]:[])];
+      const rows=requested?.startsWith("in.(")?all.filter(row=>requested.slice(4,-1).split(",").includes(row.id)):all;
+      return route.fulfill({json:query.get("select")==="id,user_id,updated_at"?rows.map(({id,user_id,updated_at})=>({id,user_id,updated_at})):rows});
+    }
     assert.equal(query.get("user_id"),"eq."+user.id);
     assert.equal(query.get("limit"),"100");
     if (!query.has("id")) return route.fulfill({json:firstPage});
