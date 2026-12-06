@@ -9,7 +9,7 @@ const config=stageConfig(process.env);
 const report={mode:"isolated_stage",scope:config?.providerOnly?"provider":"all",checks:[],chatRequests:0,sourceAccuracyManuallyReviewed:false,externalSearchCostVerified:false};
 let browser,terminal;
 try{
- if(!config)throw Error("Confirm isolated staging, exact build and two distinct disposable accounts.");
+ if(!config||process.env.NEXUS_TEST_STAGE_LAUNCHED!=="yes")throw Error("Use the isolated staging launcher with two distinct disposable accounts.");
  terminal=createInterface({input:process.stdin,output:process.stdout});
  const answer=await terminal.question("Confirm this local server uses ONLY a dedicated test database, no live payment keys, and disposable test accounts. Type ISOLATED: ");
  if(answer!=="ISOLATED")throw Error("Isolated staging not confirmed.");
