@@ -101,7 +101,7 @@ function LoginForm() {
 
   return (
     <main className="auth-shell nexus-auth-redesign nexus-gold-atmosphere">
-      <div className="auth-showcase"><NexusWordmark hero size={150}/><h2>Tek bir yapay zekâ platformu.<span>Sonsuz olasılık.</span></h2><p>Yapay zekâyla düşün, araştır, öğren ve üret. NEXUS çalışma alanına katıl.</p><div className="auth-showcase-links"><Link href="/welcome"><Zap size={20}/> NEXUS’u keşfet</Link><Link href="/plans"><Layers size={20}/> Planlar</Link><Link href="/help"><HelpCircle size={20}/> Yardım merkezi</Link></div></div>
+      <div className="auth-showcase"><NexusWordmark hero size={150}/><h2>Tek bir yapay zekâ platformu.<span>Sonsuz olasılık.</span></h2><p>Yapay zekâyla düşün, araştır, öğren ve üret. NEXUS çalışma alanına katıl.</p><div className="auth-showcase-links"><a href="/welcome"><Zap size={20}/> NEXUS’u keşfet</a><Link href="/plans"><Layers size={20}/> Planlar</Link><Link href="/help"><HelpCircle size={20}/> Yardım merkezi</Link></div></div>
 
       <section className="auth-card">
         <div className="auth-brand">
@@ -183,7 +183,7 @@ function LoginForm() {
         <div className="auth-footer">
           <span /> Güvenli oturum açma
         </div>
-        <Link className="auth-home-link" href="/welcome">Tanıtım sitesine dön</Link>
+        <a className="auth-home-link" href="/welcome">Tanıtım sitesine dön</a>
       </section>
     </main>
   );

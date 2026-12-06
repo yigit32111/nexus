@@ -1,5 +1,6 @@
 import {fixtureEnvironment} from "./full-system-fixture-env.mjs";
 import {stageConfig} from "./full-system-stage-lib.mjs";
+import {stageLoginPair,dedicatedStageRef,stagingWorkflowMetadata} from "./full-system-stage-accounts-lib.mjs";
 const productionProject="wjipudmyijqjpfmqztty";
 const exampleProject="example";
 export const stageOrigin="http://127.0.0.1:3002";
@@ -48,5 +49,12 @@ export function stageLaunchEnvironment(source,platform){
   NEXUS_TEST_FREE_PROVIDER:config.freeProvider?"yes":"no",
   NEXUS_TEST_STAGE_MODE:config.providerOnly?"provider":"all",
  });
+ const pair=stageLoginPair(source);
+ const workflowMetadata=stagingWorkflowMetadata(source);
+ if(Object.keys(workflowMetadata).length&&!pair)throw Error("Workflow requires synthetic login pair.");
+ if(pair){
+  Object.assign(client,{NEXUS_TEST_PROVISION_ACCOUNTS:"yes",NEXUS_TEST_STAGE_PROJECT_REF:dedicatedStageRef,NEXUS_TEST_SYNTHETIC_EMAIL_A:pair[0].email,NEXUS_TEST_SYNTHETIC_PASSWORD_A:pair[0].password,NEXUS_TEST_SYNTHETIC_EMAIL_B:pair[1].email,NEXUS_TEST_SYNTHETIC_PASSWORD_B:pair[1].password});
+ }
+ Object.assign(client,workflowMetadata);
  return {app,client,config};
 }
