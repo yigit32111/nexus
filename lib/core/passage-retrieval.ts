@@ -29,13 +29,18 @@ export function splitPassages(content:string){
 }
 /** Round-robin scope so a long document cannot consume every candidate slot. */
 export function passageScope(docs:readonly Doc[]){
- const groups=docs.slice(0,120).map(d=>{
-  const digest=sha(d.content);
-  return splitPassages(d.content).map((p,index):Passage=>({id:d.id,fileName:d.fileName,...p,index,hash:sha(JSON.stringify([PASSAGE_PROFILE,d.id,digest,index,p.content]))}));
- });
+ const groups=docs.slice(0,120).map(doc=>({doc,passages:splitPassages(doc.content),digest:undefined as string|undefined}));
  const result:Passage[]=[];
- for(let i=0;result.length<MAX_PASSAGES&&groups.some(g=>g.length>i);i++){
-  for(const group of groups){if(group[i])result.push(group[i]);if(result.length===MAX_PASSAGES)break;}
+ for(let i=0;result.length<MAX_PASSAGES&&groups.some(g=>g.passages.length>i);i++){
+  for(const group of groups){
+   const p=group.passages[i];
+   if(p){
+    // Preserve the full-document hash and index identity, but only hash selected passages.
+    const digest=group.digest??=sha(group.doc.content);
+    result.push({id:group.doc.id,fileName:group.doc.fileName,...p,index:i,hash:sha(JSON.stringify([PASSAGE_PROFILE,group.doc.id,digest,i,p.content]))});
+   }
+   if(result.length===MAX_PASSAGES)break;
+  }
  }
  return result;
 }
