@@ -69,6 +69,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: real-staging-acceptance
-          path: test-results/full-system-stage.json
+          path: |
+            test-results/full-system-stage.json
+            test-results/full-system-stage-provision.json
+            test-results/full-system-stage-launch.json
           if-no-files-found: warn
           retention-days: 7

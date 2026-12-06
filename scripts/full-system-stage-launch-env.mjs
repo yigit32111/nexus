@@ -1,6 +1,6 @@
 import {fixtureEnvironment} from "./full-system-fixture-env.mjs";
 import {stageConfig} from "./full-system-stage-lib.mjs";
-import {stageLoginPair,dedicatedStageRef,stagingWorkflowMetadata} from "./full-system-stage-accounts-lib.mjs";
+import {stageLoginPair,dedicatedStageRef,stagingWorkflowMetadata,stageCredentialIssue} from "./full-system-stage-accounts-lib.mjs";
 const productionProject="wjipudmyijqjpfmqztty";
 const exampleProject="example";
 export const stageOrigin="http://127.0.0.1:3002";
@@ -11,9 +11,8 @@ export function stageLaunchEnvironment(source,platform){
  const ref=source.NEXUS_TEST_STAGE_PROJECT_REF??"";
  if(!/^[a-z0-9]{20}$/.test(ref)||ref===productionProject||ref===exampleProject)throw Error("A distinct dedicated Supabase project reference is required.");
  const pub=source.NEXUS_TEST_STAGE_PUBLISHABLE_KEY??"",secret=source.NEXUS_TEST_STAGE_SECRET_KEY??"";
- if(!/^sb_publishable_[A-Za-z0-9_-]{12,256}$/.test(pub)||!/^sb_secret_[A-Za-z0-9_-]{12,256}$/.test(secret))throw Error("Dedicated staging publishable and secret keys are required.");
  const key=source.NEXUS_TEST_STAGE_OPENROUTER_KEY??"";
- if(config.freeProvider&&!/^sk-or-v1-[A-Za-z0-9_-]{16,256}$/.test(key))throw Error("Dedicated zero-spend staging OpenRouter key required.");
+ if(stageCredentialIssue(source))throw Error("Dedicated staging credentials are invalid or missing.");
  const app=fixtureEnvironment(source,platform);
  delete app.SMOKE_URL;
  delete app.EXPECTED_BUILD_COMMIT;
