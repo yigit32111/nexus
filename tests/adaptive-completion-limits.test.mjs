@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {completionTokenLimit,prefersModelOutputCapacity} from "../lib/core/chat-profiles.ts";
+import {completionTokenLimit,prefersModelOutputCapacity,codeImplementationRequest,codeCompletionInstruction} from "../lib/core/chat-profiles.ts";
 import {modelOutputLimit,affordableOutput,estimateReservation,answerOutputLimit,MAX_CHAT_REQUEST_MICROUSD,capChatRequestBudget} from "../lib/core/model-policy.ts";
 const model={id:"fixture/claude",context:100000,maxCompletionTokens:32000,vision:false,prompt:0.000003,completion:0.000015,request:0,image:0,supported:[]};
 test("code generation gets longer output even with concise style",()=>{
@@ -98,4 +98,18 @@ test("an explicitly approved existing account budget may replace only the fixed 
  assert.equal(capChatRequestBudget(1000000,true),1000000);
  for(const bad of [undefined,null,NaN,Infinity,-1,1.5])assert.equal(capChatRequestBudget(bad,true),0);
  assert.equal(answerOutputLimit(model,1000,16384,undefined,0,true,true).maxCompletionTokens,0);
+});
+
+test("short game and application creation prompts enter existing code completion policy",()=>{
+ for(const q of ["Bir oyun yap","3D oyun oluştur","Bir uygulama geliştir","Make a game","Build a website"]){
+  assert.equal(codeImplementationRequest(q),true,q);
+  assert.equal(completionTokenLimit("balanced","balanced",false,q),16384);
+  assert.equal(prefersModelOutputCapacity("balanced","balanced",q),true);
+  assert.match(codeCompletionInstruction(q),/tamamlanmış kodu/);
+  assert.equal(codeCompletionInstruction(q,true),"");
+ }
+ for(const q of ["Oyun nedir?","Bu oyun kaç lira?","Hangi oyun daha iyi?","Merhaba"]){
+  assert.equal(codeImplementationRequest(q),false,q);
+  assert.equal(codeCompletionInstruction(q),"");
+ }
 });
