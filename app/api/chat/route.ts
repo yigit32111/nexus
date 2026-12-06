@@ -28,6 +28,7 @@ import { integratedResearchRequest, integratedSearch, researchContext, MANUAL_WE
 import { safeResearchUrl, type WebSource } from "../../../lib/core/web-source";
 import { requestedPageLinks,publicPageUrl,readPublicPage,pageEvidence } from "../../../lib/core/public-link-reader";
 import { localChatResponse } from "../../../lib/core/local-chat-response";
+import { productIntent,productAnswer } from "../../../lib/core/product-knowledge";
 import { discoverUefaSquad } from "../../../lib/core/uefa-squad";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "../../../utils/supabase/server";
@@ -119,6 +120,12 @@ export async function POST(req: NextRequest) {
     const {projectId,chatId,model}=target;
     const preferences =
       body.preferences && typeof body.preferences === "object" ? body.preferences : {};
+    // Static product FAQs: authenticated/rate-limited; no model dispatch or inference charges.
+    const product=lastUserIndex===messages.length-1&&!attachments.length&&body.comparison!==true&&
+      !projectId&&!preferences.gemId&&!preferences.gemInstruction&&!preferences.systemPrompt&&
+      preferences.liveVoice!==true&&preferences.webSearch!==true&&preferences.thinkingMode!=="deep"&&preferences.codeExecution!==true
+      ?productIntent(latestUserQuery):null;
+    if(product)return localChatResponse(productAnswer(product),body.stream!==false);
     const greeting=isolateGreeting(latestUserQuery,{attachments:attachments.length>0,comparison:body.comparison===true,live:preferences.liveVoice===true,project:Boolean(body.projectId),gem:Boolean(preferences.gemId||preferences.gemInstruction),custom:typeof preferences.systemPrompt==="string"&&!!preferences.systemPrompt.trim(),web:preferences.webSearch===true,deep:preferences.thinkingMode==="deep",lastUser:lastUserIndex===messages.length-1});
     // The selected provider and normal quota path stay intact; only irrelevant context is removed.
     if(greeting){messages=[messages[lastUserIndex]];lastUserIndex=0;}
