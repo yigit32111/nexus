@@ -21,19 +21,19 @@ test("retired image route has no provider integration",()=>{
 test("release manifest and package lock versions match",()=>{
  const pkg=JSON.parse(read("package.json")),lock=JSON.parse(read("package-lock.json"));
  const manifest=JSON.parse(read("public/manifest.webmanifest"));
- assert.equal(pkg.version,"6.5.0");
+ assert.equal(pkg.version,"7.0.0-rc.1");
  assert.equal(lock.version,pkg.version);
  assert.equal(lock.packages[""].version,pkg.version);
  assert.equal(manifest.name,`NEXUS AI ${pkg.version}`);
 });
 
 
-test("6.5 public version labels and system identity stay aligned",()=>{
+test("7.0 RC public version labels and system identity stay aligned",()=>{
  const version=JSON.parse(read("package.json")).version;
  assert.match(read("components/NexusBrand.tsx"),new RegExp(">"+version.replaceAll(".","\\.")+"<"));
- assert.ok(read("lib/core/chat-system-prompt.ts").includes("Sen NEXUS 6.5"));
- assert.ok(read("app/workspace/page.tsx").includes("NEXUS Workspace 6.5"));
- assert.ok(read("app/layout.tsx").includes("NEXUS AI 6.5"));
- assert.ok(read("components/SettingsModal.tsx").includes("NEXUS AI 6.5"));
- assert.ok(read("README.md").startsWith("# NEXUS AI 6.5"));
+ assert.ok(read("lib/core/chat-system-prompt.ts").includes("Sen NEXUS 7.0 RC.1"));
+ assert.ok(read("app/workspace/page.tsx").includes("NEXUS Workspace 7.0 RC.1"));
+ assert.ok(read("app/layout.tsx").includes("NEXUS AI 7.0 RC.1"));
+ assert.ok(read("components/SettingsModal.tsx").includes("NEXUS AI 7.0 RC.1"));
+ assert.ok(read("README.md").startsWith("# NEXUS AI 7.0 RC.1"));
 });
