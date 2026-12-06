@@ -14,10 +14,10 @@ export function stageAccount(result,id){
 export const providerCases=Object.freeze([
  {id:"math",query:"17 × 23 kaçtır? Sadece sayıyı yaz.",web:false},
  {id:"link",query:"https://example.com/ bu sayfayı incele ve tek cümleyle açıkla.",web:true},
- {id:"research",query:"Fotosentez hakkında kaynaklı web araştırması yap ve iki cümleyle açıkla.",web:true},
  {id:"turkish",query:"İngilizce 'Good morning' ifadesini Türkçeye çevir. Yalnızca çeviriyi yaz.",web:false},
  {id:"code",query:"Python kodunun ekrana yazdırdığı sonucu bul: print(sum([2, 4, 6, 8])). Yalnızca çıktıyı yaz.",web:false},
  {id:"stream",query:"Bir üçgenin iç açılarının toplamını derece cinsinden yaz. Yalnızca sayı yaz.",web:false,stream:true},
+ {id:"research",query:"Fotosentez hakkında kaynaklı web araştırması yap ve iki cümleyle açıkla.",web:true},
 ]);
 /** Decode the bounded, fully received SSE response. No client-side first-token timing claim. */
 export function stageStreamPayload(text){
@@ -48,7 +48,23 @@ export function stageStreamPayload(text){
 export function providerResult(test,result){
  const p=result?.body,u=p?.usage;
  const verified=result?.status===200&&p?.completionStatus==="complete"&&!p?.completionNotice&&typeof p.reply==="string"&&p.reply.trim().length>0&&p.reply.length<=12000&&typeof p.model==="string"&&/^[a-z0-9._-]+\/[a-z0-9._:-]+:free$/i.test(p.model)&&u?.estimated===false&&u?.costMicrousd===0&&u.cacheHit!==true&&u.costAnomaly!==true&&Number.isSafeInteger(u.promptTokens)&&u.promptTokens>0&&Number.isSafeInteger(u.completionTokens)&&u.completionTokens>0;
- if(!verified)return {passed:false,verifiedFreeCompletion:false};
+ if(!verified){
+  // Fixed diagnostic labels only: no response bodies, model text, URLs or credentials.
+  const failures=[];
+  if(result?.status!==200)failures.push("http_status");
+  if(!p||typeof p!=="object")failures.push("missing_payload");
+  if(p?.completionStatus!=="complete")failures.push("completion_not_verified");
+  if(p?.completionNotice)failures.push("completion_notice");
+  if(typeof p?.reply!=="string"||!p.reply.trim()||p.reply.length>12000)failures.push("invalid_reply");
+  if(typeof p?.model!=="string"||!(/^[a-z0-9._-]+\/[a-z0-9._:-]+:free$/i.test(p.model)))failures.push("free_model_not_verified");
+  if(u?.estimated!==false)failures.push("usage_not_verified");
+  if(u?.costMicrousd!==0)failures.push("zero_cost_not_verified");
+  if(u?.cacheHit===true)failures.push("cached_response");
+  if(u?.costAnomaly===true)failures.push("cost_anomaly");
+  if(!Number.isSafeInteger(u?.promptTokens)||u.promptTokens<=0||!Number.isSafeInteger(u?.completionTokens)||u.completionTokens<=0)failures.push("token_counts_not_verified");
+  const sourceCount=Array.isArray(p?.webSources)?Math.min(100,p.webSources.length):0;
+  return {passed:false,verifiedFreeCompletion:false,failures,sourceCount,...(Number.isInteger(result?.status)&&result.status>=100&&result.status<=599?{httpStatus:result.status}:{})};
+ }
  const sources=Array.isArray(p.webSources)?p.webSources:[];
  const usable=sources.filter(s=>typeof s?.title==="string"&&s.title.trim()&&typeof s?.url==="string"&&s.url.startsWith("https://")&&typeof s.excerpt==="string"&&s.excerpt.trim());
  const answer=p.reply.trim().replace(/^\*\*(.*?)\*\*$/u,"$1").trim();

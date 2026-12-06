@@ -49,7 +49,11 @@ function topicTerms(text: string) {
 // Strip Turkish question words and proper-name apostrophe suffixes before querying indexes.
 const GENERAL_FILLER=new Set(["en","son","yeni","newest","hangi","hangisi","hangileri","nedir","neler","ne","kac","kadar","kim","nasil","guncel","gunceli","guncelde","su","anda","anki","bugun","bugunku","hakkinda","bilgi","ver","arastir","ara","internette","webde","bana","lutfen","var","mi","mu","midir","latest","current","what","which","is","the","of","about","please"]);
 export function generalSearchTerms(query:string){
- const stripped=query.replace(/([\p{L}\p{N}])['’][\p{L}]+/gu,"$1").replace(/ekran\s+kart\p{L}*/giu,"GPU");
+ // Remove trailing response-format and search instructions, not subject terms.
+ const subject=query
+  .replace(/\s+(?:ve\s+)?(?:bir|iki|üç|dört|beş|\d+)\s+cümle(?:yle|de|\s+ile)\s+(?:açıkla|özetle|anlat)[.!?\s]*$/iu,"")
+  .replace(/\s+(?:kaynaklı\s+)?(?:web|internet)\s+araştırması\s+yap[.!?\s]*$/iu,"");
+ const stripped=subject.replace(/([\p{L}\p{N}])['’][\p{L}]+/gu,"$1").replace(/ekran\s+kart\p{L}*/giu,"GPU");
  return (stripped.match(/[\p{L}\p{N}][\p{L}\p{N}.-]*/gu)||[]).filter(w=>w.length>=2&&!GENERAL_FILLER.has(normalize(w))).slice(0,8);
 }
 const entityDomains:Record<string,string[]>={openai:["openai.com"],chatgpt:["openai.com"],anthropic:["anthropic.com","claude.com"],claude:["anthropic.com","claude.com"],gemini:["google.com","deepmind.google"],google:["google.com","deepmind.google"],tcmb:["tcmb.gov.tr"],tuik:["tuik.gov.tr"],microsoft:["microsoft.com"],apple:["apple.com"],python:["python.org"],nodejs:["nodejs.org"],github:["github.com"],nvidia:["nvidia.com"],geforce:["nvidia.com"],rtx:["nvidia.com"],amd:["amd.com"],radeon:["amd.com"],intel:["intel.com"],samsung:["samsung.com"],qualcomm:["qualcomm.com"]};

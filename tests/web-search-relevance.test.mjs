@@ -37,3 +37,21 @@ test("official model docs require relevant model text",()=>{
  assert.match(modelDocEvidence("<main>GPT-8 Example is our flagship model.</main>"),/GPT-8/);
  assert.equal(modelDocEvidence("<main>Latest models unavailable</main>"),"");
 });
+
+test("explicit Turkish research and answer-format suffixes do not suppress a single-topic source",async()=>{
+ const question="Fotosentez hakkında kaynaklı web araştırması yap ve iki cümleyle açıkla.";
+ assert.deepEqual(generalSearchTerms(question),["Fotosentez"]);
+ assert.deepEqual(generalSearchTerms("İki faktörlü kimlik doğrulama nedir?"),["İki","faktörlü","kimlik","doğrulama"]);
+ const req=integratedResearchRequest([{role:"user",content:question}],true);
+ assert.equal(req.query,question);
+ const rows=await integratedSearch(req,new AbortController().signal,async input=>{
+  const url=new URL(input);
+  if(url.hostname==="tr.wikipedia.org"){
+   assert.equal(url.searchParams.get("gsrsearch"),"Fotosentez");
+   return Response.json({query:{pages:[{title:"Fotosentez",pageid:123,extract:"Fotosentez, ışık enerjisini kimyasal enerjiye dönüştüren bir süreçtir."}]}});
+  }
+  return new Response("",{status:503});
+ },"","",false);
+ assert.ok(rows.some(s=>s.title==="Fotosentez"&&s.excerpt.includes("ışık")));
+ assert.deepEqual(rankResearchResults([{title:"Başka konu",url:"https://tr.wikipedia.org/?curid=4",excerpt:"İlgisiz içerik"}],question,"general",true),[]);
+});
