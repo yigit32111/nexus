@@ -13,7 +13,7 @@ export function VideoWorkspace(){
  function choose(m:VideoModel){setModelId(m.id);setRatio(m.ratios.includes("16:9")?"16:9":m.ratios[0]);setDuration(m.durations[0]);setResolution(m.resolutions.includes("720p")?"720p":m.resolutions[0]);setAudio(false);setChecked(false);}
  async function refresh(){
   if(pending.current)return;
-  const c=new AbortController();pending.current=c;setLoading(true);setNotice("");setChecked(false);
+  const c=new AbortController();pending.current=c;setLoading(true);setNotice("");setChecked(false);setModels([]);setModelId("");setRatio("");setDuration(0);setResolution("");setAudio(false);
   try{
    const response=await fetch("/api/video/models",{cache:"no-store",signal:c.signal});
    if(!response.ok)throw Error("catalog");
