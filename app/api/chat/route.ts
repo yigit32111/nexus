@@ -54,7 +54,7 @@ import { estimateTokens } from "../../../lib/nexus-utils";
 import { canRetryFreeModel, thinkingProfile, completionTokenLimit, prefersModelOutputCapacity, codeCompletionInstruction } from "../../../lib/core/chat-profiles";
 import { routeModel, getFreeCatalog, noteFreeRateLimit, noteUnexpectedFreeCost } from "../../../lib/core/model-router";
 import {capChatRequestBudget,MAX_CHAT_REQUEST_MICROUSD} from "../../../lib/core/model-policy";
-import {accountBudgetChoiceConfirmed} from "../../../lib/core/chat-spending";
+import {accountBudgetChoiceConfirmed,subscriptionChatBudget,paidChatUsesModelCapacity} from "../../../lib/core/chat-spending";
 import {giftStatus,giftAvailability,inactiveGift} from "../../../lib/billing/gift-pro";
 import {balance,billingAvailability} from "../../../lib/billing/server";
 import {isCoreAdminId} from "../../../lib/core/permissions";
@@ -321,6 +321,7 @@ export async function POST(req: NextRequest) {
     const giftBilling=paidChoice?await giftAvailability(gift):null;
     const giftChoice=!!giftBilling?.premiumModels.some(candidate=>candidate.id===model);
     const complimentary = ownerChat || (adminPro && !wallet?.pro);
+    const subscriptionFunded=paidChoice&&!complimentary&&!giftChoice&&wallet?.pro===true;
     let paidBudget: number | undefined;
     let accountBudgetApproved=false;
     if (paidChoice) {
@@ -345,7 +346,10 @@ export async function POST(req: NextRequest) {
         if(!accountBudgetApproved)return fail("Harcama tercihi doğrulanamadı. Ayarlardan kaydet veya 0,40 dolar sınırını kullan.",409);
       }
       paidBudget = capChatRequestBudget(Math.min(budget,Number(remaining)),accountBudgetApproved);
-      if (paidBudget <= 0) return fail("Günlük API bütçesi doldu. UTC 00:00'da yenilenir. Auto ile devam edebilirsin.",429);
+      // The live credit balance excludes spent and held amounts. Never assume the
+      // advertised monthly allowance is still available or silently include extra credit.
+      if(subscriptionFunded)paidBudget=subscriptionChatBudget(paidBudget,wallet,body.useExtra===true);
+      if (paidBudget <= 0) return fail(subscriptionFunded?"Kullanılabilir API kredisi veya günlük bütçe yetersiz. Auto ile devam edebilirsin.":"Günlük API bütçesi doldu. UTC 00:00'da yenilenir. Auto ile devam edebilirsin.",429);
     }
     addStage("billingAccess",Date.now()-billingAccessStarted);
     const wantStream = body.stream !== false && (!paidChoice || process.env.NEXUS_PAID_STREAMING_ENABLED === "true");
@@ -480,7 +484,7 @@ export async function POST(req: NextRequest) {
       images: imageParts.length,
       inputTokens: Buffer.byteLength(textOnly) + imageAllowance,
       maxCompletionTokens: completionTokenLimit(intelligence.thinking,preferences.style,webSources.length>0,latestUserQuery+routingHint,isLiveVoice),
-      preferModelCapacity: prefersModelOutputCapacity(intelligence.thinking,preferences.style,latestUserQuery+routingHint,isLiveVoice),
+      preferModelCapacity: paidChatUsesModelCapacity(paidChoice,isLiveVoice,subscriptionFunded,accountBudgetApproved)||prefersModelOutputCapacity(intelligence.thinking,preferences.style,latestUserQuery+routingHint,isLiveVoice),
       budget: paidBudget,
       accountBudgetApproved,
       web: false, // external source retrieval, not paid provider-native search
