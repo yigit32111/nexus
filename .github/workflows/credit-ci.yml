@@ -157,3 +157,14 @@ jobs:
             echo 'commit;'
             cat tests/knowledge-jobs-execution.sql
           } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
+
+      - name: Video job ledger and atomic subscription credit reservation
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          {
+            echo "reset role;"
+            cat supabase/manual/nexus_video_job_ledger.sql
+            cat supabase/manual/nexus_video_credit_ledger.sql
+            cat tests/video-credit-ledger.sql
+          } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
