@@ -1,24 +1,29 @@
 import {chromium} from "playwright";
 import {createInterface} from "node:readline/promises";
 import {performance} from "node:perf_hooks";
-import {stageLoginPair} from "./full-system-stage-accounts-lib.mjs";
+import {stageLoginPair,stagingWorkflowApproval} from "./full-system-stage-accounts-lib.mjs";
+import {mkdir,writeFile} from "node:fs/promises";
 import {hostedSnapshotAcceptance} from "./hosted-snapshot-acceptance-lib.mjs";
 import {stageConfig,stageAccount,providerCases,providerResult,stageStreamPayload} from "./full-system-stage-lib.mjs";
 // Fixed loopback target; never accepts a production or arbitrary URL.
 const origin="http://127.0.0.1:3002";
 const config=stageConfig(process.env);
-const report={mode:"isolated_stage",scope:config?.providerOnly?"provider":"all",checks:[],chatRequests:0,sourceAccuracyManuallyReviewed:false,externalSearchCostVerified:false};
+const report={mode:"isolated_stage",commit:config?.commit??null,scope:config?.providerOnly?"provider":"all",realProviderSelected:config?.freeProvider===true,checks:[],chatRequests:0,sourceAccuracyManuallyReviewed:false,externalSearchCostVerified:false};
 let browser,terminal;
 try{
  if(!config||process.env.NEXUS_TEST_STAGE_LAUNCHED!=="yes")throw Error("Use the isolated staging launcher with two distinct disposable accounts.");
- terminal=createInterface({input:process.stdin,output:process.stdout});
- const answer=await terminal.question("Confirm this local server uses ONLY a dedicated test database, no live payment keys, and disposable test accounts. Type ISOLATED: ");
- if(answer!=="ISOLATED")throw Error("Isolated staging not confirmed.");
- if(config.freeProvider){
-  const budget=await terminal.question("Confirm dedicated provider-side zero-spend credentials, disabled paid search/embedding and at most six sequential chat requests. Type FREE: ");
-  if(budget!=="FREE")throw Error("Provider budget not confirmed.");
- }
  const pair=stageLoginPair(process.env);
+ const workflowApproved=stagingWorkflowApproval(process.env);
+ if(workflowApproved&&!pair)throw Error("Workflow requires synthetic login.");
+ if(!workflowApproved){
+  terminal=createInterface({input:process.stdin,output:process.stdout});
+  const answer=await terminal.question("Confirm this local server uses ONLY a dedicated test database, no live payment keys, and disposable test accounts. Type ISOLATED: ");
+  if(answer!=="ISOLATED")throw Error("Isolated staging not confirmed.");
+  if(config.freeProvider){
+   const budget=await terminal.question("Confirm dedicated provider-side zero-spend credentials, disabled paid search/embedding and at most six sequential chat requests. Type FREE: ");
+   if(budget!=="FREE")throw Error("Provider budget not confirmed.");
+  }
+ }
  // Only generated synthetic credentials are automated; normal login UI is used.
  browser=await chromium.launch({headless:Boolean(pair)});
  const sessions=[];
@@ -72,6 +77,8 @@ try{
 finally{
  terminal?.close();await browser?.close();
  report.passed=report.checks.every(x=>x.passed===true||x.status==="not_selected")&&report.checks.some(x=>x.name==="same_stage_at_finish"&&x.passed===true);
+ await mkdir("test-results",{recursive:true});
+ await writeFile("test-results/full-system-stage.json",JSON.stringify(report,null,2)+"\n");
  console.log(JSON.stringify(report,null,2));
  if(!report.passed)process.exitCode=1;
 }

@@ -22,3 +22,17 @@ export function safeStageLimits(rows){
  const r=Array.isArray(rows)&&rows.length===1?rows[0]:null;
  return !!r&&r.paid_enabled===false&&r.user_budget_microusd===0&&r.global_budget_microusd===0&&r.user_images===0&&r.global_images===0&&Number.isInteger(r.user_requests)&&r.user_requests>=1&&r.user_requests<=12&&Number.isInteger(r.global_requests)&&r.global_requests>=1&&r.global_requests<=24;
 }
+
+/** Noninteractive operation is limited to the explicitly approved main-branch
+ * workflow. This is an execution safeguard, not a substitute for environment
+ * secret restrictions and repository access controls. */
+export function stagingWorkflowApproval(source){
+ if(source.NEXUS_TEST_CI_CONFIRMATION===undefined)return false;
+ const free=source.NEXUS_TEST_FREE_PROVIDER==="yes";
+ if(source.GITHUB_ACTIONS!=="true"||source.GITHUB_EVENT_NAME!=="workflow_dispatch"||source.GITHUB_REF!=="refs/heads/main"||!(/^[a-f0-9]{40}$/.test(source.GITHUB_SHA??""))||source.GITHUB_SHA!==source.NEXUS_TEST_BUILD_COMMIT||source.NEXUS_TEST_ISOLATED_ONLY!=="yes"||source.NEXUS_TEST_PROVISION_ACCOUNTS!=="yes"||source.NEXUS_TEST_STAGE_PROJECT_REF!==dedicatedStageRef||source.NEXUS_TEST_CI_CONFIRMATION!==(free?"ISOLATED_FREE":"ISOLATED_SNAPSHOTS"))throw Error("Invalid staging workflow approval.");
+ return true;
+}
+export function stagingWorkflowMetadata(source){
+ if(!stagingWorkflowApproval(source))return {};
+ return Object.fromEntries(["GITHUB_ACTIONS","GITHUB_EVENT_NAME","GITHUB_REF","GITHUB_SHA","NEXUS_TEST_CI_CONFIRMATION"].map(key=>[key,source[key]]));
+}

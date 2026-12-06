@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {stagingAccountInput,validSyntheticAccount,stageLoginPair,safeStageLimits,dedicatedStageRef} from "../scripts/full-system-stage-accounts-lib.mjs";
+import {stagingAccountInput,validSyntheticAccount,stageLoginPair,safeStageLimits,dedicatedStageRef,stagingWorkflowApproval,stagingWorkflowMetadata} from "../scripts/full-system-stage-accounts-lib.mjs";
 import {stageLaunchEnvironment} from "../scripts/full-system-stage-launch-env.mjs";
 const base={NEXUS_TEST_ISOLATED_ONLY:"yes",NEXUS_TEST_PROVISION_ACCOUNTS:"yes",NEXUS_TEST_STAGE_PROJECT_REF:dedicatedStageRef,NEXUS_TEST_BUILD_COMMIT:"a".repeat(40)};
 test("provisioning only permits explicit dedicated staging",()=>{
@@ -28,4 +28,13 @@ test("account provisioning requires zero paid and image budgets and bounded requ
  for(const patch of [{paid_enabled:true},{user_budget_microusd:1},{global_images:1},{user_requests:13},{global_requests:25}])assert.equal(safeStageLimits([{...row,...patch}]),false);
  assert.equal(safeStageLimits([]),false);
  assert.equal(safeStageLimits([row,row]),false);
+});
+
+test("manual workflow approval is tied to main, exact commit and selected cost mode",()=>{
+ const approved={...base,GITHUB_ACTIONS:"true",GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_REF:"refs/heads/main",GITHUB_SHA:base.NEXUS_TEST_BUILD_COMMIT,NEXUS_TEST_CI_CONFIRMATION:"ISOLATED_SNAPSHOTS"};
+ assert.equal(stagingWorkflowApproval(base),false);
+ assert.equal(stagingWorkflowApproval(approved),true);
+ for(const patch of [{GITHUB_EVENT_NAME:"pull_request"},{GITHUB_REF:"refs/heads/other"},{GITHUB_SHA:"b".repeat(40)},{NEXUS_TEST_FREE_PROVIDER:"yes"},{NEXUS_TEST_STAGE_PROJECT_REF:"a".repeat(20)},{NEXUS_TEST_PROVISION_ACCOUNTS:"no"}])assert.throws(()=>stagingWorkflowApproval({...approved,...patch}));
+ assert.equal(stagingWorkflowApproval({...approved,NEXUS_TEST_FREE_PROVIDER:"yes",NEXUS_TEST_CI_CONFIRMATION:"ISOLATED_FREE"}),true);
+ assert.equal(Object.hasOwn(stagingWorkflowMetadata({...approved,SUPABASE_SECRET_KEY:"dummy"}),"SUPABASE_SECRET_KEY"),false);
 });

@@ -1,0 +1,74 @@
+name: NEXUS Real Staging Acceptance
+on:
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: "Snapshots only, or snapshots plus six real free AI requests"
+        type: choice
+        options: [snapshots, real_ai]
+        default: snapshots
+      isolation_confirmed:
+        description: "Dedicated staging database and two disposable accounts confirmed"
+        type: boolean
+        required: true
+        default: false
+      zero_spend_confirmed:
+        description: "For real_ai only: dedicated zero-spend provider key and paid search disabled"
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: nexus-real-staging
+  cancel-in-progress: false
+jobs:
+  acceptance:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    container:
+      image: mcr.microsoft.com/playwright:v1.56.1-noble
+    timeout-minutes: 30
+    environment: nexus-staging
+    steps:
+      - name: Validate explicit selection
+        env:
+          SCOPE: ${{ inputs.scope }}
+          ISOLATION_CONFIRMED: ${{ inputs.isolation_confirmed }}
+          ZERO_SPEND_CONFIRMED: ${{ inputs.zero_spend_confirmed }}
+        run: |
+          test "$ISOLATION_CONFIRMED" = true
+          case "$SCOPE" in
+            snapshots) ;;
+            real_ai) test "$ZERO_SPEND_CONFIRMED" = true ;;
+            *) exit 1 ;;
+          esac
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Run isolated staging with temporary synthetic accounts
+        env:
+          NEXUS_TEST_ISOLATED_ONLY: "yes"
+          NEXUS_TEST_PROVISION_ACCOUNTS: "yes"
+          NEXUS_TEST_STAGE_PROJECT_REF: hscpivhzzpmrgiexzkcx
+          NEXUS_TEST_BUILD_COMMIT: ${{ github.sha }}
+          NEXUS_TEST_STAGE_MODE: all
+          NEXUS_TEST_FREE_PROVIDER: ${{ inputs.scope == 'real_ai' && 'yes' || 'no' }}
+          NEXUS_TEST_CI_CONFIRMATION: ${{ inputs.scope == 'real_ai' && 'ISOLATED_FREE' || 'ISOLATED_SNAPSHOTS' }}
+          NEXUS_TEST_STAGE_PUBLISHABLE_KEY: ${{ secrets.STAGING_SUPABASE_PUBLISHABLE_KEY }}
+          NEXUS_TEST_STAGE_SECRET_KEY: ${{ secrets.STAGING_SUPABASE_SECRET_KEY }}
+          NEXUS_TEST_STAGE_OPENROUTER_KEY: ${{ inputs.scope == 'real_ai' && secrets.STAGING_OPENROUTER_KEY || '' }}
+        run: npm run test:full:stage:provision
+      - name: Upload sanitized acceptance report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: real-staging-acceptance
+          path: test-results/full-system-stage.json
+          if-no-files-found: warn
+          retention-days: 7

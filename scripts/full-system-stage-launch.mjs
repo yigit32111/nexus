@@ -3,6 +3,7 @@ import {readdir} from "node:fs/promises";
 import {resolve} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
 import {stageLaunchEnvironment,stageOrigin} from "./full-system-stage-launch-env.mjs";
+import {safeStageLimits} from "./full-system-stage-accounts-lib.mjs";
 const root=resolve(import.meta.dirname,"..");
 let server,task;
 function command(args,env,timeout){
@@ -25,9 +26,9 @@ try{
  try{const r=await fetch(stageOrigin+"/login",{redirect:"manual",signal:AbortSignal.timeout(1500)});await r.body?.cancel();occupied=true;}catch{}
  if(occupied)throw Error("Staging port 3002 is occupied.");
  // Read-only preflight against the explicitly selected staging project. No schema or data writes.
- const limits=await fetch(app.NEXT_PUBLIC_SUPABASE_URL+"/rest/v1/nexus_core_limits?select=paid_enabled&id=eq.true",{headers:{apikey:app.SUPABASE_SECRET_KEY},redirect:"error",signal:AbortSignal.timeout(10000)});
+ const limits=await fetch(app.NEXT_PUBLIC_SUPABASE_URL+"/rest/v1/nexus_core_limits?select=paid_enabled,user_requests,global_requests,user_images,global_images,user_budget_microusd,global_budget_microusd&id=eq.true",{headers:{apikey:app.SUPABASE_SECRET_KEY},redirect:"error",signal:AbortSignal.timeout(10000)});
  const rows=limits.ok?await limits.json():null;
- if(!Array.isArray(rows)||rows.length!==1||rows[0]?.paid_enabled!==false)throw Error("Staging schema unavailable or paid models not explicitly disabled.");
+ if(!safeStageLimits(rows))throw Error("Staging schema unavailable or zero budgets and strict request caps not verified.");
  for(const generator of ["scripts/generate-app-icons.mjs","scripts/floorplan.mjs","scripts/build-code-lab-worker.mjs"])if(!await command([generator],app,120000))throw Error("Staging build preparation failed.");
  if(!await command(["node_modules/next/dist/bin/next","build"],app,480000))throw Error("Staging build failed.");
  server=spawn(process.execPath,["node_modules/next/dist/bin/next","start","--hostname","127.0.0.1","--port","3002"],{cwd:root,env:app,stdio:"inherit"});
