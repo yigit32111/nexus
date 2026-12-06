@@ -22,3 +22,13 @@ test("isolated greeting is eligible but substantive prior turns, references and 
  assert.equal(compactCasualPromptAllowed(args,{greeting:false,blocked:false,messages:[{role:"user",content:"Önceki kodu yaz"},...turns]}),false);
  assert.equal(compactCasualPromptAllowed(args,{greeting:false,blocked:false,messages:[...turns,{role:"assistant",content:"x".repeat(401)},{role:"user",content:"İyiyim"}]}),false);
 });
+
+test("full and compact prompts allow optional relevant insights without overriding user intent",()=>{
+ for(const prompt of [buildChatSystem(args),buildCompactCasualSystem(args)]){
+  assert.match(prompt,/Önce kullanıcının asıl isteğini karşıla/);
+  assert.match(prompt,/doğrudan konuyla ilgili, doğruluğundan emin olduğun/);
+  assert.match(prompt,/Bunu her yanıtta yapma/);
+  assert.match(prompt,/yalnızca istenen çıktı veya hassas bir konu/);
+  assert.match(prompt,/Şaşırtmak için bilgi uydurma/);
+ }
+});

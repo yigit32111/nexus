@@ -6,7 +6,7 @@ import {parse} from "parse5";
 import {safeResearchUrl} from "./web-source.ts";
 import {referenceData} from "./untrusted-reference.ts";
 
-const MAX_BYTES=512*1024,MAX_TEXT=8000;
+const MAX_BYTES=512*1024,MAX_TEXT=8000,MAX_REDIRECTS=2;
 const LINK=/https?:\/\/[^\s<>"\x00-\x1f]+/giu;
 const normalize=(s:string)=>s.toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"");
 export function requestedPageLinks(text:string):string[]|null{
@@ -14,11 +14,12 @@ export function requestedPageLinks(text:string):string[]|null{
  const links=[...new Set((text.match(LINK)||[]).map(s=>s.replace(/[)\].,!;]+$/u,"")))];
  if(!links.length)return null;
  const rest=normalize(text.replace(LINK," ").trim());
- if(/\b(?:acma|okuma|inceleme yapma|analiz etme|tiklama|do not open|do not read|don't open|don't read)\b/u.test(rest))return null;
+ if(/\b(?:acma\w*|okuma\w*|inceleme yapma\w*|analiz etme\w*|tiklama\w*|acmadan|okumadan|incelemeden|do not open|do not read|don't open|don't read|without opening|without reading)\b/u.test(rest))return null;
  return !rest||/^[\s()[\].,!;]+$/u.test(rest)||/\b(?:analiz|incele\w*|oku\w*|ozetle\w*|ac|acar misin|acikla\w*|kontrol et|degerlendir\w*|read|open|summarize|analyse|analyze|review|what is this)\b/u.test(rest)?links:null;
 }
 /** Deliberately narrow first release: public HTTPS DNS names, no credentials, query or fragment data. */
 export function publicPageUrl(raw:string):string|null{
+ if(/[\\\x00-\x20\x7f]/u.test(raw))return null;
  const value=safeResearchUrl(raw);
  if(!value)return null;
  const u=new URL(value);
@@ -63,19 +64,26 @@ export function extractPageText(raw:string,url:string,html:boolean):Page|null{
  return {title,url,text:text.slice(0,MAX_TEXT),limited:text.length>MAX_TEXT};
 }
 type WirePage={raw:string;html:boolean};
+type WireResponse=WirePage|{redirect:string};
 type Resolve=(host:string)=>Promise<string[]>;
-type Download=(url:URL,ip:string,signal:AbortSignal)=>Promise<WirePage|null>;
+type Download=(url:URL,ip:string,signal:AbortSignal)=>Promise<WireResponse|null>;
 const resolvePublic:Resolve=async host=>new Resolver({timeout:2000,tries:1}).resolve4(host);
 const downloadPublic:Download=(url,ip,signal)=>new Promise(resolve=>{
  if(signal.aborted)return resolve(null);
  let settled=false;
- const finish=(value:WirePage|null)=>{if(!settled){settled=true;resolve(value);}};
+ const finish=(value:WireResponse|null)=>{if(!settled){settled=true;resolve(value);}};
  const req=request({hostname:ip,port:443,servername:url.hostname,method:"GET",path:url.pathname,
   checkServerIdentity:(_host,cert)=>checkServerIdentity(url.hostname,cert),
-  agent:false,signal,headers:{Host:url.hostname,"User-Agent":"NEXUS-LinkReader/1.0","Accept":"text/html,text/plain","Accept-Encoding":"identity"}},res=>{
+  rejectUnauthorized:true,agent:false,signal,headers:{Host:url.hostname,"User-Agent":"NEXUS-LinkReader/1.0","Accept":"text/html,text/plain","Accept-Encoding":"identity"}},res=>{
+  if([301,302,303,307,308].includes(res.statusCode??0)){
+   const location=res.headers.location;
+   res.destroy();
+   finish(typeof location==="string"&&location.length<=600?{redirect:location}:null);
+   return;
+  }
   const type=String(res.headers["content-type"]||"").toLowerCase(),encoding=String(res.headers["content-encoding"]||"identity").toLowerCase();
   const html=/^text\/html(?:;|$)/.test(type),plain=/^text\/plain(?:;|$)/.test(type);
-  // Do not follow redirects, authenticate, decompress or execute remote content.
+  // Redirects are validated by the caller. Never authenticate, decompress or execute content.
   if(res.statusCode!==200||(!html&&!plain)||encoding!=="identity"||
      (type.includes("charset=")&&!/\bcharset\s*=\s*["']?utf-8\b/i.test(type))||
      Number(res.headers["content-length"]||0)>MAX_BYTES){res.destroy();finish(null);return;}
@@ -94,12 +102,28 @@ export async function readPublicPage(raw:string,signal:AbortSignal,resolve:Resol
  active++;
  const deadline=AbortSignal.any([signal,AbortSignal.timeout(6500)]);
  try{
-  const url=new URL(value);
+  let url=new URL(value);
+  const origin=url.origin;
   const ips=await resolve(url.hostname);
   if(deadline.aborted||!ips.length||ips.some(ip=>!publicIpv4(ip)))return null;
-  const response=await download(url,ips[0],deadline);
-  if(!response||deadline.aborted||Buffer.byteLength(response.raw)>MAX_BYTES)return null;
-  return extractPageText(response.raw,value,response.html);
+  // Same-origin redirects reuse the original validated address, never resolve a new host.
+  const visited=new Set<string>();
+  for(let hop=0;hop<=MAX_REDIRECTS;hop++){
+   if(deadline.aborted||visited.has(url.href))return null;
+   visited.add(url.href);
+   const response=await download(url,ips[0],deadline);
+   if(!response||deadline.aborted)return null;
+   if("redirect" in response){
+    if(hop===MAX_REDIRECTS||/[\\\x00-\x20\x7f]/u.test(response.redirect))return null;
+    const target=publicPageUrl(new URL(response.redirect,url).href);
+    if(!target||new URL(target).origin!==origin)return null;
+    url=new URL(target);
+    continue;
+   }
+   if(Buffer.byteLength(response.raw)>MAX_BYTES)return null;
+   return extractPageText(response.raw,url.href,response.html);
+  }
+  return null;
  }catch{return null;}finally{active--;}
 }
 export function pageEvidence(page:Page){

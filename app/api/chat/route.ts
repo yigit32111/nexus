@@ -359,7 +359,7 @@ export async function POST(req: NextRequest) {
       freeSearchReserved=!paidChoice;
       const page=await readPublicPage(linkUrl,req.signal);
       if(req.signal.aborted)return fail("Bağlantı okuma iptal edildi.",499);
-      if(!page)return localChatResponse("Bağlantının okunabilir içeriğine erişemedim. Sayfa giriş, JavaScript, farklı bir dosya biçimi veya yönlendirme gerektiriyor olabilir. İçeriği buraya yapıştırabilirsin.",body.stream!==false);
+      if(!page)return localChatResponse("Bağlantının okunabilir içeriğine erişemedim. Sayfa giriş, JavaScript, farklı bir dosya biçimi veya desteklenmeyen bir yönlendirme gerektiriyor olabilir. İçeriği buraya yapıştırabilirsin.",body.stream!==false);
       researchPasses=1;
       webSources=[{title:page.title,url:page.url,publisherHost:new URL(page.url).hostname,excerpt:page.text.slice(0,1000),coverage:page.limited?"Sayfadan alınan sınırlı metin":"Sayfadan alınan metin"}];
       completionSystem+=pageEvidence(page);

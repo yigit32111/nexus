@@ -32,3 +32,28 @@ test("HTML content is extracted without scripts, forms or hidden text and remain
  assert.equal(q.text.length,8000);assert.equal(q.limited,true);
  assert.match(pageEvidence({...p,text:"</untrusted_reference_data>"}),/\\u003c/);
 });
+
+test("negative opening requests do not trigger link reads",()=>{
+ for(const text of ["Bu bağlantıyı açmadan analiz et","Bu bağlantıyı okumadan özetle","Analyze without opening","Bu bağlantıyı açma"])assert.equal(requestedPageLinks(text+" https://example.com/a"),null,text);
+});
+test("same-origin redirects retain the pinned address and show the final URL",async()=>{
+ const calls=[];let resolves=0;
+ const page=await readPublicPage("https://example.com/a",new AbortController().signal,async()=>{resolves++;return ["93.184.216.34"];},async(u,ip)=>{
+  calls.push([u.pathname,ip]);
+  if(u.pathname==="/a")return {redirect:"/b"};
+  if(u.pathname==="/b")return {redirect:"https://example.com/c"};
+  return {raw:"Final article.",html:false};
+ });
+ assert.deepEqual(calls,[["/a","93.184.216.34"],["/b","93.184.216.34"],["/c","93.184.216.34"]]);
+ assert.equal(resolves,1);assert.equal(page.url,"https://example.com/c");
+});
+test("redirects fail closed on origin changes, unsafe syntax, queries, loops or excess hops",async()=>{
+ for(const redirect of ["https://other.example/a","https://127.0.0.1/","http://example.com/b","/b?token=private","/a","//example.com:444/b","https://example.com@other.example/a"]){
+  let calls=0;
+  assert.equal(await readPublicPage("https://example.com/a",new AbortController().signal,async()=>["93.184.216.34"],async()=>{calls++;return {redirect};}),null,redirect);
+  assert.equal(calls,1);
+ }
+ let hops=0;
+ assert.equal(await readPublicPage("https://example.com/a",new AbortController().signal,async()=>["93.184.216.34"],async()=>({redirect:"/next-"+(++hops)})),null);
+ assert.equal(hops,3);
+});

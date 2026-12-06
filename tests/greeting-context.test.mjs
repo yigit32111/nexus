@@ -37,3 +37,9 @@ test("empty cancelled assistant placeholders are hidden and not forwarded",()=>{
  assert.deepEqual(wireChatMessages([{id:"intro",role:"assistant",content:"Welcome",createdAt:0},{id:"u",role:"user",content:"Selam",createdAt:1},{id:"a",role:"assistant",content:" ",createdAt:2}]),[{role:"user",content:"Selam"}]);
  assert.match(page,/messages:c.messages.filter\(m=>m.id!==assistantId\)/);
 });
+
+test("greeting permits an occasional relevant fact without reopening unrelated history",()=>{
+ assert.match(GREETING_INSTRUCTION,/Bazen selamlaşmanın kendisiyle doğrudan ilgili, güvenilir ve kısa bir bilgi/);
+ assert.match(GREETING_INSTRUCTION,/doğal karşılamayı ön planda tut/);
+ assert.match(GREETING_INSTRUCTION,/Önceki sorunlar, sohbetler veya varsayılan kişisel bilgiler hakkında soru sorma/);
+});
