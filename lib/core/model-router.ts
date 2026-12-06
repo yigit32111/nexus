@@ -5,7 +5,7 @@ import {combinedHealthPenalty} from "./health-weight";
 import {refreshPersistentHealth,persistentHealthScore} from "./persistent-model-health";
 export {modelHealth} from "./model-health";
 import {answerOutputLimit,chooseModel,estimateReservation,capChatRequestBudget,MAX_CHAT_REQUEST_MICROUSD} from "./model-policy";
-import {OPENROUTER_BASE,parseFreeCatalog,validProviderBase,includeUnlabelledZeroPriceModels,type FreeCatalogModel} from "./free-catalog";
+import {OPENROUTER_BASE,FREE_DISCOVERY_URL,discoverFreeCatalog,validProviderBase,includeUnlabelledZeroPriceModels,type FreeCatalogModel} from "./free-catalog";
 import {premiumCatalog} from "../billing/premium";
 import {FEATURED_PRO_MODELS} from "./plans";
 const unavailableUntil=new Map<string,number>();
@@ -33,10 +33,15 @@ export async function getFreeCatalog(base:string,key:string){
  if(!validProviderBase(base))throw new Error("CORE_PROVIDER");
  if(!catalog||catalog.expires<Date.now()){
   if(!loading)loading=(async()=>{
-   const r=await fetch(OPENROUTER_BASE+"/models",{headers:{Authorization:`Bearer ${key}`},cache:"no-store",redirect:"error",signal:AbortSignal.timeout(12000)});
-   const payload=await readCatalogResponse(r);
+   // Metadata only: one bounded supplemental zero-price discovery per shared refresh.
+   // A failed optional lookup cannot disable the verified primary catalog.
+   const read=(url:string,timeout:number)=>fetch(url,{headers:{Authorization:`Bearer ${key}`},cache:"no-store",redirect:"error",signal:AbortSignal.timeout(timeout)}).then(r=>readCatalogResponse(r));
+   const [payload,zeroPrice]=await Promise.all([
+    read(OPENROUTER_BASE+"/models",12000),
+    read(FREE_DISCOVERY_URL,4000).catch(()=>null),
+   ]);
    const allow=process.env.NEXUS_PRO_MODELS?.split(",").map(s=>s.trim()).filter(Boolean);
-   const free=parseFreeCatalog(payload,Date.now(),includeUnlabelledZeroPriceModels(process.env)).sort(newest).slice(0,100);
+   const free=discoverFreeCatalog(payload,zeroPrice,Date.now(),includeUnlabelledZeroPriceModels(process.env)).sort(newest).slice(0,100);
    const paid=Array.from(new Map(premiumCatalog(payload.data,allow?.length ? allow : undefined,true).map(m=>[m.id,m])).values()).sort((a,b)=>Number(featured.has(b.id))-Number(featured.has(a.id))||newest(a,b)).slice(0,100);
    catalog={models:free,paid,expires:Date.now()+120000};
   })().finally(()=>{loading=undefined});

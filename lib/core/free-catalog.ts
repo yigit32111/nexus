@@ -36,3 +36,20 @@ export function parseFreeCatalog(payload:unknown,now=Date.now(),includeZeroPrice
 export function includeUnlabelledZeroPriceModels(env:Record<string,string|undefined>):boolean{
  return env.NEXUS_EXPLICIT_FREE_CATALOG_ONLY!=="true";
 }
+
+/** Ask the official catalog for zero prompt AND completion prices explicitly.
+ * The returned rows still require all existing price and capability checks. */
+export const FREE_DISCOVERY_URL=OPENROUTER_BASE+"/models?output_modalities=text&max_price=0&max_output_price=0&limit=1000";
+/** Supplement missing IDs only. Never replace a model rejected by the primary
+ * catalog with a different price, capability, or expiration record. */
+export function discoverFreeCatalog(primary:unknown,supplement:unknown,now=Date.now(),includeZeroPriced=false):FreeCatalogModel[]{
+ const verified=parseFreeCatalog(primary,now,includeZeroPriced);
+ if(!record(primary)||!Array.isArray(primary.data)||!record(supplement)||!Array.isArray(supplement.data))return verified;
+ const existingIds=new Set(primary.data.filter(record).map(row=>row.id).filter((id):id is string=>typeof id==="string"));
+ const newRows=supplement.data.slice(0,10000).filter(row=>record(row)&&typeof row.id==="string"&&!existingIds.has(row.id));
+ // Reject conflicting duplicate supplemental records rather than selecting the first.
+ const counts=new Map<string,number>();
+ for(const row of newRows){const id=(row as Record<string,unknown>).id as string;counts.set(id,(counts.get(id)||0)+1);}
+ const extra=parseFreeCatalog({data:newRows.filter(row=>counts.get((row as Record<string,unknown>).id as string)===1)},now,includeZeroPriced);
+ return [...verified,...extra];
+}
