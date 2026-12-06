@@ -4,6 +4,8 @@ import {imageAssetId,imageAssetUrl} from "../lib/providers/image-assets";
 import {initializeCanvasVersions,canvasHasUnsavedChanges} from "../lib/workspace/canvas-versions";
 import {readCanvasDraft,writeCanvasDraft} from "../lib/workspace/canvas-draft";
 import {normalizeAppearance} from "../lib/core/appearance";
+import {normalizeChatSpendingPreference,type ChatSpendingPreference} from "../lib/core/chat-spending";
+import {ChatSpendingDialog} from "../components/ChatSpendingDialog";
 import {hydrateAccountPrefs,normalizeAccountStatus,normalizeAccountModels,preferenceStorageKey,type AccountPlan} from "../lib/core/account-bootstrap";
 import {imageErrorMessage} from "../lib/providers/image-errors";
 
@@ -106,6 +108,8 @@ export default function Home() {
 
   const [prefs, setPrefs] = useState<Prefs>(DEFAULT_PREFS);
   const [prefsLoaded, setPrefsLoaded] = useState(false);
+  const [showSpendingChoice,setShowSpendingChoice]=useState(false);
+  const [savedSpendingChoice,setSavedSpendingChoice]=useState<{accountId:string;choice:ChatSpendingPreference}|null>(null);
 
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [modelsError, setModelsError] = useState("");
@@ -205,6 +209,8 @@ export default function Home() {
       cancelDictation();
       setLoading(true);
       setUserId("");
+      setSavedSpendingChoice(null);
+      setShowSpendingChoice(false);
       setImageHistoryAccountId("");
       setCanvasCloudAccountId("");
       for(const preview of imagePreviewsRef.current)URL.revokeObjectURL(preview.url);
@@ -290,6 +296,8 @@ export default function Home() {
 
       const hydrated=hydrateAccountPrefs(cloudPrefsResult.data?.prefs,savedPrefs);
       setPrefs(hydrated);
+      const savedChoice=normalizeChatSpendingPreference(cloudPrefsResult.data?.prefs?.chatSpendingPreference);
+      setSavedSpendingChoice(savedChoice?{accountId:id,choice:savedChoice}:null);
       setPrefsLoaded(true);
 
       if (statusResponse?.ok) {
@@ -365,6 +373,7 @@ export default function Home() {
     } catch {
       /* ignore */
     }
+    let current=true;
     const timer = window.setTimeout(async () => {
       const { error } = await supabase
         .from("nexus_user_settings")
@@ -372,9 +381,14 @@ export default function Home() {
           { user_id: userId, prefs, updated_at: new Date().toISOString() },
           { onConflict: "user_id" }
         );
+      if(!current)return;
+      if(!error){
+        const choice=normalizeChatSpendingPreference(prefs.chatSpendingPreference);
+        setSavedSpendingChoice(choice?{accountId:userId,choice}:null);
+      }
       setSyncStatus(error ? "Hafıza yerel olarak kaydedildi" : "Hafıza ve ayarlar kaydedildi");
     }, 650);
-    return () => window.clearTimeout(timer);
+    return () => {current=false;window.clearTimeout(timer);};
   }, [prefs, prefsLoaded, userId, loading, supabase]);
 
   useEffect(() => {
@@ -599,8 +613,15 @@ export default function Home() {
       return "";
     }
 
+    if(!prefsLoaded){setNotice("Ayarlar yüklenmeden mesaj gönderilemez.");return "";}
+    const spendingChoice=normalizeChatSpendingPreference(prefs.chatSpendingPreference);
+    if(!spendingChoice){setShowSpendingChoice(true);return "";}
     const requestModel=opts?.continuationModel||effectiveModelId;
     const requestModelInfo=models.find(m=>m.id===requestModel);
+    if(spendingChoice==="account_budget"&&requestModel!=="auto"&&requestModelInfo?.free!==true&&
+      (savedSpendingChoice?.accountId!==userId||savedSpendingChoice.choice!==spendingChoice)){
+      setNotice("Harcama tercihi henüz buluta kaydedilmedi. Ayarlar kaydedildikten sonra gönder veya 0,40 dolar sınırını seç.");return "";
+    }
     const selectedFiles = opts?.liveVoice ? [] : [...files];
     const meta = selectedFiles.map(({ name, type, size }) => ({ name, type, size }));
     const {outgoing,userText}=prepareOutgoingTurn({history:activeChat.messages,regenerateFrom:opts?.regenerateFrom,editIndex:opts?.editIndex,rawContent,attachments:meta,uid,now:Date.now});
@@ -662,6 +683,7 @@ export default function Home() {
             requestModelInfo?.vision === true || VISION_ID_RE.test(requestModel),
           modelSupportsTemperature: supportsTemp,
           preferences: {
+            chatSpendingPreference:spendingChoice,
             thinkingMode: prefs.thinkingMode,
             style: prefs.style,
             tone: prefs.tone,
@@ -1097,7 +1119,7 @@ export default function Home() {
             onToggleCodeExecution={() =>
               setPrefs((p) => ({ ...p, codeExecution: !p.codeExecution }))
             }
-            onOpenLiveVoice={() => { cancelDictation(); setLiveVoiceOpen(true); }}
+            onOpenLiveVoice={() => { if(!prefsLoaded)return;if(!normalizeChatSpendingPreference(prefs.chatSpendingPreference)){setShowSpendingChoice(true);return;}cancelDictation(); setLiveVoiceOpen(true); }}
             isGroqProvider={isGroqProvider}
             onEnhancePrompt={() => setInput(buildEnhancedPrompt(input))}
             modelLabel={effectiveModelId}
@@ -1151,6 +1173,13 @@ export default function Home() {
         />
       )}
 
+      {showSpendingChoice && !loading && prefsLoaded && userId && !normalizeChatSpendingPreference(prefs.chatSpendingPreference) && (
+        <ChatSpendingDialog key={userId} onChoose={choice=>{
+          setPrefs(p=>({...p,chatSpendingPreference:choice}));
+          setShowSpendingChoice(false);
+          setNotice("Harcama tercihin kaydediliyor. Taslağın korunuyor; göndermek için tekrar Gönder'e bas.");
+        }}/>
+      )}
       {showSettings && !loading && prefsLoaded && userId && (
         <SettingsModal
           accountId={userId}

@@ -24,22 +24,23 @@ test("fixed suite: Turkish, code, context and instruction scores are objective",
 test("auto-chat scoring requires a complete response with actual provider usage",async()=>{
  const testCase=benchmarkCase("code-1");
  const usage={model:"fixture/coder:free",estimated:false,promptTokens:12,completionTokens:2,costMicrousd:0};
+ const announce={type:"response_model",model:usage.model};
  const content={type:"content",text:"12"};
  const completion={type:"completion_status",status:"complete"};
  const used={type:"usage",usage};
  const sse=(...frames)=>new Response(frames.map(f=>`data: ${typeof f==="string"?f:JSON.stringify(f)}\n\n`).join(""),{headers:{"Content-Type":"text/event-stream"}});
- const correct=await measureAutoChatResponse(sse(content,completion,used,"[DONE]"),testCase);
+ const correct=await measureAutoChatResponse(sse(announce,content,completion,used,"[DONE]"),testCase);
  assert.equal(correct.measured,true);
  assert.equal(correct.passed,true);
- const wrong=await measureAutoChatResponse(sse({...content,text:"13"},completion,used,"[DONE]"),testCase);
+ const wrong=await measureAutoChatResponse(sse(announce,{...content,text:"13"},completion,used,"[DONE]"),testCase);
  assert.equal(wrong.measured,true);
  assert.equal(wrong.passed,false);
  for(const response of [
-  sse(content,used,"[DONE]"),
-  sse(content,{...completion,status:"filtered"},used,"[DONE]"),
-  sse(content,completion,used),
-  sse(content,used,"[DONE]",completion),
-  sse({...content,text:"12"+" ".repeat(4094)+"extra"},completion,used,"[DONE]"),
+  sse(announce,content,used,"[DONE]"),
+  sse(announce,content,{...completion,status:"filtered"},used,"[DONE]"),
+  sse(announce,content,completion,used),
+  sse(announce,content,used,"[DONE]",completion),
+  sse(announce,{...content,text:"12"+" ".repeat(4094)+"extra"},completion,used,"[DONE]"),
   Response.json({reply:"12",model:usage.model,usage,completionStatus:"interrupted"}),
   Response.json({reply:"12",model:usage.model,usage:{...usage,cacheHit:true},completionStatus:"complete"}),
  ]){

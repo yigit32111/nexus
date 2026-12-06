@@ -1,6 +1,6 @@
 import {generationLogFields,generationLoggingAllowed} from "../../../lib/chat/provider-generation-id";
 import {reserveCompletion} from "../../../lib/chat/reservation-policy";
-import {requestProviderCompletion} from "../../../lib/chat/provider-request";
+import {requestProviderCompletion, providerCompletionTimeout} from "../../../lib/chat/provider-request";
 import {providerRejection} from "../../../lib/chat/provider-rejection";
 import {isContinuationPrompt} from "../../../lib/chat/completion-state";
 import {classifyChatCompletion} from "../../../lib/chat/completion-policy";
@@ -51,8 +51,10 @@ import {requestModelDecision,applyModelDecision,plannerInstruction,parseModelDec
 import {compressEvidence,followupQuery,mergeEvidence,searchEvidenceCache} from "../../../lib/core/research-intelligence";
 import { responseMetrics, unexpectedFreeCost } from "../../../lib/core/response-metrics";
 import { estimateTokens } from "../../../lib/nexus-utils";
-import { canRetryFreeModel, thinkingProfile, completionTokenLimit } from "../../../lib/core/chat-profiles";
+import { canRetryFreeModel, thinkingProfile, completionTokenLimit, prefersModelOutputCapacity, codeCompletionInstruction } from "../../../lib/core/chat-profiles";
 import { routeModel, getFreeCatalog, noteFreeRateLimit, noteUnexpectedFreeCost } from "../../../lib/core/model-router";
+import {capChatRequestBudget,MAX_CHAT_REQUEST_MICROUSD} from "../../../lib/core/model-policy";
+import {accountBudgetChoiceConfirmed} from "../../../lib/core/chat-spending";
 import {giftStatus,giftAvailability,inactiveGift} from "../../../lib/billing/gift-pro";
 import {balance,billingAvailability} from "../../../lib/billing/server";
 import {isCoreAdminId} from "../../../lib/core/permissions";
@@ -320,6 +322,7 @@ export async function POST(req: NextRequest) {
     const giftChoice=!!giftBilling?.premiumModels.some(candidate=>candidate.id===model);
     const complimentary = ownerChat || (adminPro && !wallet?.pro);
     let paidBudget: number | undefined;
+    let accountBudgetApproved=false;
     if (paidChoice) {
       if (!adminPro && !giftChoice && !wallet) return fail("Üyelik şu anda doğrulanamıyor. Auto ile devam edebilirsin.", 503);
       if (!adminPro && !giftChoice && !wallet?.pro) return fail("Bu model için etkin Pro üyeliği gerekir.", 403);
@@ -335,7 +338,13 @@ export async function POST(req: NextRequest) {
       if (remainingError || remaining == null || !Number.isSafeInteger(Number(remaining))) {
         return fail("Günlük bütçe doğrulanamıyor. Lütfen tekrar dene.",503);
       }
-      paidBudget = Math.min(budget,Number(remaining));
+      // Request preference is not sufficient by itself. Read only the authenticated account's saved choice.
+      if(preferences.chatSpendingPreference==="account_budget"){
+        const saved=await supabase.from("nexus_user_settings").select("prefs").eq("user_id",user.id).abortSignal(AbortSignal.timeout(3000)).maybeSingle();
+        accountBudgetApproved=!saved.error&&accountBudgetChoiceConfirmed(preferences.chatSpendingPreference,saved.data?.prefs?.chatSpendingPreference);
+        if(!accountBudgetApproved)return fail("Harcama tercihi doğrulanamadı. Ayarlardan kaydet veya 0,40 dolar sınırını kullan.",409);
+      }
+      paidBudget = capChatRequestBudget(Math.min(budget,Number(remaining)),accountBudgetApproved);
       if (paidBudget <= 0) return fail("Günlük API bütçesi doldu. UTC 00:00'da yenilenir. Auto ile devam edebilirsin.",429);
     }
     addStage("billingAccess",Date.now()-billingAccessStarted);
@@ -354,11 +363,16 @@ export async function POST(req: NextRequest) {
     let researchPasses=0,sourceCacheHit=false,compressedChars=0;
     const searchMode=linkRequest?"manual":research?(intelligence.forceWeb?"manual":"auto"):undefined;
     function checkUnexpectedCost(usage:unknown){
-      const anomaly=unexpectedFreeCost(paidChoice,reportedCost(usage));
-      if(anomaly){noteUnexpectedFreeCost(effectiveModel);console.error("NEXUS FREE MODEL COST ANOMALY",effectiveModel);}
-      return anomaly;
+      const cost=reportedCost(usage);
+      const freeAnomaly=unexpectedFreeCost(paidChoice,cost);
+      if(freeAnomaly){noteUnexpectedFreeCost(effectiveModel);console.error("NEXUS FREE MODEL COST ANOMALY",effectiveModel);}
+      const capAnomaly=paidChoice&&cost!==undefined&&paidBudget!==undefined&&cost>paidBudget;
+      if(capAnomaly)console.error("NEXUS CHAT REQUEST COST CAP OVERRUN");
+      return freeAnomaly||capAnomaly;
     }
-    const costWarning="Ücretsiz model beklenmedik ücret bildirdi. Model geçici olarak devre dışı bırakıldı; sağlayıcı kullanım kaydı kontrol edilmeli.";
+    const costWarning=paidChoice
+      ?"Sağlayıcının bildirdiği gerçek maliyet bu istek için ayrılan bütçe tavanını aştı. Kullanım kaydı incelenmeli; otomatik tekrar yapılmadı."
+      :"Ücretsiz model beklenmedik ücret bildirdi. Model geçici olarak devre dışı bırakıldı; sağlayıcı kullanım kaydı kontrol edilmeli.";
     if(refinement)completionSystem+=isContinuationPrompt(latestUserQuery)?"\nÖnceki yanıtın bittiği yerden devam et; mevcut içeriği yeniden yazma. Eksik kodu veya açıklamayı tamamla.": "\nKullanıcı önceki asistan yanıtını düzenlemek istiyor. Önceki yanıtı ve asıl konuyu kullan; istenen biçimde yeniden anlat. Yeni web araştırması yapıldığını iddia etme.";
     if(linkUrl){
       const researchStarted=Date.now();
@@ -427,6 +441,7 @@ export async function POST(req: NextRequest) {
       }else completionSystem += researchContext(webSources,new Date(),research.newsWindow);
       addStage("evidence",Date.now()-evidenceStarted);
     }
+    completionSystem+=codeCompletionInstruction(latestUserQuery+routingHint,isLiveVoice);
     const systemMessage = { role: "system", content: completionSystem };
     const serializedText = () => JSON.stringify([systemMessage, ...messages.map(m => ({
       role: m.role, content: Array.isArray(m.content) ? m.content.filter(part => part.type === "text") : m.content,
@@ -465,7 +480,9 @@ export async function POST(req: NextRequest) {
       images: imageParts.length,
       inputTokens: Buffer.byteLength(textOnly) + imageAllowance,
       maxCompletionTokens: completionTokenLimit(intelligence.thinking,preferences.style,webSources.length>0,latestUserQuery+routingHint,isLiveVoice),
+      preferModelCapacity: prefersModelOutputCapacity(intelligence.thinking,preferences.style,latestUserQuery+routingHint,isLiveVoice),
       budget: paidBudget,
+      accountBudgetApproved,
       web: false, // external source retrieval, not paid provider-native search
       freeOnly: !paidChoice,
       exclude: excludedModel,
@@ -478,11 +495,16 @@ export async function POST(req: NextRequest) {
     if (!first) return fail("Uygun model bulunamadı.", 503);
     if (useCodeExecution) return fail("Kod çalıştırmak için çalışma alanındaki Code Lab'i aç.", 400);
 
-    const completionTimeout=routing.maxCompletionTokens>4096?240000:120000;
-    const signal = AbortSignal.any([req.signal, AbortSignal.timeout(completionTimeout)]);
     let providerStarted=0;
+    let effectiveRoute=first;
+    const outputDiagnostics=(finishReason:unknown)=>({allocatedTokens:effectiveRoute.maxCompletionTokens,
+      reservedMicrousd:effectiveRoute.reserve,limitReason:effectiveRoute.limitReason,
+      deadlineMs:providerCompletionTimeout(effectiveRoute.maxCompletionTokens),finishReason});
     async function complete(route: Awaited<ReturnType<typeof routeModel>>,retry=false) {
       if(req.signal.aborted)throw new Error("CORE_CANCELLED_BEFORE_DISPATCH");
+      // Independent last check: never reserve or dispatch a model request over the cap.
+      const requestCap=paidChoice?paidBudget:MAX_CHAT_REQUEST_MICROUSD;
+      if(requestCap===undefined||!Number.isSafeInteger(route.reserve)||route.reserve<0||route.reserve>requestCap)return null;
       const reservationStarted=Date.now();
       const reserved=await reserveCompletion({ownerChat,giftChoice,paidChoice,complimentary,freeSearchReserved,retry},{
         owner:()=>reserveOwnerChat(user!.id,paidChoice?requestId:null,paidChoice?route.reserve:0),
@@ -515,11 +537,13 @@ export async function POST(req: NextRequest) {
         throw new Error("CORE_CANCELLED_BEFORE_DISPATCH");
       }
       effectiveModel = route.model.id;
+      effectiveRoute=route;
       providerStarted=Date.now();
+      const completionTimeout=providerCompletionTimeout(route.maxCompletionTokens);
       const providerResponse=await requestProviderCompletion({
         base,key,referer:process.env.NEXT_PUBLIC_APP_URL||"https://nexus-ifn5.onrender.com",
         route,messages:[systemMessage,...messages],temperature,stream:wantStream,
-        signal:paidChoice?AbortSignal.timeout(completionTimeout):signal,
+        signal:paidChoice?AbortSignal.timeout(completionTimeout):AbortSignal.any([req.signal,AbortSignal.timeout(completionTimeout)]),
       });
       stageMs.providerHeaders=Math.max(0,Date.now()-providerStarted);
       return providerResponse;
@@ -546,11 +570,12 @@ export async function POST(req: NextRequest) {
       if(alternative){
         const firstAttemptStarted=attemptStarted;
         const firstEffectiveModel=effectiveModel;
+        const firstEffectiveRoute=effectiveRoute;
         const firstProviderStarted=providerStarted;
         const firstProviderHeaders=stageMs.providerHeaders;
         attemptStarted=Date.now();
         const retry=await complete(alternative,true).catch(()=>null);
-        if(!retry){effectiveModel=firstEffectiveModel;attemptStarted=firstAttemptStarted;providerStarted=firstProviderStarted;stageMs.providerHeaders=firstProviderHeaders;}
+        if(!retry){effectiveModel=firstEffectiveModel;effectiveRoute=firstEffectiveRoute;attemptStarted=firstAttemptStarted;providerStarted=firstProviderStarted;stageMs.providerHeaders=firstProviderHeaders;}
         if(retry&&!retry.ok&&canRetryFreeModel(retry.status)&&!req.signal.aborted)await observeModelHealth(alternative.model.id,false,Date.now()-attemptStarted);
         if(retry){await response.body?.cancel().catch(()=>{});response=retry;}
       }
@@ -604,7 +629,7 @@ export async function POST(req: NextRequest) {
             stageMs.providerBody=Math.max(0,Date.now()-providerStarted);
             const settlement=paidChoice?await settle(reportedCost(providerUsage)):undefined;
             const costAnomaly=checkUnexpectedCost(providerUsage);
-            const outcome=classifyChatCompletion({finishReason,streamed:true,receivedDone,clientCancelled,requestAborted:req.signal.aborted,costAnomaly,reportedCost:reportedCost(providerUsage),reply:fullReply,expectedModel:first.model.id,actualModel:effectiveModel});
+            const outcome=classifyChatCompletion({finishReason,streamed:true,receivedDone,clientCancelled,requestAborted:req.signal.aborted,costAnomaly,reportedCost:reportedCost(providerUsage),reply:fullReply,expectedModel:first.model.id,actualModel:effectiveModel,outputLimit:effectiveRoute.maxCompletionTokens,outputLimitReason:effectiveRoute.limitReason,paid:paidChoice});
             const observedLatency=firstTokenMs===undefined?stageMs.providerBody:Math.max(0,requestStarted+firstTokenMs-providerStarted);
             if(outcome.cacheable&&responseCacheKey)privateResponseCache.put(responseCacheKey,fullReply);
             const completionTokensEst = estimateTokens(fullReply);
@@ -618,7 +643,7 @@ export async function POST(req: NextRequest) {
                   type: "usage",
                   usage: {
                     model: effectiveModel,
-                    ...responseMetrics(providerUsage,promptTokensEst,completionTokensEst,{costMicrousd:reportedCost(providerUsage),latencyMs:Date.now()-requestStarted,firstTokenMs,webSourceCount:webSources.length,searchMode,costAnomaly,researchPasses,sourceCacheHit,compressedChars,historySavedBytes:compact.savedBytes,thinkingMode:intelligence.thinking,plannerMode,plannerMs,plannerModel,plannerFailure,stageMs,knowledge}),
+                    ...responseMetrics(providerUsage,promptTokensEst,completionTokensEst,{outputDiagnostics:outputDiagnostics(finishReason),costMicrousd:reportedCost(providerUsage),latencyMs:Date.now()-requestStarted,firstTokenMs,webSourceCount:webSources.length,searchMode,costAnomaly,researchPasses,sourceCacheHit,compressedChars,historySavedBytes:compact.savedBytes,thinkingMode:intelligence.thinking,plannerMode,plannerMs,plannerModel,plannerFailure,stageMs,knowledge}),
                   },
                 })}\n\n`
               )
@@ -655,7 +680,7 @@ export async function POST(req: NextRequest) {
     const costAnomaly=checkUnexpectedCost(payload?.usage);
     const choice = payload?.choices?.[0];
     const reply = typeof choice?.message?.content==="string"?choice.message.content.trim():"";
-    const outcome=classifyChatCompletion({finishReason:choice?.finish_reason,providerError:Boolean(payload?.error),streamed:false,requestAborted:req.signal.aborted,costAnomaly,reportedCost:reportedCost(payload?.usage),reply,expectedModel:first.model.id,actualModel:effectiveModel});
+    const outcome=classifyChatCompletion({finishReason:choice?.finish_reason,providerError:Boolean(payload?.error),streamed:false,requestAborted:req.signal.aborted,costAnomaly,reportedCost:reportedCost(payload?.usage),reply,expectedModel:first.model.id,actualModel:effectiveModel,outputLimit:effectiveRoute.maxCompletionTokens,outputLimitReason:effectiveRoute.limitReason,paid:paidChoice});
     const observedLatency=Date.now()-attemptStarted;
     // Financial settlement above stays serial and must finish first.
     // Independent, bounded telemetry writes can overlap without changing the ledger.
@@ -681,7 +706,7 @@ export async function POST(req: NextRequest) {
       completionNotice: (costAnomaly?costWarning:undefined)||(settlement&&settlement!=="settled"?"Bu isteğin maliyet mutabakatı henüz doğrulanamadı; rezervasyon beklemede olabilir.":undefined)||outcome.notice,
       reasoning: greeting?"":choice?.message?.reasoning || "",
       model: effectiveModel,
-      usage:responseMetrics(payload?.usage,promptTokensEst,estimateTokens(reply),{costMicrousd:reportedCost(payload?.usage),latencyMs:Date.now()-requestStarted,webSourceCount:webSources.length,searchMode,costAnomaly,researchPasses,sourceCacheHit,compressedChars,historySavedBytes:compact.savedBytes,thinkingMode:intelligence.thinking,plannerMode,plannerMs,plannerModel,plannerFailure,stageMs,knowledge}),
+      usage:responseMetrics(payload?.usage,promptTokensEst,estimateTokens(reply),{outputDiagnostics:outputDiagnostics(choice?.finish_reason),costMicrousd:reportedCost(payload?.usage),latencyMs:Date.now()-requestStarted,webSourceCount:webSources.length,searchMode,costAnomaly,researchPasses,sourceCacheHit,compressedChars,historySavedBytes:compact.savedBytes,thinkingMode:intelligence.thinking,plannerMode,plannerMs,plannerModel,plannerFailure,stageMs,knowledge}),
       ragSources,
       webSources,
     }, { headers: responseHeaders });

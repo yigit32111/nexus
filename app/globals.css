@@ -1876,3 +1876,11 @@ button, input, textarea, select { font-family: inherit !important; }
 
 /* Live 2.3 device voices and conversational pause preferences. */
 .live-v21 .live-settings-fields label select{flex:1 1 0;min-width:0;max-width:100%}.live-v21 .live-settings-note{font-size:10px;line-height:1.35;margin:0;color:var(--muted)}.live-v21 .live-settings-fields :is(select,input):disabled{opacity:.58;cursor:not-allowed}@media(max-width:360px){.live-v21 .live-settings-fields{gap:8px}.live-v21 .live-settings-fields label{font-size:10px;gap:5px}.live-v21 .live-settings-fields select{padding-inline:4px}}
+
+/* One-time, explicit spending preference. Native modal prevents background submission. */
+.chat-spending-dialog{box-sizing:border-box;width:min(460px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;margin:auto;padding:24px;border:1px solid var(--line);border-radius:18px;background:var(--panel);color:var(--text);box-shadow:var(--shadow)}
+.chat-spending-dialog::backdrop{background:#0009;backdrop-filter:blur(5px)}
+.chat-spending-heading{display:flex;gap:12px;align-items:center}.chat-spending-heading svg{color:var(--accent);flex-shrink:0}.chat-spending-heading h2{font-size:18px;margin:0}
+.chat-spending-dialog p{font-size:14px;line-height:1.6;margin:14px 0;color:var(--text)}.chat-spending-dialog .chat-spending-note{font-size:13px;color:var(--muted)}
+.chat-spending-actions{display:grid;gap:8px;margin-top:20px}.chat-spending-actions button{min-height:46px;width:100%;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel-2);color:var(--text);text-align:center;font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.chat-spending-actions button:hover{background:var(--panel-3)}.chat-spending-actions button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}

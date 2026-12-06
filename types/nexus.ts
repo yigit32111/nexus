@@ -112,6 +112,7 @@ export type UsageStats = {
 };
 
 import type {Appearance} from "../lib/core/appearance";
+import type {ChatSpendingPreference} from "../lib/core/chat-spending";
 
 export type Prefs = {
   memoryItems: MemoryItem[];
@@ -125,6 +126,7 @@ export type Prefs = {
   style: "balanced" | "concise" | "detailed";
   tone: "natural" | "friendly" | "professional";
   thinkingMode: "fast" | "balanced" | "deep";
+  chatSpendingPreference?: ChatSpendingPreference;
   temperature: number;
   model: string;
   favoriteModelIds?: string[];
