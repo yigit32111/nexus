@@ -40,3 +40,6 @@ Sign in manually in two fresh browser contexts. The script requires explicit iso
 | Security | Auth boundary/CSP/ownership assertions and existing CI audit | Independent authorized review; no active scanning of production |
 
 No schema, permission, rate-limit, production rollout or billing changes. This is a bounded orchestration baseline, not Stable certification.
+
+## First fixture run (2026-12-06)
+Run 47652800827: production build, HTTP boundaries, public Chromium/WebKit UI, authenticated WebKit fixture and bounded local load passed. Chromium authenticated fixture failed the exact Canvas filename assertion (expected Turkish title, observed download). Standard Release CI 47652800757 passed 805/805 tests, both browser suites and load. The isolated child environment had omitted locale variables; explicitly set C.UTF-8 on Linux while retaining the strict filename assertion and credential allowlist. Locale is a suspected cause, not yet proven; fresh CI required. Local fixture load: 176 requests, concurrency 8, p50 33 ms, p95 111 ms, max 315 ms. No real provider/account test, production load or source fidelity claim.

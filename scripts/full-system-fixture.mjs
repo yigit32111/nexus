@@ -3,14 +3,11 @@ import {readdir,mkdir,writeFile} from "node:fs/promises";
 import {resolve} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
 import {performance} from "node:perf_hooks";
+import {fixtureEnvironment} from "./full-system-fixture-env.mjs";
 const root=resolve(import.meta.dirname,"..");
 const base="http://127.0.0.1:3001";
 const report={mode:"isolated_fixture",providerTested:false,realAccountsTested:false,checks:[]};
-const env={};
-for(const key of ["PATH","Path","SystemRoot","WINDIR","HOME","USERPROFILE","TMP","TEMP","TMPDIR","PLAYWRIGHT_BROWSERS_PATH","CI"])if(process.env[key])env[key]=process.env[key];
-Object.assign(env,{NODE_ENV:"production",NEXT_PUBLIC_SUPABASE_URL:"https://example.supabase.co",NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:"test-placeholder",NEXT_TELEMETRY_DISABLED:"1",SMOKE_URL:base});
-const commit=process.env.NEXUS_TEST_BUILD_COMMIT;
-if(commit&&/^[a-f0-9]{40}$/.test(commit)){env.RENDER_GIT_COMMIT=commit;env.EXPECTED_BUILD_COMMIT=commit;}
+const env=fixtureEnvironment(process.env,process.platform);
 function run(args,extra={},timeout=240000){
  return new Promise(resolveRun=>{
   const start=performance.now();
