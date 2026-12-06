@@ -57,6 +57,17 @@ export function modelOutputLimit(m:CatalogModel,inputTokens:number,desired:numbe
  const modelMax=Number.isSafeInteger(m.maxCompletionTokens)&&m.maxCompletionTokens!>0?m.maxCompletionTokens!:4096;
  return Math.max(0,Math.min(Math.floor(desired),available,modelMax));
 }
+/** Long-form requests may use the advertised model capacity rather than a fixed profile cap.
+ * Never infer an unknown output maximum, and never bypass the existing paid budget. */
+export function answerOutputLimit(m:CatalogModel,inputTokens:number,profileLimit:number,budget:number|undefined,images=0,preferCapacity=false){
+ const advertised=Number.isSafeInteger(m.maxCompletionTokens)&&m.maxCompletionTokens!>0?m.maxCompletionTokens!:undefined;
+ const permitted=preferCapacity&&(isFreeModel(m)||(Number.isSafeInteger(budget)&&budget!>=0));
+ const desired=permitted&&advertised!==undefined?Math.max(profileLimit,advertised):profileLimit;
+ const providerLimit=modelOutputLimit(m,inputTokens,desired);
+ const maxCompletionTokens=budget===undefined?providerLimit:affordableOutput(m,inputTokens,providerLimit,budget,images);
+ const limitReason=maxCompletionTokens<providerLimit?"budget":providerLimit<desired||permitted&&advertised!==undefined?"model":"profile";
+ return {maxCompletionTokens,limitReason} as const;
+}
 export function affordableOutput(m: CatalogModel, inputTokens: number, desired: number, budget: number, images=0) {
   const prices=[m.prompt,m.cachedInputCeiling??m.prompt,m.completion,m.request,m.image];
   if(![inputTokens,desired,budget,images].every(n=>Number.isSafeInteger(n)&&n>=0)||prices.some(n=>!Number.isFinite(n)||n<0))return 0;

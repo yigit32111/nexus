@@ -1,6 +1,6 @@
 import {generationLogFields,generationLoggingAllowed} from "../../../lib/chat/provider-generation-id";
 import {reserveCompletion} from "../../../lib/chat/reservation-policy";
-import {requestProviderCompletion} from "../../../lib/chat/provider-request";
+import {requestProviderCompletion, providerCompletionTimeout} from "../../../lib/chat/provider-request";
 import {providerRejection} from "../../../lib/chat/provider-rejection";
 import {isContinuationPrompt} from "../../../lib/chat/completion-state";
 import {classifyChatCompletion} from "../../../lib/chat/completion-policy";
@@ -51,7 +51,7 @@ import {requestModelDecision,applyModelDecision,plannerInstruction,parseModelDec
 import {compressEvidence,followupQuery,mergeEvidence,searchEvidenceCache} from "../../../lib/core/research-intelligence";
 import { responseMetrics, unexpectedFreeCost } from "../../../lib/core/response-metrics";
 import { estimateTokens } from "../../../lib/nexus-utils";
-import { canRetryFreeModel, thinkingProfile, completionTokenLimit } from "../../../lib/core/chat-profiles";
+import { canRetryFreeModel, thinkingProfile, completionTokenLimit, prefersModelOutputCapacity } from "../../../lib/core/chat-profiles";
 import { routeModel, getFreeCatalog, noteFreeRateLimit, noteUnexpectedFreeCost } from "../../../lib/core/model-router";
 import {giftStatus,giftAvailability,inactiveGift} from "../../../lib/billing/gift-pro";
 import {balance,billingAvailability} from "../../../lib/billing/server";
@@ -465,6 +465,7 @@ export async function POST(req: NextRequest) {
       images: imageParts.length,
       inputTokens: Buffer.byteLength(textOnly) + imageAllowance,
       maxCompletionTokens: completionTokenLimit(intelligence.thinking,preferences.style,webSources.length>0,latestUserQuery+routingHint,isLiveVoice),
+      preferModelCapacity: prefersModelOutputCapacity(intelligence.thinking,preferences.style,latestUserQuery+routingHint,isLiveVoice),
       budget: paidBudget,
       web: false, // external source retrieval, not paid provider-native search
       freeOnly: !paidChoice,
@@ -478,9 +479,8 @@ export async function POST(req: NextRequest) {
     if (!first) return fail("Uygun model bulunamadı.", 503);
     if (useCodeExecution) return fail("Kod çalıştırmak için çalışma alanındaki Code Lab'i aç.", 400);
 
-    const completionTimeout=routing.maxCompletionTokens>4096?240000:120000;
-    const signal = AbortSignal.any([req.signal, AbortSignal.timeout(completionTimeout)]);
     let providerStarted=0;
+    let effectiveRoute=first;
     async function complete(route: Awaited<ReturnType<typeof routeModel>>,retry=false) {
       if(req.signal.aborted)throw new Error("CORE_CANCELLED_BEFORE_DISPATCH");
       const reservationStarted=Date.now();
@@ -515,11 +515,13 @@ export async function POST(req: NextRequest) {
         throw new Error("CORE_CANCELLED_BEFORE_DISPATCH");
       }
       effectiveModel = route.model.id;
+      effectiveRoute=route;
       providerStarted=Date.now();
+      const completionTimeout=providerCompletionTimeout(route.maxCompletionTokens);
       const providerResponse=await requestProviderCompletion({
         base,key,referer:process.env.NEXT_PUBLIC_APP_URL||"https://nexus-ifn5.onrender.com",
         route,messages:[systemMessage,...messages],temperature,stream:wantStream,
-        signal:paidChoice?AbortSignal.timeout(completionTimeout):signal,
+        signal:paidChoice?AbortSignal.timeout(completionTimeout):AbortSignal.any([req.signal,AbortSignal.timeout(completionTimeout)]),
       });
       stageMs.providerHeaders=Math.max(0,Date.now()-providerStarted);
       return providerResponse;
@@ -546,11 +548,12 @@ export async function POST(req: NextRequest) {
       if(alternative){
         const firstAttemptStarted=attemptStarted;
         const firstEffectiveModel=effectiveModel;
+        const firstEffectiveRoute=effectiveRoute;
         const firstProviderStarted=providerStarted;
         const firstProviderHeaders=stageMs.providerHeaders;
         attemptStarted=Date.now();
         const retry=await complete(alternative,true).catch(()=>null);
-        if(!retry){effectiveModel=firstEffectiveModel;attemptStarted=firstAttemptStarted;providerStarted=firstProviderStarted;stageMs.providerHeaders=firstProviderHeaders;}
+        if(!retry){effectiveModel=firstEffectiveModel;effectiveRoute=firstEffectiveRoute;attemptStarted=firstAttemptStarted;providerStarted=firstProviderStarted;stageMs.providerHeaders=firstProviderHeaders;}
         if(retry&&!retry.ok&&canRetryFreeModel(retry.status)&&!req.signal.aborted)await observeModelHealth(alternative.model.id,false,Date.now()-attemptStarted);
         if(retry){await response.body?.cancel().catch(()=>{});response=retry;}
       }
@@ -604,7 +607,7 @@ export async function POST(req: NextRequest) {
             stageMs.providerBody=Math.max(0,Date.now()-providerStarted);
             const settlement=paidChoice?await settle(reportedCost(providerUsage)):undefined;
             const costAnomaly=checkUnexpectedCost(providerUsage);
-            const outcome=classifyChatCompletion({finishReason,streamed:true,receivedDone,clientCancelled,requestAborted:req.signal.aborted,costAnomaly,reportedCost:reportedCost(providerUsage),reply:fullReply,expectedModel:first.model.id,actualModel:effectiveModel});
+            const outcome=classifyChatCompletion({finishReason,streamed:true,receivedDone,clientCancelled,requestAborted:req.signal.aborted,costAnomaly,reportedCost:reportedCost(providerUsage),reply:fullReply,expectedModel:first.model.id,actualModel:effectiveModel,outputLimit:effectiveRoute.maxCompletionTokens,outputLimitReason:effectiveRoute.limitReason,paid:paidChoice});
             const observedLatency=firstTokenMs===undefined?stageMs.providerBody:Math.max(0,requestStarted+firstTokenMs-providerStarted);
             if(outcome.cacheable&&responseCacheKey)privateResponseCache.put(responseCacheKey,fullReply);
             const completionTokensEst = estimateTokens(fullReply);
@@ -655,7 +658,7 @@ export async function POST(req: NextRequest) {
     const costAnomaly=checkUnexpectedCost(payload?.usage);
     const choice = payload?.choices?.[0];
     const reply = typeof choice?.message?.content==="string"?choice.message.content.trim():"";
-    const outcome=classifyChatCompletion({finishReason:choice?.finish_reason,providerError:Boolean(payload?.error),streamed:false,requestAborted:req.signal.aborted,costAnomaly,reportedCost:reportedCost(payload?.usage),reply,expectedModel:first.model.id,actualModel:effectiveModel});
+    const outcome=classifyChatCompletion({finishReason:choice?.finish_reason,providerError:Boolean(payload?.error),streamed:false,requestAborted:req.signal.aborted,costAnomaly,reportedCost:reportedCost(payload?.usage),reply,expectedModel:first.model.id,actualModel:effectiveModel,outputLimit:effectiveRoute.maxCompletionTokens,outputLimitReason:effectiveRoute.limitReason,paid:paidChoice});
     const observedLatency=Date.now()-attemptStarted;
     // Financial settlement above stays serial and must finish first.
     // Independent, bounded telemetry writes can overlap without changing the ledger.

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {completionTokenLimit} from "../lib/core/chat-profiles.ts";
-import {modelOutputLimit,affordableOutput,estimateReservation} from "../lib/core/model-policy.ts";
+import {completionTokenLimit,prefersModelOutputCapacity} from "../lib/core/chat-profiles.ts";
+import {modelOutputLimit,affordableOutput,estimateReservation,answerOutputLimit} from "../lib/core/model-policy.ts";
 const model={id:"fixture/claude",context:100000,maxCompletionTokens:32000,vision:false,prompt:0.000003,completion:0.000015,request:0,image:0,supported:[]};
 test("code generation gets longer output even with concise style",()=>{
  assert.equal(completionTokenLimit("balanced","concise",false,"Hesap makinesi kodu yaz"),16384);
@@ -39,4 +39,26 @@ test("vision and rounding use identical reservation and affordability arithmetic
   if(limit>0)assert.ok(estimateReservation(vision,1000,2,false,limit)<=budget);
   if(limit<4096)assert.ok(estimateReservation(vision,1000,2,false,limit+1)>budget);
  }
+});
+
+test("explicit long-form work uses verified model capacity, not an arbitrary 16k ceiling",()=>{
+ for(const q of ["Python kodu yaz","Eksiksiz rapor hazırla","Detaylı açıkla","Kaldığın yerden devam et"]){
+  assert.equal(prefersModelOutputCapacity("balanced","normal",q),true,q);
+  assert.equal(prefersModelOutputCapacity("deep","normal",q,true),false,q);
+ }
+ assert.equal(prefersModelOutputCapacity("balanced","normal","Merhaba"),false);
+ assert.equal(answerOutputLimit(model,1000,16384,1000000,0,true).maxCompletionTokens,32000);
+ assert.equal(answerOutputLimit(model,1000,8192,1000000,0,false).maxCompletionTokens,8192);
+ assert.equal(answerOutputLimit({...model,maxCompletionTokens:undefined},1000,16384,1000000,0,true).maxCompletionTokens,4096);
+ assert.equal(answerOutputLimit(model,98000,16384,1000000,0,true).maxCompletionTokens,2000);
+});
+test("long paid outputs remain constrained by existing verified budget, no unknown budget expansion",()=>{
+ for(const budget of [0,1000,50000,100000,700000]){
+  const r=answerOutputLimit(model,1000,16384,budget,0,true);
+  if(r.maxCompletionTokens>0)assert.ok(estimateReservation(model,1000,0,false,r.maxCompletionTokens)<=budget);
+  if(r.maxCompletionTokens<32000)assert.equal(r.limitReason,"budget");
+ }
+ assert.equal(answerOutputLimit(model,1000,16384,undefined,0,true).maxCompletionTokens,16384);
+ const free={...model,prompt:0,completion:0};
+ assert.equal(answerOutputLimit(free,1000,16384,undefined,0,true).maxCompletionTokens,32000);
 });

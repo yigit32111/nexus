@@ -34,6 +34,14 @@ export function completionTokenLimit(mode:unknown,style:unknown,web:boolean,quer
  if(query.trim()&&!live&&mode!=="fast"&&style!=="concise")return 8192;
  return web?Math.max(2048,profile.maxTokens):mode!=="deep"&&style==="concise"?Math.min(profile.maxTokens,512):profile.maxTokens;
 }
+/** Use verified model capacity only for non-Live, explicitly long-form work.
+ * Ordinary conversation retains its existing economical profile. */
+export function prefersModelOutputCapacity(mode:unknown,style:unknown,query:string,live=false){
+ if(live||!query.trim())return false;
+ if(completionTokenLimit(mode,style,false,query,live)>=16384)return true;
+ const normalized=query.toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"");
+ return /\b(?:ayrintili|detayli|eksiksiz|tamamini|tamami|uzun yanit|uzun cevap|full response|complete answer|in detail|detailed|do not truncate|cikti sinirini kaldir)\b/u.test(normalized);
+}
 export function providerRateScope(payload:unknown):"account"|"model"|"unknown"{
  const metadata=(payload as {error?:{metadata?:{limit_source?:unknown}}}|null)?.error?.metadata;
  const source=metadata?.limit_source;
