@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
     inputs:
       scope:
-        description: "Snapshots only, or snapshots plus six real free AI requests"
+        description: "Snapshots, real free AI, or read-only Luna catalog preflight"
         type: choice
-        options: [snapshots, real_ai]
+        options: [snapshots, real_ai, luna_preflight]
         default: snapshots
       isolation_confirmed:
         description: "Dedicated staging database and two disposable accounts confirmed"
@@ -24,7 +24,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   acceptance:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.scope == 'snapshots' || inputs.scope == 'real_ai')
     runs-on: ubuntu-24.04
     container:
       image: mcr.microsoft.com/playwright:v1.56.1-noble
@@ -73,5 +73,27 @@ jobs:
             test-results/full-system-stage.json
             test-results/full-system-stage-provision.json
             test-results/full-system-stage-launch.json
+          if-no-files-found: warn
+          retention-days: 7
+  luna-preflight:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.scope == 'luna_preflight'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Read public model catalog only
+        run: node --experimental-strip-types scripts/full-system-luna-preflight.mjs
+      - name: Upload catalog-only report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: luna-catalog-preflight
+          path: test-results/full-system-luna-preflight.json
           if-no-files-found: warn
           retention-days: 7
