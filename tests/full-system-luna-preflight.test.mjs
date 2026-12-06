@@ -10,8 +10,9 @@ test("Luna preflight estimates only a synthetic budget and preserves paid isolat
  assert.equal(r.realModelResponseVerified,false);
  assert.equal(r.autoExcludesPaid,true);
  assert.equal(r.manualModelEligible,true);
- assert.equal(r.promptUsdPerMillion,.2);
- assert.equal(r.completionUsdPerMillion,1.2);
+ // USD/million is a display conversion, not an integer ledger amount.
+ assert.ok(Math.abs(r.promptUsdPerMillion-.2)<1e-12);
+ assert.ok(Math.abs(r.completionUsdPerMillion-1.2)<1e-12);
  assert.equal(r.estimatedReservationMicrousd,7680);
 });
 test("Luna preflight rejects unlisted, duplicate, unverified and unsupported models",()=>{
