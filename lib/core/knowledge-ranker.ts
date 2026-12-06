@@ -29,8 +29,12 @@ export function rankKnowledge(query:string,chunks:readonly Chunk[],limit=4){
   return [{fileName:c.fileName.slice(0,200),content,tokens:[...tokens(content),...knowledgeIdentifiers(content)]}];
  });
  const documentTerms=docs.map(d=>new Set(d.tokens));
- const df=new Map(q.map(t=>[t,documentTerms.filter(d=>d.has(t)).length]));
- const idf=(t:string)=>Math.log(1+(docs.length-(df.get(t)||0)+0.5)/((df.get(t)||0)+0.5));
+ // These weights are invariant across every window of the same query.
+ const weights=new Map(q.map(t=>{
+  let df=0;
+  for(const terms of documentTerms)if(terms.has(t))df++;
+  return [t,Math.log(1+(docs.length-df+0.5)/(df+0.5))] as const;
+ }));
  // Numeric values and alphanumeric identifiers must match exactly, not by spelling similarity.
  const fuzzyWord=(t:string)=>t.length>=5&&t.length<=40&&/^\p{L}+$/u.test(t);
  const qgrams=new Map(q.filter(fuzzyWord).map(t=>[t,grams(t)]));
@@ -43,16 +47,18 @@ export function rankKnowledge(query:string,chunks:readonly Chunk[],limit=4){
  const phrase=q.join(" ");
  const ranked=docs.map((d,i)=>{
   const name=new Set(tokens(d.fileName));
+  const nameBonus=q.filter(t=>name.has(t)).length*0.2;
   const best=windows(d.content).map((content,j)=>{
    if(!matchesKnowledgeIdentifier(identifiers,content))return {content,j,score:0};
    const words=[...tokens(content),...knowledgeIdentifiers(content)];
    const freq=new Map<string,number>();
    for(const t of words)freq.set(t,(freq.get(t)||0)+1);
    let score=0,coverage=0;
+   const lengthNorm=1.2*(0.25+0.75*words.length/220);
    for(const t of q){
     const f=freq.get(t)||0;
     if(f){
-     score+=idf(t)*(f*2.2)/(f+1.2*(0.25+0.75*words.length/220));
+     score+=weights.get(t)!*(f*2.2)/(f+lengthNorm);
      coverage++;
     }else{
      const g=qgrams.get(t);
@@ -62,7 +68,7 @@ export function rankKnowledge(query:string,chunks:readonly Chunk[],limit=4){
        if(!fuzzyWord(w)||Math.abs(w.length-t.length)>2||w.slice(0,2)!==t.slice(0,2))continue;
        max=Math.max(max,similarity(g,cachedGrams(w)));
       }
-      if(max>=0.75){score+=idf(t)*max*0.22;coverage+=0.25;}
+      if(max>=0.75){score+=weights.get(t)!*max*0.22;coverage+=0.25;}
      }
     }
    }
@@ -70,7 +76,7 @@ export function rankKnowledge(query:string,chunks:readonly Chunk[],limit=4){
    const exactPhrase=q.length>1&&(" "+words.join(" ")+" ").includes(" "+phrase+" ");
    score*=0.6+0.4*coverage/q.length;
    if(exactPhrase)score+=1.4;
-   score+=q.filter(t=>name.has(t)).length*0.2;
+   score+=nameBonus;
    return {content,j,score};
   }).sort((a,b)=>b.score-a.score||a.j-b.j)[0];
   return {fileName:d.fileName,content:best?.content??"",score:best?.score??0,i};
