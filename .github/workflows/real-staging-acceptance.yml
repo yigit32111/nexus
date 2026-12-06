@@ -3,17 +3,17 @@ on:
   workflow_dispatch:
     inputs:
       scope:
-        description: "Snapshots, real free AI, or read-only Luna catalog preflight"
+        description: "Snapshots, real free AI, public Luna preflight, or read-only Luna account check"
         type: choice
-        options: [snapshots, real_ai, luna_preflight]
+        options: [snapshots, real_ai, luna_preflight, luna_account]
         default: snapshots
       isolation_confirmed:
-        description: "Dedicated staging database and two disposable accounts confirmed"
+        description: "Dedicated staging resources confirmed (accounts for snapshots/real_ai)"
         type: boolean
         required: true
         default: false
       zero_spend_confirmed:
-        description: "For real_ai only: dedicated zero-spend provider key and paid search disabled"
+        description: "For real_ai or luna_account: dedicated zero-spend provider key confirmed; paid search disabled"
         type: boolean
         required: true
         default: false
@@ -97,3 +97,34 @@ jobs:
           path: test-results/full-system-luna-preflight.json
           if-no-files-found: warn
           retention-days: 7
+  luna-account:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.scope == 'luna_account' && inputs.isolation_confirmed == true && inputs.zero_spend_confirmed == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    environment: nexus-staging
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Read authenticated model availability and key budget (GET only)
+        env:
+          NEXUS_TEST_STAGE_OPENROUTER_KEY: ${{ secrets.STAGING_OPENROUTER_KEY }}
+        run: node --experimental-strip-types scripts/full-system-luna-account.mjs
+      - name: Upload sanitized account availability report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: luna-account-preflight
+          path: test-results/full-system-luna-account.json
+          if-no-files-found: warn
+          retention-days: 7
+  luna-account-confirmation:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.scope == 'luna_account' && (inputs.isolation_confirmed != true || inputs.zero_spend_confirmed != true)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 1
+    steps:
+      - run: exit 1
