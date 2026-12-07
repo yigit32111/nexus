@@ -16,12 +16,14 @@ export function xmlEntities(value:string):string{
   throw Error("Invalid XML entity");
  });
 }
-export function readOfficeXml(input:Uint8Array,rootName:string,namespace:string,events:Events):void{
+export function readOfficeXml(input:Uint8Array,rootName:string,namespace:string,events:Events,requiredNamespaces:Readonly<Record<string,string>>={}):void{
  const xml=new TextDecoder("utf-8",{fatal:true}).decode(input);
  if(xml.includes("\0")||/<!DOCTYPE|<!ENTITY/i.test(xml))throw Error("Unsupported XML");
  const token=/<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<\/[A-Za-z_][\w.:-]*\s*>|<[A-Za-z_][\w.:-]*(?:\s+[A-Za-z_][\w.:-]*\s*=\s*(?:"[^"<]*"|'[^'<]*'))*\s*\/?>|[^<]+/gy;
  const stack:string[]=[];
  let pos=0,root=false;
+ const rootNamespace=rootName.includes(":")?"xmlns:"+rootName.split(":")[0]:"xmlns";
+ const bindings={...requiredNamespaces,[rootNamespace]:namespace};
  while(pos<xml.length){
   token.lastIndex=pos;const match=token.exec(xml);
   if(!match)throw Error("Unsupported XML syntax");
@@ -45,9 +47,9 @@ export function readOfficeXml(input:Uint8Array,rootName:string,namespace:string,
    attrs[a[1]]=xmlEntities(a[2]??a[3]);
   }
   if(!stack.length){
-   if(root||name!==rootName||attrs.xmlns!==namespace)throw Error("Unsupported Office XML namespace");
+   if(root||name!==rootName||Object.entries(bindings).some(([key,uri])=>attrs[key]!==uri))throw Error("Unsupported Office XML namespace");
    root=true;
-  }else if(Object.hasOwn(attrs,"xmlns")&&attrs.xmlns!==namespace)throw Error("Unsupported nested namespace");
+  }else if(Object.entries(bindings).some(([key,uri])=>Object.hasOwn(attrs,key)&&attrs[key]!==uri))throw Error("Unsupported nested namespace");
   events.start(name,attrs,stack);
   if(value.endsWith("/>"))events.end(name,stack);
   else{stack.push(name);if(stack.length>128)throw Error("XML depth");}
