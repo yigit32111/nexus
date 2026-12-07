@@ -191,3 +191,13 @@ jobs:
             cat tests/video-archive-storage.sql
             cat tests/video-storage-rls.sql
           } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
+
+      - name: Video queue candidate discovery and isolation
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          {
+            echo "reset role;"
+            cat supabase/manual/nexus_video_poll_candidates.sql
+            cat tests/video-poll-candidates.sql
+          } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
