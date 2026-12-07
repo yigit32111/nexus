@@ -11,7 +11,7 @@ export async function GET(_request:Request,{params}:{params:Promise<{id:string}>
  if(process.env.NEXUS_VIDEO_STORAGE_ENABLED!=="true")return missing();
  const user=await createClient().then(async client=>{const {data,error}=await client.auth.getUser();return error?null:data.user;}).catch(()=>null);
  const id=videoAssetId((await params).id);
- if(!user||user.is_anonymous===true||!id||!rate.allow(user.id))return missing();
+ if(!user||user.is_anonymous===true||_request.headers.get("X-Nexus-Video-Account")!==user.id||!id||!rate.allow(user.id))return missing();
  const bytes=await loadPrivateVideo(user.id,id,false);
  if(!bytes)return missing();
  return new Response(Uint8Array.from(bytes),{headers:{...headers,"Content-Type":"video/mp4","Content-Disposition":'inline; filename="nexus-video.mp4"',"Content-Length":String(bytes.length)}});
