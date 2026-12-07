@@ -38,12 +38,19 @@ export async function screenVideoRequest(input:unknown,models:readonly VideoMode
  const status=await screen(s=>moderator.prompt(checked,s),"prompt",signal,timeoutMs);
  return status==="allowed"?{status,request:checked} as const:{status} as const;
 }
-/** Before private persistence or delivery, require full decoded visual and audio coverage.
- * An MP4 signature is only a size/format precheck, not content moderation. */
+type ScreenedVideo={status:"blocked"|"unavailable"}|{status:"allowed";bytes:Uint8Array};
+const sameBytes=(a:Uint8Array,b:Uint8Array)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
+/** A private approved snapshot is never handed to the classifier or caller before approval. */
+export async function screenApprovedVideo(bytes:Uint8Array,moderator:VideoModerator|null,signal:AbortSignal,timeoutMs=30000):Promise<ScreenedVideo>{
+ if(!moderator||!validVideoBytes(bytes)||signal.aborted)return {status:"unavailable"};
+ const approved=Uint8Array.from(bytes);
+ const classifierInput=Uint8Array.from(approved);
+ const status=await screen(s=>moderator.media(classifierInput,s),"video_and_audio",signal,timeoutMs);
+ if(status==="blocked")return {status};
+ if(status!=="allowed"||signal.aborted||!sameBytes(approved,classifierInput)||!sameBytes(approved,bytes))return {status:"unavailable"};
+ return {status:"allowed",bytes:approved};
+}
+/** Compatibility wrapper for callers that only need the verdict. */
 export async function screenVideoOutput(bytes:Uint8Array,moderator:VideoModerator|null,signal:AbortSignal,timeoutMs=30000):Promise<Verdict>{
- if(!moderator||!validVideoBytes(bytes)||signal.aborted)return "unavailable";
- // Isolate the screened snapshot from caller mutations; the callback gets a separate copy.
- const snapshot=Uint8Array.from(bytes);
- const status=await screen(s=>moderator.media(snapshot,s),"video_and_audio",signal,timeoutMs);
- return status==="allowed"&&bytes.length===snapshot.length&&bytes.every((v,i)=>v===snapshot[i])?"allowed":status==="blocked"?"blocked":"unavailable";
+ return (await screenApprovedVideo(bytes,moderator,signal,timeoutMs)).status;
 }
