@@ -27,6 +27,7 @@ import {matchDetailFollowup} from "../../../lib/core/chat-web-research";
 import { integratedResearchRequest, integratedSearch, researchContext, MANUAL_WEB_INSTRUCTION, manualWebEvidence } from "../../../lib/core/integrated-web-search";
 import { safeResearchUrl, type WebSource } from "../../../lib/core/web-source";
 import { requestedPageLinks,publicPageUrl,readPublicPage,pageEvidence } from "../../../lib/core/public-link-reader";
+import {dataCountChartIntent,dataCountChartReply} from "../../../lib/core/data-count-chart";
 import { localChatResponse } from "../../../lib/core/local-chat-response";
 import {privateOwnerJoke} from "../../../lib/core/private-owner-joke";
 import { productIntent,productAnswer } from "../../../lib/core/product-knowledge";
@@ -123,6 +124,20 @@ export async function POST(req: NextRequest) {
     const {projectId,chatId,model}=target;
     const preferences =
       body.preferences && typeof body.preferences === "object" ? body.preferences : {};
+    // Explicit, authenticated, rate-limited local file-count chart. Never invokes a model.
+    if(lastUserIndex===messages.length-1&&attachments.length===1&&model==="auto"&&
+      body.comparison!==true&&!projectId&&!preferences.gemId&&!preferences.gemInstruction&&
+      !preferences.systemPrompt&&preferences.liveVoice!==true&&preferences.webSearch!==true&&
+      dataCountChartIntent(latestUserQuery)){
+      const file=attachments[0];
+      const format=file?.type==="text/csv"?"csv":file?.type==="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"?"xlsx":null;
+      if(format){
+        let bars:{label:string;value:number}[]=[];
+        const parsed=await prepareChatAttachments(attachments,extractPdfText,value=>{bars=value;});
+        if(!parsed.ok)return fail(parsed.error,parsed.status);
+        return localChatResponse(dataCountChartReply(format,bars),body.stream!==false);
+      }
+    }
     // Static product FAQs: authenticated/rate-limited; no model dispatch or inference charges.
     const product=lastUserIndex===messages.length-1&&!attachments.length&&body.comparison!==true&&
       !projectId&&!preferences.gemId&&!preferences.gemInstruction&&!preferences.systemPrompt&&

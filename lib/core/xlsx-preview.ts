@@ -7,7 +7,7 @@ const PKG="http://schemas.openxmlformats.org/package/2006/relationships";
 const SHEET_LIMIT=4,PART_LIMIT=6*1024*1024,PREVIEW_LIMIT=950;
 type Sheet={name:string;id:string;hidden:boolean};
 type Relationship={type:string;target:string;external:boolean};
-export function xlsxPreview(input:Buffer):string{
+export function xlsxPreview(input:Buffer,onBars?:(bars:{label:string;value:number}[])=>void):string{
  let totalBytes=0;
  const read=(name:string)=>{
   const part=readBoundedZipMember(input,name);
@@ -56,6 +56,7 @@ export function xlsxPreview(input:Buffer):string{
  const inspected=visible.slice(0,SHEET_LIMIT);
  if(!inspected.length)throw Error("No visible worksheet");
  const summary:string[]=[];
+ const chartBars:{label:string;value:number}[]=[];
  for(const s of inspected){
   let current:{ref:string;type:string;value:string;inline:string;formula:boolean}|null=null;
   let cells=0,rows=0,formulas=0,used=0,shown=0,omitted=false;
@@ -90,8 +91,10 @@ export function xlsxPreview(input:Buffer):string{
     if(!omitted&&used+line.length+1<=PREVIEW_LIMIT){lines.push(line);used+=line.length+1;shown++;}else omitted=true;
    },
   });
+  if(onBars)chartBars.push(...statistics.chartBars().map(bar=>({label:"İncelenen sayfa "+(summary.length+1)+" / "+bar.label,value:bar.value})));
   summary.push("Sayfa "+JSON.stringify(s.name)+": "+rows+" satır kaydı, "+cells+" hücre kaydı, "+formulas+" formül. Önizleme "+shown+"/"+cells+" hücre.\n"+statistics.report()+"\n"+lines.join("\n"));
  }
+ onBars?.(chartBars);
  return "Çalışma kitabı: "+sheets.length+" sayfa, "+inspected.length+" görünür sayfa incelendi; "+(sheets.length-inspected.length)+" sayfa incelenmedi ("+(sheets.length-visible.length)+" gizli)."+
  "\nYalnızca kayıtlı hücre verileri ve sınırlı önizleme; formüller hesaplanmadı. Biçim, tarih dönüşümü, grafik, makro ve dış bağlantılar işlenmedi. Sayısal sunucu özeti incelenen sayfanın kayıtlı hücreleriyle sınırlıdır; tarihler Excel seri sayısı olabilir. Eksik önizlemeden tüm dosya istatistiği çıkarma.\n"+summary.join("\n\n");
 }

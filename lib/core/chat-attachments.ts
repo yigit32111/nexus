@@ -31,7 +31,7 @@ function validImage(type: string, buffer: Buffer) {
 }
 
 
-export async function prepareChatAttachments(attachments:readonly Attachment[],extractPdf:(buffer:Buffer)=>Promise<string>){
+export async function prepareChatAttachments(attachments:readonly Attachment[],extractPdf:(buffer:Buffer)=>Promise<string>,onChartBars?:(bars:{label:string;value:number}[])=>void){
  if(attachments.length>MAX_ATTACHMENTS)return invalid(`Bir mesajda en fazla ${MAX_ATTACHMENTS} dosya ekleyebilirsin.`);
     const imageParts: ImagePart[] = [];
     const extractedTexts: string[] = [];
@@ -75,7 +75,7 @@ export async function prepareChatAttachments(attachments:readonly Attachment[],e
       } else if (file.type === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet") {
         if (buffer.length > MAX_TEXT_SIZE) return invalid("XLSX dosyaları en fazla 2 MB olabilir.", 413);
         try {
-          extractedTexts.push(`EXCEL DOSYASI: ${file.name}\n${xlsxPreview(buffer)}`);
+          extractedTexts.push(`EXCEL DOSYASI: ${file.name}\n${xlsxPreview(buffer,onChartBars)}`);
         } catch {
           return invalid(`XLSX okunamadı veya güvenli açma sınırını aştı: ${file.name}`, 422);
         }
@@ -89,7 +89,7 @@ export async function prepareChatAttachments(attachments:readonly Attachment[],e
       } else if (file.type === "text/csv") {
         if (buffer.length > MAX_TEXT_SIZE) return invalid("CSV dosyaları en fazla 2 MB olabilir.", 413);
         try {
-          const preview = csvPreview(buffer);
+          const preview = csvPreview(buffer,onChartBars);
           extractedTexts.push(`CSV DOSYASI: ${file.name}\n${preview}`);
         } catch {
           return invalid(`CSV okunamadı (UTF-8, virgül veya noktalı virgül ayracı gerekli): ${file.name}`, 422);

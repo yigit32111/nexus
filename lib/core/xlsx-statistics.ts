@@ -23,6 +23,7 @@ export class XlsxStatistics{
   c.correction+=Math.abs(c.sum)>=Math.abs(n)?(c.sum-next)+n:(n-next)+c.sum;
   c.sum=next;
  }
+ chartBars(){return Array.from(this.columns,([label,c])=>({label,value:c.count}));}
  report(){
   const lines:string[]=[];let length=0,limited=this.omitted;
   const fmt=(n:number)=>Number(n.toPrecision(12));

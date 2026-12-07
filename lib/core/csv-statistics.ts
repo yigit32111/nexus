@@ -28,6 +28,7 @@ export class CsvStatistics {
    c.sum=next;
   }
  }
+ chartBars(){return this.columns.map((c,i)=>({label:"Sütun "+(i+1),value:c.numeric}));}
  report():string{
   const lines:string[]=[];let length=0;
   const fmt=(n:number)=>Number(n.toPrecision(12));

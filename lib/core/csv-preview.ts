@@ -12,7 +12,7 @@ function delimiterOf(text:string):","|";" {
   }
   return semis>commas?";":",";
 }
-export function csvPreview(buffer:Uint8Array):string {
+export function csvPreview(buffer:Uint8Array,onBars?:(bars:{label:string;value:number}[])=>void):string {
   if(!buffer.length||buffer.length>MAX_INPUT)throw Error("CSV size");
   const text=new TextDecoder("utf-8",{fatal:true}).decode(buffer);
   if(!text.trim()||text.includes("\0"))throw Error("CSV text");
@@ -56,6 +56,7 @@ export function csvPreview(buffer:Uint8Array):string {
   if(quoted)throw Error("CSV unclosed quote");
   if(active||row.length||field.length||closed)record();
   if(!rows)throw Error("CSV empty");
+  onBars?.(statistics.chartBars());
   return "Ayraç: "+delimiter+"\nToplam kayıt (başlık varsa dahil): "+rows+
     "\nİlk kayıttaki sütun sayısı: "+columns+"\nFarklı sütun sayılı kayıt: "+ragged+
     "\nÖnizleme: "+preview.length+"/"+rows+" kayıt. "+
