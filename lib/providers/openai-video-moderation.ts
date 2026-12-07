@@ -59,3 +59,33 @@ export function combineVideoModeration(classify:ReturnType<typeof createOpenAIPr
   async media(bytes,signal){return signal.aborted?null:complete.media(bytes,signal);}
  };
 }
+
+const imageCategories=["sexual","self-harm","self-harm/intent","self-harm/instructions","violence","violence/graphic"] as const;
+/** Image-only signal. Unsupported categories cannot be treated as cleared. */
+export function parseOpenAIImageModeration(raw:unknown):"partial_pass"|"block"|"unavailable"{
+ if(!obj(raw)||typeof raw.model!=="string"||!/^omni-moderation-(?:latest|\d{4}-\d{2}-\d{2})$/.test(raw.model)||!Array.isArray(raw.results)||raw.results.length!==1)return "unavailable";
+ const row=raw.results[0];
+ if(!obj(row)||typeof row.flagged!=="boolean")return "unavailable";
+ if(row.flagged)return "block";
+ if(!obj(row.categories)||!obj(row.category_scores)||!obj(row.category_applied_input_types))return "unavailable";
+ if(Object.values(row.categories).some(x=>x===true))return "block";
+ for(const name of imageCategories){
+  const score=row.category_scores[name],types=row.category_applied_input_types[name];
+  if(row.categories[name]!==false||typeof score!=="number"||!Number.isFinite(score)||score<0||score>1||!Array.isArray(types)||!types.includes("image"))return "unavailable";
+ }
+ return "partial_pass";
+}
+const pngSignature=[137,80,78,71,13,10,26,10];
+/** Only call with server-decoded PNG bytes and a trusted credential. No URLs, user-supplied endpoint or approval. */
+export function createOpenAIImageClassifier(key:string|undefined,send:typeof fetch=fetch){
+ return async(bytes:Uint8Array,parent:AbortSignal):Promise<"partial_pass"|"block"|"unavailable">=>{
+  if(!key||key.length>1024||/[\s\x00-\x1f\x7f]/.test(key)||!(bytes instanceof Uint8Array)||bytes.length<33||bytes.length>2*1024*1024||!pngSignature.every((n,i)=>bytes[i]===n)||parent.aborted)return "unavailable";
+  const signal=AbortSignal.any([parent,AbortSignal.timeout(4000)]);
+  try{
+   const input=[{type:"image_url",image_url:{url:"data:image/png;base64,"+Buffer.from(bytes).toString("base64")}}];
+   const response=await send(endpoint,{method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({model,input}),cache:"no-store",redirect:"error",signal});
+   const result=parseOpenAIImageModeration(await readBounded(response,signal));
+   return signal.aborted?"unavailable":result;
+  }catch{return "unavailable";}
+ };
+}

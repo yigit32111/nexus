@@ -1,5 +1,5 @@
 import {execFile} from "node:child_process";
-import {mkdtemp,writeFile,rm} from "node:fs/promises";
+import {mkdtemp,writeFile,rm,readdir,readFile,stat} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {createHash} from "node:crypto";
@@ -82,4 +82,38 @@ export async function inspectLocalVideo(bytes:Uint8Array,parent:AbortSignal){
   try{if(dir)await rm(dir,{recursive:true,force:true});}catch{/* temp cleanup must also be enforced by the isolated worker */}
   inspecting=false;
  }
+}
+
+/** Offline worker only. Export all original decoded frames of small clips,
+ * never sample and never return partial frame sets as complete. */
+export async function extractLocalModerationFrames(bytes:Uint8Array,parent:AbortSignal){
+ const unavailable={status:"unavailable"} as const;
+ if(parent.aborted||!validVideoBytes(bytes))return unavailable;
+ const signal=AbortSignal.any([parent,AbortSignal.timeout(30000)]);
+ const snapshot=Uint8Array.from(bytes);
+ const decoded=await inspectLocalVideo(snapshot,signal);
+ if(decoded.status!=="decoded"||signal.aborted)return unavailable;
+ const stream=decoded.inventory.streams.find(s=>s.kind==="video");
+ if(!stream||!stream.frames||stream.frames>120)return unavailable;
+ let dir:string|undefined;
+ try{
+  dir=await mkdtemp(join(tmpdir(),"nexus-frames-"));
+  await writeFile(join(dir,"input.mp4"),snapshot,{mode:0o600,flag:"wx",signal});
+  await run("/usr/bin/ffmpeg",["-nostdin","-hide_banner","-v","error","-xerror","-max_alloc","67108864",...inputArgs,"-i","input.mp4","-map","0:v:0","-an","-fps_mode","passthrough","-threads","1","-c:v","png","-start_number","0","frame-%06d.png"],dir,signal);
+  const files=(await readdir(dir)).filter(n=>n!=="input.mp4").sort();
+  if(files.length!==stream.frames||signal.aborted)return unavailable;
+  const frames:Uint8Array[]=[];let total=0;
+  for(let i=0;i<files.length;i++){
+   if(files[i]!=="frame-"+String(i).padStart(6,"0")+".png")return unavailable;
+   const path=join(dir,files[i]),info=await stat(path);
+   total+=info.size;
+   if(!info.isFile()||info.size<33||info.size>2*1024*1024||total>12*1024*1024)return unavailable;
+   const frame=await readFile(path,{signal});
+   if(frame.length!==info.size)return unavailable;
+   frames.push(frame);
+  }
+  if(signal.aborted||createHash("sha256").update(bytes).digest("hex")!==decoded.sha256)return unavailable;
+  return {status:"extracted",sha256:decoded.sha256,frames,inventory:decoded.inventory,moderation:"unavailable"} as const;
+ }catch{return unavailable;}
+ finally{if(dir)try{await rm(dir,{recursive:true,force:true});}catch{/* isolated worker cleanup */}}
 }
