@@ -8,15 +8,33 @@ type ContextScope={
  recallEnabled:boolean;
 };
 
-/** Isolate transport failures without turning them into successful empty reads. */
-async function readContext<T>(read:()=>PromiseLike<T>|null):Promise<T|{data:null;error:{message:string}}|null>{
- try{return await read();}
- catch{return {data:null,error:{message:"CHAT_CONTEXT_READ_FAILED"}};}
+const readFailed=()=>({data:null,error:{message:"CHAT_CONTEXT_READ_FAILED"}});
+const readTimedOut=()=>({data:null,error:{message:"CHAT_CONTEXT_DEADLINE"}});
+type ContextQuery<T> = PromiseLike<T>&{abortSignal:(signal:AbortSignal)=>PromiseLike<T>};
+/** Bound every read, including a transport that ignores cancellation. */
+async function readContext<T>(read:()=>ContextQuery<T>|null,parent:AbortSignal|undefined,timeoutMs:number):Promise<T|ReturnType<typeof readFailed>|null>{
+ if(parent?.aborted)return readTimedOut();
+ let timer:ReturnType<typeof setTimeout>|undefined;
+ const controller=new AbortController();
+ let finish:()=>void=()=>{};
+ const cancelled=new Promise<ReturnType<typeof readTimedOut>>(resolve=>{finish=()=>{controller.abort();resolve(readTimedOut());};});
+ try{
+  const query=read();
+  if(!query)return null;
+  if(parent?.aborted)return readTimedOut();
+  parent?.addEventListener("abort",finish,{once:true});
+  timer=setTimeout(finish,timeoutMs);
+  const result=await Promise.race([Promise.resolve(query.abortSignal(controller.signal)),cancelled]);
+  return controller.signal.aborted?readTimedOut():result;
+ }catch{return controller.signal.aborted?readTimedOut():readFailed();}
+ finally{if(timer!==undefined)clearTimeout(timer);parent?.removeEventListener("abort",finish);}
 }
 
 /** Read only the verified account's selected context. Callers retain authorization and consent checks. */
-export async function loadChatContext(client:SupabaseClient,scope:ContextScope){
+export async function loadChatContext(client:SupabaseClient,scope:ContextScope,options:{signal?:AbortSignal;timeoutMs?:number}={}){
  const {userId,gemId,projectId,chatId,recallEnabled}=scope;
+ const timeoutMs=options.timeoutMs??3000;
+ if(!Number.isSafeInteger(timeoutMs)||timeoutMs<1||timeoutMs>10000)throw Error("CHAT_CONTEXT_INVALID_DEADLINE");
  if(!userId)throw Error("CHAT_CONTEXT_ACCOUNT_REQUIRED");
  const loadHistory=()=>{
   if(!recallEnabled)return null;
@@ -27,9 +45,9 @@ export async function loadChatContext(client:SupabaseClient,scope:ContextScope){
   return query;
  };
  const [docResult,projectResult,historyResult]=await Promise.all([
-  readContext(()=>gemId?client.from("nexus_gem_docs").select("id, file_name, content").eq("user_id",userId).eq("gem_id",gemId).limit(120):null),
-  readContext(()=>projectId?client.from("nexus_projects").select("name,instructions,notes").eq("id",projectId).eq("user_id",userId).maybeSingle():null),
-  readContext(loadHistory)
+  readContext(()=>gemId?client.from("nexus_gem_docs").select("id, file_name, content").eq("user_id",userId).eq("gem_id",gemId).limit(120):null,options.signal,timeoutMs),
+  readContext(()=>projectId?client.from("nexus_projects").select("name,instructions,notes").eq("id",projectId).eq("user_id",userId).maybeSingle():null,options.signal,timeoutMs),
+  readContext(loadHistory,options.signal,timeoutMs)
  ]);
  return {docResult,projectResult,historyResult};
 }

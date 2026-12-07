@@ -220,9 +220,10 @@ export async function POST(req: NextRequest) {
     const recallEnabled=!cloudSelected&&!greeting&&preferences.memoryMode==="hybrid"&&preferences.historyRecall===true;
     const {docResult,projectResult,historyResult}=await loadChatContext(supabase,{
       userId:user.id,gemId,projectId,chatId,recallEnabled
-    });
-    if(projectId&&(projectResult?.error||!projectResult?.data))return fail("Proje bulunamadı veya erişim yok.",403);
+    },{signal:req.signal});
     if(req.signal.aborted)return fail("İstek iptal edildi.",499);
+    if(projectId&&projectResult?.error?.message==="CHAT_CONTEXT_DEADLINE")return fail("Proje bağlamı şu anda alınamadı.",503);
+    if(projectId&&(projectResult?.error||!projectResult?.data))return fail("Proje bulunamadı veya erişim yok.",403);
     if (gemId) {
       const docRows=docResult?.error?undefined:docResult?.data;
       knowledge=newKnowledgeMetrics(Array.isArray(docRows)?docRows.length:0);

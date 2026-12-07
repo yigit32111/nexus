@@ -3,16 +3,16 @@ import assert from "node:assert/strict";
 import {loadChatContext} from "../lib/chat/context-loader.ts";
 
 function fixture(results={}){
- const reads=[];
+ const reads=[],signals=new Map();
  const client={from(table){
   const calls=[];reads.push({table,calls});
-  const q={then(resolve,reject){return Promise.resolve().then(()=>typeof results[table]==="function"?results[table]():results[table]??{data:[],error:null}).then(resolve,reject)}};
+  const q={abortSignal(signal){signals.set(table,signal);return q;},then(resolve,reject){return Promise.resolve().then(()=>typeof results[table]==="function"?results[table]():results[table]??{data:[],error:null}).then(resolve,reject)}};
   for(const method of ["select","eq","is","neq","order","limit","maybeSingle"]){
    q[method]=(...args)=>{calls.push([method,...args]);return q;};
   }
   return q;
  }};
- return {client,reads};
+ return {client,reads,signals};
 }
 const scope={userId:"account-a",gemId:"",projectId:null,chatId:null,recallEnabled:false};
 
@@ -77,4 +77,26 @@ test("synchronous query construction failure is isolated from other reads",async
  const result=await loadChatContext(client,{...scope,gemId:"gem-a",recallEnabled:true});
  assert.deepEqual(result.docResult,{data:[],error:null});
  assert.deepEqual(result.historyResult,{data:null,error:{message:"CHAT_CONTEXT_READ_FAILED"}});
+});
+
+test("hung optional read has a deadline while project result is preserved",async()=>{
+ const f=fixture({nexus_gem_docs:()=>new Promise(()=>{}),nexus_projects:{data:{name:"ok"},error:null}});
+ const result=await loadChatContext(f.client,{...scope,gemId:"gem-a",projectId:"project-a"},{timeoutMs:20});
+ assert.equal(result.docResult.error.message,"CHAT_CONTEXT_DEADLINE");
+ assert.equal(result.projectResult.data.name,"ok");
+ assert.equal(f.signals.get("nexus_gem_docs").aborted,true);
+});
+test("parent cancellation interrupts a hung project read",async()=>{
+ const f=fixture({nexus_projects:()=>new Promise(()=>{})});
+ const controller=new AbortController();
+ const work=loadChatContext(f.client,{...scope,projectId:"project-a"},{signal:controller.signal});
+ controller.abort();
+ const result=await work;
+ assert.equal(result.projectResult.error.message,"CHAT_CONTEXT_DEADLINE");
+ assert.equal(f.signals.get("nexus_projects").aborted,true);
+});
+test("already aborted request starts no context queries",async()=>{
+ const f=fixture(),controller=new AbortController();controller.abort();
+ await loadChatContext(f.client,{...scope,gemId:"gem-a",projectId:"project-a"},{signal:controller.signal});
+ assert.deepEqual(f.reads,[]);
 });
