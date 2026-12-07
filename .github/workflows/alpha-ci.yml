@@ -99,3 +99,40 @@ jobs:
           SQL
           docker exec -i "$container" psql -U postgres -v ON_ERROR_STOP=1 < supabase/migrations/20261204155849_nexus_70_provider_generation_links.sql
           docker exec -i "$container" psql -U postgres -v ON_ERROR_STOP=1 < tests/provider-correlation-schema.sql
+
+  local-media-inspection:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify installed decoder or install distro package
+        run: |
+          if ! test -x /usr/bin/ffmpeg || ! test -x /usr/bin/ffprobe; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          /usr/bin/ffmpeg -version
+      - name: Decode generated benign clips locally (no external media or API)
+        run: node --experimental-strip-types --test tests/local-media-inspector.integration.mjs
+
+      - name: Build isolated media worker from a minimal context
+        run: |
+          context="$(mktemp -d)"
+          trap 'rm -rf "$context"' EXIT
+          mkdir -p "$context/lib/providers" "$context/scripts" "$context/tests"
+          cp lib/providers/local-media-inspector.ts lib/providers/video-assets.ts "$context/lib/providers/"
+          cp scripts/local-safety-worker.mjs "$context/scripts/"
+          cp tests/local-media-inspector.integration.mjs "$context/tests/"
+          docker build -f docker/local-safety-worker.Dockerfile -t nexus-local-safety-ci "$context"
+      - name: Verify network-disabled and resource-limited local decoding
+        run: |
+          limits=(--rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 1000:1000 --memory 512m --memory-swap 512m --cpus 1.5 --pids-limit 64 --tmpfs /tmp:rw,noexec,nosuid,nodev,size=128m,mode=1777)
+          docker run "${limits[@]}" --entrypoint node nexus-local-safety-ci --experimental-strip-types --test tests/local-media-inspector.integration.mjs
+          result="$(printf 'invalid fixture' | docker run -i "${limits[@]}" nexus-local-safety-ci)"
+          test "$result" = '{"status":"unavailable"}'
+          # Use an ordinary seekable MP4 file, so the inventory can validate declared duration.
+          /usr/bin/ffmpeg -y -nostdin -v error -f lavfi -i color=c=blue:s=64x64:r=12:d=1 -c:v mpeg4 -threads 1 /tmp/nexus-isolated-fixture.mp4
+          docker run -i "${limits[@]}" nexus-local-safety-ci < /tmp/nexus-isolated-fixture.mp4 | node -e 'let s="";process.stdin.on("data",x=>s+=x);process.stdin.on("end",()=>{const r=JSON.parse(s);if(r.status!=="decoded"||r.moderation!=="unavailable"||r.inventory.streams[0].frames!==12)process.exit(1);});'
