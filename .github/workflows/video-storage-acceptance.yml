@@ -5,6 +5,8 @@ on:
     paths:
       - ".github/workflows/video-storage-acceptance.yml"
       - "scripts/video-storage-acceptance.mjs"
+      - "scripts/prepare-video-storage-fixture.mjs"
+      - "tests/fixtures/video-storage-fixture.b64"
   workflow_dispatch:
     inputs:
       isolation_confirmed:
@@ -32,11 +34,8 @@ jobs:
         with:
           node-version: "22"
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Generate and verify a synthetic 1-second MP4
-        run: |
-          mkdir -p test-results
-          ffmpeg -hide_banner -loglevel error -f lavfi -i color=c=blue:s=32x32:r=2 -t 1 -c:v libx264 -pix_fmt yuv420p -movflags +faststart -an -y test-results/video-storage-fixture.mp4
-          ffprobe -v error -show_entries format=duration,size:stream=codec_name,width,height -of json test-results/video-storage-fixture.mp4
+      - name: Decode and verify pinned synthetic MP4
+        run: node scripts/prepare-video-storage-fixture.mjs
       - name: Private MP4 upload, exact download, denied access and cleanup
         env:
           NEXUS_TEST_ISOLATED_ONLY: "yes"
