@@ -28,6 +28,7 @@ import { integratedResearchRequest, integratedSearch, researchContext, MANUAL_WE
 import { safeResearchUrl, type WebSource } from "../../../lib/core/web-source";
 import { requestedPageLinks,publicPageUrl,readPublicPage,pageEvidence } from "../../../lib/core/public-link-reader";
 import { localChatResponse } from "../../../lib/core/local-chat-response";
+import {privateOwnerJoke} from "../../../lib/core/private-owner-joke";
 import { productIntent,productAnswer } from "../../../lib/core/product-knowledge";
 import { discoverUefaSquad } from "../../../lib/core/uefa-squad";
 import { NextRequest, NextResponse } from "next/server";
@@ -128,6 +129,12 @@ export async function POST(req: NextRequest) {
       preferences.liveVoice!==true&&preferences.webSearch!==true&&preferences.thinkingMode!=="deep"&&preferences.codeExecution!==true
       ?productIntent(latestUserQuery):null;
     if(product)return localChatResponse(productAnswer(product),body.stream!==false);
+    // Private, explicitly fictional owner-only response. Never enters shared caches or provider context.
+    const privateJoke=isCoreOwnerId(user.id)&&lastUserIndex===messages.length-1&&messages.length===1&&
+      !attachments.length&&body.comparison!==true&&!projectId&&!preferences.gemId&&!preferences.gemInstruction&&
+      !preferences.systemPrompt&&preferences.liveVoice!==true&&preferences.webSearch!==true&&preferences.codeExecution!==true&&preferences.thinkingMode!=="deep"
+      ?privateOwnerJoke(latestUserQuery,process.env.NEXUS_PRIVATE_OWNER_JOKE_JSON):null;
+    if(privateJoke)return localChatResponse(privateJoke,body.stream!==false);
     const greeting=isolateGreeting(latestUserQuery,{attachments:attachments.length>0,comparison:body.comparison===true,live:preferences.liveVoice===true,project:Boolean(body.projectId),gem:Boolean(preferences.gemId||preferences.gemInstruction),custom:typeof preferences.systemPrompt==="string"&&!!preferences.systemPrompt.trim(),web:preferences.webSearch===true,deep:preferences.thinkingMode==="deep",lastUser:lastUserIndex===messages.length-1});
     // The selected provider and normal quota path stay intact; only irrelevant context is removed.
     if(greeting){messages=[messages[lastUserIndex]];lastUserIndex=0;}
