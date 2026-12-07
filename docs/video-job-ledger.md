@@ -1,0 +1,4 @@
+# Video Engine 3.3 — persistent job ledger
+The service-only SQL draft records a unique account/request pair, a SHA-256 request fingerprint, provider job identity, and bounded status transitions. Concurrent claims authorize at most one dispatch. Unknown outcomes retain the claim, preventing blind retries. No prompt or credentials are stored in the ledger. The isolated TypeScript helper accepts only validated catalog requests and a trusted injected dispatch; it is not a billing authorization or a public endpoint. Four offline tests cover duplication, unknown outcomes, invalid input and basic SQL invariants.
+
+Before live rollout: integrate atomic credit reservation and settlement, moderation, authenticated status endpoints, bounded job admission and retention, reconciliation of unknown provider submissions, actual database concurrency tests and account deletion handling. No production migration, paid dispatch, or live feature change.

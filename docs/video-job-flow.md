@@ -3,5 +3,8 @@ The provider-neutral job flow validates a text-to-video request against supporte
 
 Reference: https://openrouter.ai/docs/api/api-reference/video-generation/create-videos and https://openrouter.ai/docs/api/api-reference/video-generation/get-videos. Real production transport still needs durable account ownership, moderation, idempotency, atomic billing authorization and reconciliation, verified media decoding and download restrictions.
 
+## Media retrieval cancellation
+Only full HTTP 200 responses without a Content-Range header are accepted. Cancellation after response acquisition or during a blocked stream read cancels the body and rejects the result; cleanup does not wait indefinitely on an injected transport. Three synthetic regressions exercise partial responses and cancellation. This does not activate video generation or prove decoding.
+
 ## OpenRouter transport adapter
 The server-side adapter uses fixed OpenRouter submission, status and content endpoints, explicit credentials, bounded JSON and request deadlines. It never follows redirects, passes callbacks, retries a submission, or forwards raw provider error bodies. Tests use injected fetch fixtures only. No caller or HTTP route is wired to it; production authorization, ownership, moderation, atomic reservation and settlement are still required.
