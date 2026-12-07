@@ -20,7 +20,6 @@ import {
   Home,
   Layers,
   ShieldCheck,
-  Video,
   ArrowRight,
   LogOut,
   MessageSquare,
@@ -162,7 +161,6 @@ export function Sidebar({
         </Link>
 
         <WorkspaceToolMenu className="sidebar-workspace" onLaunch={onCloseMobile}><Layers size={18}/> <span>Araçlar ve oluştur</span></WorkspaceToolMenu>
-        {isAdmin&&<Link href="/studio/videos" className="sidebar-workspace" onClick={onCloseMobile}><Video size={18}/><span>Video Stüdyosu</span></Link>}
         {isAdmin&&<Link href="/admin" className="sidebar-workspace" onClick={onCloseMobile}><ShieldCheck size={18}/><span>Yönetici</span></Link>}
         <button type="button" className="sidebar-workspace" onClick={()=>{onOpenSettings("general");onCloseMobile();}}><Settings size={18}/> Ayarlar</button>
         <div className="sidebar-search">

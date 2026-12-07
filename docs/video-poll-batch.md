@@ -1,4 +1,0 @@
-# Video Engine 4.5 — bounded batch orchestration
-The internal worker accepts at most two eligible candidate identities per tick, validates the complete result before running any work, processes sequentially to limit concurrent media buffers, uses the existing atomic leases, and stops on an unresolved lease or cancellation. Discovery is bounded at 4.5 seconds; per-job lease deadlines remain intact. Outputs contain only aggregate outcome counts. Five synthetic tests. This is dependency-injected orchestration, not a configured scheduler or actual provider integration. #316 candidate RPC is the separate discovery prerequisite. Production remains disabled; no paid calls.
-
-The service-only discovery adapter now connects the batch list operation to `nexus_video_poll_candidates`, with its own four-second deadline and parent cancellation. The RPC must be installed in an isolated environment before use. No scheduler or public entrypoint is registered.
