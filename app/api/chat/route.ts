@@ -20,7 +20,7 @@ import {settleKnownCost,paidRejectionCost,type SettlementResult} from "../../../
 import {referenceData} from "../../../lib/core/untrusted-reference";
 import {readJsonLimited} from "../../../lib/core/request-guard";
 import {compactHistory} from "../../../lib/core/smart-context";
-import { extractPdfText, PDF_PAGE_LIMIT } from "../../../lib/core/pdf-text";
+import { extractPdfText, extractPdfPages, PDF_PAGE_LIMIT } from "../../../lib/core/pdf-text";
 import { asksForDeveloper, DEVELOPER_CREDIT, developerCreditResponse } from "../../../lib/core/developer-credit";
 import { selectPdfContext } from "../../../lib/core/pdf-context";
 import {matchDetailFollowup} from "../../../lib/core/chat-web-research";
@@ -222,7 +222,7 @@ export async function POST(req: NextRequest) {
     let freeSearchReserved = false;
 
     const contextStarted=Date.now();
-    const preparedAttachments=await timed("attachments",()=>prepareChatAttachments(attachments,extractPdfText));
+    const preparedAttachments=await timed("attachments",()=>prepareChatAttachments(attachments,extractPdfPages));
     if(!preparedAttachments.ok)return fail(preparedAttachments.error,preparedAttachments.status);
     const {imageParts,extractedTexts,pdfs}=preparedAttachments;
 
@@ -468,6 +468,7 @@ export async function POST(req: NextRequest) {
       }else completionSystem += researchContext(webSources,new Date(),research.newsWindow);
       addStage("evidence",Date.now()-evidenceStarted);
     }
+    if(pdfs.length)completionSystem+="\nPDF referanslarında file ek sırasını, page fiziksel sayfa numarasını, block metin bloğunu belirtir. Belgeye dayalı önemli iddialarda [dosya N, s. M] biçiminde yalnızca sağlanan page değerini kullan; sayfa numarası olmayan bloklarda numara uydurma. Taranmış veya eksik sayfalarda metin okunamadığını belirt.";
     completionSystem+=codeCompletionInstruction(latestUserQuery+routingHint,isLiveVoice);
     const systemMessage = { role: "system", content: completionSystem };
     const serializedText = () => JSON.stringify([systemMessage, ...messages.map(m => ({
@@ -493,8 +494,9 @@ export async function POST(req: NextRequest) {
         ? `${pdfContext.totalBlocks} metin bloğundan ${pdfContext.selectedBlocks} tanesi modele gönderildi.`
         : "PDF’de okunabilir metin bulunamadı.";
       const extraction = pdfContext.limitedExtraction ? " Çok uzun sayfa metinleri de sınırlandırıldı." : "";
+      const coverage=pdfContext.pageCoverage.map((p,i)=>`#${i+1}: ${p.parsedPages??"?"}/${p.totalPages??"?"} sayfa okundu, ${p.selectedPages} sayfadan alıntı seçildi`).join("; ");
       responseHeaders.set("X-Nexus-Pdf-Notice", encodeURIComponent(
-        `Her PDF’nin ilk ${PDF_PAGE_LIMIT} sayfasına kadar bakıldı. ${count}${extraction}`,
+        `Her PDF’nin ilk ${PDF_PAGE_LIMIT} sayfasına kadar bakıldı. ${count}${extraction} ${coverage}.`,
       ));
     }
     const textOnly = serializedText();

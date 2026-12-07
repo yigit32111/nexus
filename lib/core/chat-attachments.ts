@@ -3,6 +3,7 @@ import {xlsxPreview} from "./xlsx-preview.ts";
 import {docxPreview} from "./docx-preview.ts";
 import {csvPreview} from "./csv-preview.ts";
 import {WorkCapacityError} from "./work-gate.ts";
+import type {ExtractedPdf} from "./pdf-text.ts";
 import type {PdfText} from "./pdf-context.ts";
 export type Attachment = {name:string;type:string;dataUrl:string};
 export type ImagePart={type:"image_url";image_url:{url:string}};
@@ -31,7 +32,7 @@ function validImage(type: string, buffer: Buffer) {
 }
 
 
-export async function prepareChatAttachments(attachments:readonly Attachment[],extractPdf:(buffer:Buffer)=>Promise<string>,onChartBars?:(bars:{label:string;value:number}[])=>void){
+export async function prepareChatAttachments(attachments:readonly Attachment[],extractPdf:(buffer:Buffer)=>Promise<string|ExtractedPdf>,onChartBars?:(bars:{label:string;value:number}[])=>void){
  if(attachments.length>MAX_ATTACHMENTS)return invalid(`Bir mesajda en fazla ${MAX_ATTACHMENTS} dosya ekleyebilirsin.`);
     const imageParts: ImagePart[] = [];
     const extractedTexts: string[] = [];
@@ -58,8 +59,8 @@ export async function prepareChatAttachments(attachments:readonly Attachment[],e
           return invalid("Geçerli bir PDF dosyası değil.");
         }
         try {
-          const text = await extractPdf(buffer);
-          pdfs.push({ name: file.name, text });
+          const result = await extractPdf(buffer);
+          pdfs.push(typeof result==="string"?{name:file.name,text:result}:{name:file.name,...result});
         } catch (error) {
           if(error instanceof WorkCapacityError)return invalid("PDF işleme kapasitesi dolu. Biraz sonra tekrar dene.",503);
           console.error("NEXUS PDF ERROR");

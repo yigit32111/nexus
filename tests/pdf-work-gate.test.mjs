@@ -34,5 +34,12 @@ test("both PDF ingestion routes preserve shared parser limit and cleanup",()=>{
  assert.match(pdf,/new WorkGate\(2\)/);
  assert.match(pdf,/finally\s*\{\s*await parser.destroy\(\)/);
  assert.ok(read("app/api/gems/docs/route.ts").includes("error instanceof WorkCapacityError"));
- assert.ok(read("app/api/chat/route.ts").includes("prepareChatAttachments(attachments,extractPdfText)"));
+ assert.ok(read("app/api/chat/route.ts").includes("prepareChatAttachments(attachments,extractPdfPages)"));
+});
+
+test("chat attachment retains structured physical page metadata",async()=>{
+ const file={name:"test.pdf",type:"application/pdf",dataUrl:"data:application/pdf;base64,"+Buffer.from("%PDF-1.7 fixture").toString("base64")};
+ const extracted={text:"example",pages:[{number:3,text:"example"}],totalPages:5};
+ const result=await prepareChatAttachments([file],async()=>extracted);
+ assert.equal(result.ok,true);assert.deepEqual(result.pdfs,[{name:"test.pdf",...extracted}]);
 });
