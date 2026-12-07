@@ -6,6 +6,10 @@ on:
       - 'tests/local-whisper-screen-test.py'
       - '.github/workflows/local-whisper-acceptance.yml'
       - 'docker/local-whisper-ci.Dockerfile'
+      - 'lib/providers/hybrid-video-screen.ts'
+      - 'lib/providers/local-media-inspector.ts'
+      - 'lib/providers/openai-video-moderation.ts'
+      - 'tests/hybrid-real-media.integration.mjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -43,3 +47,12 @@ jobs:
           set -euo pipefail
           /usr/bin/time -v docker run --rm -i --network none --read-only --user 1000:1000 --cap-drop ALL --security-opt no-new-privileges --memory 768m --memory-swap 768m --cpus 1.5 --pids-limit 64 --tmpfs /tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777 -v /tmp/nexus-speech-ci/models:/opt/nexus/models:ro -v "$PWD/scripts/local-whisper-screen.py:/worker.py:ro" nexus-whisper-ci python /worker.py < /tmp/nexus-speech.wav > /tmp/nexus-speech-result.json
           python3 -c 'import json; r=json.load(open("/tmp/nexus-speech-result.json")); assert r["status"]=="transcribed" and r["moderation"]=="unavailable", r.get("reason", "missing transcript"); assert "sky" in r["text"].lower() or "blue" in r["text"].lower(); print("Benign speech recognized in isolated worker")'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: End-to-end hybrid screen on actual generated speech video
+        run: |
+          set -euo pipefail
+          ffmpeg -y -nostdin -v error -f lavfi -i color=c=blue:s=64x64:r=4:d=15 -i /tmp/nexus-speech.wav -shortest -c:v mpeg4 -c:a aac -threads 1 /tmp/nexus-hybrid.mp4
+          NEXUS_HYBRID_FIXTURE=/tmp/nexus-hybrid.mp4 node --experimental-strip-types --test tests/hybrid-real-media.integration.mjs
