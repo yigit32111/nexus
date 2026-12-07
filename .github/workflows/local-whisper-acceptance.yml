@@ -1,0 +1,42 @@
+name: NEXUS Local Whisper Acceptance
+on:
+  pull_request:
+    paths:
+      - 'scripts/local-whisper-screen.py'
+      - 'tests/local-whisper-screen-test.py'
+      - '.github/workflows/local-whisper-acceptance.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  speech:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 tests/local-whisper-screen-test.py
+      - name: Build public pinned release and verify model bytes
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch v1.9.6 https://github.com/ggml-org/whisper.cpp.git /tmp/nexus-whisper
+          test "$(git -C /tmp/nexus-whisper rev-parse --short=7 HEAD)" = 96ec4d9
+          cmake -S /tmp/nexus-whisper -B /tmp/nexus-whisper/build -DBUILD_SHARED_LIBS=OFF -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=ON -DGGML_NATIVE=OFF
+          cmake --build /tmp/nexus-whisper/build --target whisper-cli -j 2
+          mkdir -p /tmp/nexus-speech-ci/bin /tmp/nexus-speech-ci/models
+          cp /tmp/nexus-whisper/build/bin/whisper-cli /tmp/nexus-speech-ci/bin/
+          curl --fail --location --max-time 120 --max-filesize 80000000 https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin -o /tmp/nexus-speech-ci/models/ggml-tiny.bin
+          echo 'be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21  /tmp/nexus-speech-ci/models/ggml-tiny.bin' | sha256sum -c -
+      - name: Generate benign speech fixture
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends espeak-ng ffmpeg
+          espeak-ng -s 130 -w /tmp/nexus-speech-source.wav "The sky is blue. The sun is shining."
+          ffmpeg -nostdin -v error -i /tmp/nexus-speech-source.wav -ac 1 -ar 16000 -c:a pcm_s16le /tmp/nexus-speech.wav
+      - name: Actual offline inference and resource measurement
+        run: |
+          set -euo pipefail
+          docker pull python:3.12-slim-bookworm
+          /usr/bin/time -v docker run --rm -i --network none --read-only --user 1000:1000 --cap-drop ALL --security-opt no-new-privileges --memory 768m --memory-swap 768m --cpus 1.5 --pids-limit 64 --tmpfs /tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777 -v /tmp/nexus-speech-ci:/opt/nexus:ro -v "$PWD/scripts/local-whisper-screen.py:/worker.py:ro" python:3.12-slim-bookworm python /worker.py < /tmp/nexus-speech.wav > /tmp/nexus-speech-result.json
+          python3 -c 'import json; r=json.load(open("/tmp/nexus-speech-result.json")); assert r["status"]=="transcribed" and r["moderation"]=="unavailable"; assert "sky" in r["text"].lower() or "blue" in r["text"].lower(); print("Benign speech recognized in isolated worker")'
