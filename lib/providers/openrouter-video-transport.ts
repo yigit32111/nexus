@@ -3,7 +3,7 @@ const ROOT="https://openrouter.ai/api/v1/videos";
 const MAX_JSON=64*1024;
 const validId=(id:string)=>typeof id==="string"&&/^[-a-z0-9_]{1,180}$/i.test(id);
 function fail():never{throw Error("VIDEO_TRANSPORT");}
-async function readJob(response:Response,expected:number,signal:AbortSignal){
+export async function readJob(response:Response,expected:number,signal:AbortSignal){
  if(response.status!==expected){void response.body?.cancel().catch(()=>{});return {status:response.status,body:null};}
  const length=response.headers.get("content-length");
  if(!response.body||response.headers.get("content-type")?.split(";")[0].trim().toLowerCase()!=="application/json"||(length!==null&&(!/^\d+$/.test(length)||Number(length)>MAX_JSON))){
