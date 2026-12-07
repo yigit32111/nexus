@@ -117,3 +117,38 @@ export async function extractLocalModerationFrames(bytes:Uint8Array,parent:Abort
  }catch{return unavailable;}
  finally{if(dir)try{await rm(dir,{recursive:true,force:true});}catch{/* isolated worker cleanup */}}
 }
+
+/** Extract one bounded mono speech-analysis WAV per decoded audio channel.
+ * Resampling is for ASR only; this does not establish non-speech coverage. */
+export async function extractLocalSpeechChannels(bytes:Uint8Array,parent:AbortSignal){
+ const unavailable={status:"unavailable"} as const;
+ if(parent.aborted||!validVideoBytes(bytes))return unavailable;
+ const signal=AbortSignal.any([parent,AbortSignal.timeout(30000)]);
+ const snapshot=Uint8Array.from(bytes);
+ const decoded=await inspectLocalVideo(snapshot,signal);
+ if(decoded.status!=="decoded"||signal.aborted)return unavailable;
+ const streams=decoded.inventory.streams.filter(s=>s.kind==="audio");
+ if(streams.reduce((n,s)=>n+(s.channels??0),0)>8)return unavailable;
+ let dir:string|undefined;
+ try{
+  dir=await mkdtemp(join(tmpdir(),"nexus-speech-channels-"));
+  await writeFile(join(dir,"input.mp4"),snapshot,{mode:0o600,flag:"wx",signal});
+  const channels:{stream:number;channel:number;wav:Uint8Array}[]=[];
+  for(const stream of streams){
+   if(!stream.channels)return unavailable;
+   for(let channel=0;channel<stream.channels;channel++){
+    if(signal.aborted)return unavailable;
+    const name="speech-"+stream.index+"-"+channel+".wav";
+    await run("/usr/bin/ffmpeg",["-nostdin","-hide_banner","-v","error","-xerror","-max_alloc","67108864",...inputArgs,"-i","input.mp4","-map","0:"+stream.index,"-vn","-af","pan=mono|c0=c"+channel,"-ar","16000","-c:a","pcm_s16le","-threads","1",name],dir,signal);
+    const path=join(dir,name),info=await stat(path);
+    if(!info.isFile()||info.size<44||info.size>1000000)return unavailable;
+    const wav=await readFile(path,{signal});
+    if(wav.length!==info.size||wav.toString("ascii",0,4)!=="RIFF"||wav.toString("ascii",8,12)!=="WAVE")return unavailable;
+    channels.push({stream:stream.index,channel,wav});
+   }
+  }
+  if(signal.aborted||createHash("sha256").update(bytes).digest("hex")!==decoded.sha256)return unavailable;
+  return {status:"extracted",sha256:decoded.sha256,channels,inventory:decoded.inventory,moderation:"unavailable"} as const;
+ }catch{return unavailable;}
+ finally{if(dir)try{await rm(dir,{recursive:true,force:true});}catch{/* isolated worker cleanup */}}
+}
