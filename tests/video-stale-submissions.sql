@@ -1,5 +1,6 @@
 begin;
 insert into auth.users(id) values('65000000-0000-4000-8000-000000000001');
+update public.nexus_billing_environment set mode='live' where id=true;
 set local role service_role;
 do $$
 declare u uuid:='65000000-0000-4000-8000-000000000001'; r uuid:='65000000-0000-4000-8000-000000000002'; fresh uuid:='65000000-0000-4000-8000-000000000003'; older uuid:='65000000-0000-4000-8000-000000000004'; h uuid;
