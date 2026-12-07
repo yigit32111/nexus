@@ -3,7 +3,7 @@ import {videoAssetId} from "./video-assets.ts";
 import {videoSettlement} from "./video-credit-policy.ts";
 import {ledgerState} from "./video-job-ledger.ts";
 import {readCompletedVideo,refreshVideoJob,type VideoJobTransport} from "./video-job-flow.ts";
-import {screenVideoOutput,type VideoModerator} from "./video-safety.ts";
+import {screenApprovedVideo,type VideoModerator} from "./video-safety.ts";
 type StoredJob={owner:string;requestId:string;providerId:string;state:string;reservedMicrousd:number;archive?:{id:string;stored:boolean}};
 type VerifiedCost={providerId:string;finalVerified:boolean;actualMicrousd:unknown};
 export type VideoCompletionOps={
@@ -44,14 +44,14 @@ export async function completeVideoPipeline(owner:string,requestId:string,ops:Vi
   if(state!=="completed")return {status:"failed"};
   if(!moderator||signal.aborted)return {status:"unavailable"};
   const {bytes}=await readCompletedVideo(job,transport,signal);
-  const verdict=await screenVideoOutput(bytes,moderator,signal);
-  if(verdict==="blocked")return {status:"blocked"};
-  if(verdict!=="allowed"||signal.aborted)return {status:"unavailable"};
+  const screened=await screenApprovedVideo(bytes,moderator,signal);
+  if(screened.status==="blocked")return {status:"blocked"};
+  if(screened.status!=="allowed"||signal.aborted)return {status:"unavailable"};
   // Atomically claim exactly one archive asset per job after verification.
   // Ambiguous claims or writes remain for reconciliation; no overwrite or second save.
   const assetId=await ops.claimArchive(owner,requestId);
   if(!assetId||videoAssetId(assetId)!==assetId||signal.aborted)return {status:"archive_unresolved"};
-  try{return await ops.persist(owner,assetId,bytes)==="stored"?{status:"saved",assetId}:{status:"archive_unresolved"};}
+  try{return await ops.persist(owner,assetId,screened.bytes)==="stored"?{status:"saved",assetId}:{status:"archive_unresolved"};}
   catch{return {status:"archive_unresolved"};}
  }catch{return {status:"unavailable"};}
 }

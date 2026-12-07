@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {screenVideoRequest,screenVideoOutput,VIDEO_SAFETY_POLICY} from "../lib/providers/video-safety.ts";
+import {screenVideoRequest,screenVideoOutput,screenApprovedVideo,VIDEO_SAFETY_POLICY} from "../lib/providers/video-safety.ts";
 const models=[{id:"fixture/video",name:"Fixture",durations:[4],ratios:["16:9"],resolutions:["720p"],audio:false,pricingSkus:{}}];
 const req={model:"fixture/video",prompt:"A paper boat",duration:4,aspect_ratio:"16:9",resolution:"720p",generate_audio:false};
 const bytes=new Uint8Array([0,0,0,12,102,116,121,112,105,115,111,109]);
@@ -34,4 +34,17 @@ test("video output requires full media coverage; format alone is not enough",asy
  assert.equal(await screenVideoOutput(bytes,good,signal()),"allowed");
  const changed=Uint8Array.from(bytes);
  assert.equal(await screenVideoOutput(changed,{...good,media:async()=>{changed[0]=1;return result("video_and_audio");}},signal()),"unavailable");
+});
+
+test("simultaneous mutations to original and classifier input cannot authorize changed media",async()=>{
+ const original=Uint8Array.from(bytes);
+ const verdict=await screenApprovedVideo(original,{...good,media:async(input)=>{original[0]=1;input[0]=1;return result("video_and_audio");}},signal());
+ assert.equal(verdict.status,"unavailable");
+});
+test("approved snapshot is independent of retained caller and classifier references",async()=>{
+ const original=Uint8Array.from(bytes);let classifierInput;
+ const verdict=await screenApprovedVideo(original,{...good,media:async(input)=>{classifierInput=input;return result("video_and_audio");}},signal());
+ assert.equal(verdict.status,"allowed");
+ original[0]=1;classifierInput[0]=2;
+ assert.deepEqual(verdict.bytes,bytes);
 });

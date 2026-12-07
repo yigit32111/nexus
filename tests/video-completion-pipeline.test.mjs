@@ -39,3 +39,11 @@ test("terminal failure settles verified cost but never downloads and pending arc
  f.row.archive.stored=true;assert.deepEqual(await f.run(),{status:"saved",assetId});
  assert.deepEqual(f.calls,["cost","settle"]);
 });
+
+test("later classifier mutation during archive claim does not alter saved approved bytes",async()=>{
+ const f=fixture();let input;
+ f.moderator.media=async(value)=>{input=value;return {policy:VIDEO_SAFETY_POLICY,coverage:"video_and_audio",complete:true,decision:"allow"};};
+ f.ops.claimArchive=async()=>{input[0]=1;return assetId;};
+ f.ops.persist=async(owner,id,body)=>{assert.deepEqual(body,bytes);assert.notEqual(body,input);return "stored";};
+ assert.deepEqual(await f.run(),{status:"saved",assetId});
+});
