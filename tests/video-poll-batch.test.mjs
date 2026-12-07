@@ -30,3 +30,12 @@ test("cancellation aborts a noncooperative discovery without claiming",async()=>
  assert.equal((await runVideoPollBatch(true,ops,c.signal)).status,"unavailable");
  assert.equal(claims,0);
 });
+
+test("unavailable or unresolved archive work interrupts the batch without starting another job",async()=>{
+ for(const status of ["unavailable","archive_unresolved"]){
+  let claims=0;
+  const ops={list:async()=>rows,claim:async()=>{claims++;return token;},run:async()=>({status}),finish:async(o,i,t,outcome)=>{assert.equal(outcome,status);return true;}};
+  assert.deepEqual(await runVideoPollBatch(true,ops,signal()),{status:"interrupted",selected:2,processed:1,outcomes:{[status]:1}});
+  assert.equal(claims,1);
+ }
+});

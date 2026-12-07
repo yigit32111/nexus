@@ -47,3 +47,28 @@ test("later classifier mutation during archive claim does not alter saved approv
  f.ops.persist=async(owner,id,body)=>{assert.deepEqual(body,bytes);assert.notEqual(body,input);return "stored";};
  assert.deepEqual(await f.run(),{status:"saved",assetId});
 });
+
+test("abort after recording a terminal state prevents cost lookup and settlement",async()=>{
+ const f=fixture(),c=new AbortController();
+ f.ops.record=async()=>{f.calls.push("record");c.abort();return true;};
+ assert.deepEqual(await completeVideoPipeline(owner,requestId,f.ops,f.transport,f.moderator,c.signal),{status:"unavailable"});
+ assert.deepEqual(f.calls,["poll","record"]);
+});
+test("abort while cost evidence is being read never settles or archives",async()=>{
+ const f=fixture(),c=new AbortController();
+ f.ops.cost=async()=>{f.calls.push("cost");c.abort();return {providerId:"fixture-job",finalVerified:true,actualMicrousd:200};};
+ assert.deepEqual(await completeVideoPipeline(owner,requestId,f.ops,f.transport,f.moderator,c.signal),{status:"unavailable"});
+ assert.deepEqual(f.calls,["poll","record","cost"]);
+});
+test("abort after settlement prevents content download",async()=>{
+ const f=fixture(),c=new AbortController();
+ f.ops.settle=async()=>{f.calls.push("settle");c.abort();return true;};
+ assert.deepEqual(await completeVideoPipeline(owner,requestId,f.ops,f.transport,f.moderator,c.signal),{status:"unavailable"});
+ assert.deepEqual(f.calls,["poll","record","cost","settle"]);
+});
+test("abort during persistence does not advertise unconfirmed delivery",async()=>{
+ const f=fixture(),c=new AbortController();
+ f.ops.persist=async()=>{f.calls.push("persist");c.abort();return "stored";};
+ assert.deepEqual(await completeVideoPipeline(owner,requestId,f.ops,f.transport,f.moderator,c.signal),{status:"archive_unresolved"});
+ assert.equal(f.calls.filter(x=>x==="persist").length,1);
+});

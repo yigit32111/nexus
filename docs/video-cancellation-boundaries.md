@@ -1,0 +1,2 @@
+# Video Engine 4.8 — cancellation boundaries
+Check cancellation between terminal record, cost lookup, settlement, moderation, archive claim and persistence. Do not report successful delivery after cancellation during persistence; the existing archive record must be reconciled. Interrupt the rest of a batch on unavailable or unresolved archive results rather than overlap potentially noncooperative work. Five synthetic regressions. Cancellation cannot undo an already committed database or storage operation. No provider request, production mutation, scheduler or enablement.

@@ -40,7 +40,7 @@ export async function runVideoPollBatch(enabled:boolean,ops:BatchOps,signal:Abor
   const result=await runVideoPollTick(row.user_id,row.request_id,ops,signal);
   summary.processed++;
   summary.outcomes[result.status]=(summary.outcomes[result.status]??0)+1;
-  if(result.status==="unresolved"||signal.aborted){summary.status="interrupted";break;}
+  if(result.status==="unresolved"||result.status==="unavailable"||result.status==="archive_unresolved"||signal.aborted){summary.status="interrupted";break;}
  }
  return summary;
 }
