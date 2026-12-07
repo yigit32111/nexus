@@ -1,0 +1,3 @@
+# Video Engine 4.2 — bounded job polling
+A service-only lease table coordinates one account-scoped tick across processes. Pending jobs wait at least 30 seconds, unknown final cost waits 120 seconds, and other outcomes stop. At most 120 claims per job. Expired in-flight leases stop for review, never auto-reclaim. The worker supplies a 90-second cooperative deadline and verifies lease completion; noncooperative work can exceed this deadline and must not be retried blindly. Four unit tests and a transactional PostgreSQL CI fixture cover ownership, lease tokens, cooldown and ambiguity.
+No cron, background deployment or live route is created. A real scheduler/entrypoint, recovery tooling, trusted moderation and price/cost sources and production SQL rollout remain necessary.

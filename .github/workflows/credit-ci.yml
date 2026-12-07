@@ -168,3 +168,13 @@ jobs:
             cat supabase/manual/nexus_video_credit_ledger.sql
             cat tests/video-credit-ledger.sql
           } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
+
+      - name: Video polling leases and retry bounds
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          {
+            echo "reset role;"
+            cat supabase/manual/nexus_video_poll_leases.sql
+            cat tests/video-poll-leases.sql
+          } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
