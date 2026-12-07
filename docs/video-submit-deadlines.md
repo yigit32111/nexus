@@ -1,2 +1,0 @@
-# Video submit deadline protection
-Bound quote, reservation, submission, record and unknown marker calls. Snapshot verified price expiry. Lost reservation response cannot dispatch; late provider replies cannot trigger new submissions. A known provider job is recorded independently of client disconnect, but an aborted client receives unresolved, not accepted. Cancellation is cooperative for I/O; unknown financial state remains held for review. Five mock regression tests. No new provider credentials, budget, production route, moderation bypass or real paid calls.

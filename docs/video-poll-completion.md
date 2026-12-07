@@ -1,2 +1,0 @@
-# Completion-only video worker adapter
-Connects an internal poll lease worker to the existing completion pipeline without accepting a submission operation. Requires a trusted complete moderation adapter before any polling, and keeps the existing verified cost and approved byte persistence gates. Returns only the outcome status, never asset or provider identifiers. Four synthetic regression tests. Not a scheduler or a configured moderation service; no paid submission, production access change or provider call is performed.
