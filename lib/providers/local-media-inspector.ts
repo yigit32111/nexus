@@ -50,7 +50,7 @@ const inputArgs=["-protocol_whitelist","file,pipe","-f","mov","-enable_drefs","0
 function run(binary:"/usr/bin/ffprobe"|"/usr/bin/ffmpeg",args:string[],dir:string,signal:AbortSignal):Promise<string>{
  return new Promise((resolve,reject)=>{
   if(signal.aborted){reject(Error("MEDIA_ABORT"));return;}
-  execFile(binary,args,{cwd:dir,env:{PATH:"/usr/bin:/bin",LANG:"C",LC_ALL:"C",HOME:dir},encoding:"utf8",maxBuffer:128*1024,timeout:20000,killSignal:"SIGKILL",signal,windowsHide:true},(error,stdout,stderr)=>{
+  execFile(binary,args,{cwd:dir,env:{NODE_ENV:"production",PATH:"/usr/bin:/bin",LANG:"C",LC_ALL:"C",HOME:dir},encoding:"utf8",maxBuffer:128*1024,timeout:20000,killSignal:"SIGKILL",signal,windowsHide:true},(error,stdout,stderr)=>{
    if(error||stderr.trim()||signal.aborted)reject(Error("MEDIA_PROCESS"));
    else resolve(stdout);
   });
