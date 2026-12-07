@@ -51,3 +51,36 @@ test("quote expiry after reservation prevents dispatch and retains hold",async()
  assert.equal((await submitVideoPipeline(options)).status,"unresolved");
  assert.deepEqual(calls,["moderate","quote","reserve","unknown"]);
 });
+
+test("non-cooperative price lookup deadline never reserves or dispatches",async()=>{
+ const {options,calls}=fixture();options.deadlines={quoteMs:5};
+ options.ops.quote=()=>new Promise(()=>{});
+ assert.equal((await submitVideoPipeline(options)).status,"unavailable");
+ assert.deepEqual(calls,["moderate"]);
+});
+test("lost reservation reply never dispatches even if a late commit succeeds",async()=>{
+ const {options,calls}=fixture();options.deadlines={ledgerMs:5};
+ let release;options.ops.reserve=()=>new Promise(resolve=>{release=resolve;});
+ assert.equal((await submitVideoPipeline(options)).status,"unresolved");
+ release(true);await Promise.resolve();
+ assert.equal(calls.includes("submit"),false);assert.equal(calls.includes("unknown"),false);
+});
+test("non-cooperative dispatch deadline retains claim and never retries POST",async()=>{
+ const {options,calls}=fixture();options.deadlines={dispatchMs:5};
+ let release;options.transport.submit=()=>new Promise(resolve=>{calls.push("submit");release=resolve;});
+ assert.equal((await submitVideoPipeline(options)).status,"unresolved");
+ release({status:202,body:{id:"late-fixture",status:"pending"}});await Promise.resolve();
+ assert.equal((await submitVideoPipeline(options)).status,"not_authorized");
+ assert.equal(calls.filter(x=>x==="submit").length,1);assert.equal(calls.includes("record"),false);assert.ok(calls.includes("unknown"));
+});
+test("lost record reply and hanging unknown marker both return unresolved",async()=>{
+ const {options,calls}=fixture();options.deadlines={ledgerMs:5};
+ options.ops.record=()=>new Promise(()=>{});options.ops.unknown=()=>new Promise(()=>{});
+ assert.equal((await submitVideoPipeline(options)).status,"unresolved");
+ assert.equal(calls.filter(x=>x==="submit").length,1);
+});
+test("aborted caller cannot receive accepted result after record has started",async()=>{
+ const {options}=fixture();const c=new AbortController();options.signal=c.signal;
+ options.ops.record=async()=>{c.abort();return true;};
+ assert.equal((await submitVideoPipeline(options)).status,"unresolved");
+});
