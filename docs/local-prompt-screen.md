@@ -1,0 +1,7 @@
+# NEXUS Safety Engine — local prompt screening runtime
+
+Candidate: Horizon-Labs/content-safety-guard-small, whose model card reports Apache-2.0 licensing, multilingual prompt coverage including translated Turkish data, and a 16-output multi-label head. Reference: https://huggingface.co/Horizon-Labs/content-safety-guard-small . The candidate's actual age-appropriate policy coverage, Turkish accuracy, false-negative performance and commercial licensing of all upstream artifacts have not been independently verified.
+
+The offline executable reads one bounded JSON prompt and can execute CPU inference on an independently reviewed local safetensors snapshot. It refuses missing or altered artifacts and unexpected files, uses local-only model loading and disables remote model code, and never silently truncates tokens. The separately reviewed revision/hash manifest and model files must be mounted read-only in a resource-limited network-disabled worker with audited pinned Python dependencies. No dependency installation, model download, manifest provisioning, or real model inference is performed by this change. The subprocess must have independent time and memory limits before integration. The score logic can only block or request further review, never allow generation. No production entrypoint calls this worker; full video/audio screening still requires independently validated models. Tests use only synthetic hashes and numeric outputs, plus a missing-model executable smoke test.
+
+No paid API call or user credit change.
