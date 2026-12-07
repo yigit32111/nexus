@@ -211,3 +211,13 @@ jobs:
             cat supabase/manual/nexus_video_reconciliation_summary.sql
             cat tests/video-reconciliation-summary.sql
           } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
+
+      - name: Single outstanding video charge guard
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          {
+            echo "reset role;"
+            cat supabase/manual/nexus_video_single_charge.sql
+            cat tests/video-single-charge.sql
+          } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
