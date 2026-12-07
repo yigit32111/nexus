@@ -25,3 +25,12 @@ test("studio exposes only read-only authenticated metadata and no production sub
  assert.match(api,/getCoreAdmin\(\)/);assert.match(api,/method:"GET"/);assert.match(api,/generationEnabled:false/);assert.doesNotMatch(api,/export async function POST/);
  assert.match(ui,/className="vs-generate" disabled/);assert.match(ui,/buildVideoRequest/);assert.doesNotMatch(ui,/method:\s*["']POST/);
 });
+
+test("documented 1K, 2K and ultratall capabilities survive catalog normalization",()=>{
+ const models=parseVideoCatalog({data:[{...row,supported_aspect_ratios:["9:21","16:9","bad"],supported_resolutions:["1K","2K","4K","8K"]}]});
+ assert.deepEqual(models[0].ratios,["9:21","16:9"]);
+ assert.deepEqual(models[0].resolutions,["1K","2K","4K"]);
+ const req={model:row.id,prompt:"A forest",duration:4,aspect_ratio:"9:21",resolution:"2K",generate_audio:false};
+ assert.deepEqual(buildVideoRequest(req,models),req);
+ assert.equal(buildVideoRequest({...req,resolution:"8K"},models),null);
+});
