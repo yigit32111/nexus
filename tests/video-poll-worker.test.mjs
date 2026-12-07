@@ -22,3 +22,29 @@ test("invalid owner and cancelled work cannot claim",async()=>{
  assert.equal((await runVideoPollTick("bad",id,ops,signal())).status,"skipped");
  const c=new AbortController();c.abort();assert.equal((await runVideoPollTick(owner,id,ops,c.signal)).status,"skipped");
 });
+
+test("noncooperative polling times out and stops the owned lease",async()=>{
+ let workSignal;let finished=0;
+ const ops={claim:async()=>token,run:async(o,i,s)=>{workSignal=s;return new Promise(()=>{});},finish:async(o,i,t,s)=>{finished++;assert.equal(t,token);assert.equal(s,"unavailable");return true;}};
+ assert.equal((await runVideoPollTick(owner,id,ops,signal(),{workMs:20})).status,"unavailable");
+ assert.equal(workSignal.aborted,true);assert.equal(finished,1);
+});
+test("lost claim confirmation starts no work and never attempts another claim",async()=>{
+ let claims=0,runs=0,finishes=0;
+ const ops={claim:async()=>{claims++;return new Promise(()=>{});},run:async()=>{runs++;return {status:"saved"};},finish:async()=>{finishes++;return true;}};
+ assert.equal((await runVideoPollTick(owner,id,ops,signal(),{leaseMs:20})).status,"unresolved");
+ assert.deepEqual([claims,runs,finishes],[1,0,0]);
+});
+test("unconfirmed finish is bounded and cannot report success",async()=>{
+ let finishes=0;
+ const ops={claim:async()=>token,run:async()=>({status:"saved"}),finish:async()=>{finishes++;return new Promise(()=>{});}};
+ assert.equal((await runVideoPollTick(owner,id,ops,signal(),{leaseMs:20})).status,"unresolved");
+ assert.equal(finishes,1);
+});
+test("late pending result cannot convert cancellation into retry",async()=>{
+ const c=new AbortController();let late;let stopped;
+ const ops={claim:async()=>token,run:async()=>new Promise(resolve=>{late=resolve;c.abort();}),finish:async(o,i,t,s)=>{stopped=s;return true;}};
+ assert.equal((await runVideoPollTick(owner,id,ops,c.signal)).status,"unavailable");
+ late({status:"pending"});await Promise.resolve();
+ assert.equal(stopped,"unavailable");
+});
