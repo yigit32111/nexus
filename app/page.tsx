@@ -566,7 +566,8 @@ export default function Home() {
       // Browsers can report CSV as text/plain, an Excel MIME type or no MIME.
       const csv = /\.csv$/i.test(file.name) && ["", "text/plain", "text/csv", "application/vnd.ms-excel", "application/octet-stream"].includes(file.type);
       const docx = /\.docx$/i.test(file.name) && ["", "application/octet-stream", "application/zip", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"].includes(file.type);
-      const type = csv ? "text/csv" : docx ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : file.type;
+      const xlsx = /\.xlsx$/i.test(file.name) && ["", "application/octet-stream", "application/zip", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"].includes(file.type);
+      const type = csv ? "text/csv" : docx ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : xlsx ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : file.type;
       if (!ALLOWED_TYPES.includes(type)) {
         setNotice(`${file.name}: Bu dosya türü desteklenmiyor.`);
         continue;
