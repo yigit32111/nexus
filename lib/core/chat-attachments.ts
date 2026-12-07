@@ -1,3 +1,4 @@
+import {csvPreview} from "./csv-preview.ts";
 import {WorkCapacityError} from "./work-gate.ts";
 import type {PdfText} from "./pdf-context.ts";
 export type Attachment = {name:string;type:string;dataUrl:string};
@@ -60,6 +61,14 @@ export async function prepareChatAttachments(attachments:readonly Attachment[],e
           if(error instanceof WorkCapacityError)return invalid("PDF işleme kapasitesi dolu. Biraz sonra tekrar dene.",503);
           console.error("NEXUS PDF ERROR");
           return invalid(`PDF okunamadı: ${file.name}`, 422);
+        }
+      } else if (file.type === "text/csv") {
+        if (buffer.length > MAX_TEXT_SIZE) return invalid("CSV dosyaları en fazla 2 MB olabilir.", 413);
+        try {
+          const preview = csvPreview(buffer);
+          extractedTexts.push(`CSV DOSYASI: ${file.name}\n${preview}`);
+        } catch {
+          return invalid(`CSV okunamadı (UTF-8, virgül veya noktalı virgül ayracı gerekli): ${file.name}`, 422);
         }
       } else if (file.type === "text/plain") {
         if (buffer.length > MAX_TEXT_SIZE) return invalid("TXT dosyaları en fazla 2 MB olabilir.", 413);

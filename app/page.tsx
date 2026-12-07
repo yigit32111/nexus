@@ -563,12 +563,15 @@ export default function Home() {
     }
     const added: UploadAttachment[] = [];
     for (const file of chosen) {
-      if (!ALLOWED_TYPES.includes(file.type)) {
+      // Browsers can report CSV as text/plain, an Excel MIME type or no MIME.
+      const csv = /\.csv$/i.test(file.name) && ["", "text/plain", "text/csv", "application/vnd.ms-excel", "application/octet-stream"].includes(file.type);
+      const type = csv ? "text/csv" : file.type;
+      if (!ALLOWED_TYPES.includes(type)) {
         setNotice(`${file.name}: Bu dosya türü desteklenmiyor.`);
         continue;
       }
-      const image = file.type.startsWith("image/");
-      const limit = image ? 5 : file.type === "application/pdf" ? 8 : 2;
+      const image = type.startsWith("image/");
+      const limit = image ? 5 : type === "application/pdf" ? 8 : 2;
       if (file.size > limit * 1024 * 1024) {
         setNotice(`${file.name}: En fazla ${limit} MB olabilir.`);
         continue;
@@ -576,9 +579,9 @@ export default function Home() {
       try {
         added.push({
           name: file.name,
-          type: file.type,
+          type,
           size: file.size,
-          dataUrl: await fileToDataUrl(file),
+          dataUrl: await fileToDataUrl(type === file.type ? file : new File([file], file.name, {type})),
         });
       } catch {
         setNotice(`${file.name}: Dosya okunamadı.`);

@@ -8,6 +8,7 @@ export const MAX_FILES = 4;
 export const ALLOWED_TYPES = [
   "application/pdf",
   "text/plain",
+  "text/csv",
   "image/jpeg",
   "image/png",
   "image/webp",
