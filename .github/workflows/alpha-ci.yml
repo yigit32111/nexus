@@ -99,3 +99,21 @@ jobs:
           SQL
           docker exec -i "$container" psql -U postgres -v ON_ERROR_STOP=1 < supabase/migrations/20261204155849_nexus_70_provider_generation_links.sql
           docker exec -i "$container" psql -U postgres -v ON_ERROR_STOP=1 < tests/provider-correlation-schema.sql
+
+  local-media-inspection:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify installed decoder or install distro package
+        run: |
+          if ! test -x /usr/bin/ffmpeg || ! test -x /usr/bin/ffprobe; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          /usr/bin/ffmpeg -version
+      - name: Decode generated benign clips locally (no external media or API)
+        run: node --experimental-strip-types --test tests/local-media-inspector.integration.mjs
