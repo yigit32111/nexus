@@ -8,6 +8,11 @@ on:
       - 'scripts/full-system-*.mjs'
       - 'tests/full-system*.mjs'
       - 'tests/browser-workspace.mjs'
+# Superseded runs of the same pull request need not consume runner minutes.
+# Push/manual runs retain their own groups and complete independently.
+concurrency:
+  group: nexus-full-system-test-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
