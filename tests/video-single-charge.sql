@@ -20,5 +20,14 @@ begin
  if public.nexus_video_credit_reserve(u,c,h,'fixture/video',100) then raise exception 'second slot'; end if;
  if exists(select 1 from public.nexus_video_jobs where user_id=u and request_id=c) then raise exception 'denied job persisted'; end if;
  if has_function_privilege('anon','public.nexus_video_credit_reserve(uuid,uuid,text,text,bigint)','EXECUTE') or has_function_privilege('authenticated','public.nexus_video_credit_reserve(uuid,uuid,text,text,bigint)','EXECUTE') then raise exception 'exposed'; end if;
-end $$;
+ -- Verify that multiple settled videos consume the same subscription grant,
+ -- not a separate video allowance or an automatic top-up.
+ if not public.nexus_video_job_record(v,b,'serial-ci-provider-v','completed') or not public.nexus_video_credit_settle(v,b,'serial-ci-provider-v',100) then raise exception 'second settlement'; end if;
+ perform public.nexus_billing_grant('video-serial-extra-u',u,null,now(),5000,false);
+ if not public.nexus_video_credit_reserve(u,c,h,'fixture/video',950) then raise exception 'remaining subscription balance denied'; end if;
+ if not public.nexus_video_job_record(u,c,'serial-ci-provider-c','completed') or not public.nexus_video_credit_settle(u,c,'serial-ci-provider-c',950) then raise exception 'remaining balance settlement'; end if;
+ if public.nexus_video_credit_reserve(u,'65000000-0000-4000-8000-000000000006',h,'fixture/video',1) then raise exception 'exhausted subscription or automatic top-up'; end if;
+ if not exists(select 1 from public.nexus_billing_grants where source='video-serial-credit-u' and spent=1000 and held=0) then raise exception 'subscription balance mismatch'; end if;
+ if not exists(select 1 from public.nexus_billing_grants where source='video-serial-extra-u' and spent=0 and held=0) then raise exception 'extra credit consumed'; end if;
+end $;
 rollback;
