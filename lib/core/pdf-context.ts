@@ -37,20 +37,38 @@ export function selectPdfContext(pdfs: readonly PdfText[], question: string, bas
         }) };
       });
   });
+  // Give every document a chance to contribute before spending the remaining budget.
+  // Within equal relevance, prefer each file's next best block rather than exhausting file 1.
+  const byFile = pdfs.map((_, fileIndex) => blocks.filter(block => block.fileIndex === fileIndex)
+    .sort((a, b) => b.score - a.score || a.index - b.index));
+  const ranked = byFile.flatMap(file => file.map((block, rank) => ({ block, rank })))
+    .sort((a, b) => b.block.score - a.block.score || a.rank - b.rank || a.block.fileIndex - b.block.fileIndex);
   const selected: typeof blocks = [];
+  const selectedKeys = new Set<typeof blocks[number]>();
+  const selectedCounts = pdfs.map(() => 0);
   let used = escapedBytes(PREFIX);
   const separatorBytes = escapedBytes(SEPARATOR);
-  for (const block of blocks.sort((a, b) => b.score - a.score)) {
+  function add(block: typeof blocks[number]) {
+    if (selectedKeys.has(block)) return;
     const cost = escapedBytes(block.reference) + (selected.length ? separatorBytes : 0);
-    if (used + cost > available) continue;
+    if (used + cost > available) return;
     selected.push(block);
+    selectedKeys.add(block);
+    selectedCounts[block.fileIndex]++;
     used += cost;
   }
+  // Rank document seeds by relevance so a very tight budget still prioritizes matching text.
+  for (const { block } of ranked.filter(item => item.rank === 0)) add(block);
+  for (const { block } of ranked) add(block);
   selected.sort((a, b) => a.fileIndex - b.fileIndex || a.index - b.index);
   return {
     appendix: selected.length ? PREFIX + selected.map(block => block.reference).join(SEPARATOR) : "",
     selectedBlocks: selected.length,
     totalBlocks: blocks.length,
+    documentCoverage: byFile.map((file, index) => ({
+      totalBlocks: file.length,
+      selectedBlocks: selectedCounts[index],
+    })),
     limitedExtraction,
     overBudget: baseBytes + MESSAGE_ALLOWANCE > total,
   };

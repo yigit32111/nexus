@@ -478,8 +478,9 @@ export async function POST(req: NextRequest) {
         ? `${pdfContext.totalBlocks} metin bloğundan ${pdfContext.selectedBlocks} tanesi modele gönderildi.`
         : "PDF’de okunabilir metin bulunamadı.";
       const extraction = pdfContext.limitedExtraction ? " Çok uzun sayfa metinleri de sınırlandırıldı." : "";
+      const coverage = pdfs.length > 1 ? " Dosya bazında (seçilen/toplam): " + pdfContext.documentCoverage.map((doc,index) => `#${index+1}: ${doc.selectedBlocks}/${doc.totalBlocks}`).join(", ") + "." : "";
       responseHeaders.set("X-Nexus-Pdf-Notice", encodeURIComponent(
-        `Her PDF’nin ilk ${PDF_PAGE_LIMIT} sayfasına kadar bakıldı. ${count}${extraction}`,
+        `Her PDF’nin ilk ${PDF_PAGE_LIMIT} sayfasına kadar bakıldı. ${count}${extraction}${coverage}`,
       ));
     }
     const textOnly = serializedText();
