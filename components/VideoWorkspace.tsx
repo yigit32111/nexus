@@ -3,10 +3,11 @@ import {useRef,useEffect,useState} from "react";
 import {Clapperboard,Film,Frame,RefreshCw,Sparkles,Clock,Volume2,Lock,CheckCircle2,Play,MonitorPlay} from "lucide-react";
 import {VideoStudio} from "./VideoStudio";
 import {VideoArchive} from "./VideoArchive";
+import {VideoJobTracker} from "./VideoJobTracker";
 import {catalogVideoRates} from "../lib/providers/video-price-preview";
 import {buildVideoRequest,type VideoModel} from "../lib/providers/video-catalog";
 const examples=["Yağmur sonrası neon ışıklı bir şehir, yavaş kamera hareketi","Gün doğumunda dağların üzerinde süzülen kamera, doğal ışık","Uzayda mavi bir gezegen, sinematik geniş açı"];
-export function VideoWorkspace({accountId}:{accountId:string}){
+export function VideoWorkspace({accountId,statusEnabled=false}:{accountId:string;statusEnabled?:boolean}){
  const [mode,setMode]=useState<"ai"|"local"|"archive">("ai");
  const [models,setModels]=useState<VideoModel[]>([]),[modelId,setModelId]=useState(""),[prompt,setPrompt]=useState(""),[ratio,setRatio]=useState(""),[duration,setDuration]=useState(0),[resolution,setResolution]=useState(""),[audio,setAudio]=useState(false),[loading,setLoading]=useState(false),[notice,setNotice]=useState(""),[checked,setChecked]=useState(false);
  const pending=useRef<AbortController|null>(null);
@@ -56,5 +57,6 @@ export function VideoWorkspace({accountId}:{accountId:string}){
     <div className="vs-output-foot"><p>Şu anda yalnızca katalog ve ayar doğrulaması kullanılabilir.</p><button type="button" className="vs-secondary" onClick={()=>setMode("local")}><Film size={16}/> Ücretsiz yerel klip oluştur</button></div>
    </div>
   </div>}
+  {statusEnabled&&mode==="ai"&&<VideoJobTracker key={accountId} accountId={accountId}/>}
  </div>;
 }
