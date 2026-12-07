@@ -33,8 +33,9 @@ export function parsePublisherFeed(xml:string,domains:readonly string[],now=new 
 export async function broadNewsFeeds(query:string,window:"day"|"week"|undefined,signal:AbortSignal,fetcher=fetch,now=new Date()):Promise<SearchResult[]>{
  if(!window||!broadTechNews(query))return [];
  const tasks=feeds.map(async feed=>{
-  const response=await fetcher(feed.url,{headers:{"User-Agent":"NEXUS research (https://nexus-ifn5.onrender.com)","Accept":"application/rss+xml, application/xml, text/xml"},cache:"no-store",redirect:"error",signal:AbortSignal.any([signal,AbortSignal.timeout(6000)])});
-  const raw=await boundedText(response,750000);
+  const readSignal=AbortSignal.any([signal,AbortSignal.timeout(6000)]);
+  const response=await fetcher(feed.url,{headers:{"User-Agent":"NEXUS research (https://nexus-ifn5.onrender.com)","Accept":"application/rss+xml, application/xml, text/xml"},cache:"no-store",redirect:"error",signal:readSignal});
+  const raw=await boundedText(response,750000,false,readSignal);
   return feed.google?readNewsFeed(raw).filter(s=>allowed(s.publisherHost??"",trusted)):parsePublisherFeed(raw,feed.hosts,now);
  });
  const outcomes=await Promise.allSettled(tasks);
