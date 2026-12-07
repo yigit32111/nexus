@@ -59,7 +59,7 @@ def parse_transcript(raw, n):
 def transcribe(raw):
     n = wav_samples(raw)
     if not checked_model() or CLI.is_symlink() or not CLI.is_file():
-        return {"status": "unavailable"}
+        return {"status": "unavailable", "reason": "artifact_unavailable"}
     with tempfile.TemporaryDirectory(prefix="nexus-speech-") as tmp:
         p = Path(tmp)
         (p / "input.wav").write_bytes(raw)
@@ -77,8 +77,14 @@ def transcribe(raw):
 def main():
     try:
         output = transcribe(sys.stdin.buffer.read(MAX_WAV + 1))
+    except subprocess.TimeoutExpired:
+        output = {"status":"unavailable","reason":"inference_timeout"}
+    except subprocess.CalledProcessError:
+        output = {"status":"unavailable","reason":"inference_failed"}
+    except (ValueError, wave.Error, EOFError):
+        output = {"status":"unavailable","reason":"invalid_input_or_output"}
     except Exception:
-        output = {"status":"unavailable"}
+        output = {"status":"unavailable","reason":"runtime_unavailable"}
     print(json.dumps(output, ensure_ascii=False, separators=(",", ":")))
 
 if __name__ == "__main__":
