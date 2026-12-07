@@ -136,3 +136,13 @@ jobs:
           # Use an ordinary seekable MP4 file, so the inventory can validate declared duration.
           /usr/bin/ffmpeg -y -nostdin -v error -f lavfi -i color=c=blue:s=64x64:r=12:d=1 -c:v mpeg4 -threads 1 /tmp/nexus-isolated-fixture.mp4
           docker run -i "${limits[@]}" nexus-local-safety-ci < /tmp/nexus-isolated-fixture.mp4 | node -e 'let s="";process.stdin.on("data",x=>s+=x);process.stdin.on("end",()=>{const r=JSON.parse(s);if(r.status!=="decoded"||r.moderation!=="unavailable"||r.inventory.streams[0].frames!==12)process.exit(1);});'
+
+  local-prompt-screen:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify offline model integrity and fail-closed output contract
+        run: |
+          python3 tests/local-prompt-screen-test.py
+          test "$(printf '%s' '{"prompt":"A blue sky"}' | python3 scripts/local-prompt-screen.py)" = '{"status":"unavailable"}'
