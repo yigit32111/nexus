@@ -1,3 +1,6 @@
 # Real staging video storage acceptance
 The dedicated main-only workflow runs when its files first merge and supports explicit manual re-runs. It requires existing nexus-staging environment credentials and confirms zero-spend staging limits. It creates an offline 1-second 32x32 blue H.264 MP4, writes only to a new random diagnostic folder in the private video bucket, verifies exact byte equality, checks public and unauthenticated private reads are denied, and removes the same diagnostic object in a finally block. Only fixed phases and booleans are reported. No model calls, new user accounts, production resources, or customer objects are used.
 The local FFmpeg fixture generation and ffprobe validation succeeded. Actual Storage API results depend on the main-branch workflow and existing staging secrets; do not mark them passed until the report exists. Authenticated cross-account app API and media moderation acceptance are separate requirements.
+
+## Runner compatibility fix
+First real run 47761818321 stopped before storage access because ffmpeg was absent (exit 127). The fixed workflow reconstructs a pinned, locally generated one-second H.264 MP4 from base64 and verifies exact length and SHA-256 with Node before accessing staging. No package installation or runner codec dependency. Real storage results remain pending.
