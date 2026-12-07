@@ -24,3 +24,11 @@ export function videoPollRpcOps():Pick<VideoPollOps,"claim"|"finish">{
   }
  };
 }
+
+/** Only the internal worker may discover candidate identities. Atomic claim remains mandatory. */
+export async function listVideoPollCandidates(limit:number,parent:AbortSignal):Promise<unknown>{
+ if(!Number.isSafeInteger(limit)||limit<1||limit>2||parent.aborted)throw Error("VIDEO_POLL_SCOPE");
+ const {data,error}=await createAdminClient().rpc("nexus_video_poll_candidates",{p_limit:limit}).abortSignal(AbortSignal.any([parent,AbortSignal.timeout(4000)]));
+ if(error||parent.aborted)throw Error("VIDEO_POLL_DB");
+ return data;
+}
