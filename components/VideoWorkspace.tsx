@@ -3,6 +3,7 @@ import {useRef,useEffect,useState} from "react";
 import {Clapperboard,Film,Frame,RefreshCw,Sparkles,Clock,Volume2,Lock,CheckCircle2,Play,MonitorPlay} from "lucide-react";
 import {VideoStudio} from "./VideoStudio";
 import {VideoArchive} from "./VideoArchive";
+import {catalogVideoRates} from "../lib/providers/video-price-preview";
 import {buildVideoRequest,type VideoModel} from "../lib/providers/video-catalog";
 const examples=["Yağmur sonrası neon ışıklı bir şehir, yavaş kamera hareketi","Gün doğumunda dağların üzerinde süzülen kamera, doğal ışık","Uzayda mavi bir gezegen, sinematik geniş açı"];
 export function VideoWorkspace({accountId}:{accountId:string}){
@@ -11,6 +12,7 @@ export function VideoWorkspace({accountId}:{accountId:string}){
  const pending=useRef<AbortController|null>(null);
  useEffect(()=>()=>pending.current?.abort(),[]);
  const model=models.find(m=>m.id===modelId);
+ const rates=catalogVideoRates(model,duration,resolution);
  function choose(m:VideoModel){setModelId(m.id);setRatio(m.ratios.includes("16:9")?"16:9":m.ratios[0]);setDuration(m.durations[0]);setResolution(m.resolutions.includes("720p")?"720p":m.resolutions[0]);setAudio(false);setChecked(false);}
  async function refresh(){
   if(pending.current)return;
@@ -42,7 +44,7 @@ export function VideoWorkspace({accountId}:{accountId:string}){
     <div className="vs-choices" aria-label="En-boy oranı">{(model?.ratios??["16:9","9:16","1:1"]).map(r=><button key={r} type="button" disabled={!model} aria-pressed={ratio===r} onClick={()=>{setRatio(r);setChecked(false);}}><span className={"vs-ratio "+(r==="9:16"?"vertical":r==="1:1"?"square":"wide")}/>{r}</button>)}</div>
     <div className="vs-fields"><label><span><Clock size={15}/> Süre</span><select disabled={!model} value={duration} onChange={e=>{setDuration(Number(e.target.value));setChecked(false);}}>{!model&&<option value={0}>Model seç</option>}{model?.durations.map(n=><option key={n} value={n}>{n} sn</option>)}</select></label><label><span>Çözünürlük</span><select disabled={!model} value={resolution} onChange={e=>{setResolution(e.target.value);setChecked(false);}}>{!model&&<option value="">Model seç</option>}{model?.resolutions.map(r=><option key={r}>{r}</option>)}</select></label></div>
     <label className="vs-audio"><Volume2 size={18}/><span>Ses üretimi<small>{model?.audio?"Model destekliyor":"Model seçimine bağlı"}</small></span><input type="checkbox" disabled={!model?.audio} checked={audio} onChange={e=>{setAudio(e.target.checked);setChecked(false);}}/></label>
-    <div className="vs-cost"><span>Üretim maliyeti</span><strong>Teklif doğrulanmadı</strong><small>Model fiyat verisi, kesin toplam maliyet değildir. Üretim kapalı; kredi kullanılmaz.</small></div>
+    <div className="vs-cost"><span>Üretim maliyeti</span><strong>Teklif doğrulanmadı</strong>{rates.length>0&&<div aria-label="Katalog fiyat bilgisi">{rates.map(rate=><div key={rate.sku}><small>{rate.sku==="per-video-second"?"Temel saniye tarifesi":"Çözünürlük tarifesi"} · ${rate.perSecond}/sn</small><small>{duration} sn için tarife çarpımı: ${rate.total}</small></div>)}</div>}<small>Bu değerler yalnızca katalog tarife çarpımıdır; ses, diğer ücretler ve nihai maliyet doğrulanmadı. Üretim kapalı; kredi kullanılmaz.</small></div>
     <button type="button" className="vs-generate" disabled><Sparkles size={19}/> Video oluştur <Lock size={14}/></button>
     <button type="button" className="vs-secondary" disabled={!valid} onClick={()=>setChecked(true)}>Ayarları doğrula · ücretsiz</button>
     {notice&&<p className="vs-notice" role="status">{notice}</p>}
