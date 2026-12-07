@@ -29,5 +29,5 @@ begin
  if public.nexus_video_credit_reserve(u,'65000000-0000-4000-8000-000000000006',h,'fixture/video',1) then raise exception 'exhausted subscription or automatic top-up'; end if;
  if not exists(select 1 from public.nexus_billing_grants where source='video-serial-credit-u' and spent=1000 and held=0) then raise exception 'subscription balance mismatch'; end if;
  if not exists(select 1 from public.nexus_billing_grants where source='video-serial-extra-u' and spent=0 and held=0) then raise exception 'extra credit consumed'; end if;
-end $;
+end $$;
 rollback;
