@@ -1,0 +1,2 @@
+# Video submission credit RPC contract
+Validate UUIDs, exact integer micro-USD amounts, model identifiers, request digest, provider identity and state before service RPC calls. A malformed database response is ambiguous, not an explicit rejection; throwing lets the existing submission pipeline retain any possibly committed hold and avoid dispatch/retry. A 4.5 second RPC deadline fits within the existing 5 second ledger deadline. No limit increase, live billing change, provider submission or generation activation. Four unit tests; actual production RPC calls not performed.
