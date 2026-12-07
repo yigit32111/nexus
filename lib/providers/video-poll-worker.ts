@@ -17,7 +17,7 @@ async function bounded<T>(work:(signal:AbortSignal)=>Promise<T>,ms:number,parent
  parent?.addEventListener("abort",stop,{once:true});
  try{
   if(parent?.aborted){stop();return expired;}
-  const result=await Promise.race([Promise.resolve().then(()=>c.signal.aborted?expired:work(c.signal)),deadline]);
+  const result=await Promise.race([Promise.resolve().then<T|typeof expired>(()=>c.signal.aborted?expired:work(c.signal)),deadline]);
   return c.signal.aborted?expired:result;
  }finally{clearTimeout(timer);parent?.removeEventListener("abort",stop);}
 }
