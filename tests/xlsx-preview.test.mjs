@@ -40,3 +40,10 @@ test("chat accepts Excel attachments and rejects invalid files",async()=>{
  const bad=await prepareChatAttachments([{...file,dataUrl:"data:"+type+";base64,YQ=="}],async()=>"");
  assert.equal(bad.ok,false);assert.equal(bad.status,422);
 });
+
+test("worksheet summary includes numeric cells beyond preview and excludes formula caches",async()=>{
+ const cells=Array.from({length:150},(_,i)=>'<c r="A'+(i+1)+'"><v>10</v></c>').join("")+'<c r="A151"><f>1+2</f><v>999</v></c>';
+ const out=xlsxPreview(await fixture({cells}));
+ assert.match(out,/"sutun":"A","sayisal":150,"formulHaric":1,"toplam":1500,"ortalama":10/);
+ assert.doesNotMatch(out,/Önizleme 151\/151/);
+});

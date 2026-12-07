@@ -1,9 +1,10 @@
+import {XlsxStatistics} from "./xlsx-statistics.ts";
 import {readBoundedZipMember} from "./bounded-zip.ts";
 import {readOfficeXml} from "./office-xml.ts";
 const NS="http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const REL="http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const PKG="http://schemas.openxmlformats.org/package/2006/relationships";
-const SHEET_LIMIT=4,PART_LIMIT=6*1024*1024,PREVIEW_LIMIT=1800;
+const SHEET_LIMIT=4,PART_LIMIT=6*1024*1024,PREVIEW_LIMIT=950;
 type Sheet={name:string;id:string;hidden:boolean};
 type Relationship={type:string;target:string;external:boolean};
 export function xlsxPreview(input:Buffer):string{
@@ -59,6 +60,7 @@ export function xlsxPreview(input:Buffer):string{
   let current:{ref:string;type:string;value:string;inline:string;formula:boolean}|null=null;
   let cells=0,rows=0,formulas=0,used=0,shown=0,omitted=false;
   const lines:string[]=[];
+  const statistics=new XlsxStatistics();
   readOfficeXml(read(target(rels.get(s.id),"worksheet")),"worksheet",NS,{
    start(n,a,p){
     if(n==="row"&&p.join("/")==="worksheet/sheetData")rows++;
@@ -77,6 +79,7 @@ export function xlsxPreview(input:Buffer):string{
     if(n!=="c"||p.join("/")!=="worksheet/sheetData/row"||!current)return;
     const c=current;current=null;cells++;
     if(c.formula)formulas++;
+    statistics.add(c.ref,c.type,c.value,c.formula);
     let value=c.type==="inlineStr"?c.inline:c.value;
     if(c.type==="s"){
      if(!/^(0|[1-9][0-9]*)$/.test(value)||Number(value)>=shared.length)throw Error("Shared string reference");
@@ -87,8 +90,8 @@ export function xlsxPreview(input:Buffer):string{
     if(!omitted&&used+line.length+1<=PREVIEW_LIMIT){lines.push(line);used+=line.length+1;shown++;}else omitted=true;
    },
   });
-  summary.push("Sayfa "+JSON.stringify(s.name)+": "+rows+" satır kaydı, "+cells+" hücre kaydı, "+formulas+" formül. Önizleme "+shown+"/"+cells+" hücre.\n"+lines.join("\n"));
+  summary.push("Sayfa "+JSON.stringify(s.name)+": "+rows+" satır kaydı, "+cells+" hücre kaydı, "+formulas+" formül. Önizleme "+shown+"/"+cells+" hücre.\n"+statistics.report()+"\n"+lines.join("\n"));
  }
  return "Çalışma kitabı: "+sheets.length+" sayfa, "+inspected.length+" görünür sayfa incelendi; "+(sheets.length-inspected.length)+" sayfa incelenmedi ("+(sheets.length-visible.length)+" gizli)."+
- "\nYalnızca kayıtlı hücre verileri ve sınırlı önizleme; formüller hesaplanmadı. Biçim, tarih dönüşümü, grafik, makro ve dış bağlantılar işlenmedi. Eksik önizlemeden tüm dosya istatistiği çıkarma.\n"+summary.join("\n\n");
+ "\nYalnızca kayıtlı hücre verileri ve sınırlı önizleme; formüller hesaplanmadı. Biçim, tarih dönüşümü, grafik, makro ve dış bağlantılar işlenmedi. Sayısal sunucu özeti incelenen sayfanın kayıtlı hücreleriyle sınırlıdır; tarihler Excel seri sayısı olabilir. Eksik önizlemeden tüm dosya istatistiği çıkarma.\n"+summary.join("\n\n");
 }
