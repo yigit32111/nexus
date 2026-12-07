@@ -4,7 +4,7 @@ import {execFileSync} from "node:child_process";
 import {mkdtempSync,readFileSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {inspectLocalVideo,extractLocalModerationFrames} from "../lib/providers/local-media-inspector.ts";
+import {inspectLocalVideo,extractLocalModerationFrames,extractLocalSpeechChannels} from "../lib/providers/local-media-inspector.ts";
 test("real local decoder inspects synthetic clips and rejects malformed MP4",async()=>{
  const dir=mkdtempSync(join(tmpdir(),"nexus-media-ci-"));
  try{
@@ -36,5 +36,18 @@ test("all decoded frame ordinals exported as original-resolution PNGs",async()=>
    assert.equal(Buffer.from(png).readUInt32BE(16),64);
    assert.equal(Buffer.from(png).readUInt32BE(20),64);
   }
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("stereo channels are exported separately for speech analysis",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"nexus-speech-channel-ci-"));
+ try{
+  const path=join(dir,"clip.mp4");
+  execFileSync("/usr/bin/ffmpeg",["-nostdin","-v","error","-f","lavfi","-i","color=c=blue:s=64x64:r=12:d=1","-f","lavfi","-i","aevalsrc=0.1*sin(440*2*PI*t)|0.1*sin(880*2*PI*t):s=48000:d=1","-t","1","-c:v","mpeg4","-c:a","aac","-threads","1",path],{timeout:15000});
+  const result=await extractLocalSpeechChannels(readFileSync(path),new AbortController().signal);
+  assert.equal(result.status,"extracted");
+  assert.deepEqual(result.channels.map(x=>[x.stream,x.channel]),[[1,0],[1,1]]);
+  assert.notDeepEqual(result.channels[0].wav,result.channels[1].wav);
+  assert.equal(result.moderation,"unavailable");
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
