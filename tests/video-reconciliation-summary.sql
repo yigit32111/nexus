@@ -1,0 +1,37 @@
+begin;
+insert into auth.users(id) values('64000000-0000-4000-8000-000000000001');
+update public.nexus_billing_environment set mode='live' where id=true;
+set local role service_role;
+do $$
+declare u uuid:='64000000-0000-4000-8000-000000000001'; r uuid:='64000000-0000-4000-8000-000000000002'; t uuid; a uuid; snapshot jsonb;
+begin
+ if has_function_privilege('authenticated','public.nexus_video_reconciliation_summary()','EXECUTE') or has_function_privilege('anon','public.nexus_video_reconciliation_summary()','EXECUTE') then raise exception 'summary exposed'; end if;
+ snapshot:=public.nexus_video_reconciliation_summary();
+ if snapshot <> '{"stale_submission":0,"unknown_submission":0,"expired_lease":0,"stopped_unsettled":0,"terminal_unsettled":0,"archive_incomplete":0,"ledger_mismatch":0}'::jsonb then raise exception 'empty summary'; end if;
+ perform public.nexus_billing_subscription('video-review-ci',u,'pro','active',now(),now()+interval '1 month');
+ perform public.nexus_billing_grant('video-review-ci-credit',u,'video-review-ci',now(),1000,false);
+ if not public.nexus_video_credit_reserve(u,r,repeat('a',64),'fixture/video',500) then raise exception 'reserve'; end if;
+ update public.nexus_video_jobs set updated_at=statement_timestamp()-interval '6 minutes' where user_id=u and request_id=r;
+ snapshot:=public.nexus_video_reconciliation_summary();
+ if snapshot->>'stale_submission'<>'1' or snapshot->>'ledger_mismatch'<>'0' then raise exception 'stale submission'; end if;
+ if not public.nexus_video_job_unknown(u,r) then raise exception 'unknown'; end if;
+ if public.nexus_video_reconciliation_summary()->>'unknown_submission'<>'1' then raise exception 'unknown submission'; end if;
+ if not public.nexus_video_job_record(u,r,'review-ci-provider','active') then raise exception 'record'; end if;
+ t:=public.nexus_video_poll_claim(u,r);
+ if t is null then raise exception 'claim'; end if;
+ update public.nexus_video_poll_leases set lease_until=statement_timestamp()-interval '1 second' where user_id=u and request_id=r;
+ if public.nexus_video_reconciliation_summary()->>'expired_lease'<>'1' then raise exception 'expired lease'; end if;
+ if public.nexus_video_poll_claim(u,r) is not null then raise exception 'expired claim'; end if;
+ if public.nexus_video_reconciliation_summary()->>'stopped_unsettled'<>'1' then raise exception 'stopped hold'; end if;
+ if not public.nexus_video_job_record(u,r,'review-ci-provider','completed') then raise exception 'terminal'; end if;
+ update public.nexus_video_jobs set updated_at=statement_timestamp()-interval '11 minutes' where user_id=u and request_id=r;
+ if public.nexus_video_reconciliation_summary()->>'terminal_unsettled'<>'1' then raise exception 'terminal hold'; end if;
+ if not public.nexus_video_credit_settle(u,r,'review-ci-provider',200) then raise exception 'settle'; end if;
+ a:=public.nexus_video_archive_claim(u,r);
+ if a is null then raise exception 'archive'; end if;
+ snapshot:=public.nexus_video_reconciliation_summary();
+ if snapshot->>'archive_incomplete'<>'1' or snapshot->>'terminal_unsettled'<>'0' or snapshot->>'stopped_unsettled'<>'0' or snapshot->>'ledger_mismatch'<>'0' then raise exception 'archive review'; end if;
+ if not public.nexus_video_storage_reserve(u,a,100) or not public.nexus_video_storage_commit(u,a,100) then raise exception 'storage'; end if;
+ if public.nexus_video_reconciliation_summary()->>'archive_incomplete'<>'0' then raise exception 'completed archive'; end if;
+end $$;
+rollback;
