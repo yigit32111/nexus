@@ -9,6 +9,7 @@ export const ALLOWED_TYPES = [
   "application/pdf",
   "text/plain",
   "text/csv",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   "image/jpeg",
   "image/png",
   "image/webp",

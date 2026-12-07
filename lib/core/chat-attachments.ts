@@ -1,3 +1,4 @@
+import {docxPreview} from "./docx-preview.ts";
 import {csvPreview} from "./csv-preview.ts";
 import {WorkCapacityError} from "./work-gate.ts";
 import type {PdfText} from "./pdf-context.ts";
@@ -61,6 +62,13 @@ export async function prepareChatAttachments(attachments:readonly Attachment[],e
           if(error instanceof WorkCapacityError)return invalid("PDF işleme kapasitesi dolu. Biraz sonra tekrar dene.",503);
           console.error("NEXUS PDF ERROR");
           return invalid(`PDF okunamadı: ${file.name}`, 422);
+        }
+      } else if (file.type === "application/vnd.openxmlformats-officedocument.wordprocessingml.document") {
+        if (buffer.length > MAX_TEXT_SIZE) return invalid("DOCX dosyaları en fazla 2 MB olabilir.", 413);
+        try {
+          extractedTexts.push(`WORD DOSYASI: ${file.name}\n${docxPreview(buffer)}`);
+        } catch {
+          return invalid(`DOCX okunamadı veya güvenli açma sınırını aştı: ${file.name}`, 422);
         }
       } else if (file.type === "text/csv") {
         if (buffer.length > MAX_TEXT_SIZE) return invalid("CSV dosyaları en fazla 2 MB olabilir.", 413);

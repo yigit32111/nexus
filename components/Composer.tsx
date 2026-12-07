@@ -177,14 +177,14 @@ export function Composer({
               ref={fileRef}
               type="file"
               multiple
-              accept=".pdf,.txt,.csv,text/csv,image/png,image/jpeg,image/webp"
+              accept=".pdf,.txt,.csv,.docx,text/csv,image/png,image/jpeg,image/webp"
               hidden
               onChange={(e) => onFilesSelected(e.target.files)}
             />
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
-              title="Dosya ekle (PDF, TXT, CSV, PNG, JPG, WEBP)"
+              title="Dosya ekle (PDF, TXT, CSV, DOCX, PNG, JPG, WEBP)"
             >
               <Paperclip size={17} />
             </button>
