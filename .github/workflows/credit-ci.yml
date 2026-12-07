@@ -221,3 +221,13 @@ jobs:
             cat supabase/manual/nexus_video_single_charge.sql
             cat tests/video-single-charge.sql
           } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
+
+      - name: Stale video submission recovery preserves unknown-cost holds
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          {
+            echo "reset role;"
+            cat supabase/manual/nexus_video_stale_submissions.sql
+            cat tests/video-stale-submissions.sql
+          } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
