@@ -4,7 +4,7 @@ const runtime=globalThis as typeof globalThis&{__nexusPdfParseGateV1?:WorkGate};
 // Both authenticated chat and Gem uploads share the same process-local limit.
 const pdfGate=runtime.__nexusPdfParseGateV1??=new WorkGate(2);
 
-export type ExtractedPdf = {text:string;pages:{number:number;text:string}[];totalPages:number};
+export type ExtractedPdf = {text:string;pages:{number:number;text:string;ocr?:true}[];totalPages:number};
 export async function extractPdfPages(buffer: Uint8Array,pageLimit=PDF_PAGE_LIMIT): Promise<ExtractedPdf> {
   if(!Number.isSafeInteger(pageLimit)||pageLimit<1||pageLimit>PDF_PAGE_LIMIT)throw new RangeError("Invalid PDF page limit");
   return pdfGate.run(async()=>{
