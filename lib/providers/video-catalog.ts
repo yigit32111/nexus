@@ -2,8 +2,8 @@
 export type VideoModel={id:string;name:string;durations:number[];ratios:string[];resolutions:string[];audio:boolean;pricingSkus:Record<string,string>};
 const obj=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v);
 const idPattern=/^[a-z0-9._-]+\/[a-z0-9._-]+(?::[a-z0-9._-]+)?$/i;
-const knownRatios=new Set(["16:9","9:16","1:1","4:3","3:4","21:9","3:2","2:3"]);
-const knownResolution=new Set(["360p","480p","540p","720p","768p","1080p","1440p","2160p","4k","4K"]);
+const knownRatios=new Set(["16:9","9:16","1:1","4:3","3:4","21:9","3:2","2:3","9:21"]);
+const knownResolution=new Set(["360p","480p","540p","720p","768p","1080p","1440p","2160p","1K","2K","4k","4K"]);
 function list(v:unknown,allowed:Set<string>){return Array.isArray(v)?[...new Set(v.filter((s):s is string=>typeof s==="string"&&allowed.has(s)))]:[];}
 export function parseVideoCatalog(payload:unknown):VideoModel[]{
  if(!obj(payload)||!Array.isArray(payload.data))throw Error("VIDEO_CATALOG");

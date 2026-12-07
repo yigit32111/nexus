@@ -1,0 +1,2 @@
+# OpenRouter video catalog compatibility
+Preserve documented 1K and 2K resolutions and 9:21 aspect ratio instead of dropping supported provider entries. Preserve provider spelling and validate against each model's advertised capabilities. Correct portrait preview icons. Reference: https://openrouter.ai/docs/guides/overview/multimodal/video-generation (Supported Resolutions and Aspect Ratios). Production generation remains disabled. No paid request or budget change.
