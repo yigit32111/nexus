@@ -1,3 +1,4 @@
+import {VideoReconciliationPanel} from "../../components/VideoReconciliationPanel";
 import {ReleaseReadiness} from "../../components/ReleaseReadiness";
 import {OpenAISpecialTools} from "../../components/OpenAISpecialTools";
 import {OpenAIReadiness} from "../../components/OpenAIReadiness";
@@ -64,6 +65,7 @@ export default async function AdminPage(){
       </section>
       <section className="n51-section"><div className="n51-card"><h2>Destek yönetimi</h2><p>Yardım merkezinden gelen talepleri ayrı destek panelinde incele ve yanıtla.</p><Link href="/admin/support">Destek taleplerini aç →</Link></div></section>
       {isCoreOwnerId(admin.id)&&<ReleaseReadiness/>}
+      {isCoreOwnerId(admin.id)&&<VideoReconciliationPanel key={admin.id}/> }
       {isCoreOwnerId(admin.id)&&<OpenAIReadiness/>}
       {isCoreOwnerId(admin.id)&&<ImageStorageReadiness/>}
       {isCoreOwnerId(admin.id)&&<MemoryReadiness/>}
