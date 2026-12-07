@@ -2,10 +2,11 @@
 import {useRef,useEffect,useState} from "react";
 import {Clapperboard,Film,Frame,RefreshCw,Sparkles,Clock,Volume2,Lock,CheckCircle2,Play,MonitorPlay} from "lucide-react";
 import {VideoStudio} from "./VideoStudio";
+import {VideoArchive} from "./VideoArchive";
 import {buildVideoRequest,type VideoModel} from "../lib/providers/video-catalog";
 const examples=["Yağmur sonrası neon ışıklı bir şehir, yavaş kamera hareketi","Gün doğumunda dağların üzerinde süzülen kamera, doğal ışık","Uzayda mavi bir gezegen, sinematik geniş açı"];
-export function VideoWorkspace(){
- const [mode,setMode]=useState<"ai"|"local">("ai");
+export function VideoWorkspace({accountId}:{accountId:string}){
+ const [mode,setMode]=useState<"ai"|"local"|"archive">("ai");
  const [models,setModels]=useState<VideoModel[]>([]),[modelId,setModelId]=useState(""),[prompt,setPrompt]=useState(""),[ratio,setRatio]=useState(""),[duration,setDuration]=useState(0),[resolution,setResolution]=useState(""),[audio,setAudio]=useState(false),[loading,setLoading]=useState(false),[notice,setNotice]=useState(""),[checked,setChecked]=useState(false);
  const pending=useRef<AbortController|null>(null);
  useEffect(()=>()=>pending.current?.abort(),[]);
@@ -28,8 +29,8 @@ export function VideoWorkspace(){
  const valid=buildVideoRequest({model:modelId,prompt,duration,aspect_ratio:ratio,resolution,generate_audio:audio},models);
  return <div className="vs-workspace">
   <div className="vs-intro"><div><div className="vs-eyebrow"><Clapperboard size={15}/> NEXUS CREATIVE</div><h2>Fikrini harekete dönüştür.</h2><p>Video modellerini keşfet, sahneni tarif et ve üretim ayarlarını hazırla.</p></div><span className="vs-tag"><Lock size={13}/> AI üretimi kapalı</span></div>
-  <div className="vs-tabs" aria-label="Video modu"><button type="button" aria-pressed={mode==="ai"} onClick={()=>setMode("ai")}><Sparkles size={17}/> Metinden video</button><button type="button" aria-pressed={mode==="local"} onClick={()=>setMode("local")}><MonitorPlay size={17}/> Yerel animasyon</button></div>
-  {mode==="local"?<div className="vs-local"><VideoStudio/></div>:<div className="vs-layout">
+  <div className="vs-tabs" aria-label="Video modu"><button type="button" aria-pressed={mode==="ai"} onClick={()=>setMode("ai")}><Sparkles size={17}/> Metinden video</button><button type="button" aria-pressed={mode==="local"} onClick={()=>setMode("local")}><MonitorPlay size={17}/> Yerel animasyon</button><button type="button" aria-pressed={mode==="archive"} onClick={()=>setMode("archive")}><Film size={17}/> Arşivim</button></div>
+  {mode==="archive"?<VideoArchive key={accountId} accountId={accountId}/>:mode==="local"?<div className="vs-local"><VideoStudio/></div>:<div className="vs-layout">
    <div className="vs-panel vs-controls">
     <div className="vs-panel-title"><Film size={18}/><h3>Üretim ayarları</h3></div>
     <label className="vs-label" htmlFor="vs-prompt">Sahne açıklaması <span>{prompt.length}/2000</span></label>
