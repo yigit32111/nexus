@@ -1,5 +1,5 @@
 import {isSimpleSmallTalk} from "./automatic-intelligence.ts";
-import {standaloneGreeting} from "./greeting-context.ts";
+import {standaloneGreeting,standaloneCheckIn} from "./greeting-context.ts";
 import {referenceData,referenceInstruction} from "./untrusted-reference.ts";
 import {speechLanguage,VOICE_LANGUAGES} from "./speech.ts";
 const contextualInsightRule="Önce kullanıcının asıl isteğini karşıla. Yeri geldiğinde doğrudan konuyla ilgili, doğruluğundan emin olduğun ilginç veya az bilinen bir bilgiyi kısa ve doğal biçimde ekleyebilirsin. Bunu her yanıtta yapma; kısa cevap, yalnızca istenen çıktı veya hassas bir konu söz konusuysa gereksiz ek bilgiden kaçın. Şaşırtmak için bilgi uydurma.";
@@ -57,11 +57,11 @@ export function compactCasualPromptAllowed(args:Parameters<typeof buildChatSyste
     args.projectContext||args.recalledHistory||args.oldHistory||args.memory||args.ragContext)return false;
  const turns=scope.messages;
  if(!turns.length||turns.length>8||turns.at(-1)?.role!=="user")return false;
- if(scope.greeting)return turns.length===1&&typeof turns[0].content==="string"&&standaloneGreeting(turns[0].content);
+ if(scope.greeting)return turns.length===1&&typeof turns[0].content==="string"&&(standaloneGreeting(turns[0].content)||standaloneCheckIn(turns[0].content));
  const latest=turns.at(-1)?.content;
- if(typeof latest!=="string"||!isSimpleSmallTalk(latest))return false;
+ if(typeof latest!=="string"||!isSimpleSmallTalk(latest)&&!standaloneCheckIn(latest))return false;
  return turns.every(t=>typeof t.content==="string"&&(t.role==="assistant"?t.content.length<=400:
-  t.role==="user"&&(standaloneGreeting(t.content)||isSimpleSmallTalk(t.content))));
+  t.role==="user"&&(standaloneGreeting(t.content)||standaloneCheckIn(t.content)||isSimpleSmallTalk(t.content))));
 }
 export function buildCompactCasualSystem(args:Pick<ReturnType<typeof resolveChatPreferences>,"style"|"tone">){
  return ["Sen NEXUS 7.0 RC.1 adlı yapay zekâ asistanısın. Kullanıcının dilinde doğal, kısa ve saygılı yanıt ver.",args.style,args.tone,
@@ -72,5 +72,5 @@ export function buildCompactCasualSystem(args:Pick<ReturnType<typeof resolveChat
 /** Only for a fully isolated greeting; never use for customized or reference-bearing context. */
 export function buildGreetingSystem(args:Pick<ReturnType<typeof resolveChatPreferences>,"style"|"tone">){
  return ["Sen NEXUS 7.0 RC.1 adlı yapay zekâ asistanısın.",args.style,args.tone,
- "Kullanıcıyı aynı dilde doğal ve kısa selamla. Konu, kişisel bilgi veya yapılmamış işlem uydurma. İlgisiz geçmişi açma."].join("\n");
+ "Selamlaşma veya hal hatır sorusuna aynı dilde doğal, kısa yanıt ver. Konu, kişisel bilgi veya yapılmamış işlem uydurma. İlgisiz geçmişi açma."].join("\n");
 }

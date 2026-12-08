@@ -15,3 +15,17 @@ export const GREETING_INSTRUCTION="Kullanıcının son mesajı yalnızca bir sel
 export function skipGreetingPlanner(query:string,scope:{attachments:boolean;comparison:boolean;live:boolean;deep:boolean;lastUser:boolean}){
  return standaloneGreeting(query)&&scope.lastUser&&!scope.attachments&&!scope.comparison&&!scope.live&&!scope.deep;
 }
+
+/** Exact questions about the assistant's well-being, not contextual tasks. */
+export function standaloneCheckIn(query:string){
+ if(typeof query!=="string"||query.length>100||/[\r\n\x00-\x1f]/u.test(query))return false;
+ const q=query.trim().toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"");
+ return /^(?:nasilsin|naber|ne haber|sen nasilsin|how are you|how are you doing|wie geht es dir|wie geht's dir)[?.! ]*$/u.test(q);
+}
+type GreetingScope=Parameters<typeof isolateGreeting>[1];
+/** Preserve earlier substantive work; isolate only a bounded ordinary exchange. */
+export function isolateCheckIn(query:string,scope:GreetingScope,turns:readonly {role:string;content:unknown}[]){
+ if(!standaloneCheckIn(query)||!isolateGreeting("selam",scope)||!turns.length||turns.length>8||turns.at(-1)?.role!=="user"||turns.at(-1)?.content!==query)return false;
+ return turns.slice(0,-1).every(t=>typeof t.content==="string"&&(t.role==="assistant"?t.content.length<=400:t.role==="user"&&(standaloneGreeting(t.content)||standaloneCheckIn(t.content))));
+}
+export const CHECK_IN_INSTRUCTION="Hal hatır sorusunu aynı dilde kısa ve doğal yanıtla. İnsan gibi bir bedenin, duyguların veya yaşantın olduğunu iddia etme. İlgisiz geçmişi açma.";
