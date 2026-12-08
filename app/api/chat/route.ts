@@ -20,13 +20,15 @@ import {settleKnownCost,paidRejectionCost,type SettlementResult} from "../../../
 import {referenceData} from "../../../lib/core/untrusted-reference";
 import {readJsonLimited} from "../../../lib/core/request-guard";
 import {compactHistory} from "../../../lib/core/smart-context";
-import { extractPdfText, PDF_PAGE_LIMIT } from "../../../lib/core/pdf-text";
+import { extractPdfText, extractPdfPages, PDF_PAGE_LIMIT } from "../../../lib/core/pdf-text";
 import { asksForDeveloper, DEVELOPER_CREDIT, developerCreditResponse } from "../../../lib/core/developer-credit";
+import { createPdfOcrExtractor } from "../../../lib/core/pdf-ocr";
 import { selectPdfContext } from "../../../lib/core/pdf-context";
 import {matchDetailFollowup} from "../../../lib/core/chat-web-research";
 import { integratedResearchRequest, integratedSearch, researchContext, MANUAL_WEB_INSTRUCTION, manualWebEvidence } from "../../../lib/core/integrated-web-search";
 import { safeResearchUrl, type WebSource } from "../../../lib/core/web-source";
 import { requestedPageLinks,publicPageUrl,readPublicPage,pageEvidence } from "../../../lib/core/public-link-reader";
+import {dataCountChartIntent,dataCountChartReply} from "../../../lib/core/data-count-chart";
 import { localChatResponse } from "../../../lib/core/local-chat-response";
 import {privateOwnerJoke} from "../../../lib/core/private-owner-joke";
 import { productIntent,productAnswer } from "../../../lib/core/product-knowledge";
@@ -46,7 +48,7 @@ import {nativeResearch} from "../../../lib/core/native-research";
 import {observeModelHealth} from "../../../lib/core/persistent-model-health";
 import {isLocalAnswerRefinement} from "../../../lib/core/answer-refinement";
 import {contextualRoutingHint} from "../../../lib/core/plans";
-import {isolateGreeting,GREETING_INSTRUCTION} from "../../../lib/core/greeting-context";
+import {isolateGreeting,skipGreetingPlanner,GREETING_INSTRUCTION} from "../../../lib/core/greeting-context";
 import {automaticIntelligence,shouldCompressEvidence} from "../../../lib/core/automatic-intelligence";
 import {requestModelDecision,applyModelDecision,plannerInstruction,parseModelDecision,type PlannerFailure} from "../../../lib/core/model-intelligence";
 import {compressEvidence,followupQuery,mergeEvidence,searchEvidenceCache} from "../../../lib/core/research-intelligence";
@@ -123,6 +125,20 @@ export async function POST(req: NextRequest) {
     const {projectId,chatId,model}=target;
     const preferences =
       body.preferences && typeof body.preferences === "object" ? body.preferences : {};
+    // Explicit, authenticated, rate-limited local file-count chart. Never invokes a model.
+    if(lastUserIndex===messages.length-1&&attachments.length===1&&model==="auto"&&
+      body.comparison!==true&&!projectId&&!preferences.gemId&&!preferences.gemInstruction&&
+      !preferences.systemPrompt&&preferences.liveVoice!==true&&preferences.webSearch!==true&&
+      dataCountChartIntent(latestUserQuery)){
+      const file=attachments[0];
+      const format=file?.type==="text/csv"?"csv":file?.type==="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"?"xlsx":null;
+      if(format){
+        let bars:{label:string;value:number}[]=[];
+        const parsed=await prepareChatAttachments(attachments,extractPdfText,value=>{bars=value;});
+        if(!parsed.ok)return fail(parsed.error,parsed.status);
+        return localChatResponse(dataCountChartReply(format,bars),body.stream!==false);
+      }
+    }
     // Static product FAQs: authenticated/rate-limited; no model dispatch or inference charges.
     const product=lastUserIndex===messages.length-1&&!attachments.length&&body.comparison!==true&&
       !projectId&&!preferences.gemId&&!preferences.gemInstruction&&!preferences.systemPrompt&&
@@ -136,6 +152,10 @@ export async function POST(req: NextRequest) {
       ?privateOwnerJoke(latestUserQuery,process.env.NEXUS_PRIVATE_OWNER_JOKE_JSON):null;
     if(privateJoke)return localChatResponse(privateJoke,body.stream!==false);
     const greeting=isolateGreeting(latestUserQuery,{attachments:attachments.length>0,comparison:body.comparison===true,live:preferences.liveVoice===true,project:Boolean(body.projectId),gem:Boolean(preferences.gemId||preferences.gemInstruction),custom:typeof preferences.systemPrompt==="string"&&!!preferences.systemPrompt.trim(),web:preferences.webSearch===true,deep:preferences.thinkingMode==="deep",lastUser:lastUserIndex===messages.length-1});
+    const skipGreetingClassification=skipGreetingPlanner(latestUserQuery,{
+      attachments:attachments.length>0,comparison:body.comparison===true,live:preferences.liveVoice===true,
+      deep:preferences.thinkingMode==="deep",lastUser:lastUserIndex===messages.length-1,
+    });
     // The selected provider and normal quota path stay intact; only irrelevant context is removed.
     if(greeting){messages=[messages[lastUserIndex]];lastUserIndex=0;}
     const refinement=isLocalAnswerRefinement(messages.slice(0,lastUserIndex+1));
@@ -155,7 +175,7 @@ export async function POST(req: NextRequest) {
     const key:string=configuredKey;
     // Independent catalog discovery and verified owner access can overlap on direct manual-model chats.
     // No entitlement is cached; no provider dispatch or financial reservation happens here.
-    const prefetchManualCatalog=!fallback.plannerAllowed&&!scope.comparison&&model!=="auto"&&!req.signal.aborted;
+    const prefetchManualCatalog=(!fallback.plannerAllowed||skipGreetingClassification)&&!scope.comparison&&model!=="auto"&&!req.signal.aborted;
     const [ownerChat,earlyCatalog]=await Promise.all([
       timed("ownerAccess",()=>hasOwnerChatAccess(user.id)),
       prefetchManualCatalog?timed("catalog",()=>getFreeCatalog(process.env.AI_BASE_URL||"https://openrouter.ai/api/v1",key)).catch(()=>null):Promise.resolve(undefined),
@@ -170,7 +190,7 @@ export async function POST(req: NextRequest) {
       !projectId&&!preferences.gemId&&!preferences.gemInstruction&&!preferences.systemPrompt&&preferences.thinkingMode!=="deep"&&
       lastUserIndex===messages.length-1&&Boolean(matchDetailFollowup(messages));
     if(cachedDecision){intelligence=applyModelDecision(fallback,cachedDecision,preferences,scope.attachments);plannerMode="cached";}
-    if(!cachedDecision&&!directMatchDetail&&fallback.plannerAllowed&&!refinement&&!scope.attachments&&!req.signal.aborted){
+    if(!greeting&&!skipGreetingClassification&&!cachedDecision&&!directMatchDetail&&fallback.plannerAllowed&&!refinement&&!scope.attachments&&!req.signal.aborted){
       plannerMode="fallback";
       plannerFailure="routing";
       try{
@@ -207,7 +227,10 @@ export async function POST(req: NextRequest) {
     let freeSearchReserved = false;
 
     const contextStarted=Date.now();
-    const preparedAttachments=await timed("attachments",()=>prepareChatAttachments(attachments,extractPdfText));
+    const extractForChat=createPdfOcrExtractor(extractPdfPages,{
+      enabled:process.env.NEXUS_LOCAL_PDF_OCR_ENABLED==="true",signal:req.signal,
+    });
+    const preparedAttachments=await timed("attachments",()=>prepareChatAttachments(attachments,extractForChat));
     if(!preparedAttachments.ok)return fail(preparedAttachments.error,preparedAttachments.status);
     const {imageParts,extractedTexts,pdfs}=preparedAttachments;
 
@@ -454,6 +477,7 @@ export async function POST(req: NextRequest) {
       }else completionSystem += researchContext(webSources,new Date(),research.newsWindow);
       addStage("evidence",Date.now()-evidenceStarted);
     }
+    if(pdfs.length)completionSystem+="\nPDF referanslarında file ek sırasını, page fiziksel sayfa numarasını, block metin bloğunu belirtir. Belgeye dayalı önemli iddialarda [dosya N, s. M] biçiminde yalnızca sağlanan page değerini kullan; sayfa numarası olmayan bloklarda numara uydurma. method ocr olan alıntılar optik karakter tanıma sonucudur; hata içerebilir, kesin aktarım olarak sunma. Taranmış veya eksik sayfalarda metin okunamadığını belirt.";
     completionSystem+=codeCompletionInstruction(latestUserQuery+routingHint,isLiveVoice);
     const systemMessage = { role: "system", content: completionSystem };
     const serializedText = () => JSON.stringify([systemMessage, ...messages.map(m => ({
@@ -479,8 +503,12 @@ export async function POST(req: NextRequest) {
         ? `${pdfContext.totalBlocks} metin bloğundan ${pdfContext.selectedBlocks} tanesi modele gönderildi.`
         : "PDF’de okunabilir metin bulunamadı.";
       const extraction = pdfContext.limitedExtraction ? " Çok uzun sayfa metinleri de sınırlandırıldı." : "";
+      const coverage=pdfContext.pageCoverage.map((p,i)=>`#${pdfs[i].attachmentNumber??i+1}: ${p.parsedPages??"?"}/${p.totalPages??"?"} sayfa okundu, ${p.selectedPages} sayfadan alıntı seçildi`).join("; ");
+      const ocrCount=pdfs.reduce((n,doc)=>n+(doc.pages?.filter(p=>p.ocr).length??0),0);
+      const blankCount=pdfs.reduce((n,doc)=>n+(doc.pages?.filter(p=>!p.text.trim()).length??0),0);
+      const ocrNotice=` OCR: ${ocrCount} sayfa; metin çıkarılamayan ${blankCount} sayfa.`;
       responseHeaders.set("X-Nexus-Pdf-Notice", encodeURIComponent(
-        `Her PDF’nin ilk ${PDF_PAGE_LIMIT} sayfasına kadar bakıldı. ${count}${extraction}`,
+        `Her PDF’nin ilk ${PDF_PAGE_LIMIT} sayfasına kadar bakıldı. ${count}${extraction} ${coverage}.${ocrNotice}`,
       ));
     }
     const textOnly = serializedText();

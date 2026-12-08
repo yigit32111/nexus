@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {wireChatMessages} from "../lib/chat/stream-message-state.ts";
-import {standaloneGreeting,isolateGreeting,GREETING_INSTRUCTION} from "../lib/core/greeting-context.ts";
+import {standaloneGreeting,isolateGreeting,skipGreetingPlanner,GREETING_INSTRUCTION} from "../lib/core/greeting-context.ts";
 const scope={attachments:false,comparison:false,live:false,project:false,gem:false,custom:false,web:false,deep:false,lastUser:true};
 test("exact Turkish and English greetings isolate irrelevant conversation context",()=>{
  for(const query of ["Selam","MERHABA!","Günaydın","İyi akşamlar","hello!","Hi"])assert.equal(isolateGreeting(query,scope),true,query);
@@ -42,4 +42,27 @@ test("greeting permits an occasional relevant fact without reopening unrelated h
  assert.match(GREETING_INSTRUCTION,/Bazen selamlaşmanın kendisiyle doğrudan ilgili, güvenilir ve kısa bir bilgi/);
  assert.match(GREETING_INSTRUCTION,/doğal karşılamayı ön planda tut/);
  assert.match(GREETING_INSTRUCTION,/Önceki sorunlar, sohbetler veya varsayılan kişisel bilgiler hakkında soru sorma/);
+});
+
+test("colloquial greetings remain exact whole-message matches",()=>{
+ for(const q of ["selam aga","Selam, aga!","merhaba abi","Selam kanka","hey bro","hi there","Günaydın dostum"])assert.equal(isolateGreeting(q,scope),true,q);
+ for(const q of ["selam aga kodu düzelt","Selam aga, bugün haberler ne?","selam\naga","selam aga şifrem","selam aga devam"])assert.equal(standaloneGreeting(q),false,q);
+ for(const key of ["attachments","comparison","live","project","gem","custom","web","deep"])assert.equal(isolateGreeting("selam aga",{...scope,[key]:true}),false,key);
+});
+test("isolated greetings explicitly skip model planning",()=>{
+ const src=readFileSync(new URL("../app/api/chat/route.ts",import.meta.url),"utf8");
+ assert.match(src,/if\(!greeting&&!skipGreetingClassification&&!cachedDecision&&!directMatchDetail&&fallback\.plannerAllowed/);
+});
+
+test("greeting classification can be skipped without removing custom or project context",()=>{
+ for(const q of ["selam","selam aga","merhaba"]){
+  for(const key of ["project","gem","custom","web"]){
+   const contextual={...scope,[key]:true};
+   assert.equal(isolateGreeting(q,contextual),false,key);
+   assert.equal(skipGreetingPlanner(q,contextual),true,key);
+  }
+  for(const key of ["attachments","comparison","live","deep"])assert.equal(skipGreetingPlanner(q,{...scope,[key]:true}),false,key);
+  assert.equal(skipGreetingPlanner(q,{...scope,lastUser:false}),false);
+ }
+ assert.equal(skipGreetingPlanner("selam, bugünkü haberleri araştır",scope),false);
 });

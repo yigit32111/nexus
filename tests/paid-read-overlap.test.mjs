@@ -17,11 +17,11 @@ test("admin-only speculative reads overlap wallet lookup and keep authorization 
  assert.match(route,/if \(remainingError \|\| remaining == null \|\| !Number.isSafeInteger/);
 });
 test("billing availability overlaps only verified admin reads and still requires valid limits and grant or enabled paid mode",()=>{
- const start=billing.indexOf('export async function billingAvailability');
+ const start=billing.indexOf('async function readAvailability');
  const src=billing.slice(start,billing.indexOf('export async function checkEnvironment',start));
  assert.match(src,/isCoreAdminId\(adminId\).*NEXUS_BILLING_MODE !== "test"/);
  assert.match(src,/const adminRead=key&&admin\?readLimitsAndGrant\(\).catch\(\(\)=>null\):null/);
- assert.ok(src.indexOf('const modeRead = billingMode()')<src.indexOf('const adminRead='));
+ assert.ok(src.indexOf('const modeRead = readMode()')<src.indexOf('const adminRead='));
  assert.ok(src.indexOf('const adminRead=')<src.indexOf('const mode=await modeRead'));
  assert.ok(src.indexOf('if (!key || (mode !== "live" && !admin))')<src.indexOf('const access=adminRead?await adminRead:await readLimitsAndGrant()'));
  assert.match(src,/if\(!access\)return unavailable/);

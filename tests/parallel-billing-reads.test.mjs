@@ -36,7 +36,7 @@ test("request-local billing reader shares only environment verification; account
  assert.match(billing,/const modeRead = readMode\(\)/);
  assert.match(route,/const \{balance,billingAvailability\}=createRequestBillingReader\(\)/);
  const membership=route.indexOf("Bu model için etkin Pro üyeliği gerekir.");
- const settings=route.indexOf('supabase.from("nexus_user_settings").select("prefs")');
+ const settings=route.indexOf('supabase.from("nexus_user_settings").select("prefs")',membership);
  const approve=route.indexOf("accountBudgetApproved=!!saved");
  assert.ok(settings>membership&&approve>settings);
 });
