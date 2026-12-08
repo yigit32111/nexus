@@ -25,7 +25,7 @@ import {
 } from "lucide-react";
 import { CanvasDoc, Chat, Gem, INTRO_MESSAGE, Message } from "../types/nexus";
 import {standaloneGreeting} from "../lib/core/greeting-context";
-import {withoutInlineWebCitations} from "../lib/core/inline-web-citations";
+import {withoutInlineWebCitations,resolveWebCitations,auditWebCitations} from "../lib/core/inline-web-citations";
 import { extractThinkingTags } from "../lib/nexus-utils";
 import {streamedTokenRate,stageTimingRows} from "../lib/core/response-metrics";
 import {sanitizeWebSources} from "../lib/core/web-source";
@@ -186,7 +186,9 @@ export function MessageList({
             message.role === "assistant"
               ? extractThinkingTags(message.content, message.reasoning || "")
               : { thinking: "", cleanContent: message.content, isThinkingOpen: false };
-          const cleanContent=message.role==="assistant"?withoutInlineWebCitations(rawContent,sanitizeWebSources(message.webSources).length):rawContent;
+          const sourceRows=sanitizeWebSources(message.webSources);
+          const cleanContent=message.role==="assistant"?resolveWebCitations(withoutInlineWebCitations(rawContent,sourceRows.length),sourceRows):rawContent;
+          const citationAudit=!isStreaming&&message.role==="assistant"&&sourceRows.length?auditWebCitations(rawContent,sourceRows):null;
 
           return (
             <article className={`message-row ${message.role}`} key={message.id}>
@@ -296,7 +298,8 @@ export function MessageList({
                     {message.webSources && message.webSources.length > 0 && (
                       <details className="web-source-panel">
                         <summary><Globe size={13} aria-hidden="true" /><span>Web kaynakları ({sanitizeWebSources(message.webSources).length})</span><ChevronDown size={13} className="web-source-chevron" aria-hidden="true" /></summary>
-                        <ol>{sanitizeWebSources(message.webSources).map((src,index)=>(
+                        {citationAudit&&citationAudit.unresolved>0&&<small role="status">Bazı atıflar getirilen kaynaklarla eşleşmedi. İlgili iddiaları ayrıca kontrol edin.</small>}
+                         <ol>{sourceRows.map((src,index)=>(
                           <li key={src.url}>
                             <a href={src.url} target="_blank" rel="noopener noreferrer">[{index+1}] {src.title}</a>
                             <small>{new URL(src.url).hostname}{src.publisherHost && src.publisherHost!==new URL(src.url).hostname ? " · "+src.publisherHost : ""}{src.publishedAt ? " · "+src.publishedAt : ""}{src.coverage ? " · "+src.coverage : ""}</small>
@@ -315,6 +318,7 @@ export function MessageList({
                           {message.metrics.plannerMode&&<div>Karar motoru: {message.metrics.plannerMode==="model"?"AI planlayıcı":message.metrics.plannerMode==="fallback"?"Yedek karar motoru":message.metrics.plannerMode==="cached"?"Önbellekteki AI kararı":"Doğrudan işlem"}{message.metrics.plannerModel?" · "+message.metrics.plannerModel:""}{message.metrics.plannerMs!==undefined&&message.metrics.plannerMs>0?" · "+message.metrics.plannerMs+" ms":""}</div>}
                           {message.metrics.thinkingMode&&<div>Yanıt profili: {message.metrics.thinkingMode==="deep"?"Derin analiz":message.metrics.thinkingMode==="fast"?"Hızlı":"Dengeli"}</div>}
                           {message.metrics.researchPasses!==undefined&&message.metrics.researchPasses>0&&<div>Web araştırması: {message.metrics.researchPasses} aşama</div>}
+                           {citationAudit&&<div>Atıf eşleştirme: {citationAudit.linkedSources}/{sourceRows.length} kaynak · {citationAudit.unresolved} eşleşmeyen işaret (iddia doğrulaması değil)</div>}
                           {message.metrics.searchMode&&<div>Web araması: {message.metrics.searchMode==="manual"?"Kullanıcı tarafından etkinleştirildi":"Sistem tarafından seçildi"}</div>}
                           {message.metrics.costAnomaly&&<div role="alert">Sağlayıcının bildirdiği maliyet beklenen sınırı aştı. Kullanım kaydı incelenmeli.</div>}
                           {message.metrics.sourceCacheHit&&<div>Kaynaklar kısa süreli önbellekten alındı</div>}
