@@ -731,6 +731,37 @@ try {
   assert.equal(await historyPhoto.count(),0);
   assert.equal(imageRequests,priorImageRequests);
   console.log("OK saved private image reload, fork, missing object and stale account status without generation entitlement");
+  // The image endpoint is mocked; sending a clear image request must use the
+  // authorized image path exactly once, not the text completion provider.
+  let generated=0;
+  await page.route(base+"/api/image/generate",route=>{
+    generated++;
+    const request=route.request();
+    assert.deepEqual(request.postDataJSON(),{prompt:"Bir kuş çiz",size:"1024x1024"});
+    assert.equal(request.headers()["x-nexus-image-account"],user.id);
+    return route.fulfill({contentType:"image/jpeg",body:fixtureJpeg});
+  });
+  await page.unroute(base+"/api/status");
+  await page.route(base+"/api/status",route=>route.fulfill({json:{model:"auto",provider:"OPENROUTER",configured:true,accountId:user.id,plan:"free",imageHistoryEnabled:true,imageStudioEnabled:false}}));
+  await page.reload();
+  const imageDraft=page.locator(".composer-box textarea");
+  await imageDraft.waitFor();
+  await imageDraft.fill("Bir kuş çiz");
+  await page.getByTitle("Gönder",{exact:true}).click();
+  await page.getByText("Bu hesapta görsel oluşturma erişimi etkin değil.",{exact:true}).first().waitFor();
+  assert.equal(generated,0);
+  await page.unroute(base+"/api/status");
+  await page.route(base+"/api/status",route=>route.fulfill({json:{model:"auto",provider:"OPENROUTER",configured:true,accountId:user.id,plan:"free",imageHistoryEnabled:true,imageStudioEnabled:true}}));
+  await page.reload();
+  await imageDraft.waitFor();
+  await imageDraft.fill("Bir kuş çiz");
+  await page.getByText(/Görsel oluşturulacak ·/).waitFor();
+  await page.getByTitle("Gönder",{exact:true}).click();
+  await page.getByText("Görsel oluşturuldu. Bu oturumda görüntülenebilir; saklamak için indir.",{exact:true}).waitFor();
+  assert.equal(generated,1);
+  await page.unroute(base+"/api/image/generate");
+  console.log("OK automatic image dispatch with authorization and no real inference");
+
 
   const previewFixture = ["```html", '<!doctype html><html><head><style>@import url("/canvas-fixture.css"); h2{color:rgb(11, 22, 33)}</style></head><body>',
     "<h2>Canvas örneği</h2><script>document.body.dataset.fixture = 'ran'</script>",

@@ -616,7 +616,7 @@ export default function Home() {
     // Only a fresh, explicit typed creation request can invoke the paid image tool.
     // Never create an image from an assistant reply, a regeneration, voice or an attachment.
     const imagePrompt=imageCreationPrompt(rawContent);
-    if(imagePrompt&&!opts?.liveVoice&&!opts?.quickRefine&&!opts?.regenerateFrom&&!opts?.continuationModel){
+    if(imagePrompt&&text===undefined&&!opts?.liveVoice&&!opts?.quickRefine&&!opts?.regenerateFrom&&!opts?.continuationModel){
       if(files.length||opts?.editIndex!==undefined||editingMessageId){
         setNotice("Yeni görsel oluşturmak için dosyaları kaldır ve mesaj düzenlemesini bitir.");return "";
       }
