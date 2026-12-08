@@ -1,3 +1,4 @@
+import {recordImageDispatch,imageDispatchReason} from "../../../../lib/providers/image-dispatch-telemetry";
 import {matchesImageAccount} from "../../../../lib/providers/image-assets";
 import {generateWithPersistence} from "../../../../lib/providers/image-persistence-flow";
 import {imagePersistenceOps} from "../../../../lib/providers/image-storage";
@@ -18,7 +19,10 @@ export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const {rate,work}=imageGates;
 const headers={"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"};
-const reply=(error:string,status:number)=>Response.json({error},{status,headers});
+const reply=(error:string,status:number)=>{
+ recordImageDispatch(status>=500?"failed":"blocked",imageDispatchReason(error));
+ return Response.json({error},{status,headers:{...headers,"X-Nexus-Tool-Intent":"image","X-Nexus-Tool-Dispatch":status>=500?"failed":"blocked","X-Nexus-Image-Dispatch-Reason":imageDispatchReason(error)}});
+};
 export async function POST(req:Request){
  const user=await getCoreAdmin().catch(()=>null);
  if(!user||!isCoreOwnerId(user.id))return reply("unauthorized",401);
@@ -49,7 +53,8 @@ export async function POST(req:Request){
    },req.signal);
    const {result,assetId}=persistence;
    if(!result.ok)return reply(result.code??imageProviderError(result.status),result.status);
-   return new Response(Uint8Array.from(result.bytes),{headers:{...headers,...(assetId?{"X-Nexus-Image-Asset":assetId}:{}),"Content-Type":"image/jpeg","Content-Disposition":'inline; filename="nexus-image.jpg"'}});
+   recordImageDispatch("success",assetId?"persisted":"session_preview");
+   return new Response(Uint8Array.from(result.bytes),{headers:{...headers,"X-Nexus-Tool-Intent":"image","X-Nexus-Tool-Dispatch":"success","X-Nexus-Image-Dispatch-Reason":assetId?"persisted":"session_preview",...(assetId?{"X-Nexus-Image-Asset":assetId}:{}),"Content-Type":"image/jpeg","Content-Disposition":'inline; filename="nexus-image.jpg"'}});
   });
  }catch(error){if(error instanceof WorkCapacityError)return reply("busy",503);const failure=imageException(error,req.signal.aborted);return reply(failure.code,failure.status);}
 }
