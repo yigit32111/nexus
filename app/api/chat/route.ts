@@ -55,7 +55,7 @@ import {compressEvidence,followupQuery,mergeEvidence,searchEvidenceCache} from "
 import { responseMetrics, unexpectedFreeCost } from "../../../lib/core/response-metrics";
 import { estimateTokens } from "../../../lib/nexus-utils";
 import { canRetryFreeModel, thinkingProfile, completionTokenLimit, prefersModelOutputCapacity, codeCompletionInstruction } from "../../../lib/core/chat-profiles";
-import { routeModel, getFreeCatalog, noteFreeRateLimit, noteUnexpectedFreeCost } from "../../../lib/core/model-router";
+import { routeModel, getFreeCatalog, noteFreeRateLimit, noteUnexpectedFreeCost, notePlannerOutcome } from "../../../lib/core/model-router";
 import {capChatRequestBudget,MAX_CHAT_REQUEST_MICROUSD} from "../../../lib/core/model-policy";
 import {accountBudgetChoiceConfirmed,subscriptionChatBudget,paidChatUsesModelCapacity} from "../../../lib/core/chat-spending";
 import {giftStatus,giftAvailability,inactiveGift} from "../../../lib/billing/gift-pro";
@@ -201,6 +201,7 @@ export async function POST(req: NextRequest) {
           const result=await requestModelDecision({query:latestUserQuery,key,route,signal:req.signal});
           plannerMs=result.latencyMs;
           plannerFailure=result.reason;
+          if(!req.signal.aborted)notePlannerOutcome(route.model.id,result);
           const cost=reportedCost(result.usage);
           if(cost!==undefined&&cost>0)noteUnexpectedFreeCost(route.model.id);
           if(result.status===429)noteFreeRateLimit(route.model.id);

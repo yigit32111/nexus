@@ -119,3 +119,10 @@ test("classified priority preserves routing preferences for all task classes",()
 test("Auto with no eligible free candidates does not sample health",()=>{
  assert.equal(chooseModel([mk("paid",{prompt:.01}),mk("small",{context:100})],"auto","","Merhaba",0,100,()=>{throw Error("health must not be sampled");}),undefined);
 });
+
+test("planner observed latency and failure outweigh cosmetic metadata preferences",()=>{
+ const preferred=mk("fixture/fast:free",{supported:["response_format","temperature"]});
+ const alternate=mk("fixture/other:free",{supported:["response_format"]});
+ assert.equal(chooseModel([preferred,alternate],"auto","","Kısa sınıflandırma ve JSON",0,2000,id=>id===preferred.id?-3:0,"planner").id,alternate.id);
+ assert.equal(chooseModel([preferred,alternate],preferred.id,"","Merhaba",0,100,id=>-5).id,preferred.id);
+});

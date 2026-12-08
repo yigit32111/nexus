@@ -36,7 +36,7 @@ export function chooseModel(models:CatalogModel[],requested:string,defaultId:str
     const rank=preferred.indexOf(m.id);
     const priority=rank<0?0:Math.max(0,1.5-rank*.25);
     const observed=healthScore(m.id);
-    const performance=(Number.isFinite(observed)?Math.min(0,Math.max(-5,observed)):0)*(task==="chat"&&purpose==="answer"?1.5:1);
+    const performance=(Number.isFinite(observed)?Math.min(0,Math.max(-5,observed)):0)*(purpose==="planner"?2:task==="chat"?1.5:1);
     const created=m.created;
     const recency=typeof created==="number"&&Number.isFinite(created)&&created>0&&created<=now?Math.max(0,1-(now-created)/(180*86400)):0;
     const formatBonus=purpose==="planner"? (m.supported.includes("response_format")?4:0)+(m.supported.includes("temperature")?0.5:0):0;
