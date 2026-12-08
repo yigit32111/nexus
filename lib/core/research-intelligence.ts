@@ -1,6 +1,7 @@
 import type {SearchResult} from "./chat-web-research.ts";
 import {sanitizeWebSources,researchUrlKey} from "./web-source.ts";
 import {prepareWebSources} from "./integrated-web-search.ts";
+import {assessRequestedFacets,focusedFacetQuery,facetCoverageBonus} from "./research-facets.ts";
 import {generalSearchTerms,generalTermMatch} from "./chat-web-research.ts";
 
 /** Extractive compression: no generated text or new claims; citation order is unchanged. */
@@ -68,11 +69,14 @@ export function assessEvidence(query:string,rows:readonly SearchResult[]){
  const independentHosts=independent.length>=3&&independent.some((group,i)=>independent.slice(i+1).some(other=>[...group.hosts].some(h=>[...other.hosts].some(k=>k!==h))));
  const corpus=normalize(usable.map(s=>s.title+" "+s.excerpt).join(" "));
  const missing=terms.filter(t=>!generalTermMatch(t,corpus));
- return {usable:usable.length,distinctHosts:hosts.size,distinctExcerpts:distinctExcerpts.size,independentExcerptGroups:independent.length,missing,adequate:distinctExcerpts.size>=3&&independent.length>=3&&independentHosts&&hosts.size>=2&&(terms.length===0||missing.length<=Math.floor(terms.length/3))};
+ const facets=assessRequestedFacets(query,usable);
+ return {usable:usable.length,distinctHosts:hosts.size,distinctExcerpts:distinctExcerpts.size,independentExcerptGroups:independent.length,missing,facets,adequate:facets.missing.length===0&&distinctExcerpts.size>=3&&independent.length>=3&&independentHosts&&hosts.size>=2&&(terms.length===0||missing.length<=Math.floor(terms.length/3))};
 }
 export function followupQuery(query:string,rows:readonly SearchResult[]):string|null{
  const quality=assessEvidence(query,rows);
  if(quality.adequate)return null;
+ const focusedFacet=focusedFacetQuery(query,quality.facets);
+ if(focusedFacet&&focusedFacet!==query)return focusedFacet;
  const keywords=generalSearchTerms(query).join(" ").trim();
  if(keywords.length<3)return null;
  // Re-query only the user's own terms, prioritizing uncovered concepts while
@@ -96,7 +100,10 @@ export function mergeEvidence(first:readonly SearchResult[],second:readonly Sear
   const old=best.get(key);
   if(!old||evidenceScore(row)>evidenceScore(old))best.set(key,row);
  }
- if(query)return prepareWebSources([...best.values()],fresh,manual,query);
+ if(query){
+  const rows=[...best.values()];
+  return prepareWebSources(rows,fresh,manual,query,facetCoverageBonus(query,rows));
+ }
  const ordered=[...best.values()].sort((a,b)=>evidenceScore(b)-evidenceScore(a));
  const chosen:SearchResult[]=[],deferred:SearchResult[]=[];
  const hosts=new Map<string,number>();
