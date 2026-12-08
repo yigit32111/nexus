@@ -38,3 +38,19 @@ test("a stale persistence account is refused before budget work or generation",(
  assert.match(route,/NEXUS_IMAGE_STORAGE_WRITE_ENABLED==="true"&&persist/);
  assert.match(read("components/Composer.tsx"),/hesabına özel sohbet geçmişine kaydedilir/);
 });
+
+test("wrong chat endpoint blocks explicit image requests before planner, provider and budget",()=>{
+ const route=read("app/api/chat/route.ts");
+ const guard=route.indexOf("&&imageCreationPrompt(latestUserQuery)");
+ assert.ok(guard>route.indexOf("supabase.auth.getUser()"));
+ assert.ok(guard<route.indexOf("const configuredKey"));
+ assert.ok(guard<route.indexOf("await reserveCompletion("));
+ assert.match(route,/recordImageDispatch\("blocked","wrong_endpoint"\)/);
+ assert.match(route,/Görsel oluşturulmadı|görsel oluşturulmadı/);
+ const page=read("app/page.tsx");
+ const fn=page.slice(page.indexOf("async function generateChatImage("),page.indexOf("const changeCanvas="));
+ assert.doesNotMatch(fn,/\/api\/chat|await send\(/);
+ const image=read("app/api/image/generate/route.ts");
+ assert.match(image,/recordImageDispatch\("success",assetId\?"persisted":"session_preview"\)/);
+ assert.match(image,/X-Nexus-Tool-Dispatch/);
+});

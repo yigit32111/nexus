@@ -733,20 +733,24 @@ try {
   console.log("OK saved private image reload, fork, missing object and stale account status without generation entitlement");
   // The image endpoint is mocked; sending a clear image request must use the
   // authorized image path exactly once, not the text completion provider.
-  let generated=0;
+  let generated=0,imageFail=false,unexpectedTextRequests=0;
+  await page.route(base+"/api/chat",route=>{
+    unexpectedTextRequests++;
+    return route.fulfill({status:500,json:{error:"Unexpected text fallback"}});
+  });
   await page.route(base+"/api/image/generate",route=>{
     generated++;
     const request=route.request();
-    assert.deepEqual(request.postDataJSON(),{prompt:"Bir kuş çiz",size:"1024x1024"});
+    assert.deepEqual(request.postDataJSON(),{prompt:"Bana elinde muz tutan maymun üret",size:"1024x1024"});
     assert.equal(request.headers()["x-nexus-image-account"],user.id);
-    return route.fulfill({contentType:"image/jpeg",body:fixtureJpeg});
+    return imageFail?route.fulfill({status:504,json:{error:"provider_timeout"}}):route.fulfill({contentType:"image/jpeg",body:fixtureJpeg});
   });
   await page.unroute(base+"/api/status");
   await page.route(base+"/api/status",route=>route.fulfill({json:{model:"auto",provider:"OPENROUTER",configured:true,accountId:user.id,plan:"free",imageHistoryEnabled:true,imageStudioEnabled:false}}));
   await page.reload();
   const imageDraft=page.locator(".composer-box textarea");
   await imageDraft.waitFor();
-  await imageDraft.fill("Bir kuş çiz");
+  await imageDraft.fill("Bana elinde muz tutan maymun üret");
   await page.getByTitle("Gönder",{exact:true}).click();
   await page.getByText("Bu hesapta görsel oluşturma erişimi etkin değil.",{exact:true}).first().waitFor();
   assert.equal(generated,0);
@@ -754,11 +758,18 @@ try {
   await page.route(base+"/api/status",route=>route.fulfill({json:{model:"auto",provider:"OPENROUTER",configured:true,accountId:user.id,plan:"free",imageHistoryEnabled:true,imageStudioEnabled:true}}));
   await page.reload();
   await imageDraft.waitFor();
-  await imageDraft.fill("Bir kuş çiz");
+  await imageDraft.fill("Bana elinde muz tutan maymun üret");
   await page.getByText(/Görsel oluşturulacak ·/).waitFor();
   await page.getByTitle("Gönder",{exact:true}).click();
   await page.getByText("Görsel oluşturuldu. Bu oturumda görüntülenebilir; saklamak için indir.",{exact:true}).waitFor();
   assert.equal(generated,1);
+  imageFail=true;
+  await imageDraft.fill("Bana elinde muz tutan maymun üret");
+  await page.getByTitle("Gönder",{exact:true}).click();
+  await page.getByText("Görsel sağlayıcısı zamanında yanıt vermedi.",{exact:true}).waitFor();
+  assert.equal(generated,2);
+  assert.equal(unexpectedTextRequests,0);
+  await page.unroute(base+"/api/chat");
   await page.unroute(base+"/api/image/generate");
   console.log("OK automatic image dispatch with authorization and no real inference");
 
