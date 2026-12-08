@@ -10,6 +10,6 @@ test("minimal greeting system never removes substantive system instructions or c
  assert.match(src,/paidChoice\?settle\(reportedCost\(payload\?\.usage\)\)/);
 });
 test("retry cancellation is nonblocking and provider health excludes reservation time",()=>{
- assert.match(src,/if\(retry\)\{void response\.body\?\.cancel\(\)\.catch\(\(\)=>\{\}\);response=retry;\}/);
+ assert.match(src,/if\(retry\)\{void response\.body\?\.cancel\(\)\.catch\(\(\)=>\{\}\);response=retry;rateLimit=undefined;rateLimitNoted=false;\}/);
  assert.match(src,/const observedLatency=Math.max\(0,Date.now\(\)-providerStarted\)/);
 });
