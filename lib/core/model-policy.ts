@@ -99,3 +99,12 @@ export function parsePrice(v:unknown):number|null{
   if((typeof v!=="number"&&typeof v!=="string")||String(v).trim()==="")return null;
   const n=Number(v);return Number.isFinite(n)&&n>=0?n:null;
 }
+
+/** Narrow cap for the observed Luna chat model, only on isolated social prompts.
+ * Other models and reasoning-capable/unknown catalog entries retain normal limits. */
+export function isolatedSocialOutputLimit(model:CatalogModel,profileLimit:number,isolated:boolean){
+ if(!isolated||model.id!=="openai/gpt-5.6-luna"||!Number.isSafeInteger(profileLimit)||profileLimit<=0||
+    !model.supported.some(p=>p==="max_tokens"||p==="max_completion_tokens")||
+    model.supported.some(p=>typeof p==="string"&&/reason|think/i.test(p)))return profileLimit;
+ return Math.min(256,profileLimit);
+}

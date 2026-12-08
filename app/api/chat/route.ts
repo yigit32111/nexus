@@ -48,7 +48,7 @@ import {nativeResearch} from "../../../lib/core/native-research";
 import {observeModelHealth} from "../../../lib/core/persistent-model-health";
 import {isLocalAnswerRefinement} from "../../../lib/core/answer-refinement";
 import {contextualRoutingHint} from "../../../lib/core/plans";
-import {isolateGreeting,skipGreetingPlanner,GREETING_INSTRUCTION} from "../../../lib/core/greeting-context";
+import {isolateGreeting,isolateCheckIn,skipGreetingPlanner,GREETING_INSTRUCTION,CHECK_IN_INSTRUCTION} from "../../../lib/core/greeting-context";
 import {automaticIntelligence,shouldCompressEvidence} from "../../../lib/core/automatic-intelligence";
 import {requestModelDecision,applyModelDecision,plannerInstruction,parseModelDecision,type PlannerFailure} from "../../../lib/core/model-intelligence";
 import {compressEvidence,followupQuery,mergeEvidence,searchEvidenceCache} from "../../../lib/core/research-intelligence";
@@ -153,7 +153,9 @@ export async function POST(req: NextRequest) {
       !preferences.systemPrompt&&preferences.liveVoice!==true&&preferences.webSearch!==true&&preferences.codeExecution!==true&&preferences.thinkingMode!=="deep"
       ?privateOwnerJoke(latestUserQuery,process.env.NEXUS_PRIVATE_OWNER_JOKE_JSON):null;
     if(privateJoke)return localChatResponse(privateJoke,body.stream!==false);
-    const greeting=isolateGreeting(latestUserQuery,{attachments:attachments.length>0,comparison:body.comparison===true,live:preferences.liveVoice===true,project:Boolean(body.projectId),gem:Boolean(preferences.gemId||preferences.gemInstruction),custom:typeof preferences.systemPrompt==="string"&&!!preferences.systemPrompt.trim(),web:preferences.webSearch===true,deep:preferences.thinkingMode==="deep",lastUser:lastUserIndex===messages.length-1});
+    const greetingScope={attachments:attachments.length>0,comparison:body.comparison===true,live:preferences.liveVoice===true,project:Boolean(body.projectId),gem:Boolean(preferences.gemId||preferences.gemInstruction),custom:typeof preferences.systemPrompt==="string"&&!!preferences.systemPrompt.trim(),web:preferences.webSearch===true,deep:preferences.thinkingMode==="deep",lastUser:lastUserIndex===messages.length-1};
+    const checkIn=preferences.codeExecution!==true&&isolateCheckIn(latestUserQuery,greetingScope,messages);
+    const greeting=isolateGreeting(latestUserQuery,greetingScope)||checkIn;
     const skipGreetingClassification=skipGreetingPlanner(latestUserQuery,{
       attachments:attachments.length>0,comparison:body.comparison===true,live:preferences.liveVoice===true,
       deep:preferences.thinkingMode==="deep",lastUser:lastUserIndex===messages.length-1,
@@ -178,10 +180,8 @@ export async function POST(req: NextRequest) {
     // Independent catalog discovery and verified owner access can overlap on direct manual-model chats.
     // No entitlement is cached; no provider dispatch or financial reservation happens here.
     const prefetchManualCatalog=(!fallback.plannerAllowed||skipGreetingClassification)&&!scope.comparison&&model!=="auto"&&!req.signal.aborted;
-    const [ownerChat,earlyCatalog]=await Promise.all([
-      timed("ownerAccess",()=>hasOwnerChatAccess(user.id)),
-      prefetchManualCatalog?timed("catalog",()=>getFreeCatalog(process.env.AI_BASE_URL||"https://openrouter.ai/api/v1",key)).catch(()=>null):Promise.resolve(undefined),
-    ]);
+    const earlyCatalog=prefetchManualCatalog?timed("catalog",()=>getFreeCatalog(process.env.AI_BASE_URL||"https://openrouter.ai/api/v1",key)).catch(()=>null):undefined;
+    const ownerChat=await timed("ownerAccess",()=>hasOwnerChatAccess(user.id));
     let plannerMode:"model"|"fallback"|"skipped"|"cached"="skipped",plannerMs=0,plannerModel:string|undefined,plannerFailure:PlannerFailure|undefined;
     const definition=definitionIntent(latestUserQuery);
     const plannerCacheKey=definition&&fallback.exactCache&&!refinement&&!scope.attachments&&!scope.comparison&&!scope.live&&preferences.memoryMode==="off"&&!preferences.systemPrompt&&!preferences.gemId&&!preferences.gemInstruction&&!body.projectId&&!preferences.webSearch&&!preferences.skipResponseCache&&messages.filter(m=>m.role==="user").length===1&&lastUserIndex===messages.length-1?privatePlannerCache.key(user.id,JSON.stringify([definition,preferences.thinkingMode,preferences.webAccess])):undefined;
@@ -303,7 +303,7 @@ export async function POST(req: NextRequest) {
 
     const systemArgs={...chatPreferences,hasImages:imageParts.length>0,projectContext,recalledHistory,oldHistory,memory,ragContext};
     const compactCasual=compactCasualPromptAllowed(systemArgs,{greeting,messages,blocked:Boolean(research||linkRequest||refinement||scope.attachments||scope.comparison||scope.live||scope.specialContext||preferences.webSearch===true||preferences.thinkingMode==="deep"||preferences.codeExecution===true)});
-    const system=compactCasual&&greeting?buildGreetingSystem(systemArgs):(compactCasual?buildCompactCasualSystem(systemArgs):buildChatSystem(systemArgs))+(greeting?"\n"+GREETING_INSTRUCTION:"");
+    const system=compactCasual&&greeting?buildGreetingSystem(systemArgs):(compactCasual?buildCompactCasualSystem(systemArgs):buildChatSystem(systemArgs))+(greeting?"\n"+(checkIn?CHECK_IN_INSTRUCTION:GREETING_INSTRUCTION):"");
 
     if (extractedTexts.length) {
       messages[lastUserIndex].content = `${String(
@@ -337,7 +337,7 @@ export async function POST(req: NextRequest) {
 
     addStage("context",Date.now()-contextStarted);
     const manualChoice = !comparison && model !== "auto";
-    const verifiedFree = manualChoice ? (earlyCatalog!==undefined?earlyCatalog:await timed("catalog",()=>getFreeCatalog(base,key)).catch(()=>null)) : [];
+    const verifiedFree = manualChoice ? (earlyCatalog!==undefined?await earlyCatalog:await timed("catalog",()=>getFreeCatalog(base,key)).catch(()=>null)) : [];
     if (manualChoice && !verifiedFree) return fail("Model kataloğu doğrulanamadı.",503);
     const paidChoice = manualChoice && !verifiedFree?.some(m=>m.id===model);
     const adminPro = isCoreAdminId(user.id);
@@ -524,6 +524,7 @@ export async function POST(req: NextRequest) {
       images: imageParts.length,
       inputTokens: Buffer.byteLength(textOnly) + imageAllowance,
       maxCompletionTokens: completionTokenLimit(intelligence.thinking,preferences.style,webSources.length>0,latestUserQuery+routingHint,isLiveVoice),
+      isolatedSocial:compactCasual&&greeting&&!webSources.length&&!routingHint,
       preferModelCapacity: paidChatUsesModelCapacity(paidChoice,isLiveVoice,subscriptionFunded,accountBudgetApproved)||prefersModelOutputCapacity(intelligence.thinking,preferences.style,latestUserQuery+routingHint,isLiveVoice),
       budget: paidBudget,
       accountBudgetApproved,
