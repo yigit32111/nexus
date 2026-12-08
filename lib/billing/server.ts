@@ -50,7 +50,7 @@ export async function billingMode() {
   }
 }
 
-async function readAvailability(adminId:string|undefined,readMode:typeof billingMode) {
+async function readAvailability(adminId:string|undefined,readMode:typeof billingMode,verifiedOwnerId?:string) {
   const key = process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY;
   const admin = adminId && isCoreAdminId(adminId) && process.env.NEXUS_BILLING_MODE !== "test" ? adminId : null;
   const modeRead = readMode();
@@ -60,7 +60,7 @@ async function readAvailability(adminId:string|undefined,readMode:typeof billing
     const db = createAdminClient();
     return Promise.all([
       db.from("nexus_core_limits").select("paid_enabled,user_budget_microusd,global_budget_microusd").eq("id", true).single(),
-      admin ? db.from("nexus_admin_model_access").select("user_id").eq("user_id", admin).maybeSingle() : null,
+      admin ? (admin===verifiedOwnerId&&isCoreOwnerId(admin)?Promise.resolve({error:null,data:{user_id:admin}}):db.from("nexus_admin_model_access").select("user_id").eq("user_id", admin).maybeSingle()) : null,
     ]);
   };
   const adminRead=key&&admin?readLimitsAndGrant().catch(()=>null):null;
@@ -88,9 +88,9 @@ async function readAvailability(adminId:string|undefined,readMode:typeof billing
 export function balance(user:string){return readBalance(user,billingMode);}
 export function billingAvailability(adminId?:string){return readAvailability(adminId,billingMode);}
 // One verified environment read per chat request; never share balances, grants or limits across requests.
-export function createRequestBillingReader(){
+export function createRequestBillingReader(verifiedOwnerId?:string){
   const readMode=oncePerRequest(billingMode);
-  return {balance:(user:string)=>readBalance(user,readMode),billingAvailability:(adminId?:string)=>readAvailability(adminId,readMode)};
+  return {balance:(user:string)=>readBalance(user,readMode),billingAvailability:(adminId?:string)=>readAvailability(adminId,readMode,verifiedOwnerId)};
 }
 
 export async function checkEnvironment(){

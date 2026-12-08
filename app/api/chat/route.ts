@@ -15,7 +15,7 @@ import {FixedWindowRateGate} from "../../../lib/core/fixed-window-rate-gate";
 import {newProviderStreamState,consumeProviderStream} from "../../../lib/chat/provider-stream";
 import {contextBudget} from "../../../lib/core/context-budget";
 import {prepareChatAttachments,MAX_ATTACHMENTS,MAX_TEXT_LENGTH,type Attachment} from "../../../lib/core/chat-attachments";
-import {resolveChatPreferences,buildChatSystem,compactCasualPromptAllowed,buildCompactCasualSystem} from "../../../lib/core/chat-system-prompt";
+import {resolveChatPreferences,buildChatSystem,compactCasualPromptAllowed,buildCompactCasualSystem,buildGreetingSystem} from "../../../lib/core/chat-system-prompt";
 import {settleKnownCost,paidRejectionCost,type SettlementResult} from "../../../lib/core/credit-settlement";
 import {referenceData} from "../../../lib/core/untrusted-reference";
 import {readJsonLimited} from "../../../lib/core/request-guard";
@@ -124,7 +124,9 @@ export async function POST(req: NextRequest) {
     if(!target.ok)return fail(target.error);
     const {projectId,chatId,model}=target;
     const preferences =
-      body.preferences && typeof body.preferences === "object" ? body.preferences : {};
+      body.preferences && typeof body.preferences === "object" ? {...body.preferences} : {};
+    // Whitespace-only custom instructions are not a custom context.
+    for(const field of ["systemPrompt","gemInstruction"]){if(typeof preferences[field]==="string"&&!preferences[field].trim())preferences[field]="";}
     // Explicit, authenticated, rate-limited local file-count chart. Never invokes a model.
     if(lastUserIndex===messages.length-1&&attachments.length===1&&model==="auto"&&
       body.comparison!==true&&!projectId&&!preferences.gemId&&!preferences.gemInstruction&&
@@ -301,7 +303,7 @@ export async function POST(req: NextRequest) {
 
     const systemArgs={...chatPreferences,hasImages:imageParts.length>0,projectContext,recalledHistory,oldHistory,memory,ragContext};
     const compactCasual=compactCasualPromptAllowed(systemArgs,{greeting,messages,blocked:Boolean(research||linkRequest||refinement||scope.attachments||scope.comparison||scope.live||scope.specialContext||preferences.webSearch===true||preferences.thinkingMode==="deep"||preferences.codeExecution===true)});
-    const system=(compactCasual?buildCompactCasualSystem(systemArgs):buildChatSystem(systemArgs))+(greeting?"\n"+GREETING_INSTRUCTION:"");
+    const system=compactCasual&&greeting?buildGreetingSystem(systemArgs):(compactCasual?buildCompactCasualSystem(systemArgs):buildChatSystem(systemArgs))+(greeting?"\n"+GREETING_INSTRUCTION:"");
 
     if (extractedTexts.length) {
       messages[lastUserIndex].content = `${String(
@@ -326,7 +328,7 @@ export async function POST(req: NextRequest) {
     const comparison = body.comparison === true;
     const excludedModel = comparison && typeof body.excludeModel === "string" ? body.excludeModel.slice(0, 200) : undefined;
     const profile = thinkingProfile(intelligence.thinking);
-    let completionSystem = system + "\nGeliştirici bilgisi: " + DEVELOPER_CREDIT +
+    let completionSystem = compactCasual?system:system + "\nGeliştirici bilgisi: " + DEVELOPER_CREDIT +
       "\nGüncel kadro, skor, fikstür ve transfer iddialarını doğrulanmış kaynak olmadan kesinleştirme. Elindeki bağlam yetmiyorsa doğrulama eksikliğini belirt." +
       profile.instruction+(intelligence.workflowHint?"\nKarmaşık isteği kendi içinde uygun aşamalara ayır, ara sonuçları kontrol et ve tek bir bütünlüklü yanıt üret. Yapılmamış araç çağrısı veya harici eylem iddia etme.":"");
     const useCodeExecution = preferences.codeExecution === true;
@@ -340,7 +342,7 @@ export async function POST(req: NextRequest) {
     const paidChoice = manualChoice && !verifiedFree?.some(m=>m.id===model);
     const adminPro = isCoreAdminId(user.id);
     const billingAccessStarted=Date.now();
-    const {balance,billingAvailability}=createRequestBillingReader();
+    const {balance,billingAvailability}=createRequestBillingReader(ownerChat?user.id:undefined);
     // Independent, read-only entitlement lookups. Reservation/settlement remain unchanged.
     // A verified admin never takes the gift path. Overlap only these read-only
     // admin checks; ordinary users still pass membership checks first.
@@ -619,7 +621,7 @@ export async function POST(req: NextRequest) {
         const retry=await complete(alternative,true).catch(()=>null);
         if(!retry){effectiveModel=firstEffectiveModel;effectiveRoute=firstEffectiveRoute;attemptStarted=firstAttemptStarted;providerStarted=firstProviderStarted;stageMs.providerHeaders=firstProviderHeaders;}
         if(retry&&!retry.ok&&canRetryFreeModel(retry.status)&&!req.signal.aborted)await observeModelHealth(alternative.model.id,false,Date.now()-attemptStarted);
-        if(retry){await response.body?.cancel().catch(()=>{});response=retry;}
+        if(retry){void response.body?.cancel().catch(()=>{});response=retry;}
       }
     }
     if (!response && paidChoice && !complimentary) return fail("Bu istek için Pro bakiyesi yetersiz veya kullanım limitine ulaşıldı. Auto ile devam edebilirsin.",402);
@@ -723,7 +725,7 @@ export async function POST(req: NextRequest) {
     const choice = payload?.choices?.[0];
     const reply = typeof choice?.message?.content==="string"?choice.message.content.trim():"";
     const outcome=classifyChatCompletion({finishReason:choice?.finish_reason,providerError:Boolean(payload?.error),streamed:false,requestAborted:req.signal.aborted,costAnomaly,reportedCost:reportedCost(payload?.usage),reply,expectedModel:first.model.id,actualModel:effectiveModel,outputLimit:effectiveRoute.maxCompletionTokens,outputLimitReason:effectiveRoute.limitReason,paid:paidChoice});
-    const observedLatency=Date.now()-attemptStarted;
+    const observedLatency=Math.max(0,Date.now()-providerStarted);
     // Financial settlement above stays serial and must finish first.
     // Independent, bounded telemetry writes can overlap without changing the ledger.
     if(outcome.cacheable&&responseCacheKey)privateResponseCache.put(responseCacheKey,reply);

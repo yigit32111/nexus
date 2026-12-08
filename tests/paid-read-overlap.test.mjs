@@ -29,3 +29,11 @@ test("billing availability overlaps only verified admin reads and still requires
  assert.match(src,/if \(!hasGrant && !paidEnabled\) return unavailable/);
  assert.match(src,/if \(!Number.isSafeInteger\(budget\) \|\| budget <= 0\) return unavailable/);
 });
+
+test("owner grant reuse is scoped to one verified owner and one request",()=>{
+ assert.match(route,/createRequestBillingReader\(ownerChat\?user\.id:undefined\)/);
+ assert.match(billing,/admin===verifiedOwnerId&&isCoreOwnerId\(admin\)/);
+ assert.match(billing,/export function createRequestBillingReader\(verifiedOwnerId\?:string\)/);
+ assert.match(billing,/billingAvailability:\(adminId\?:string\)=>readAvailability\(adminId,readMode,verifiedOwnerId\)/);
+ assert.match(route,/await reserveCompletion\(/);
+});

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {resolveChatPreferences,buildChatSystem,buildCompactCasualSystem,compactCasualPromptAllowed} from "../lib/core/chat-system-prompt.ts";
+import {resolveChatPreferences,buildChatSystem,buildCompactCasualSystem,buildGreetingSystem,compactCasualPromptAllowed} from "../lib/core/chat-system-prompt.ts";
 const args={...resolveChatPreferences({style:"concise",tone:"professional"}),hasImages:false,projectContext:"",recalledHistory:"",oldHistory:"",memory:"",ragContext:""};
 const turns=[{role:"user",content:"Selam"},{role:"assistant",content:"Merhaba, nasılsın?"},{role:"user",content:"iyiyim spordan gedlim pc açtım"}];
 test("bounded casual exchanges retain context but use a substantially smaller system prompt",()=>{
@@ -31,4 +31,17 @@ test("full and compact prompts allow optional relevant insights without overridi
   assert.match(prompt,/yalnızca istenen çıktı veya hassas bir konu/);
   assert.match(prompt,/Şaşırtmak için bilgi uydurma/);
  }
+});
+
+test("isolated greeting uses a minimal identity, style and truthfulness prompt",()=>{
+ const compact=buildGreetingSystem(args);
+ assert.ok(Buffer.byteLength(compact)<350);
+ assert.ok(Buffer.byteLength(compact)<Buffer.byteLength(buildCompactCasualSystem(args))*0.5);
+ assert.match(compact,/NEXUS/);assert.match(compact,/Profesyonel/);assert.match(compact,/uydurma/);
+ assert.doesNotMatch(compact,/nexus-artifact|nexus-chart|fikstür|Geliştirici bilgisi/);
+});
+test("empty custom instructions normalize but meaningful context remains",()=>{
+ const p=resolveChatPreferences({systemPrompt:"  \n ",gemInstruction:" \t "});
+ assert.equal(p.systemPrompt,"");assert.equal(p.gemInstruction,"");
+ assert.equal(resolveChatPreferences({systemPrompt:"  Keep context  "}).systemPrompt,"Keep context");
 });
