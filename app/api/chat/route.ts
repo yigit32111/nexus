@@ -59,7 +59,7 @@ import { routeModel, getFreeCatalog, noteFreeRateLimit, noteUnexpectedFreeCost }
 import {capChatRequestBudget,MAX_CHAT_REQUEST_MICROUSD} from "../../../lib/core/model-policy";
 import {accountBudgetChoiceConfirmed,subscriptionChatBudget,paidChatUsesModelCapacity} from "../../../lib/core/chat-spending";
 import {giftStatus,giftAvailability,inactiveGift} from "../../../lib/billing/gift-pro";
-import {balance,billingAvailability} from "../../../lib/billing/server";
+import {createRequestBillingReader} from "../../../lib/billing/server";
 import {isCoreAdminId} from "../../../lib/core/permissions";
 import {createAdminClient} from "../../../utils/supabase/admin";
 import { reserveRequest, reportedCost, hasOwnerChatAccess, reserveOwnerChat } from "../../../lib/core/budget";
@@ -339,6 +339,7 @@ export async function POST(req: NextRequest) {
     const paidChoice = manualChoice && !verifiedFree?.some(m=>m.id===model);
     const adminPro = isCoreAdminId(user.id);
     const billingAccessStarted=Date.now();
+    const {balance,billingAvailability}=createRequestBillingReader();
     // Independent, read-only entitlement lookups. Reservation/settlement remain unchanged.
     // A verified admin never takes the gift path. Overlap only these read-only
     // admin checks; ordinary users still pass membership checks first.
@@ -360,9 +361,10 @@ export async function POST(req: NextRequest) {
       if (!adminPro && !giftChoice && !wallet?.pro) return fail("Bu model için etkin Pro üyeliği gerekir.", 403);
       // Ordinary users start these checks after membership validation; admin reads
       // may already be in flight. No reservation is speculative.
-      const [{premiumModels,budget},{data:remaining,error:remainingError}]=await Promise.all([
+      const [{premiumModels,budget},{data:remaining,error:remainingError},saved]=await Promise.all([
         giftChoice && giftBilling ? giftBilling : adminAvailability??billingAvailability(adminPro ? user.id : undefined),
         adminRemaining??readRemaining(),
+        preferences.chatSpendingPreference==="account_budget"?Promise.resolve().then(()=>supabase.from("nexus_user_settings").select("prefs").eq("user_id",user.id).abortSignal(AbortSignal.timeout(3000)).maybeSingle()).catch(()=>null):null,
       ]);
       if (!budget || !premiumModels.some(candidate => candidate.id === model)) {
         return fail("Bu ücretli model şu anda kullanılamıyor. Auto ile devam edebilirsin.", 503);
@@ -372,8 +374,7 @@ export async function POST(req: NextRequest) {
       }
       // Request preference is not sufficient by itself. Read only the authenticated account's saved choice.
       if(preferences.chatSpendingPreference==="account_budget"){
-        const saved=await supabase.from("nexus_user_settings").select("prefs").eq("user_id",user.id).abortSignal(AbortSignal.timeout(3000)).maybeSingle();
-        accountBudgetApproved=!saved.error&&accountBudgetChoiceConfirmed(preferences.chatSpendingPreference,saved.data?.prefs?.chatSpendingPreference);
+        accountBudgetApproved=!!saved&&!saved.error&&accountBudgetChoiceConfirmed(preferences.chatSpendingPreference,saved.data?.prefs?.chatSpendingPreference);
         if(!accountBudgetApproved)return fail("Harcama tercihi doğrulanamadı. Ayarlardan kaydet veya 0,40 dolar sınırını kullan.",409);
       }
       paidBudget = capChatRequestBudget(Math.min(budget,Number(remaining)),accountBudgetApproved);
