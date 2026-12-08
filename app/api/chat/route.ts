@@ -457,7 +457,7 @@ export async function POST(req: NextRequest) {
       // Search uses existing authenticated quota; paid model usage is still separately reserved.
       if (!(await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0)))) return fail("Günlük araştırma kotası doldu.",429);
       freeSearchReserved = !paidChoice;
-      const cacheKey=JSON.stringify([research.query,research.topic,research.fresh,research.manual,research.newsWindow,intelligence.multiStep]);
+      const cacheKey=JSON.stringify(["research-v7-ranking",research.query,research.topic,research.fresh,research.manual,research.newsWindow,intelligence.multiStep]);
       const useCache=intelligence.searchCache && intelligence.publicShort && !research.fresh && !research.newsWindow;
       // Shared evidence requires a separate explicit opt-in, no private context,
       // and a narrow stable public definition request. Keep quota checks above.
@@ -471,7 +471,7 @@ export async function POST(req: NextRequest) {
         if(next && (webSources.length>0||!process.env.NEXUS_NATIVE_SEARCH_KEY||!process.env.NEXUS_NATIVE_SEARCH_MODEL) && await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0))){
           researchPasses++;
           const second=await integratedSearch({...research,query:next},req.signal).catch(()=>[]);
-          webSources=mergeEvidence(webSources,second);
+          webSources=mergeEvidence(webSources,second,research.query,research.fresh,research.manual===true);
         }
       }
       if(useCache&&!cached&&!req.signal.aborted){
@@ -492,7 +492,7 @@ export async function POST(req: NextRequest) {
         webSources=await nativeResearch(research.query,req.signal);
       }
       if (req.signal.aborted) return fail("Araştırma iptal edildi.",499);
-      if(!webSources.length&&research.newsWindow&&!research.manual) return localChatResponse("İstenen tarih aralığında yayın tarihi doğrulanabilen haber bulamadım. Eski haberleri güncel diye sunmayacağım. Daha geniş bir tarih aralığıyla tekrar deneyebilirsin.",body.stream!==false);
+      if(!webSources.length&&research.newsWindow) return localChatResponse("İstenen tarih aralığında yayın tarihi doğrulanabilen haber bulamadım. Eski haberleri güncel diye sunmayacağım. Daha geniş bir tarih aralığıyla tekrar deneyebilirsin.",body.stream!==false);
       if(!webSources.length) return localChatResponse("Web aramasında soruyu destekleyen kullanılabilir kaynak bulamadım. Güncel bilgiyi doğrulamadan kesin bir yanıt vermeyeceğim. Daha belirgin bir konu veya tarih ile tekrar dene.",body.stream!==false);
       addStage("research",Date.now()-researchStarted);
       const evidenceStarted=Date.now();

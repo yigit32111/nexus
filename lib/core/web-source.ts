@@ -27,3 +27,15 @@ export function sanitizeWebSources(value:unknown):WebSource[]{
   return [{title:row.title.slice(0,180),url,excerpt:clipped(row.excerpt,1000),publisherHost:researchPublisherHost(url,row.publisherHost),publishedAt:clipped(row.publishedAt,32),coverage:clipped(row.coverage,100)}];
  });
 }
+
+/** Dedup only well-known tracking fields; preserve functional query parameters
+ * and the displayed source URL. Do not fetch arbitrary external URLs. */
+export function researchUrlKey(raw:unknown):string|null{
+ const safe=safeResearchUrl(raw);if(!safe)return null;
+ const url=new URL(safe);
+ for(const key of [...url.searchParams.keys()]){
+  if(/^utm_[a-z0-9_]+$/i.test(key)||/^(?:gclid|fbclid|msclkid|dclid|mc_cid|mc_eid)$/i.test(key))url.searchParams.delete(key);
+ }
+ url.searchParams.sort();
+ return url.href;
+}
