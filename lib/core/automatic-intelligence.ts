@@ -1,3 +1,4 @@
+import {standaloneGreeting} from "./greeting-context.ts";
 import {privacyIntentText} from "./answer-refinement.ts";
 /** Deterministic, no extra model call. Preferences remain authoritative for privacy. */
 const norm=(s:string)=>s.toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"");
@@ -41,7 +42,7 @@ export function automaticIntelligence(query:string,prefs:IntelligencePrefs,scope
  );
  // Only bypass the extra model on tightly matched, low-risk prompts.
  const simpleDirect=enabled&&!scope.specialContext&&!scope.attachments&&!explicit&&!current.test(q)&&!prefs.webSearch&&prefs.thinkingMode!=="deep"&&
-   /^(?:merhaba|selam|selamlar|gunaydin|iyi aksamlar|iyi geceler|nasilsin|naber|tesekkurler|tesekkur ederim|sag ol|hello|hi|hey|thanks|thank you|how are you)[?.! ]*$/u.test(q);
+   (standaloneGreeting(query)||/^(?:nasilsin|naber|tesekkurler|tesekkur ederim|sag ol|thanks|thank you|how are you)[?.! ]*$/u.test(q));
  const smallTalk=enabled&&!scope.specialContext&&!scope.attachments&&!scope.comparison&&!scope.live&&!privateInput&&!explicit&&!current.test(q)&&!prefs.webSearch&&prefs.thinkingMode!=="deep"&&isSimpleSmallTalk(query);
  const deep=complex.test(q)||query.length>=900;
  // Direct, explicit public lookup needs no second model to choose web access.
@@ -49,7 +50,7 @@ export function automaticIntelligence(query:string,prefs:IntelligencePrefs,scope
  const directWeb=wantsResearch&&!scope.specialContext&&!scope.contextual&&!deep&&!transform.test(q)&&!comparisonIntent.test(q)&&prefs.thinkingMode!=="deep"&&
   /\b(?:webde|webden|internette|internetten)\b/u.test(q)&&/\b(?:bul|ara|dogrula|kontrol et)\b/u.test(q)&&q.split(/\s+/).length>=4;
 
- const thinking:"fast"|"balanced"|"deep"=prefs.thinkingMode==="deep"||prefs.thinkingMode==="fast"?prefs.thinkingMode:enabled&&deep?"deep":(stableQuick||smallTalk||directWeb)?"fast":"balanced";
+ const thinking:"fast"|"balanced"|"deep"=prefs.thinkingMode==="deep"||prefs.thinkingMode==="fast"?prefs.thinkingMode:enabled&&deep?"deep":(stableQuick||smallTalk||directWeb||simpleDirect&&standaloneGreeting(query))?"fast":"balanced";
  // No semantic cache, no fresh/creative/personal responses, no cross-account reuse.
  const stableDefinition=/^(?:[a-z]+(?: [a-z]+){0,4}) (?:nedir|ne demek|ne anlama gelir)[?.! ]*$/u.test(q);
  return {enabled,webAllowed,forceWeb:webAllowed&&prefs.webSearch===true,expandResearch:wantsResearch,
@@ -58,7 +59,7 @@ export function automaticIntelligence(query:string,prefs:IntelligencePrefs,scope
   searchCache:webAllowed&&(prefs.searchCache===true||enabled),
   compress:prefs.compressWebContext===true||enabled,
   exactCache:prefs.responseCache===true||(enabled&&publicShort&&stableDefinition&&!current.test(q)&&!external.test(q)&&!transform.test(q)&&!deep),
-  publicShort,plannerAllowed:enabled&&!basicEducation&&!simpleDirect&&!stableQuick&&!smallTalk&&!directWeb&&!privateInput&&query.trim().length>0&&query.length<=6000,avoidAutomaticWeb:basicEducation||stableQuick||smallTalk||transform.test(q)&&!wantsResearch&&!/\b(?:internette|webde|dogrula\w*)\b/u.test(q)};
+  publicShort,plannerAllowed:enabled&&!basicEducation&&!simpleDirect&&!stableQuick&&!smallTalk&&!directWeb&&!privateInput&&query.trim().length>0&&query.length<=6000,avoidAutomaticWeb:basicEducation||stableQuick||smallTalk||simpleDirect&&standaloneGreeting(query)||transform.test(q)&&!wantsResearch&&!/\b(?:internette|webde|dogrula\w*)\b/u.test(q)};
 }
 export function shouldCompressEvidence(chars:number,count:number,automatic:boolean,explicit:boolean,deep:boolean){
  // Keep rich evidence for complex requests; compress large simple-answer contexts only.

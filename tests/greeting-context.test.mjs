@@ -43,3 +43,13 @@ test("greeting permits an occasional relevant fact without reopening unrelated h
  assert.match(GREETING_INSTRUCTION,/doğal karşılamayı ön planda tut/);
  assert.match(GREETING_INSTRUCTION,/Önceki sorunlar, sohbetler veya varsayılan kişisel bilgiler hakkında soru sorma/);
 });
+
+test("colloquial greetings remain exact whole-message matches",()=>{
+ for(const q of ["selam aga","Selam, aga!","merhaba abi","Selam kanka","hey bro","hi there","Günaydın dostum"])assert.equal(isolateGreeting(q,scope),true,q);
+ for(const q of ["selam aga kodu düzelt","Selam aga, bugün haberler ne?","selam\naga","selam aga şifrem","selam aga devam"])assert.equal(standaloneGreeting(q),false,q);
+ for(const key of ["attachments","comparison","live","project","gem","custom","web","deep"])assert.equal(isolateGreeting("selam aga",{...scope,[key]:true}),false,key);
+});
+test("isolated greetings explicitly skip model planning",()=>{
+ const src=readFileSync(new URL("../app/api/chat/route.ts",import.meta.url),"utf8");
+ assert.match(src,/if\(!greeting&&!cachedDecision&&!directMatchDetail&&fallback\.plannerAllowed/);
+});

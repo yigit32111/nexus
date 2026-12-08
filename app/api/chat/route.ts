@@ -170,7 +170,7 @@ export async function POST(req: NextRequest) {
       !projectId&&!preferences.gemId&&!preferences.gemInstruction&&!preferences.systemPrompt&&preferences.thinkingMode!=="deep"&&
       lastUserIndex===messages.length-1&&Boolean(matchDetailFollowup(messages));
     if(cachedDecision){intelligence=applyModelDecision(fallback,cachedDecision,preferences,scope.attachments);plannerMode="cached";}
-    if(!cachedDecision&&!directMatchDetail&&fallback.plannerAllowed&&!refinement&&!scope.attachments&&!req.signal.aborted){
+    if(!greeting&&!cachedDecision&&!directMatchDetail&&fallback.plannerAllowed&&!refinement&&!scope.attachments&&!req.signal.aborted){
       plannerMode="fallback";
       plannerFailure="routing";
       try{

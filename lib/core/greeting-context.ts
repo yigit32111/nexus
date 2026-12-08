@@ -1,7 +1,8 @@
 /** Narrow context isolation for greetings; never discard context on a substantive follow-up. */
 export function standaloneGreeting(query:string){
+ if(query.length>100||/[\r\n\x00-\x1f]/u.test(query))return false;
  const q=query.trim().toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"");
- return /^(?:merhaba|selam|selamlar|gunaydin|iyi aksamlar|iyi geceler|hello|hi|hey)[?.! ]*$/u.test(q);
+ return /^(?:(?:merhaba|selam|selamlar|gunaydin|iyi aksamlar|iyi geceler)(?:[ ,]+(?:aga|abi|kanka|dostum|arkadas))?|(?:hello|hi|hey)(?:[ ,]+(?:there|mate|bro))?)[?.! ]*$/u.test(q);
 }
 export function isolateGreeting(query:string,scope:{attachments:boolean;comparison:boolean;live:boolean;project:boolean;gem:boolean;custom:boolean;web:boolean;deep:boolean;lastUser:boolean}){
  return standaloneGreeting(query)&&scope.lastUser&&!scope.attachments&&!scope.comparison&&!scope.live&&!scope.project&&!scope.gem&&!scope.custom&&!scope.web&&!scope.deep;

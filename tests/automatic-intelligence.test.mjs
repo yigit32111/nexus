@@ -120,3 +120,13 @@ test("basic educational fast paths honor deep mode, contextual tasks and special
  }
  assert.equal(plan("Merhaba",{}, {specialContext:true}).plannerAllowed,true);
 });
+
+test("colloquial greeting avoids planner and web without overriding explicit modes",()=>{
+ for(const q of ["selam aga","merhaba abi","selam, kanka!","hey bro"]){
+  const p=plan(q,{}, {contextual:true});assert.equal(p.plannerAllowed,false,q);assert.equal(p.thinking,"fast",q);assert.equal(p.avoidAutomaticWeb,true,q);
+  for(const prefs of [{thinkingMode:"deep"},{webSearch:true}])assert.equal(plan(q,prefs).plannerAllowed,true,q);
+  for(const extra of [{attachments:true},{specialContext:true}])assert.equal(plan(q,{},extra).plannerAllowed,true,q);
+ }
+ assert.equal(plan("selam aga kodu düzelt").plannerAllowed,true);
+ assert.equal(plan("selam aga bugün haberler neler?").plannerAllowed,true);
+});
