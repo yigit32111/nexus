@@ -1,4 +1,4 @@
-import {imageCreationPrompt} from "../../../lib/chat/tool-intent";
+import {imageCreationPrompt,possibleIncompleteImageRequest,imageHandoffResponse} from "../../../lib/chat/tool-intent";
 import {recordImageDispatch} from "../../../lib/providers/image-dispatch-telemetry";
 import {generationLogFields,generationLoggingAllowed} from "../../../lib/chat/provider-generation-id";
 import {reserveCompletion} from "../../../lib/chat/reservation-policy";
@@ -52,7 +52,7 @@ import {isLocalAnswerRefinement} from "../../../lib/core/answer-refinement";
 import {contextualRoutingHint} from "../../../lib/core/plans";
 import {isolateGreeting,isolateCheckIn,skipGreetingPlanner,GREETING_INSTRUCTION,CHECK_IN_INSTRUCTION} from "../../../lib/core/greeting-context";
 import {automaticIntelligence,shouldCompressEvidence} from "../../../lib/core/automatic-intelligence";
-import {requestModelDecision,applyModelDecision,plannerInstruction,parseModelDecision,type PlannerFailure} from "../../../lib/core/model-intelligence";
+import {requestModelDecision,applyModelDecision,plannerInstruction,semanticPlannerInstruction,parseModelDecision,type PlannerFailure} from "../../../lib/core/model-intelligence";
 import {compressEvidence,followupQuery,mergeEvidence,searchEvidenceCache} from "../../../lib/core/research-intelligence";
 import { responseMetrics, unexpectedFreeCost } from "../../../lib/core/response-metrics";
 import { estimateTokens } from "../../../lib/nexus-utils";
@@ -129,11 +129,13 @@ export async function POST(req: NextRequest) {
       body.preferences && typeof body.preferences === "object" ? {...body.preferences} : {};
     // Whitespace-only custom instructions are not a custom context.
     for(const field of ["systemPrompt","gemInstruction"]){if(typeof preferences[field]==="string"&&!preferences[field].trim())preferences[field]="";}
+    const semanticImageRouting=body.semanticImageRouting===true&&lastUserIndex===messages.length-1&&!attachments.length&&body.comparison!==true&&preferences.liveVoice!==true&&preferences.webSearch!==true&&preferences.codeExecution!==true&&preferences.skipResponseCache!==true;
     // Defense in depth: outdated clients or direct chat callers cannot convert an
     // explicit image request into a billable text completion. No server-side
     // auto-dispatch here: the image endpoint retains all its authorization,
     // origin, account, budget and persistence checks.
     if(lastUserIndex===messages.length-1&&!attachments.length&&body.comparison!==true&&preferences.liveVoice!==true&&imageCreationPrompt(latestUserQuery)){
+      if(semanticImageRouting&&latestUserQuery.length<=800)return imageHandoffResponse();
       recordImageDispatch("blocked","wrong_endpoint");
       return localChatResponse("Görsel isteği sohbet kanalına ulaştı; görsel oluşturulmadı. Sayfayı yenile ve isteği tekrar gönder.",body.stream!==false);
     }
@@ -193,9 +195,10 @@ export async function POST(req: NextRequest) {
     const earlyCatalog=prefetchManualCatalog?timed("catalog",()=>getFreeCatalog(process.env.AI_BASE_URL||"https://openrouter.ai/api/v1",key)).catch(()=>null):undefined;
     const ownerChat=await timed("ownerAccess",()=>hasOwnerChatAccess(user.id));
     let plannerMode:"model"|"fallback"|"skipped"|"cached"="skipped",plannerMs=0,plannerModel:string|undefined,plannerFailure:PlannerFailure|undefined;
+    const semanticTools=semanticImageRouting&&!scope.specialContext&&!refinement&&!linkRequest&&latestUserQuery.length<=800;
     const definition=definitionIntent(latestUserQuery);
-    const plannerCacheKey=definition&&fallback.exactCache&&!refinement&&!scope.attachments&&!scope.comparison&&!scope.live&&preferences.memoryMode==="off"&&!preferences.systemPrompt&&!preferences.gemId&&!preferences.gemInstruction&&!body.projectId&&!preferences.webSearch&&!preferences.skipResponseCache&&messages.filter(m=>m.role==="user").length===1&&lastUserIndex===messages.length-1?privatePlannerCache.key(user.id,JSON.stringify([definition,preferences.thinkingMode,preferences.webAccess])):undefined;
-    const cachedDecision=plannerCacheKey?parseModelDecision(privatePlannerCache.get(plannerCacheKey)):null;
+    const plannerCacheKey=definition&&fallback.exactCache&&!refinement&&!scope.attachments&&!scope.comparison&&!scope.live&&preferences.memoryMode==="off"&&!preferences.systemPrompt&&!preferences.gemId&&!preferences.gemInstruction&&!body.projectId&&!preferences.webSearch&&!preferences.skipResponseCache&&messages.filter(m=>m.role==="user").length===1&&lastUserIndex===messages.length-1?privatePlannerCache.key(user.id,JSON.stringify([definition,preferences.thinkingMode,preferences.webAccess,semanticTools?"semantic-tool-v1":"text-only"])):undefined;
+    const cachedDecision=plannerCacheKey?parseModelDecision(privatePlannerCache.get(plannerCacheKey),semanticTools):null;
     // A narrow match follow-up has a deterministic user-context resolver.
     // Preserve privacy, explicit deep mode, scoped instructions and normal research quota.
     const directMatchDetail=fallback.webAllowed&&!greeting&&!refinement&&!scope.attachments&&!scope.comparison&&!scope.live&&
@@ -206,11 +209,11 @@ export async function POST(req: NextRequest) {
       plannerMode="fallback";
       plannerFailure="routing";
       try{
-        const route=await timed("plannerRouting",()=>routeModel({base:process.env.AI_BASE_URL||"https://openrouter.ai/api/v1",key,requested:"auto",defaultId:"",query:"Kısa sınıflandırma ve JSON",images:0,inputTokens:Buffer.byteLength(latestUserQuery)+1600,maxCompletionTokens:384,web:false,freeOnly:true,purpose:"planner",onTiming:(stage,ms)=>addStage(stage,ms)}));
+        const route=await timed("plannerRouting",()=>routeModel({base:process.env.AI_BASE_URL||"https://openrouter.ai/api/v1",key,requested:"auto",defaultId:"",query:"Kısa sınıflandırma ve JSON",images:0,inputTokens:Buffer.byteLength(latestUserQuery)+Buffer.byteLength(semanticTools?semanticPlannerInstruction:plannerInstruction),maxCompletionTokens:384,web:false,freeOnly:true,purpose:"planner",onTiming:(stage,ms)=>addStage(stage,ms)}));
         plannerFailure="quota";
         if(!req.signal.aborted&&await timed("plannerQuota",()=>ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0))){
           plannerModel=route.model.id;
-          const result=await requestModelDecision({query:latestUserQuery,key,route,signal:req.signal,profile:fallback.thinking});
+          const result=await requestModelDecision({query:latestUserQuery,key,route,signal:req.signal,profile:fallback.thinking,semanticTools});
           plannerMs=result.latencyMs;
           plannerFailure=result.reason;
           if(!req.signal.aborted)notePlannerOutcome(route.model.id,result);
@@ -218,8 +221,18 @@ export async function POST(req: NextRequest) {
           if(cost!==undefined&&cost>0)noteUnexpectedFreeCost(route.model.id);
           if(result.status===429)noteFreeRateLimit(route.model.id);
           const plannerUsage=result.usage;
-          if(plannerUsage)await timed("plannerLog",()=>writeUsageLog({user_id:user.id,model:route.model.id,provider:"OPENROUTER",feature:"planner",prompt_tokens:Number.isSafeInteger(plannerUsage.prompt_tokens)&&plannerUsage.prompt_tokens>=0?plannerUsage.prompt_tokens:estimateTokens(latestUserQuery+plannerInstruction),completion_tokens:Number.isSafeInteger(plannerUsage.completion_tokens)&&plannerUsage.completion_tokens>=0?plannerUsage.completion_tokens:384,cost_microusd:cost}));
-          if(result.decision&&!req.signal.aborted){intelligence=applyModelDecision(fallback,result.decision,preferences,scope.attachments);plannerMode="model";if(plannerCacheKey&&result.decision.cache&&result.decision.research==="none")privatePlannerCache.put(plannerCacheKey,JSON.stringify(result.decision));}
+          if(plannerUsage)await timed("plannerLog",()=>writeUsageLog({user_id:user.id,model:route.model.id,provider:"OPENROUTER",feature:"planner",prompt_tokens:Number.isSafeInteger(plannerUsage.prompt_tokens)&&plannerUsage.prompt_tokens>=0?plannerUsage.prompt_tokens:estimateTokens(latestUserQuery+(semanticTools?semanticPlannerInstruction:plannerInstruction)),completion_tokens:Number.isSafeInteger(plannerUsage.completion_tokens)&&plannerUsage.completion_tokens>=0?plannerUsage.completion_tokens:384,cost_microusd:cost}));
+          if(result.decision&&!req.signal.aborted){
+            if(semanticTools&&result.decision.tool==="image"){
+              recordImageDispatch("success","semantic_handoff");
+              return imageHandoffResponse();
+            }
+            if(semanticTools&&result.decision.tool==="clarify"){
+              recordImageDispatch("blocked","ambiguous_intent");
+              return localChatResponse("Bir görsel oluşturmamı mı istiyorsun, yoksa metin olarak yanıtlamamı mı?",body.stream!==false);
+            }
+            intelligence=applyModelDecision(fallback,result.decision,preferences,scope.attachments);plannerMode="model";if(plannerCacheKey&&result.decision.cache&&result.decision.research==="none")privatePlannerCache.put(plannerCacheKey,JSON.stringify(result.decision));
+          }
         }
       }catch(error){
         if(plannerFailure==="routing"&&error instanceof Error){
@@ -231,6 +244,10 @@ export async function POST(req: NextRequest) {
       }
     }
     if(req.signal.aborted)return fail("İstek iptal edildi.",499);
+    if(semanticTools&&plannerMode==="fallback"&&possibleIncompleteImageRequest(latestUserQuery)){
+      recordImageDispatch("blocked","intent_unavailable");
+      return localChatResponse("Görsel isteğini kesin olarak anlayamadım. Bir resim oluşturmamı mı istiyorsun? İstersen isteğini /çiz ile başlayarak gönderebilirsin.",body.stream!==false);
+    }
     if(directMatchDetail&&!cachedDecision)intelligence={...fallback,thinking:"fast",avoidAutomaticWeb:false};
     const canResearch=!greeting&&!refinement&&intelligence.webAllowed&&(intelligence.forceWeb||(!attachments.length&&body.comparison!==true&&preferences.liveVoice!==true&&(!intelligence.enabled||(intelligence.publicShort&&!intelligence.avoidAutomaticWeb))));
     const research=!linkRequest&&canResearch?integratedResearchRequest(messages.slice(0,lastUserIndex+1),intelligence.forceWeb||intelligence.expandResearch):null;
