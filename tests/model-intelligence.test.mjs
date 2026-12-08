@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {automaticIntelligence} from "../lib/core/automatic-intelligence.ts";
-import {parseModelDecision,applyModelDecision,requestModelDecision} from "../lib/core/model-intelligence.ts";
+import {parseModelDecision,applyModelDecision,requestModelDecision,plannerTimeBudget} from "../lib/core/model-intelligence.ts";
 const scope={attachments:false,comparison:false,live:false};
 const make=(q,prefs={})=>automaticIntelligence(q,prefs,scope);
 const decision={research:"multiple",thinking:"deep",workflow:true,cache:false,compress:false};
@@ -83,4 +83,17 @@ test("planner HTTP failure does not wait on stalled body cancellation",{timeout:
  let cancelled=false;const body=new ReadableStream({cancel(){cancelled=true;return new Promise(()=>{});}});
  const result=await requestModelDecision({query:"Test",key:"fixture",route,signal:new AbortController().signal,fetcher:async()=>new Response(body,{status:503})});
  assert.equal(result.reason,"provider_error");assert.equal(cancelled,true);
+});
+
+test("optional planning has a bounded profile-specific latency budget",()=>{
+ assert.equal(plannerTimeBudget("fast"),2500);
+ assert.equal(plannerTimeBudget("balanced"),4500);
+ assert.equal(plannerTimeBudget("deep"),8000);
+ assert.equal(plannerTimeBudget("invalid"),4500);
+});
+test("planner abort releases header wait even if the transport ignores signals",{timeout:1000},async()=>{
+ const controller=new AbortController();
+ const pending=requestModelDecision({query:"Test",key:"fixture",route,profile:"fast",signal:controller.signal,fetcher:()=>new Promise(()=>{})});
+ queueMicrotask(()=>controller.abort());
+ const result=await pending;assert.equal(result.reason,"aborted");assert.equal(result.decision,null);
 });

@@ -93,7 +93,7 @@ export async function POST(req: NextRequest) {
     } = await timed("auth",()=>supabase.auth.getUser());
     if (authError || !user) return fail("Devam etmek için hesabına giriş yap.", 401);
 
-    const rateDecision=await chatRateDecision(user.id,process.env,rateGate,req.signal);
+    const rateDecision=await timed("rateGate",()=>chatRateDecision(user.id,process.env,rateGate,req.signal));
     if(rateDecision==="unavailable")return fail("İstek kontrolü geçici olarak kullanılamıyor.",503);
     if (rateDecision==="limited") {
       return fail("Çok fazla istek gönderildi. Lütfen bir dakika bekleyip tekrar dene.", 429);
@@ -198,7 +198,7 @@ export async function POST(req: NextRequest) {
         plannerFailure="quota";
         if(!req.signal.aborted&&await timed("plannerQuota",()=>ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0))){
           plannerModel=route.model.id;
-          const result=await requestModelDecision({query:latestUserQuery,key,route,signal:req.signal});
+          const result=await requestModelDecision({query:latestUserQuery,key,route,signal:req.signal,profile:fallback.thinking});
           plannerMs=result.latencyMs;
           plannerFailure=result.reason;
           const cost=reportedCost(result.usage);

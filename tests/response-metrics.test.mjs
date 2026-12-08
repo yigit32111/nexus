@@ -58,3 +58,8 @@ test("output diagnostics survive both provider and local message metric serializ
  assert.equal(sanitizeMetrics({...m,outputDiagnostics:{...outputDiagnostics,limitReason:"unlimited"}}).outputDiagnostics,undefined);
  assert.equal(sanitizeMetrics({...m,outputDiagnostics:{...outputDiagnostics,finishReason:"untrusted provider text"}}).outputDiagnostics.finishReason,"unknown");
 });
+
+test("rate-limit latency is included in bounded stage diagnostics",()=>{
+ assert.deepEqual(stageTimingRows({auth:50,rateGate:125,requestBody:2}).map(r=>[r.key,r.ms]),[["auth",50],["rateGate",125],["requestBody",2]]);
+ assert.equal(STAGE_LABELS.rateGate,"İstek hız sınırı kontrolü");
+});

@@ -59,3 +59,22 @@ test("local gate canonicalizes verified UUIDs like distributed storage",async()=
  assert.equal(await chatRateDecision(id.toUpperCase(),{},local,signal),"allowed");
  assert.equal(await chatRateDecision(id,{},local,signal),"limited");
 });
+
+test("distributed gate fails closed without waiting on stalled cancel acknowledgments",{timeout:1000},async()=>{
+ let cancelled=0;
+ for(const status of [200,503]){
+  const body=new ReadableStream({start(c){c.enqueue(new Uint8Array(1025));},cancel(){cancelled++;return new Promise(()=>{});}});
+  assert.equal(await chatRateDecision(id,env,new FixedWindowRateGate(),signal,async()=>new Response(body,{status})),"unavailable");
+ }
+ assert.equal(cancelled,2);
+});
+test("aborted Redis request does not accept partial permission or wait for transport",{timeout:1000},async()=>{
+ const ac=new AbortController();
+ const body=new ReadableStream({start(c){c.enqueue(new TextEncoder().encode('{"result":1}'));},cancel(){return new Promise(()=>{});}});
+ const pending=chatRateDecision(id,env,new FixedWindowRateGate(),ac.signal,async()=>new Response(body));
+ queueMicrotask(()=>ac.abort());
+ assert.equal(await pending,"unavailable");
+ const ac2=new AbortController();
+ const stuck=chatRateDecision(id,env,new FixedWindowRateGate(),ac2.signal,()=>new Promise(()=>{}));
+ queueMicrotask(()=>ac2.abort());assert.equal(await stuck,"unavailable");
+});
