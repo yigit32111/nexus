@@ -30,3 +30,14 @@ test("invalid or oversized error body does not leak upstream details",async()=>{
   assert.doesNotMatch(result.body.error,/upstream-private/);assert.equal(response.bodyUsed,true);
  }
 });
+
+test("already classified 429 is not read or cooled down twice",async()=>{
+ const {notes,options}=fixture();
+ const res=new Response(JSON.stringify({error:{metadata:{limit_source:"upstream_provider_model_limit"}}}),{status:429,headers:{"Retry-After":"1"}});
+ const {inspectProviderRateLimit}=await import("../lib/chat/provider-rejection.ts");
+ const limit=await inspectProviderRateLimit(res);
+ assert.deepEqual(limit,{wait:"1",scope:"model"});
+ assert.equal(res.bodyUsed,true);
+ const result=await providerRejection(res,{...options,rateLimit:limit,alreadyNoted:true});
+ assert.match(result.body.error,/geçici olarak yoğun/);assert.equal(result.status,429);assert.deepEqual(notes,[]);
+});

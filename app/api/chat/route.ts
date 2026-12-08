@@ -3,7 +3,7 @@ import {recordImageDispatch} from "../../../lib/providers/image-dispatch-telemet
 import {generationLogFields,generationLoggingAllowed} from "../../../lib/chat/provider-generation-id";
 import {reserveCompletion} from "../../../lib/chat/reservation-policy";
 import {requestProviderCompletion, providerCompletionTimeout} from "../../../lib/chat/provider-request";
-import {providerRejection} from "../../../lib/chat/provider-rejection";
+import {providerRejection,inspectProviderRateLimit,canRetryAutoRejection,type ProviderRateLimit} from "../../../lib/chat/provider-rejection";
 import {isContinuationPrompt} from "../../../lib/chat/completion-state";
 import {classifyChatCompletion} from "../../../lib/chat/completion-policy";
 import {loadChatContext} from "../../../lib/chat/context-loader";
@@ -635,11 +635,22 @@ export async function POST(req: NextRequest) {
     }
     let attemptStarted=Date.now();
     let response = await complete(first);
+    let rateLimit:ProviderRateLimit|undefined;
+    let rateLimitNoted=false;
+    // Classify 429 before routing: a shared/unknown account limit must not
+    // cause another request. Explicit upstream model congestion may use one
+    // different eligible zero-priced model with a fresh quota reservation.
+    if(response?.status===429&&!paidChoice&&automatic&&!comparison&&!req.signal.aborted){
+      rateLimit=await inspectProviderRateLimit(response,req.signal);
+      noteFreeRateLimit(first.model.id,rateLimit.wait,rateLimit.scope);
+      rateLimitNoted=true;
+      console.info("NEXUS AUTO RATE LIMIT",{scope:rateLimit.scope,model:first.model.id});
+    }
     if(response&&!response.ok&&canRetryFreeModel(response.status)&&!req.signal.aborted)await observeModelHealth(first.model.id,false,Date.now()-attemptStarted);
     // Retry only an eligible zero-priced Auto model, before any response is streamed.
-    if(response && !response.ok && !paidChoice && automatic && !comparison && !req.signal.aborted && canRetryFreeModel(response.status)){
+    if(response && !response.ok && canRetryAutoRejection(response.status,rateLimit,{paid:paidChoice,automatic,comparison,aborted:req.signal.aborted})){
       const alternative=await timed("routing",()=>routeModel({...routing,exclude:first.model.id})).catch(()=>null);
-      if(alternative){
+      if(alternative&&alternative.model.id!==first.model.id&&alternative.reserve===0&&Object.values(alternative.maxPrice).every(v=>v===0)){
         const firstAttemptStarted=attemptStarted;
         const firstEffectiveModel=effectiveModel;
         const firstEffectiveRoute=effectiveRoute;
@@ -649,7 +660,8 @@ export async function POST(req: NextRequest) {
         const retry=await complete(alternative,true).catch(()=>null);
         if(!retry){effectiveModel=firstEffectiveModel;effectiveRoute=firstEffectiveRoute;attemptStarted=firstAttemptStarted;providerStarted=firstProviderStarted;stageMs.providerHeaders=firstProviderHeaders;}
         if(retry&&!retry.ok&&canRetryFreeModel(retry.status)&&!req.signal.aborted)await observeModelHealth(alternative.model.id,false,Date.now()-attemptStarted);
-        if(retry){void response.body?.cancel().catch(()=>{});response=retry;}
+        if(retry){void response.body?.cancel().catch(()=>{});response=retry;rateLimit=undefined;rateLimitNoted=false;}
+        if(retry)console.info("NEXUS AUTO ALTERNATIVE",{model:alternative.model.id,status:retry.status});
       }
     }
     if (!response && paidChoice && !complimentary) return fail("Bu istek için Pro bakiyesi yetersiz veya kullanım limitine ulaşıldı. Auto ile devam edebilirsin.",402);
@@ -658,7 +670,7 @@ export async function POST(req: NextRequest) {
       : "Günlük istek kotası doldu. UTC 00:00'da yenilenir.",429);
     if (!response.ok) {
       if(paidChoice)await settle(paidRejectionCost(response.status));
-      const rejection=await providerRejection(response,{paid:paidChoice,model:effectiveModel,noteRateLimit:noteFreeRateLimit});
+      const rejection=await providerRejection(response,{paid:paidChoice,model:effectiveModel,noteRateLimit:noteFreeRateLimit,rateLimit,alreadyNoted:rateLimitNoted});
       return NextResponse.json(rejection.body,{status:rejection.status,headers:rejection.headers});
     }
 
