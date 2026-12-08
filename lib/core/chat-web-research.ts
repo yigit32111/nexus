@@ -61,9 +61,10 @@ export function generalSourceDomains(query:string){
  const terms=generalSearchTerms(query).map(normalize);
  return [...new Set(terms.flatMap(t=>entityDomains[t]||[]))];
 }
-function generalTermMatch(token:string,text:string){
+export function generalTermMatch(token:string,text:string){
+ token=normalize(token);text=normalize(text);
  const stem=token.replace(/(?:lari|leri|inin|unun|inin|inin|ini|unu|nin|nun|in|un|i|u)$/u,"");
- const variants:Record<string,string[]>={gpu:["gpu","graphics card","graphics cards","geforce","radeon","rtx","ekran kart"],model:["model","gpt","claude","gemini"],modeli:["model","gpt","claude","gemini"],enflasyon:["enflasyon","inflation"],surum:["surum","version","release"],surumu:["surum","version","release"]};
+ const variants:Record<string,string[]>={gpu:["gpu","graphics card","graphics cards","geforce","radeon","rtx","ekran kart"],model:["model","gpt","claude","gemini"],modeli:["model","gpt","claude","gemini"],enflasyon:["enflasyon","inflation"],surum:["surum","version","release"],surumu:["surum","version","release"],astronomi:["astronomi","astronomy","astronomical"],kesif:["kesif","discovery","discoveries"],kesfi:["kesif","discovery","discoveries"],fiyat:["fiyat","price","pricing"],fiyati:["fiyat","price","pricing"],fiyatlari:["fiyat","price","pricing"],oran:["oran","rate"],orani:["oran","rate"],nufus:["nufus","population"],nufusu:["nufus","population"]};
  return text.includes(token)||(stem.length>=4&&text.includes(stem))||(variants[token]||[]).some(v=>text.includes(v));
 }
 function isFenerbahceLiverpoolMatch(text: string): boolean {

@@ -1,6 +1,6 @@
 import {boundedText,generalSearchTerms,generalSourceDomains,type SearchResult,type ResearchTopic} from "./chat-web-research.ts";
 import {safeResearchUrl} from "./web-source.ts";
-import {researchWindow,filterDatedNews,providerPublicationDay,newsSearchQuery} from "./news-freshness.ts";
+import {researchWindow,filterDatedNews,providerPublicationDay,newsSearchQuery,researchFreshnessHours} from "./news-freshness.ts";
 
 type ResearchRequest={query:string;topic:ResearchTopic;fresh:boolean;newsWindow?:"day"|"week";manual?:boolean};
 const normalize=(s:string)=>s.toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"");
@@ -14,17 +14,15 @@ function scoreText(text:string,terms:Set<string>){
 export function searchPlan(request:ResearchRequest,now=new Date()){
  const domains=generalSourceDomains(request.query);
  const window=researchWindow(request);
- const historical=/\b(?:19|20)\d{2}\b/g;
- const years=request.query.match(historical)||[];
- const recent=request.fresh&&!years.some(y=>y!==String(now.getUTCFullYear()));
+ const freshness=researchFreshnessHours(request,now);
  return {
   query:window?newsSearchQuery(request.query,window,now):request.query.trim(),
   search_depth:"basic",max_results:window?20:request.manual?12:8,chunks_per_source:3,
   topic:window||request.topic==="news"?"news":"general",
   auto_parameters:false,include_answer:false,include_images:false,include_raw_content:window||request.manual?false:"text",
   include_published_date:true,include_usage:true,safe_search:true,filter_by_language:false,
-  ...(recent&&!window&&!request.manual?{max_age_hours:24}:{}),
-  ...(window&&!request.manual?{time_range:window,filter_by_published_date:true}:{}),
+  ...(freshness!==undefined&&!request.manual?{max_age_hours:freshness}:{}),
+  ...(window?{time_range:window,filter_by_published_date:true}:{}),
   ...(domains.length&&!request.manual?{include_domains:domains,include_domains_mode:"prefer"}:{})
  };
 }
@@ -70,5 +68,5 @@ export async function tavilySearch(request:ResearchRequest,signal:AbortSignal,fe
  const raw=await boundedText(response,2_000_000,false,readSignal);
  const rows=raw?parseTavilyResults(JSON.parse(raw),request.query):[];
  const window=researchWindow(request);
- return window&&!request.manual?filterDatedNews(rows,window):rows;
+ return window?filterDatedNews(rows,window):rows;
 }

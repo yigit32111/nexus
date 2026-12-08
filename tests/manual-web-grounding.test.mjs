@@ -18,11 +18,11 @@ test("manual web search retains the exact comparison question and uses broad Tav
  assert.equal(plan.max_results,12);
  assert.equal(plan.include_raw_content,false);
 });
-test("ordinary manual news may use relevant undated evidence rather than reject all results",async()=>{
+test("explicit today window is strict even for manual news",async()=>{
  const req=integratedResearchRequest(turn("Bugünün teknoloji haberleri nedir?"),true);
  const plan=searchPlan(req);
- assert.equal(plan.filter_by_published_date,undefined);
- assert.equal(plan.time_range,undefined);
+ assert.equal(plan.filter_by_published_date,true);
+ assert.equal(plan.time_range,"day");
  let paid=0;
  const rows=await integratedSearch(req,new AbortController().signal,async input=>{
   const u=new URL(input);
@@ -32,9 +32,7 @@ test("ordinary manual news may use relevant undated evidence rather than reject 
   return new Response("",{status:503});
  },"","fixture",true);
  assert.equal(paid,1);
- assert.equal(rows.length,1);
- assert.equal(rows[0].title,"New technology announcement");
- assert.equal(rows[0].publishedAt,undefined);
+ assert.equal(rows.length,0);
 });
 test("manual cross-provider results reach the chosen model with numbered evidence",async()=>{
  const req=integratedResearchRequest(turn(question),true);
