@@ -61,12 +61,13 @@ export function parseTavilyResults(data:unknown,query:string,now=new Date()):Sea
 }
 export async function tavilySearch(request:ResearchRequest,signal:AbortSignal,fetcher=fetch,key=process.env.TAVILY_API_KEY?.trim(),enabled=process.env.NEXUS_TAVILY_ENABLED==="true"):Promise<SearchResult[]>{
  if(!enabled||!key||!request.query.trim()||request.query.length>250)return [];
+ const readSignal=AbortSignal.any([signal,AbortSignal.timeout(12000)]);
  const response=await fetcher("https://api.tavily.com/search",{
   method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},
   body:JSON.stringify(searchPlan(request)),redirect:"error",cache:"no-store",
-  signal:AbortSignal.any([signal,AbortSignal.timeout(12000)])
+  signal:readSignal
  });
- const raw=await boundedText(response,2_000_000);
+ const raw=await boundedText(response,2_000_000,false,readSignal);
  const rows=raw?parseTavilyResults(JSON.parse(raw),request.query):[];
  const window=researchWindow(request);
  return window&&!request.manual?filterDatedNews(rows,window):rows;

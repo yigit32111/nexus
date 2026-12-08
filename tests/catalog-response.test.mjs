@@ -29,3 +29,28 @@ test("malformed shape, invalid encoding and HTTP errors fail closed",async()=>{
  await assert.rejects(readCatalogResponse(new Response(Uint8Array.of(255))),/CORE_CATALOG/);
  await assert.rejects(readCatalogResponse(new Response("{}",{status:429})),/CORE_CATALOG/);
 });
+
+test("oversized catalog fails promptly even when cancellation acknowledgement stalls",{timeout:1000},async()=>{
+ let cancelled=false;
+ const body=new ReadableStream({start(c){c.enqueue(Uint8Array.of(1,2,3));},cancel(){cancelled=true;return new Promise(()=>{});}});
+ await assert.rejects(readCatalogResponse(new Response(body),2),/CORE_CATALOG/);
+ assert.equal(cancelled,true);assert.equal(body.locked,false);
+});
+test("HTTP errors never await a stalled body cancellation",{timeout:1000},async()=>{
+ let cancelled=false;
+ const body=new ReadableStream({cancel(){cancelled=true;return new Promise(()=>{});}});
+ await assert.rejects(readCatalogResponse(new Response(body,{status:503})),/CORE_CATALOG/);
+ assert.equal(cancelled,true);
+});
+test("catalog deadline cancels a pending read and rejects incomplete data",{timeout:1000},async()=>{
+ const c=new AbortController();let cancelled=false;
+ const body=new ReadableStream({start(s){s.enqueue(new TextEncoder().encode('{"data":['));},cancel(){cancelled=true;return new Promise(()=>{});}});
+ const result=readCatalogResponse(new Response(body),1024,c.signal);
+ c.abort();
+ await assert.rejects(result,/CORE_CATALOG/);
+ assert.equal(cancelled,true);assert.equal(body.locked,false);
+});
+test("already expired catalog rejects even a syntactically valid body",async()=>{
+ const c=new AbortController();c.abort();
+ await assert.rejects(readCatalogResponse(new Response('{"data":[]}'),1024,c.signal),/CORE_CATALOG/);
+});

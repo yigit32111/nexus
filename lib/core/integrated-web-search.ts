@@ -73,8 +73,9 @@ export async function integratedSearch(request:IntegratedResearch,signal:AbortSi
  const additional=key&&!useTavily?(async():Promise<SearchResult[]>=>{
   const params=new URLSearchParams({q:request.query,maximum_number_of_tokens:"2048",safesearch:"strict",context_threshold_mode:"balanced"});
   if(!request.manual&&request.fresh&&!/\b(?:19|20)\d{2}\b/.test(request.query))params.set("freshness","pm");
-  const r=await fetcher("https://api.search.brave.com/res/v1/llm/context?"+params,{headers:{"X-Subscription-Token":key},redirect:"error",cache:"no-store",signal:AbortSignal.any([signal,AbortSignal.timeout(8000)])});
-  const raw=await boundedText(r,500000);if(!raw)return [];
+  const readSignal=AbortSignal.any([signal,AbortSignal.timeout(8000)]);
+  const r=await fetcher("https://api.search.brave.com/res/v1/llm/context?"+params,{headers:{"X-Subscription-Token":key},redirect:"error",cache:"no-store",signal:readSignal});
+  const raw=await boundedText(r,500000,false,readSignal);if(!raw)return [];
   const data=JSON.parse(raw);const rows=data?.grounding?.generic;
   return Array.isArray(rows)?rows.slice(0,20).flatMap((row:any)=>{
    if(typeof row?.title!=="string"||typeof row?.url!=="string")return [];

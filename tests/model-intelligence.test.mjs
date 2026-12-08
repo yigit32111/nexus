@@ -71,3 +71,16 @@ test("valid planner JSON without explicit zero cost uses deterministic fallback"
  const result=await requestModelDecision({query:"Test",key:"fixture",route,signal:new AbortController().signal,fetcher:async()=>Response.json(payload())});
  assert.deepEqual(result.decision,decision);
 });
+
+test("planner aborts stalled response bodies without awaiting cancellation",{timeout:1000},async()=>{
+ const ac=new AbortController();let cancelled=false;
+ const body=new ReadableStream({start(c){c.enqueue(new TextEncoder().encode('{"incomplete":'));},cancel(){cancelled=true;return new Promise(()=>{});}});
+ const result=requestModelDecision({query:"Test",key:"fixture",route,signal:ac.signal,fetcher:async()=>new Response(body)});
+ queueMicrotask(()=>ac.abort());
+ const value=await result;assert.equal(value.decision,null);assert.equal(value.reason,"aborted");assert.equal(cancelled,true);
+});
+test("planner HTTP failure does not wait on stalled body cancellation",{timeout:1000},async()=>{
+ let cancelled=false;const body=new ReadableStream({cancel(){cancelled=true;return new Promise(()=>{});}});
+ const result=await requestModelDecision({query:"Test",key:"fixture",route,signal:new AbortController().signal,fetcher:async()=>new Response(body,{status:503})});
+ assert.equal(result.reason,"provider_error");assert.equal(cancelled,true);
+});

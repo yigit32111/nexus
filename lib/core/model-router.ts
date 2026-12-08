@@ -35,7 +35,10 @@ export async function getFreeCatalog(base:string,key:string){
   if(!loading)loading=(async()=>{
    // Metadata only: one bounded supplemental zero-price discovery per shared refresh.
    // A failed optional lookup cannot disable the verified primary catalog.
-   const read=(url:string,timeout:number)=>fetch(url,{headers:{Authorization:`Bearer ${key}`},cache:"no-store",redirect:"error",signal:AbortSignal.timeout(timeout)}).then(r=>readCatalogResponse(r));
+   const read=(url:string,timeout:number)=>{
+    const signal=AbortSignal.timeout(timeout);
+    return fetch(url,{headers:{Authorization:`Bearer ${key}`},cache:"no-store",redirect:"error",signal}).then(r=>readCatalogResponse(r,8*1024*1024,signal));
+   };
    const [payload,zeroPrice]=await Promise.all([
     read(OPENROUTER_BASE+"/models",12000),
     read(FREE_DISCOVERY_URL,4000).catch(()=>null),
