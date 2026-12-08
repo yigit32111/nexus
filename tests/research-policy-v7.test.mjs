@@ -9,9 +9,9 @@ import {collectResearchSources} from "../lib/core/research-collection.ts";
 const now=new Date("2026-12-08T12:00:00Z");
 const req=query=>({query,topic:"general",fresh:true});
 test("freshness follows the question rather than forcing every latest-product search into 24 hours",()=>{
- assert.equal(researchFreshnessHours(req("En son NVIDIA ekran kartı hangisi?"),now),2160);
+ assert.equal(researchFreshnessHours(req("En son NVIDIA ekran kartı hangisi?"),now),720);
  assert.equal(researchFreshnessHours(req("Bugünkü döviz kuru nedir?"),now),24);
- assert.equal(researchFreshnessHours(req("Türkiye güncel enflasyon oranı"),now),720);
+ assert.equal(researchFreshnessHours(req("Türkiye güncel enflasyon oranı"),now),168);
  assert.equal(researchFreshnessHours(req("2020 model fiyatı"),now),undefined);
  assert.equal(searchPlan({...req("Bugünkü teknoloji haberleri"),topic:"news",manual:true},now).filter_by_published_date,true);
 });

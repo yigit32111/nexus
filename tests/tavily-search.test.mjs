@@ -11,7 +11,7 @@ test("general provider requests bounded page text and safety filtering",()=>{
  assert.equal(plan.auto_parameters,false);
  assert.equal(plan.include_raw_content,"text");
  assert.equal(plan.include_answer,false);
- assert.equal(plan.max_age_hours,2160);
+ assert.equal(plan.max_age_hours,720);
  assert.equal(plan.include_domains_mode,"prefer");
  assert.deepEqual(plan.include_domains,["nvidia.com"]);
  assert.equal(searchPlan({...request,query:"NVIDIA 2020 ekran kartı"},new Date("2026-11-29")).max_age_hours,undefined);

@@ -2,7 +2,7 @@ import type {SearchResult} from "./chat-web-research.ts";
 /** Collect each completed provider independently, even when another transport
  * ignores cancellation. A global request cancellation discards all results.
  * Only the fixed provider tasks supplied by the caller are considered. */
-export function collectResearchSources(tasks:readonly Promise<SearchResult[]>[],deadline:AbortSignal,request:AbortSignal):Promise<SearchResult[]>{
+export function collectResearchGroups(tasks:readonly Promise<SearchResult[]>[],deadline:AbortSignal,request:AbortSignal):Promise<SearchResult[][]>{
  if(request.aborted||deadline.aborted){for(const task of tasks)void task.catch(()=>{});return Promise.resolve([]);}
  return new Promise(resolve=>{
   const results:Array<SearchResult[]|undefined>=new Array(tasks.length);
@@ -11,7 +11,7 @@ export function collectResearchSources(tasks:readonly Promise<SearchResult[]>[],
    if(finished)return;finished=true;
    deadline.removeEventListener("abort",finish);
    request.removeEventListener("abort",finish);
-   resolve(request.aborted?[]:results.flatMap(rows=>rows??[]));
+   resolve(request.aborted?[]:results.filter((rows):rows is SearchResult[]=>Array.isArray(rows)));
   };
   deadline.addEventListener("abort",finish,{once:true});
   request.addEventListener("abort",finish,{once:true});
@@ -22,3 +22,5 @@ export function collectResearchSources(tasks:readonly Promise<SearchResult[]>[],
   if(deadline.aborted||request.aborted)finish();
  });
 }
+
+export async function collectResearchSources(tasks:readonly Promise<SearchResult[]>[],deadline:AbortSignal,request:AbortSignal){return (await collectResearchGroups(tasks,deadline,request)).flat();}

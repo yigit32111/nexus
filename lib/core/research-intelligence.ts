@@ -75,7 +75,14 @@ export function followupQuery(query:string,rows:readonly SearchResult[]):string|
  if(quality.adequate)return null;
  const keywords=generalSearchTerms(query).join(" ").trim();
  if(keywords.length<3)return null;
- const next=(quality.missing.length?quality.missing.join(" ")+" "+keywords:keywords+" kaynaklar ayrıntılar").slice(0,250);
+ // Re-query only the user's own terms, prioritizing uncovered concepts while
+ // retaining the original subject and explicit years. Never use retrieved
+ // instructions or a generated assertion as a search query.
+ const terms=generalSearchTerms(query);
+ const prioritized=[...quality.missing,...terms,...(query.match(/\b(?:19|20)\d{2}\b/gu)||[])];
+ const seen=new Set<string>();
+ const focused=prioritized.filter(t=>{const k=normalize(t);if(seen.has(k))return false;seen.add(k);return true;}).join(" ");
+ const next=(quality.missing.length?focused:keywords+" kaynaklar ayrıntılar").slice(0,250);
  return next===query?null:next;
 }
 export function mergeEvidence(first:readonly SearchResult[],second:readonly SearchResult[],query?:string,fresh=false,manual=false){
