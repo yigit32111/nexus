@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {wireChatMessages} from "../lib/chat/stream-message-state.ts";
-import {standaloneGreeting,isolateGreeting,GREETING_INSTRUCTION} from "../lib/core/greeting-context.ts";
+import {standaloneGreeting,isolateGreeting,skipGreetingPlanner,GREETING_INSTRUCTION} from "../lib/core/greeting-context.ts";
 const scope={attachments:false,comparison:false,live:false,project:false,gem:false,custom:false,web:false,deep:false,lastUser:true};
 test("exact Turkish and English greetings isolate irrelevant conversation context",()=>{
  for(const query of ["Selam","MERHABA!","Günaydın","İyi akşamlar","hello!","Hi"])assert.equal(isolateGreeting(query,scope),true,query);
@@ -51,5 +51,18 @@ test("colloquial greetings remain exact whole-message matches",()=>{
 });
 test("isolated greetings explicitly skip model planning",()=>{
  const src=readFileSync(new URL("../app/api/chat/route.ts",import.meta.url),"utf8");
- assert.match(src,/if\(!greeting&&!cachedDecision&&!directMatchDetail&&fallback\.plannerAllowed/);
+ assert.match(src,/if\(!greeting&&!skipGreetingClassification&&!cachedDecision&&!directMatchDetail&&fallback\.plannerAllowed/);
+});
+
+test("greeting classification can be skipped without removing custom or project context",()=>{
+ for(const q of ["selam","selam aga","merhaba"]){
+  for(const key of ["project","gem","custom","web"]){
+   const contextual={...scope,[key]:true};
+   assert.equal(isolateGreeting(q,contextual),false,key);
+   assert.equal(skipGreetingPlanner(q,contextual),true,key);
+  }
+  for(const key of ["attachments","comparison","live","deep"])assert.equal(skipGreetingPlanner(q,{...scope,[key]:true}),false,key);
+  assert.equal(skipGreetingPlanner(q,{...scope,lastUser:false}),false);
+ }
+ assert.equal(skipGreetingPlanner("selam, bugünkü haberleri araştır",scope),false);
 });
