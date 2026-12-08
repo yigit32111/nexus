@@ -1,4 +1,9 @@
+import {pptxPreview} from "./pptx-preview.ts";
+import {xlsxPreview} from "./xlsx-preview.ts";
+import {docxPreview} from "./docx-preview.ts";
+import {csvPreview} from "./csv-preview.ts";
 import {WorkCapacityError} from "./work-gate.ts";
+import type {ExtractedPdf} from "./pdf-text.ts";
 import type {PdfText} from "./pdf-context.ts";
 export type Attachment = {name:string;type:string;dataUrl:string};
 export type ImagePart={type:"image_url";image_url:{url:string}};
@@ -27,13 +32,13 @@ function validImage(type: string, buffer: Buffer) {
 }
 
 
-export async function prepareChatAttachments(attachments:readonly Attachment[],extractPdf:(buffer:Buffer)=>Promise<string>){
+export async function prepareChatAttachments(attachments:readonly Attachment[],extractPdf:(buffer:Buffer)=>Promise<string|ExtractedPdf>,onChartBars?:(bars:{label:string;value:number}[])=>void){
  if(attachments.length>MAX_ATTACHMENTS)return invalid(`Bir mesajda en fazla ${MAX_ATTACHMENTS} dosya ekleyebilirsin.`);
     const imageParts: ImagePart[] = [];
     const extractedTexts: string[] = [];
     const pdfs: PdfText[] = [];
 
-    for (const file of attachments) {
+    for (const [attachmentIndex,file] of attachments.entries()) {
       if (
         !file ||
         typeof file.name !== "string" ||
@@ -54,12 +59,41 @@ export async function prepareChatAttachments(attachments:readonly Attachment[],e
           return invalid("Geçerli bir PDF dosyası değil.");
         }
         try {
-          const text = await extractPdf(buffer);
-          pdfs.push({ name: file.name, text });
+          const result = await extractPdf(buffer);
+          pdfs.push(typeof result==="string"?{name:file.name,text:result}:{name:file.name,...result,attachmentNumber:attachmentIndex+1});
         } catch (error) {
           if(error instanceof WorkCapacityError)return invalid("PDF işleme kapasitesi dolu. Biraz sonra tekrar dene.",503);
           console.error("NEXUS PDF ERROR");
           return invalid(`PDF okunamadı: ${file.name}`, 422);
+        }
+      } else if (file.type === "application/vnd.openxmlformats-officedocument.presentationml.presentation") {
+        if (buffer.length > MAX_TEXT_SIZE) return invalid("PPTX dosyaları en fazla 2 MB olabilir.", 413);
+        try {
+          extractedTexts.push(`POWERPOINT DOSYASI: ${file.name}\n${pptxPreview(buffer)}`);
+        } catch {
+          return invalid(`PPTX okunamadı veya güvenli açma sınırını aştı: ${file.name}`, 422);
+        }
+      } else if (file.type === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet") {
+        if (buffer.length > MAX_TEXT_SIZE) return invalid("XLSX dosyaları en fazla 2 MB olabilir.", 413);
+        try {
+          extractedTexts.push(`EXCEL DOSYASI: ${file.name}\n${xlsxPreview(buffer,onChartBars)}`);
+        } catch {
+          return invalid(`XLSX okunamadı veya güvenli açma sınırını aştı: ${file.name}`, 422);
+        }
+      } else if (file.type === "application/vnd.openxmlformats-officedocument.wordprocessingml.document") {
+        if (buffer.length > MAX_TEXT_SIZE) return invalid("DOCX dosyaları en fazla 2 MB olabilir.", 413);
+        try {
+          extractedTexts.push(`WORD DOSYASI: ${file.name}\n${docxPreview(buffer)}`);
+        } catch {
+          return invalid(`DOCX okunamadı veya güvenli açma sınırını aştı: ${file.name}`, 422);
+        }
+      } else if (file.type === "text/csv") {
+        if (buffer.length > MAX_TEXT_SIZE) return invalid("CSV dosyaları en fazla 2 MB olabilir.", 413);
+        try {
+          const preview = csvPreview(buffer,onChartBars);
+          extractedTexts.push(`CSV DOSYASI: ${file.name}\n${preview}`);
+        } catch {
+          return invalid(`CSV okunamadı (UTF-8, virgül veya noktalı virgül ayracı gerekli): ${file.name}`, 422);
         }
       } else if (file.type === "text/plain") {
         if (buffer.length > MAX_TEXT_SIZE) return invalid("TXT dosyaları en fazla 2 MB olabilir.", 413);

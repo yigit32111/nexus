@@ -8,6 +8,10 @@ export const MAX_FILES = 4;
 export const ALLOWED_TYPES = [
   "application/pdf",
   "text/plain",
+  "text/csv",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   "image/jpeg",
   "image/png",
   "image/webp",
