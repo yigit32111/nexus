@@ -30,3 +30,17 @@ export function imageCreationPrompt(raw:unknown):string|null{
  }
  return null;
 }
+
+/** This is a clarification-only fallback, never an image authorization.
+ * A failed semantic planner must not silently invent a text answer for an
+ * apparently incomplete visual instruction. No subject vocabulary is needed. */
+export function possibleIncompleteImageRequest(raw:unknown){
+ if(typeof raw!=="string"||raw.length>800||raw.length<6||/[\u0000-\u001f\u007f]/u.test(raw))return false;
+ const q=raw.trim().toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"");
+ if(/["“”«»\x60]/u.test(q)||/\b(?:prompt|istem|kod\w*|hikaye\w*|metin\w*|rapor\w*|oyun\w*|uygulama\w*|acikla|arastir\w*|bul|yaz|uretme|cizme|yapma|do not|don't|without)\b/u.test(q))return false;
+ return /\b(?:gorsel(?:i|ini)?|resim|resmi|resmini|fotograf(?:i|ini)?|image|picture|illustration)\b/u.test(q)&&/\b(?:ya|yp|yap|ci|cz|ciz|ure|uret|olus|olustur|generat|draw|creat)(?:[.!? ]*)$/u.test(q)||
+   /^(?:bana|benim icin) (?:\S+ ){2,}\S+ (?:ya|yp|ci|cz|ure|olus)[.!? ]*$/u.test(q);
+}
+export function imageHandoffResponse(){
+ return new Response(null,{status:204,headers:{"Cache-Control":"private, no-store","X-Nexus-Tool-Intent":"image","X-Nexus-Tool-Dispatch":"client_image"}});
+}
