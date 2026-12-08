@@ -46,7 +46,7 @@ import {nativeResearch} from "../../../lib/core/native-research";
 import {observeModelHealth} from "../../../lib/core/persistent-model-health";
 import {isLocalAnswerRefinement} from "../../../lib/core/answer-refinement";
 import {contextualRoutingHint} from "../../../lib/core/plans";
-import {isolateGreeting,GREETING_INSTRUCTION} from "../../../lib/core/greeting-context";
+import {isolateGreeting,skipGreetingPlanner,GREETING_INSTRUCTION} from "../../../lib/core/greeting-context";
 import {automaticIntelligence,shouldCompressEvidence} from "../../../lib/core/automatic-intelligence";
 import {requestModelDecision,applyModelDecision,plannerInstruction,parseModelDecision,type PlannerFailure} from "../../../lib/core/model-intelligence";
 import {compressEvidence,followupQuery,mergeEvidence,searchEvidenceCache} from "../../../lib/core/research-intelligence";
@@ -136,6 +136,10 @@ export async function POST(req: NextRequest) {
       ?privateOwnerJoke(latestUserQuery,process.env.NEXUS_PRIVATE_OWNER_JOKE_JSON):null;
     if(privateJoke)return localChatResponse(privateJoke,body.stream!==false);
     const greeting=isolateGreeting(latestUserQuery,{attachments:attachments.length>0,comparison:body.comparison===true,live:preferences.liveVoice===true,project:Boolean(body.projectId),gem:Boolean(preferences.gemId||preferences.gemInstruction),custom:typeof preferences.systemPrompt==="string"&&!!preferences.systemPrompt.trim(),web:preferences.webSearch===true,deep:preferences.thinkingMode==="deep",lastUser:lastUserIndex===messages.length-1});
+    const skipGreetingClassification=skipGreetingPlanner(latestUserQuery,{
+      attachments:attachments.length>0,comparison:body.comparison===true,live:preferences.liveVoice===true,
+      deep:preferences.thinkingMode==="deep",lastUser:lastUserIndex===messages.length-1,
+    });
     // The selected provider and normal quota path stay intact; only irrelevant context is removed.
     if(greeting){messages=[messages[lastUserIndex]];lastUserIndex=0;}
     const refinement=isLocalAnswerRefinement(messages.slice(0,lastUserIndex+1));
@@ -155,7 +159,7 @@ export async function POST(req: NextRequest) {
     const key:string=configuredKey;
     // Independent catalog discovery and verified owner access can overlap on direct manual-model chats.
     // No entitlement is cached; no provider dispatch or financial reservation happens here.
-    const prefetchManualCatalog=!fallback.plannerAllowed&&!scope.comparison&&model!=="auto"&&!req.signal.aborted;
+    const prefetchManualCatalog=(!fallback.plannerAllowed||skipGreetingClassification)&&!scope.comparison&&model!=="auto"&&!req.signal.aborted;
     const [ownerChat,earlyCatalog]=await Promise.all([
       timed("ownerAccess",()=>hasOwnerChatAccess(user.id)),
       prefetchManualCatalog?timed("catalog",()=>getFreeCatalog(process.env.AI_BASE_URL||"https://openrouter.ai/api/v1",key)).catch(()=>null):Promise.resolve(undefined),
@@ -170,7 +174,7 @@ export async function POST(req: NextRequest) {
       !projectId&&!preferences.gemId&&!preferences.gemInstruction&&!preferences.systemPrompt&&preferences.thinkingMode!=="deep"&&
       lastUserIndex===messages.length-1&&Boolean(matchDetailFollowup(messages));
     if(cachedDecision){intelligence=applyModelDecision(fallback,cachedDecision,preferences,scope.attachments);plannerMode="cached";}
-    if(!cachedDecision&&!directMatchDetail&&fallback.plannerAllowed&&!refinement&&!scope.attachments&&!req.signal.aborted){
+    if(!greeting&&!skipGreetingClassification&&!cachedDecision&&!directMatchDetail&&fallback.plannerAllowed&&!refinement&&!scope.attachments&&!req.signal.aborted){
       plannerMode="fallback";
       plannerFailure="routing";
       try{
