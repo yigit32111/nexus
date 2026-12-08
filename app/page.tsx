@@ -8,6 +8,7 @@ import {normalizeChatSpendingPreference,type ChatSpendingPreference} from "../li
 import {ChatSpendingDialog} from "../components/ChatSpendingDialog";
 import {hydrateAccountPrefs,normalizeAccountStatus,normalizeAccountModels,preferenceStorageKey,type AccountPlan} from "../lib/core/account-bootstrap";
 import {imageErrorMessage} from "../lib/providers/image-errors";
+import {imageCreationPrompt} from "../lib/chat/tool-intent";
 
 import {canContinue,CONTINUATION_PROMPT} from "../lib/chat/completion-state";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -119,7 +120,6 @@ export default function Home() {
   const [imageStudioAccountId,setImageStudioAccountId]=useState("");
   const [imageHistoryAccountId,setImageHistoryAccountId]=useState("");
   const [canvasCloudAccountId,setCanvasCloudAccountId]=useState("");
-  const [imageMode,setImageMode]=useState(false);
   const [imageReservation,setImageReservation]=useState("$0.25");
   const imagePreviewsRef=useRef<{accountId:string;chatId:string;messageId:string;url:string}[]>([]);
   const [imagePreviews,setImagePreviews]=useState<typeof imagePreviewsRef.current>([]);
@@ -498,7 +498,6 @@ export default function Home() {
       setActiveId(c.id);
       setInput("");
       setFiles([]);
-      setImageMode(false);
       setEditingMessageId(null);
       setArchiveView(false);
       if (window.innerWidth < 820) {
@@ -614,9 +613,14 @@ export default function Home() {
     if ((!rawContent && !files.length && !opts?.regenerateFrom) || busy || abortRef.current || !activeChat || opts?.signal?.aborted) return "";
 
     const targetChatId = activeChat.id;
-    if (/^\/(?:ciz|çiz|imagine|image)(?:\s|$)/i.test(rawContent)) {
-      setNotice("Görsel oluşturmak için sohbet kutusundaki Görsel üret düğmesini kullan.");
-      return "";
+    // Only a fresh, explicit typed creation request can invoke the paid image tool.
+    // Never create an image from an assistant reply, a regeneration, voice or an attachment.
+    const imagePrompt=imageCreationPrompt(rawContent);
+    if(imagePrompt&&text===undefined&&!opts?.liveVoice&&!opts?.quickRefine&&!opts?.regenerateFrom&&!opts?.continuationModel){
+      if(files.length||opts?.editIndex!==undefined||editingMessageId){
+        setNotice("Yeni görsel oluşturmak için dosyaları kaldır ve mesaj düzenlemesini bitir.");return "";
+      }
+      await generateChatImage(imagePrompt,rawContent);return "";
     }
 
     if(!prefsLoaded){setNotice("Ayarlar yüklenmeden mesaj gönderilemez.");return "";}
@@ -704,7 +708,7 @@ export default function Home() {
             systemPrompt: prefs.systemPrompt,
             gemId: activeGem?.id || "",
             gemInstruction: activeGem?.instruction || "",
-            webSearch: !opts?.quickRefine && prefs.webSearch === true,
+            webSearch: false, // Server detects explicit research intent; no persistent composer toggle.
              webAccess: prefs.webAccess!==false,
              skipResponseCache: Boolean(opts?.regenerateFrom || opts?.quickRefine),
             codeExecution: false,
@@ -793,18 +797,19 @@ export default function Home() {
     }
   }
 
-  async function generateChatImage(){
-    if(!userId||imageStudioAccountId!==userId||busy||abortRef.current||!activeChat)return;
-    const prompt=input.trim();
-    if(!prompt){setImageMode(true);textareaRef.current?.focus();return;}
+  async function generateChatImage(prompt:string,userText:string){
+    if(!userId||busy||abortRef.current||!activeChat)return;
+    if(!prefsLoaded){setNotice("Ayarlar yüklenmeden görsel oluşturulamaz.");return;}
+    if(imageStudioAccountId!==userId){setNotice("Bu hesapta görsel oluşturma erişimi etkin değil.");return;}
+    if(!prompt.trim())return;
     if(prompt.length>800){setNotice("Görsel açıklaması en fazla 800 karakter olabilir.");return;}
     if(files.length||editingMessageId){setNotice("Yeni görsel oluşturmak için dosyaları kaldır ve mesaj düzenlemesini bitir.");return;}
     const targetChatId=activeChat.id,accountId=userId,assistantId=uid();
     const controller=new AbortController();
     abortRef.current=controller;
-    setBusy(true);setStreamingMessageId(assistantId);setNotice("");setInput("");setImageMode(false);
+    setBusy(true);setStreamingMessageId(assistantId);setNotice("");setInput("");
     patchMessages(targetChatId,[...activeChat.messages,
-      {id:uid(),role:"user",content:prompt,createdAt:Date.now()},
+      {id:uid(),role:"user",content:userText,createdAt:Date.now()},
       {id:assistantId,role:"assistant",content:"Görsel oluşturuluyor…",createdAt:Date.now()}]);
     function finish(content:string,assetId?:string){
       updateChat(targetChatId,c=>({...c,title:c.title==="Yeni sohbet"?titleFrom(prompt):c.title,updatedAt:Date.now(),
@@ -849,7 +854,6 @@ export default function Home() {
   const openMessageCanvas=(doc:CanvasDoc)=>{if(confirmCanvasReplacement())changeCanvas(initializeCanvasVersions(doc,uid()));};
 
   function submitComposer() {
-    if(imageMode){void generateChatImage();return;}
     if (editingMessageId && activeChat) {
       const idx = activeChat.messages.findIndex((m) => m.id === editingMessageId);
       if (idx >= 0) {
@@ -908,7 +912,6 @@ export default function Home() {
         activeId={activeId}
         onSelectChat={(id) => {
           setActiveId(id);
-          setImageMode(false);
           if (window.innerWidth <= 820) setMobileMenu(false);
         }}
         onRenameChat={(chat) => {
@@ -1089,15 +1092,11 @@ export default function Home() {
           />
 
           <Composer
-            accountId={userId}
             input={input}
             onInputChange={setInput}
             onSubmit={submitComposer}
             imageEnabled={Boolean(userId&&imageStudioAccountId===userId)}
-            imageMode={imageMode}
             imageReservation={imageReservation}
-            onGenerateImage={()=>void generateChatImage()}
-            onCancelImage={()=>setImageMode(false)}
             onStop={stopGeneration}
             busy={busy}
             notice={notice}
@@ -1114,8 +1113,6 @@ export default function Home() {
             textareaRef={textareaRef}
             isRecording={isRecording}
             onToggleDictate={toggleDictate}
-            webSearch={prefs.webAccess!==false && prefs.webSearch === true}
-            onToggleWebSearch={() => setPrefs(p=>({...p,webAccess:true,webSearch:p.webAccess===false||p.webSearch!==true}))}
             deepThinking={prefs.thinkingMode === "deep"}
             onToggleDeepThinking={() => setPrefs((p) => ({
               ...p,
@@ -1131,7 +1128,7 @@ export default function Home() {
             modelLabel={effectiveModelId}
             extraCredit={canUseExtra ? {checked:extraAccount===userId,onChange:(checked:boolean)=>setExtraAccount(checked?userId:"")} : undefined}
           />
-          {brandHome&&!canvasDoc&&<NexusHomeActions imageEnabled={Boolean(userId&&imageStudioAccountId===userId)} imageReservation={imageReservation} onGenerateImage={()=>void generateChatImage()} onPrompt={starter} onFile={()=>fileRef.current?.click()}/>}
+          {brandHome&&!canvasDoc&&<NexusHomeActions imageEnabled={Boolean(userId&&imageStudioAccountId===userId)} imageReservation={imageReservation} onPrompt={starter} onFile={()=>fileRef.current?.click()}/>}
           <NexusMobileNav historyOpen={mobileMenu} busy={busy} onHistory={()=>setMobileMenu(v=>!v)} onNew={()=>{setSearch("");setMobileMenu(false);createChat();}} onAccount={()=>{setMobileMenu(false);setSettingsTab("account");setShowSettings(true);}}/>
         </section>
 

@@ -130,3 +130,11 @@ test("colloquial greeting avoids planner and web without overriding explicit mod
  assert.equal(plan("selam aga kodu düzelt").plannerAllowed,true);
  assert.equal(plan("selam aga bugün haberler neler?").plannerAllowed,true);
 });
+
+test("explicit Turkish research requests use automatic discovery without a tool toggle",()=>{
+ for(const q of ["İnternette Fenerbahçe hakkında araştırma yap","Webde NASA Mars görevini araştır"]){
+  const p=plan(q);assert.equal(p.expandResearch,true,q);assert.equal(p.plannerAllowed,false,q);assert.equal(p.forceWeb,false,q);
+  assert.equal(plan(q,{webAccess:false}).expandResearch,false,q);
+ }
+ assert.equal(plan("İnternette araştırma yapma, bunu açıkla").webAllowed,false);
+});

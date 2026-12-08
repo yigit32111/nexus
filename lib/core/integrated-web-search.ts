@@ -13,7 +13,7 @@ const normalize=(s:string)=>s.toLocaleLowerCase("tr-TR").replaceAll("ı","i").no
 const sensitive=/(?:[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b\d{10,}\b|\b(?:api[ _-]?key|access[ _-]?token|parola|sifre|password|iban|tc kimlik|telefon numarasi|ev adresi|secret key)\b|https?:\/\/|\bsk-[\w-]+)/iu;
 const privateQuestion=/\b(?:adim|yasim|adresim|sifrem|telefonum|beni hatirla|benim hakkimda|hafizam|arkadasim|annem|babam)\b/u;
 const current=/\b(?:guncel\w*|en son|en yeni|newest|son dakika|latest|current|today|bugun|bugunku|su anda|su anki|son surum|ne zaman|fiyati|fiyatlari|kuru|kur\s+ne kadar|hava durumu|nufusu|baskan[ıi]?|ceo|secim sonucu|yayin tarihi|cikis tarihi)\b/u;
-const ask=/\?|\b(?:nedir|hangisi|hangileri|kim|kac|ne kadar|nasil|nelerdir|bul|arastir|ara|kontrol et|dogrula|soyle|bilgi ver|listele)\b/u;
+const ask=/\?|\b(?:nedir|hangisi|hangileri|kim|kac|ne kadar|nasil|nelerdir|bul|arastir|arastirma yap|ara|kontrol et|dogrula|soyle|bilgi ver|listele)\b/u;
 type Turn={role:string;content:unknown};
 export type IntegratedResearch={query:string;topic:ResearchTopic;fresh:boolean;newsWindow?:"day"|"week";manual?:boolean};
 export function integratedResearchRequest(turns:readonly Turn[],forced=false):IntegratedResearch|null {

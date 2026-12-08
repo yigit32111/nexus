@@ -1,0 +1,29 @@
+/** Deliberate local dispatch for paid image creation, never a general-purpose classifier.
+ * Only the current explicitly submitted text is examined. Uncertain requests stay in chat.
+ */
+export function imageCreationPrompt(raw:unknown):string|null{
+ if(typeof raw!=="string")return null;
+ const text=raw.trim();if(!text)return null;
+ const command=text.match(/^\/(?:ciz|çiz|imagine|image)\s+([\s\S]+)$/iu);
+ if(command)return command[1].trim()||null;
+ if(text.length>4000||/[\u0000-\u001f\u007f]/u.test(text))return null;
+ const q=text.toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"").trim();
+ // No inference call or charge for examples, discussions, instructions, retrieval, edits or compound research.
+ if(/["“”«»\x60]/u.test(q)||/\b(?:nasil|neden|nedir|ne demek|ornek|prompt|istem|komut|kod\w*|html|svg|ascii|python|javascript|typescript|oyun\w*|uygulama\w*|web sitesi|grafik\w*|denklem\w*|tablo\w*|dosya\w*|belge\w*|video\w*|animasyon\w*|arastir\w*|internette|webde|bul|goster|indir|incele|analiz\w*|duzenle|degistir|kaldir|cizme|uretme|olusturma|yapma|dont|don['’]t|do not|without|how to|explain|tutorial|example|find|search|edit|modify|code|tarif\w*|yem\w*|yaz|yazar misin|yazabilir misin|metin\w*|plan\w*|hikaye\w*|siir\w*|senaryo\w*|acikla|anlat|oner\w*|talimat\w*|rehber\w*|rapor\w*|sunum\w*|sarki\w*|text|story|recipe|instructions|report|write|explain|description|describe)\b/u.test(q))return null;
+ const visual=/\b(?:gorsel(?:i|ini)?|resim|resmi|resmini|fotograf(?:i|ini)?|illustrasyon(?:u)?|cizim(?:i)?|poster(?:i)?|afis(?:i)?|logo(?:su|sunu)?|wallpaper|image|picture|photo|illustration|drawing|artwork)\b/u;
+ const end=/\b(?:ciz|cizer misin|cizebilir misin|uret|uretir misin|uretebilir misin|olustur|olusturur musun|olusturabilir misin|yap|yapar misin|yapabilir misin)(?: lutfen)?[.!? ]*$/u;
+ const draw=/\b(?:ciz|cizer misin|cizebilir misin)(?: lutfen)?[.!? ]*$/u;
+ // A bare "make/generate" needs a concrete subject immediately before the verb.
+ // Avoid matching unrelated words such as "atama" or "evrak".
+ const subjectEnd=/\b(?:kus(?:u)?|kedi(?:yi)?|kopek|kopegi|ejderha(?:yi)?|at(?:i)?|balik|baligi|kaplan(?:i)?|aslan(?:i)?|robot(?:u)?|manzara(?:yi)?|orman(?:i)?|dag(?:i)?|sahil(?:i)?|araba(?:yi)?|ev(?:i)?|cicek|cicegi|portre(?:yi)?|sehir|sehri|gezegen(?:i)?|uzay gemisi(?:ni)?|karakter(?:i)?)$/u;
+ if(end.test(q)){
+  const object=q.replace(end,"").trim();
+  if(object&&(visual.test(object)||draw.test(q)||subjectEnd.test(object)))return text;
+ }
+ const english=q.match(/^(?:please )?(draw|generate|create|make) (?:a |an |the )?(.+)$/u);
+ if(english){
+  const object=english[2];
+  if(visual.test(object)||/^(?:(?:red|blue|small|large|beautiful|realistic|cute) )*(?:bird|cat|dog|dragon|landscape|portrait|robot|mountain|flower|car|house)(?:[.!? ]*)$/u.test(object))return text;
+ }
+ return null;
+}
