@@ -1,3 +1,5 @@
+import {imageCreationPrompt} from "../../../lib/chat/tool-intent";
+import {recordImageDispatch} from "../../../lib/providers/image-dispatch-telemetry";
 import {generationLogFields,generationLoggingAllowed} from "../../../lib/chat/provider-generation-id";
 import {reserveCompletion} from "../../../lib/chat/reservation-policy";
 import {requestProviderCompletion, providerCompletionTimeout} from "../../../lib/chat/provider-request";
@@ -127,6 +129,14 @@ export async function POST(req: NextRequest) {
       body.preferences && typeof body.preferences === "object" ? {...body.preferences} : {};
     // Whitespace-only custom instructions are not a custom context.
     for(const field of ["systemPrompt","gemInstruction"]){if(typeof preferences[field]==="string"&&!preferences[field].trim())preferences[field]="";}
+    // Defense in depth: outdated clients or direct chat callers cannot convert an
+    // explicit image request into a billable text completion. No server-side
+    // auto-dispatch here: the image endpoint retains all its authorization,
+    // origin, account, budget and persistence checks.
+    if(lastUserIndex===messages.length-1&&!attachments.length&&body.comparison!==true&&preferences.liveVoice!==true&&imageCreationPrompt(latestUserQuery)){
+      recordImageDispatch("blocked","wrong_endpoint");
+      return localChatResponse("Görsel isteği sohbet kanalına ulaştı; görsel oluşturulmadı. Sayfayı yenile ve isteği tekrar gönder.",body.stream!==false);
+    }
     // Explicit, authenticated, rate-limited local file-count chart. Never invokes a model.
     if(lastUserIndex===messages.length-1&&attachments.length===1&&model==="auto"&&
       body.comparison!==true&&!projectId&&!preferences.gemId&&!preferences.gemInstruction&&
