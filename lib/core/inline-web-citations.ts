@@ -48,3 +48,45 @@ export function auditWebCitations(text:string,sources:unknown){
  }
  return {markers,linkedSources:valid.size,unresolved};
 }
+
+/** Compare explicit percentages and currency amounts with cited excerpts.
+ * Skip ambiguous thousands and bare numbers. This is not semantic verification. */
+function quantityAnchors(text:string){
+ const result=new Set<string>();
+ const expression=/(?<![\p{L}\p{N}.,])(?:(%|USD|EUR|TRY|[$€₺])\s*(\d{1,12}(?:[.,]\d{1,6})?)(?![.,]\d|\p{N})|(\d{1,12}(?:[.,]\d{1,6})?)\s*(%|USD|EUR|TRY|TL|dolar|euro|lira)(?!\p{L}|\p{N}))/giu;
+ const units:Record<string,string>={"%":"percent","$":"usd",usd:"usd",dolar:"usd","€":"eur",eur:"eur",euro:"eur","₺":"try",try:"try",tl:"try",lira:"try"};
+ for(const match of text.slice(0,4000).matchAll(expression)){
+  const unit=units[(match[1]||match[4]).toLowerCase()];
+  const raw=match[2]||match[3];
+  if(/^[1-9]\d*[.,]\d{3}$/u.test(raw))continue;
+  const n=Number(raw.replace(",","."));
+  if(unit&&Number.isFinite(n))result.add(unit+":"+String(n));
+  if(result.size>=16)break;
+ }
+ return result;
+}
+export function auditCitedQuantities(text:string,sources:unknown){
+ const rows=sanitizeWebSources(sources);
+ const anchors=rows.map(row=>quantityAnchors(row.excerpt??""));
+ const out={checkedClaims:0,unmatchedClaims:0,unmatchedValues:0};
+ if(!rows.length)return out;
+ for(const [i,part] of text.slice(0,32000).split(protectedParts).entries()){
+  if(i%2===1)continue;
+  let previousEnd=0;
+  for(const group of part.matchAll(/(?:\[web[ \t]+[0-9]{1,6}\][ \t]*)+/giu)){
+   const at=group.index??0;
+   const clause=part.slice(Math.max(previousEnd,at-400),at).trim().replace(/[.!?;]+$/u,"");
+   previousEnd=at+group[0].length;
+   const statement=clause.split(/[\n;]|[.!?](?=\s)/u).at(-1)??"";
+   const values=quantityAnchors(statement);
+   const ids=[...new Set([...group[0].matchAll(/\[web[ \t]+([0-9]{1,6})\]/giu)].map(m=>m[1]))].filter(id=>String(Number(id))===id&&rows[Number(id)-1]);
+   if(!values.size||!ids.length)continue;
+   const seen=new Set(ids.flatMap(id=>[...anchors[Number(id)-1]]));
+   const missing=[...values].filter(v=>!seen.has(v)).length;
+   out.checkedClaims++;
+   if(missing){out.unmatchedClaims++;out.unmatchedValues+=missing;}
+   if(out.checkedClaims>=64)return out;
+  }
+ }
+ return out;
+}

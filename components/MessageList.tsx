@@ -25,7 +25,7 @@ import {
 } from "lucide-react";
 import { CanvasDoc, Chat, Gem, INTRO_MESSAGE, Message } from "../types/nexus";
 import {standaloneGreeting} from "../lib/core/greeting-context";
-import {withoutInlineWebCitations,resolveWebCitations,auditWebCitations} from "../lib/core/inline-web-citations";
+import {withoutInlineWebCitations,resolveWebCitations,auditWebCitations,auditCitedQuantities} from "../lib/core/inline-web-citations";
 import { extractThinkingTags } from "../lib/nexus-utils";
 import {streamedTokenRate,stageTimingRows} from "../lib/core/response-metrics";
 import {sanitizeWebSources} from "../lib/core/web-source";
@@ -189,6 +189,7 @@ export function MessageList({
           const sourceRows=sanitizeWebSources(message.webSources);
           const cleanContent=message.role==="assistant"?resolveWebCitations(withoutInlineWebCitations(rawContent,sourceRows.length),sourceRows):rawContent;
           const citationAudit=!isStreaming&&message.role==="assistant"&&sourceRows.length?auditWebCitations(rawContent,sourceRows):null;
+          const quantityAudit=citationAudit?.markers?auditCitedQuantities(rawContent,sourceRows):null;
 
           return (
             <article className={`message-row ${message.role}`} key={message.id}>
@@ -299,6 +300,7 @@ export function MessageList({
                       <details className="web-source-panel">
                         <summary><Globe size={13} aria-hidden="true" /><span>Web kaynakları ({sanitizeWebSources(message.webSources).length})</span><ChevronDown size={13} className="web-source-chevron" aria-hidden="true" /></summary>
                         {citationAudit&&citationAudit.unresolved>0&&<small role="status">Bazı atıflar getirilen kaynaklarla eşleşmedi. İlgili iddiaları ayrıca kontrol edin.</small>}
+                         {quantityAudit&&quantityAudit.unmatchedClaims>0&&<small role="status">Bazı yüzde veya para tutarları atıf yapılan alıntılarda aynen bulunamadı. Bu bir yanlış bilgi kararı değildir; birim dönüşümleri veya eksik alıntılar nedeniyle de olabilir.</small>}
                          <ol>{sourceRows.map((src,index)=>(
                           <li key={src.url}>
                             <a href={src.url} target="_blank" rel="noopener noreferrer">[{index+1}] {src.title}</a>
@@ -319,6 +321,7 @@ export function MessageList({
                           {message.metrics.thinkingMode&&<div>Yanıt profili: {message.metrics.thinkingMode==="deep"?"Derin analiz":message.metrics.thinkingMode==="fast"?"Hızlı":"Dengeli"}</div>}
                           {message.metrics.researchPasses!==undefined&&message.metrics.researchPasses>0&&<div>Web araştırması: {message.metrics.researchPasses} aşama</div>}
                            {citationAudit&&<div>Atıf eşleştirme: {citationAudit.linkedSources}/{sourceRows.length} kaynak · {citationAudit.unresolved} eşleşmeyen işaret (iddia doğrulaması değil)</div>}
+                           {quantityAudit&&quantityAudit.checkedClaims>0&&<div>Sayısal alıntı kontrolü: {quantityAudit.checkedClaims} atıflı ifade · {quantityAudit.unmatchedValues} bulunamayan yüzde/para tutarı</div>}
                           {message.metrics.searchMode&&<div>Web araması: {message.metrics.searchMode==="manual"?"Kullanıcı tarafından etkinleştirildi":"Sistem tarafından seçildi"}</div>}
                           {message.metrics.costAnomaly&&<div role="alert">Sağlayıcının bildirdiği maliyet beklenen sınırı aştı. Kullanım kaydı incelenmeli.</div>}
                           {message.metrics.sourceCacheHit&&<div>Kaynaklar kısa süreli önbellekten alındı</div>}
