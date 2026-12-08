@@ -164,22 +164,33 @@ function readIndexRows(value: unknown, max: number): SearchResult[] {
   });
 }
 
-export async function boundedText(response: Response, limit: number, allowErrorStatus = false): Promise<string> {
-  if ((!response.ok && !allowErrorStatus) || !response.body) return "";
+/** Bound decoded source data and never wait for upstream cancellation acknowledgement. */
+export async function boundedText(response: Response, limit: number, allowErrorStatus = false, signal?: AbortSignal): Promise<string> {
+  if ((!response.ok && !allowErrorStatus) || !response.body || signal?.aborted || !Number.isSafeInteger(limit) || limit < 1) {
+    void response.body?.cancel().catch(() => {});
+    return "";
+  }
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
-  let text = "";
+  let text = "", finished = false;
   let bytes = 0;
+  const cancel=()=>{void reader.cancel().catch(()=>{});};
+  signal?.addEventListener("abort",cancel,{once:true});
   try {
+    if(signal?.aborted)return "";
+    const length=response.headers.get("content-length");
+    if(length!==null&&/^\d+$/.test(length)&&Number(length)>limit)return "";
     while (true) {
       const { value, done } = await reader.read();
-      if (done) return text + decoder.decode();
+      if(signal?.aborted)return "";
+      if (done) {finished=true;return text + decoder.decode();}
       bytes += value.byteLength;
       if (bytes > limit) return "";
       text += decoder.decode(value, { stream: true });
     }
   } finally {
-    await reader.cancel().catch(() => {});
+    signal?.removeEventListener("abort",cancel);
+    if(!finished)cancel();
     reader.releaseLock();
   }
 }
@@ -283,7 +294,7 @@ export async function searchChatWeb(query: string, requestSignal: AbortSignal, f
   const get = async (url: string, extraHeaders?: Record<string, string>, timeout?: number) => {
     const requestSignal = timeout ? AbortSignal.any([signal, AbortSignal.timeout(timeout)]) : signal;
     const response = await fetcher(url, { signal: requestSignal, headers: { ...headers, ...extraHeaders }, redirect: "error", cache: "no-store" });
-    const text = await boundedText(response, 500_000);
+    const text = await boundedText(response, 500_000, false, requestSignal);
     return text ? JSON.parse(text) : {};
   };
   const news = async (): Promise<SearchResult[]> => {
@@ -316,13 +327,15 @@ export async function searchChatWeb(query: string, requestSignal: AbortSignal, f
   if ((topic === "match" || topic === "general") && terms.includes("liverpool") && terms.filter(term => /\p{L}/u.test(term)).length >= 2) {
     const year = query.match(MATCH_YEAR)?.[0] ?? String(new Date().getUTCFullYear());
     const official = await (async () => {
+      const archiveSignal=AbortSignal.any([signal, AbortSignal.timeout(4000)]);
       const response = await fetcher(`${LIVERPOOL_ORIGIN}/matches/mens-team/results/${year}`, {
-        signal: AbortSignal.any([signal, AbortSignal.timeout(4000)]), headers, redirect: "error", cache: "no-store",
+        signal: archiveSignal, headers, redirect: "error", cache: "no-store",
       });
-      return readLiverpoolArchive(await boundedText(response, 2_000_000), query);
+      return readLiverpoolArchive(await boundedText(response, 2_000_000, false, archiveSignal), query);
     })().catch(() => []);
     if (official.length) return official;
   }
+  if(signal.aborted)return [];
   const tasks = [news()];
   if (topic === "general") tasks.push(wiki("tr"), wiki("en"));
   const entityScope=generalSourceDomains(query);
@@ -337,7 +350,7 @@ export async function searchChatWeb(query: string, requestSignal: AbortSignal, f
       const response = await fetcher(`https://news.google.com/rss/search?${params}`, {
         signal, headers, redirect: "error", cache: "no-store",
       });
-      return readNewsFeed(await boundedText(response, 500_000));
+      return readNewsFeed(await boundedText(response, 500_000, false, signal));
     })());
   }
   const key = process.env.BRAVE_SEARCH_API_KEY?.trim();

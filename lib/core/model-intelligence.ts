@@ -29,16 +29,19 @@ export async function requestModelDecision(args:{query:string;key:string;route:P
  const start=Date.now();
  const fetcher=args.fetcher??fetch;
  const deadline=AbortSignal.timeout(8000);
+ const signal=AbortSignal.any([args.signal,deadline]);
  try{
-  const r=await fetcher(OPENROUTER_BASE+"/chat/completions",{method:"POST",headers:{Authorization:"Bearer "+args.key,"Content-Type":"application/json","X-Title":"NEXUS Planner"},cache:"no-store",redirect:"error",signal:AbortSignal.any([args.signal,deadline]),body:JSON.stringify({
+  const r=await fetcher(OPENROUTER_BASE+"/chat/completions",{method:"POST",headers:{Authorization:"Bearer "+args.key,"Content-Type":"application/json","X-Title":"NEXUS Planner"},cache:"no-store",redirect:"error",signal,body:JSON.stringify({
    model:args.route.model.id,stream:false,max_completion_tokens:384,modalities:["text"],
    provider:{max_price:args.route.maxPrice,allow_fallbacks:false},usage:{include:true},
    ...(args.route.model.supported.includes("response_format")?{response_format:{type:"json_object"}}:{}),
    ...(args.route.model.supported.includes("temperature")?{temperature:0}:{}),
    messages:[{role:"system",content:plannerInstruction},{role:"user",content:JSON.stringify({request:args.query})}]
   })});
-  if(!r.ok){await r.body?.cancel().catch(()=>{});return {decision:null,status:r.status,usage:undefined as any,latencyMs:Date.now()-start,reason:(r.status===429?"rate_limit":"provider_error") as PlannerFailure};}
-  const raw=await boundedText(r,64000);
+  if(signal.aborted){void r.body?.cancel().catch(()=>{});signal.throwIfAborted();}
+  if(!r.ok){void r.body?.cancel().catch(()=>{});return {decision:null,status:r.status,usage:undefined as any,latencyMs:Date.now()-start,reason:(r.status===429?"rate_limit":"provider_error") as PlannerFailure};}
+  const raw=await boundedText(r,64000,false,signal);
+  signal.throwIfAborted();
   let p:any;
   try{p=JSON.parse(raw);}catch{return {decision:null,status:r.status,usage:undefined as any,latencyMs:Date.now()-start,reason:"invalid_response" as PlannerFailure};}
   const cost=p?.usage?.cost;

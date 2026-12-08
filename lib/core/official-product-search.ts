@@ -31,8 +31,9 @@ export async function officialProductSearch(query:string,signal:AbortSignal,fetc
  if(/\b(?:19|20)\d{2}\b/.test(q)&&!q.includes(String(new Date().getUTCFullYear())))return [];
  const selected=sources.filter(s=>s.entity.test(q)&&s.topic.test(q));
  const outcomes=await Promise.allSettled(selected.map(async s=>{
-  const response=await fetcher(s.url,{headers:{"User-Agent":"NEXUS research (https://nexus-ifn5.onrender.com)","Accept":"text/html"},cache:"no-store",redirect:"error",signal:AbortSignal.any([signal,AbortSignal.timeout(8000)])});
-  const excerpt=productPageEvidence(await boundedText(response,4_000_000),s.marker);
+  const readSignal=AbortSignal.any([signal,AbortSignal.timeout(8000)]);
+  const response=await fetcher(s.url,{headers:{"User-Agent":"NEXUS research (https://nexus-ifn5.onrender.com)","Accept":"text/html"},cache:"no-store",redirect:"error",signal:readSignal});
+  const excerpt=productPageEvidence(await boundedText(response,4_000_000,false,readSignal),s.marker);
   return excerpt?[{title:s.title,url:s.url,excerpt,publisherHost:new URL(s.url).hostname,coverage:"Resmî güncel ürün kataloğundan alıntı"}]:[];
  }));
  return outcomes.flatMap(o=>o.status==="fulfilled"?o.value:[]);

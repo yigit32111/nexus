@@ -31,15 +31,17 @@ export async function officialReleaseSearch(query:string,signal:AbortSignal,fetc
  const selected=sources.filter(s=>s.match.test(q)&&s.topic.test(q));
  if(!selected.length)return [];
  const tasks=selected.map(async s=>{
-  const response=await fetcher(s.url,{headers:{"User-Agent":"NEXUS research (https://nexus-ifn5.onrender.com)","Accept":"text/html"},cache:"no-store",redirect:"error",signal:AbortSignal.any([signal,AbortSignal.timeout(8000)])});
-  const raw=await boundedText(response,4_000_000);
+  const readSignal=AbortSignal.any([signal,AbortSignal.timeout(8000)]);
+  const response=await fetcher(s.url,{headers:{"User-Agent":"NEXUS research (https://nexus-ifn5.onrender.com)","Accept":"text/html"},cache:"no-store",redirect:"error",signal:readSignal});
+  const raw=await boundedText(response,4_000_000,false,readSignal);
   const evidence=s.catalog?modelDocEvidence(raw):releaseEvidence(raw);
   return evidence?[{title:s.title,url:s.url,excerpt:evidence,publisherHost:new URL(s.url).hostname,coverage:s.catalog?"Resmî model belgelerinden alıntı":"Resmî sürüm notlarından alıntı"}]:[];
  });
  // Provider catalog is a supplementary source, not evidence of the newest official release.
  tasks.push((async()=>{
-  const r=await fetcher("https://openrouter.ai/api/v1/models",{cache:"no-store",redirect:"error",signal:AbortSignal.any([signal,AbortSignal.timeout(6000)])});
-  const raw=await boundedText(r,2_000_000);if(!raw)return [];
+  const readSignal=AbortSignal.any([signal,AbortSignal.timeout(6000)]);
+  const r=await fetcher("https://openrouter.ai/api/v1/models",{cache:"no-store",redirect:"error",signal:readSignal});
+  const raw=await boundedText(r,2_000_000,false,readSignal);if(!raw)return [];
   const data=JSON.parse(raw);
   const rows=Array.isArray(data?.data)?data.data.filter((m:any)=>typeof m?.id==="string"&&m.id.startsWith("openai/")&&typeof m.created==="number"&&Number.isFinite(m.created)&&m.created>0&&m.created<=Date.now()/1000&&m.active!==false&&(!m.expiration_date||Date.parse(m.expiration_date)>Date.now())).sort((a:any,b:any)=>b.created-a.created).slice(0,5):[];
   const excerpt=rows.map((m:any)=>m.id+" · katalog oluşturma tarihi "+new Date(m.created*1000).toISOString().slice(0,10)).join("; ");
