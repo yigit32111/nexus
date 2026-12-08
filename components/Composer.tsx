@@ -4,7 +4,6 @@ import { RefObject } from "react";
 import {
   Code2,
   Brain,
-  Globe,
   FileText,
   Image as ImageIcon,
   LockKeyhole,
@@ -18,18 +17,14 @@ import {
 } from "lucide-react";
 import { UploadAttachment } from "../types/nexus";
 import { bytesLabel } from "../lib/nexus-utils";
-import { ChatResearch } from "./ChatResearch";
+import {imageCreationPrompt} from "../lib/chat/tool-intent";
 
 type ComposerProps = {
-  accountId: string;
   input: string;
   onInputChange: (val: string) => void;
   onSubmit: () => void;
   imageEnabled?: boolean;
-  imageMode?: boolean;
   imageReservation?: string;
-  onGenerateImage?: () => void;
-  onCancelImage?: () => void;
   onStop: () => void;
   busy: boolean;
   notice: string;
@@ -43,8 +38,6 @@ type ComposerProps = {
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   isRecording: boolean;
   onToggleDictate: () => void;
-  webSearch: boolean;
-  onToggleWebSearch: () => void;
   deepThinking: boolean;
   onToggleDeepThinking: () => void;
   codeExecution: boolean;
@@ -57,15 +50,11 @@ type ComposerProps = {
 };
 
 export function Composer({
-  accountId,
   input,
   onInputChange,
   onSubmit,
   imageEnabled=false,
-  imageMode=false,
   imageReservation="$0.25",
-  onGenerateImage,
-  onCancelImage,
   onStop,
   busy,
   notice,
@@ -79,8 +68,6 @@ export function Composer({
   textareaRef,
   isRecording,
   onToggleDictate,
-  webSearch,
-  onToggleWebSearch,
   deepThinking,
   onToggleDeepThinking,
   codeExecution,
@@ -153,7 +140,7 @@ export function Composer({
             <span>Aylık hakkım yetmezse satın aldığım ek krediyi kullan</span>
           </label>
         )}
-        {imageEnabled&&imageMode&&<div className="edit-indicator"><ImageIcon size={15}/> Görsel oluşturma · Uygunsa hesabına özel sohbet geçmişine kaydedilir · {imageReservation?`${imageReservation} bütçe rezervi`:"OpenRouter kredisi kullanılır"} <button type="button" onClick={onCancelImage} disabled={busy} aria-label="Görsel modunu kapat"><X size={13}/></button></div>}
+        {!busy&&!files.length&&!editingMessageId&&imageCreationPrompt(input)&&<div className="edit-indicator" role="status"><ImageIcon size={15}/> {imageEnabled?<>Görsel oluşturulacak · Uygunsa hesabına özel sohbet geçmişine kaydedilir · {imageReservation?`${imageReservation} bütçe rezervi`:"OpenRouter kredisi kullanılır"}</>:"Bu hesapta görsel oluşturma erişimi etkin değil."}</div>}
         <textarea
           ref={textareaRef}
           value={input}
@@ -165,8 +152,8 @@ export function Composer({
               onSubmit();
             }
           }}
-          aria-label={imageMode?"Görsel açıklaması":"NEXUS mesaj alanı"}
-          placeholder={imageMode?"Oluşturmak istediğin görseli anlat…":"NEXUS'a sor (görsel yapıştırabilir veya dosya sürükleyebilirsin)"}
+          aria-label="NEXUS mesaj alanı"
+          placeholder="NEXUS’a sor veya bir görsel oluşturmasını iste…"
           rows={1}
           disabled={busy}
         />
@@ -249,20 +236,14 @@ export function Composer({
                 type="button"
                 onClick={onSubmit}
                 disabled={!input.trim() && !files.length}
-                title={imageMode?"Görsel üret":"Gönder"}
+                title="Gönder"
               >
-                {imageMode?<ImageIcon size={17}/>:<Send size={17}/>}
+                <Send size={17}/>
               </button>
             )}
           </div>
         </div>
         <div className="composer-modes">
-          {imageEnabled&&<button type="button" className={`composer-tool-toggle ${imageMode?"active":""}`} aria-pressed={imageMode} disabled={busy} onClick={onGenerateImage} title="Yazdığın açıklama sağlayıcıya iletilir; depolama açıksa görsel hesabına özel sohbet geçmişine kaydedilir."><ImageIcon size={15} aria-hidden="true"/> Görsel üret <small>{imageReservation?`${imageReservation} rezerv`:"OpenRouter kredisi"}</small></button>}
-          <button type="button" className="composer-tool-toggle" aria-pressed={webSearch}
-            disabled={busy} onClick={onToggleWebSearch} title="Web kaynaklarını araştır ve seçili modelle analiz et">
-            <Globe size={15} aria-hidden="true" /> Web ara
-          </button>
-          <ChatResearch draft={input} disabled={busy} accountId={accountId} />
           <button type="button" className="composer-tool-toggle" aria-pressed={deepThinking}
             disabled={busy} onClick={onToggleDeepThinking}>
             <Brain size={15} aria-hidden="true" /> Derin düşünme

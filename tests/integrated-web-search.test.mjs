@@ -100,3 +100,9 @@ test("goal scorer follow-up does not leak private text or resurrect an unrelated
  }
  assert.equal(integratedResearchRequest([q]),null);
 });
+
+test("explicit natural-language research is recognized without a forced flag",()=>{
+ const r=integratedResearchRequest(turn("İnternette Fenerbahçe hakkında araştırma yap"));
+ assert.ok(r?.query.includes("Fenerbahçe"));assert.equal(r.manual,undefined);
+ assert.equal(integratedResearchRequest(turn("İnternette şifrem hakkında araştırma yap"))?.query,"");
+});

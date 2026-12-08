@@ -48,7 +48,7 @@ export function automaticIntelligence(query:string,prefs:IntelligencePrefs,scope
  // Direct, explicit public lookup needs no second model to choose web access.
  // Broad research, source comparisons, transforms and private contexts retain normal planning.
  const directWeb=wantsResearch&&!scope.specialContext&&!scope.contextual&&!deep&&!transform.test(q)&&!comparisonIntent.test(q)&&prefs.thinkingMode!=="deep"&&
-  /\b(?:webde|webden|internette|internetten)\b/u.test(q)&&/\b(?:bul|ara|dogrula|kontrol et)\b/u.test(q)&&q.split(/\s+/).length>=4;
+  /\b(?:webde|webden|internette|internetten)\b/u.test(q)&&/\b(?:bul|ara|arastir|arastirma yap|dogrula|kontrol et)\b/u.test(q)&&q.split(/\s+/).length>=4;
 
  const thinking:"fast"|"balanced"|"deep"=prefs.thinkingMode==="deep"||prefs.thinkingMode==="fast"?prefs.thinkingMode:enabled&&deep?"deep":(stableQuick||smallTalk||directWeb||simpleDirect&&standaloneGreeting(query))?"fast":"balanced";
  // No semantic cache, no fresh/creative/personal responses, no cross-account reuse.

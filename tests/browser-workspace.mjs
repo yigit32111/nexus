@@ -212,24 +212,9 @@ try {
   await deep.click();
   assert.equal(await deep.getAttribute("aria-pressed"), "true");
   await deep.click();
-  await page.route(base + "/api/research", route => route.fulfill({json:{
-    sources:[{title:"Örnek kaynak",text:"Kaynak özeti",url:"https://tr.wikipedia.org/?curid=1"}],
-    coverage:"Örnek kapsam",unavailable:[],
-  }}));
-  await page.getByRole("button", {name:"Araştırma", exact:true}).click();
-  await page.getByLabel("Araştırma konusu").fill("Örnek konu");
-  await page.getByRole("button", {name:"Kaynakları ara"}).click();
-  await page.getByRole("link", {name:"Örnek kaynak"}).waitFor();
-  await page.getByRole("button", {name:"Workspace’te aç"}).click();
-  await page.waitForURL(base + "/workspace#files");
-  const researchDocument = page.getByLabel("Dosya içeriği");
-  await researchDocument.waitFor();
-  const documentText = await researchDocument.inputValue();
-  assert.match(documentText, /Örnek konu/);
-  assert.match(documentText, /Örnek kaynak\nhttps:\/\/tr\.wikipedia\.org\/\?curid=1\nKaynak özeti/);
-  assert.equal(await page.evaluate(() => sessionStorage.getItem("nexus_pending_research")), null);
-  await page.goto(base + "/");
-  await page.getByText("fixture-visible", {exact:true}).waitFor();
+  // Research is now selected by the submitted message, not a modal in chat.
+  assert.equal(await page.getByRole("button",{name:"Araştırma",exact:true}).count(),0);
+  assert.equal(await page.getByRole("button",{name:"Web ara",exact:true}).count(),0);
   const modelPicker = page.getByRole("button", { name: /^Model seç:/ });
   for (const width of [1280, 320]) {
     await page.setViewportSize({ width, height: 740 });
@@ -489,16 +474,16 @@ try {
   await page.getByTitle("Canlı sohbeti bitir").click();
   assert.equal(await page.locator(".composer-box textarea").inputValue(),"Merhaba Nexus");
   console.log("OK browser voice permission, finalized transcripts, locale, local voice and turn cancellation");
-  // Verify that the chat toggle reaches the server and returned evidence renders as a clickable source.
+  // Explicit research wording reaches the normal chat route; returned evidence renders as a clickable source.
   await page.unroute(base+"/api/chat");
   await page.route(base+"/api/chat",route=>{
     const request=route.request().postDataJSON();
-    assert.equal(request.preferences.webSearch,true);
+    assert.equal(request.preferences.webSearch,false);
+    assert.match(request.messages.at(-1).content,/İnternette NASA hakkında araştırma yap/);
     return route.fulfill({json:{model:"fixture/flash:free",reply:"Araştırma yanıtı [1]",webSources:[{title:"NASA örnek kaynağı",url:"https://www.nasa.gov/news",coverage:"Resmî kaynak"}]}});
   });
-  const webToggle=page.getByRole("button",{name:"Web ara",exact:true});
-  if(await webToggle.getAttribute("aria-pressed")!=="true")await webToggle.click();
-  await page.locator(".composer-box textarea").fill("NASA hakkında araştır");
+  assert.equal(await page.getByRole("button",{name:"Web ara",exact:true}).count(),0);
+  await page.locator(".composer-box textarea").fill("İnternette NASA hakkında araştırma yap");
   await page.getByTitle("Gönder",{exact:true}).click();
   await page.getByText("Araştırma yanıtı",{exact:true}).waitFor();
   const sourceLink=page.getByRole("link",{name:/NASA örnek kaynağı/});
@@ -537,10 +522,8 @@ try {
   });
   await page.getByRole("button",{name:"Daha detaylı",exact:true}).click();
   await page.getByText("Ayrıntılı araştırma açıklaması",{exact:true}).waitFor();
-  assert.equal(await webToggle.getAttribute("aria-pressed"),"true");
-  await webToggle.click();
-  assert.equal(await webToggle.getAttribute("aria-pressed"),"false");
-  console.log("OK integrated web toggle and source links");
+  assert.equal(await page.getByRole("button",{name:"Web ara",exact:true}).count(),0);
+  console.log("OK automatic web request and source links");
 
   // Serve real NEXUS SSE wire frames rather than a JSON-only completion fixture.
   await page.unroute(base+"/api/chat");
