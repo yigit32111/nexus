@@ -1,5 +1,8 @@
 import "server-only";
 import {modelHealth} from "./model-health";
+import {PlannerHealth} from "./planner-health";
+const plannerHealth=new PlannerHealth();
+export function notePlannerOutcome(id:string,outcome:{decision:unknown;reason?:string;latencyMs:number}){plannerHealth.observe(id,outcome);}
 import {readCatalogResponse} from "./catalog-response";
 import {combinedHealthPenalty} from "./health-weight";
 import {refreshPersistentHealth,persistentHealthScore} from "./persistent-model-health";
@@ -62,8 +65,10 @@ export async function routeModel(args:{base:string;key:string;requested:string;d
  async function timed<T>(stage:"catalog"|"health",work:()=>Promise<T>){const started=Date.now();try{return await work();}finally{args.onTiming?.(stage,Date.now()-started);}}
  const [free]=await Promise.all([timed("catalog",()=>getFreeCatalog(args.base,args.key)),args.requested==="auto"?timed("health",()=>refreshPersistentHealth()):Promise.resolve()]);
  const catalog=args.freeOnly===false && args.requested!=="auto" ? [...free,...await getPremiumCatalog(args.base,args.key)] : free;
- const model=chooseModel(catalog.filter(m=>m.id!==args.exclude&&(args.freeOnly===false||costSafe(m.id))&&(args.requested!=="auto"||(availableFree(m.id)&&modelHealth.available(m.id)))),args.requested,args.defaultId,args.query,args.images,args.inputTokens,id=>combinedHealthPenalty(modelHealth.score(id),persistentHealthScore(id)),args.purpose);
- if(!model)throw new Error(args.requested==="auto"&&free.some(m=>!availableFree(m.id)||!modelHealth.available(m.id)||!costSafe(m.id))?"CORE_COOLDOWN":"CORE_MODEL");
+ const candidates=catalog.filter(m=>m.id!==args.exclude&&(args.freeOnly===false||costSafe(m.id))&&(args.requested!=="auto"||(availableFree(m.id)&&modelHealth.available(m.id))));
+ const eligible=args.purpose==="planner"?candidates.filter(m=>plannerHealth.available(m.id)):candidates;
+ const model=chooseModel(eligible,args.requested,args.defaultId,args.query,args.images,args.inputTokens,id=>args.purpose==="planner"?plannerHealth.score(id):combinedHealthPenalty(modelHealth.score(id),persistentHealthScore(id)),args.purpose);
+ if(!model)throw new Error(args.requested==="auto"&&free.some(m=>!availableFree(m.id)||!modelHealth.available(m.id)||!costSafe(m.id)||args.purpose==="planner"&&!plannerHealth.available(m.id))?"CORE_COOLDOWN":"CORE_MODEL");
  const {maxCompletionTokens,limitReason}=answerOutputLimit(model,args.inputTokens,args.maxCompletionTokens,args.budget,args.images,args.purpose!=="planner"&&args.preferModelCapacity===true,args.accountBudgetApproved===true);
  const reserve=estimateReservation(model,args.inputTokens,args.images,false,maxCompletionTokens);
  const cap=args.budget===undefined?MAX_CHAT_REQUEST_MICROUSD:capChatRequestBudget(args.budget,args.accountBudgetApproved===true);
