@@ -87,8 +87,15 @@ export function xlsxPreview(input:Buffer,onBars?:(bars:{label:string;value:numbe
      value=shared[Number(value)];
     }
     if(c.type==="b"){if(value!=="0"&&value!=="1")throw Error("Boolean cell");value=value==="1"?"TRUE":"FALSE";}
-    const line=c.ref+": "+JSON.stringify(value)+(c.formula?(value?" [formülün kayıtlı sonucu; güncelliği doğrulanmadı]":" [formül; kayıtlı sonuç yok]"):"");
-    if(!omitted&&used+line.length+1<=PREVIEW_LIMIT){lines.push(line);used+=line.length+1;shown++;}else omitted=true;
+    // Shared strings may be referenced many times. Never repeatedly serialize
+    // oversized strings or cells after the bounded preview has filled.
+    if(!omitted){
+     if(value.length>PREVIEW_LIMIT-used)omitted=true;
+     else{
+      const line=c.ref+": "+JSON.stringify(value)+(c.formula?(value?" [formülün kayıtlı sonucu; güncelliği doğrulanmadı]":" [formül; kayıtlı sonuç yok]"):"");
+      if(used+line.length+1<=PREVIEW_LIMIT){lines.push(line);used+=line.length+1;shown++;}else omitted=true;
+     }
+    }
    },
   });
   if(onBars)chartBars.push(...statistics.chartBars().map(bar=>({label:"İncelenen sayfa "+(summary.length+1)+" / "+bar.label,value:bar.value})));

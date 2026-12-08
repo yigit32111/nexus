@@ -47,3 +47,11 @@ test("worksheet summary includes numeric cells beyond preview and excludes formu
  assert.match(out,/"sutun":"A","sayisal":150,"formulHaric":1,"toplam":1500,"ortalama":10/);
  assert.doesNotMatch(out,/Önizleme 151\/151/);
 });
+
+test("repeated large shared strings do not consume preview and numeric summaries continue",async()=>{
+ const cells=Array.from({length:100},(_,i)=>'<c r="A'+(i+1)+'" t="s"><v>0</v></c>').join("")+'<c r="B101"><v>42</v></c>';
+ const out=xlsxPreview(await fixture({cells,shared:'<sst xmlns="'+ns+'"><si><t>'+"x".repeat(100000)+'</t></si></sst>'}));
+ assert.match(out,/Önizleme 0\/101 hücre/);
+ assert.match(out,/"sutun":"B","sayisal":1,"formulHaric":0,"toplam":42/);
+ assert.ok(out.length<8500);
+});

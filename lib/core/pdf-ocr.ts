@@ -14,7 +14,7 @@ type Recognizer=(buffer:Uint8Array,page:number,signal:AbortSignal)=>Promise<stri
 function execute(program:string,args:string[],signal:AbortSignal,maxBuffer:number,encoding:"buffer"|"utf8"):Promise<Buffer|string>{
  return new Promise((resolve,reject)=>{
   execFile(program,args,{encoding,timeout:8000,maxBuffer,signal,killSignal:"SIGKILL",windowsHide:true,
-    env:{PATH:"/usr/bin:/bin",LANG:"C.UTF-8",OMP_THREAD_LIMIT:"1"}},
+    env:{NODE_ENV:"production",PATH:"/usr/bin:/bin",LANG:"C.UTF-8",OMP_THREAD_LIMIT:"1"}},
    (error,stdout)=>error?reject(error):resolve(stdout));
  });
 }

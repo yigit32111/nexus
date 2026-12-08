@@ -28,11 +28,13 @@ export function csvPreview(buffer:Uint8Array,onBars?:(bars:{label:string;value:n
   function record(){
     cell();rows++;statistics.add(row);
     if(rows===1)columns=row.length;else if(row.length!==columns)ragged++;
-    const value=JSON.stringify(row);
-    // Keep complete logical records and stop preview at the first omitted record.
-    if(!omitted&&previewBytes+value.length+1<=PREVIEW_LIMIT){
-      preview.push(value);previewBytes+=value.length+1;
-    }else omitted=true;
+    // Continue counting every record, but stop allocating preview strings once full.
+    if(!omitted){
+      const value=JSON.stringify(row);
+      if(previewBytes+value.length+1<=PREVIEW_LIMIT){
+        preview.push(value);previewBytes+=value.length+1;
+      }else omitted=true;
+    }
     row=[];active=false;
   }
   for(let i=0;i<text.length;i++){

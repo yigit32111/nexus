@@ -34,3 +34,10 @@ test("OCR failure preserves the exact original flattened text including separato
  const f=createPdfOcrExtractor(async()=>original,{enabled:true,recognize:async()=>{throw Error("unavailable");}});
  assert.deepEqual(await f(buffer),original);
 });
+
+test("OCR child environment remains a fixed allowlist",async()=>{
+ const {readFile}=await import("node:fs/promises");
+ const source=await readFile(new URL("../lib/core/pdf-ocr.ts",import.meta.url),"utf8");
+ assert.match(source,/env:\{NODE_ENV:"production",PATH:"\/usr\/bin:\/bin",LANG:"C.UTF-8",OMP_THREAD_LIMIT:"1"\}/);
+ assert.doesNotMatch(source,/\.\.\.process\.env/);
+});
