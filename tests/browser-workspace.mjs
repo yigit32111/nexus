@@ -733,15 +733,22 @@ try {
   console.log("OK saved private image reload, fork, missing object and stale account status without generation entitlement");
   // The image endpoint is mocked; sending a clear image request must use the
   // authorized image path exactly once, not the text completion provider.
-  let generated=0,imageFail=false,unexpectedTextRequests=0;
+  let generated=0,imageFail=false,unexpectedTextRequests=0,semanticRequests=0;
+  const typoImagePrompt="Bana elinde muz tutan maymun ya";
   await page.route(base+"/api/chat",route=>{
+    const body=route.request().postDataJSON();
+    if(body?.messages?.at(-1)?.content===typoImagePrompt){
+      assert.equal(body.semanticImageRouting,true);
+      semanticRequests++;
+      return route.fulfill({status:204,headers:{"X-Nexus-Tool-Intent":"image","X-Nexus-Tool-Dispatch":"client_image"}});
+    }
     unexpectedTextRequests++;
     return route.fulfill({status:500,json:{error:"Unexpected text fallback"}});
   });
   await page.route(base+"/api/image/generate",route=>{
     generated++;
     const request=route.request();
-    assert.deepEqual(request.postDataJSON(),{prompt:"Bana elinde muz tutan maymun üret",size:"1024x1024"});
+    assert.deepEqual(request.postDataJSON(),{prompt:generated>=3?typoImagePrompt:"Bana elinde muz tutan maymun üret",size:"1024x1024"});
     assert.equal(request.headers()["x-nexus-image-account"],user.id);
     return imageFail?route.fulfill({status:504,json:{error:"provider_timeout"}}):route.fulfill({contentType:"image/jpeg",body:fixtureJpeg});
   });
@@ -768,6 +775,14 @@ try {
   await page.getByTitle("Gönder",{exact:true}).click();
   await page.getByText("Görsel sağlayıcısı zamanında yanıt vermedi.",{exact:true}).waitFor();
   assert.equal(generated,2);
+  assert.equal(unexpectedTextRequests,0);
+  imageFail=false;
+  await imageDraft.fill(typoImagePrompt);
+  await page.getByTitle("Gönder",{exact:true}).click();
+  await page.waitForFunction(()=>document.querySelectorAll(".generated-image-card img").length>=2);
+  assert.equal(semanticRequests,1);
+  assert.equal(generated,3);
+  assert.equal(await page.getByText(typoImagePrompt,{exact:true}).count(),1);
   assert.equal(unexpectedTextRequests,0);
   await page.unroute(base+"/api/chat");
   await page.unroute(base+"/api/image/generate");

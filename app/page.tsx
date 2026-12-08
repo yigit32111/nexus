@@ -616,6 +616,7 @@ export default function Home() {
     // Only a fresh, explicit typed creation request can invoke the paid image tool.
     // Never create an image from an assistant reply, a regeneration, voice or an attachment.
     const imagePrompt=imageCreationPrompt(rawContent);
+    const semanticImageRouting=text===undefined&&!files.length&&!editingMessageId&&opts?.editIndex===undefined&&!opts?.liveVoice&&!opts?.quickRefine&&!opts?.regenerateFrom&&!opts?.continuationModel;
     if(imagePrompt&&text===undefined&&!opts?.liveVoice&&!opts?.quickRefine&&!opts?.regenerateFrom&&!opts?.continuationModel){
       if(files.length||opts?.editIndex!==undefined||editingMessageId){
         setNotice("Yeni görsel oluşturmak için dosyaları kaldır ve mesaj düzenlemesini bitir.");return "";
@@ -683,6 +684,7 @@ export default function Home() {
         signal: controller.signal,
         body: JSON.stringify({
           stream: true,
+          semanticImageRouting,
           messages:wireChatMessages(outgoing),
           memory: prefs.cloudMemory!==true && prefs.memoryMode !== "off" && !activeChat.projectId ? approvedMemory.map((m) => `• [${m.category}] ${m.text}`).join("\n") : "",
           projectId: activeChat.projectId,
@@ -719,6 +721,15 @@ export default function Home() {
         }),
       });
 
+      // A server decision carries no generated text or tool arguments. Reuse
+      // the exact fresh user input and existing turn/controller, never a model
+      // supplied prompt, and keep all original image authorization checks.
+      if(res.status===204&&res.headers.get("X-Nexus-Tool-Intent")==="image"&&res.headers.get("X-Nexus-Tool-Dispatch")==="client_image"){
+        batcher.cancel();
+        if(!semanticImageRouting||controller.signal.aborted||abortRef.current!==controller)throw Error("Geçersiz görsel yönlendirmesi.");
+        await generateChatImage(rawContent,rawContent,{targetChatId,assistantId,controller});
+        return "";
+      }
       let lastVoiceContent="";
       await consumeChatResponse(res,state,{
         onUpdate:()=>{
@@ -797,20 +808,29 @@ export default function Home() {
     }
   }
 
-  async function generateChatImage(prompt:string,userText:string){
-    if(!userId||busy||abortRef.current||!activeChat)return;
-    if(!prefsLoaded){setNotice("Ayarlar yüklenmeden görsel oluşturulamaz.");return;}
-    if(imageStudioAccountId!==userId){setNotice("Bu hesapta görsel oluşturma erişimi etkin değil.");return;}
+  async function generateChatImage(prompt:string,userText:string,existing?:{targetChatId:string;assistantId:string;controller:AbortController}){
+    if(!userId||!activeChat||(!existing&&(busy||abortRef.current)))return;
+    if(existing&&(existing.controller.signal.aborted||abortRef.current!==existing.controller||canvasAccountRef.current!==userId||removedIds.current.has(existing.targetChatId)))return;
+    const refuse=(message:string)=>{
+      if(existing)updateChat(existing.targetChatId,c=>({...c,updatedAt:Date.now(),messages:c.messages.map(m=>m.id===existing.assistantId?{...m,content:message}:m)}));
+      else setNotice(message);
+    };
+    if(!prefsLoaded){refuse("Ayarlar yüklenmeden görsel oluşturulamaz.");return;}
+    if(imageStudioAccountId!==userId){refuse("Bu hesapta görsel oluşturma erişimi etkin değil.");return;}
     if(!prompt.trim())return;
-    if(prompt.length>800){setNotice("Görsel açıklaması en fazla 800 karakter olabilir.");return;}
-    if(files.length||editingMessageId){setNotice("Yeni görsel oluşturmak için dosyaları kaldır ve mesaj düzenlemesini bitir.");return;}
-    const targetChatId=activeChat.id,accountId=userId,assistantId=uid();
-    const controller=new AbortController();
+    if(prompt.length>800){refuse("Görsel açıklaması en fazla 800 karakter olabilir.");return;}
+    if(files.length||editingMessageId){refuse("Yeni görsel oluşturmak için dosyaları kaldır ve mesaj düzenlemesini bitir.");return;}
+    const targetChatId=existing?.targetChatId??activeChat.id,accountId=userId,assistantId=existing?.assistantId??uid();
+    const controller=existing?.controller??new AbortController();
     abortRef.current=controller;
-    setBusy(true);setStreamingMessageId(assistantId);setNotice("");setInput("");
-    patchMessages(targetChatId,[...activeChat.messages,
-      {id:uid(),role:"user",content:userText,createdAt:Date.now()},
-      {id:assistantId,role:"assistant",content:"Görsel oluşturuluyor…",createdAt:Date.now()}]);
+    setBusy(true);setStreamingMessageId(assistantId);setNotice("");
+    if(existing)updateChat(targetChatId,c=>({...c,messages:c.messages.map(m=>m.id===assistantId?{...m,content:"Görsel oluşturuluyor…"}:m)}));
+    else{
+      setInput("");
+      patchMessages(targetChatId,[...activeChat.messages,
+        {id:uid(),role:"user",content:userText,createdAt:Date.now()},
+        {id:assistantId,role:"assistant",content:"Görsel oluşturuluyor…",createdAt:Date.now()}]);
+    }
     function finish(content:string,assetId?:string){
       updateChat(targetChatId,c=>({...c,title:c.title==="Yeni sohbet"?titleFrom(prompt):c.title,updatedAt:Date.now(),
         messages:c.messages.map(m=>m.id===assistantId?{...m,content,imageAssetId:assetId}:m)}));
