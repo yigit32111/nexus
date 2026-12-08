@@ -1,5 +1,6 @@
 import {createHmac} from "node:crypto";
 import {FixedWindowRateGate} from "./fixed-window-rate-gate.ts";
+import {fetchUntilHeaders} from "./provider-timeout.ts";
 type Env=Record<string,string|undefined>;
 type Decision="allowed"|"limited"|"unavailable";
 type Config={url:string;token:string};
@@ -28,20 +29,29 @@ export function distributedRateConfig(env:Env):Config|null{
   return {url:u.origin,token};
  }catch{return null;}
 }
-async function smallBody(response:Response):Promise<string>{
+async function smallBody(response:Response,signal:AbortSignal):Promise<string>{
  if(!response.body)return "";
+ if(signal.aborted){void response.body.cancel().catch(()=>{});return "";}
  const reader=response.body.getReader();
  const decoder=new TextDecoder("utf-8",{fatal:true});
- let bytes=0,result="";
+ const cancel=()=>{void reader.cancel().catch(()=>{});};
+ let bytes=0,result="",finished=false;
+ signal.addEventListener("abort",cancel,{once:true});
  try{
+  if(signal.aborted)return "";
   while(true){
    const {done,value}=await reader.read();
-   if(done)return result+decoder.decode();
+   if(signal.aborted)return "";
+   if(done){finished=true;return result+decoder.decode();}
    bytes+=value.byteLength;
-   if(bytes>1024){await reader.cancel().catch(()=>{});return "";}
+   if(bytes>1024)return "";
    result+=decoder.decode(value,{stream:true});
   }
- }finally{reader.releaseLock();}
+ }finally{
+  signal.removeEventListener("abort",cancel);
+  if(!finished)cancel();
+  reader.releaseLock();
+ }
 }
 export async function chatRateDecision(account:string,env:Env,local:FixedWindowRateGate,signal:AbortSignal,fetcher:typeof fetch=fetch):Promise<Decision>{
  if(!accountId.test(account)||signal.aborted)return "unavailable";
@@ -55,10 +65,11 @@ export async function chatRateDecision(account:string,env:Env,local:FixedWindowR
  // database and the same credential on all instances. Token rotation resets these short windows.
  const key="nexus:chat-rate:v1:"+createHmac("sha256",config.token).update(account.toLowerCase()).digest("hex");
  try{
-  const response=await fetcher(config.url,{method:"POST",headers:{"Authorization":"Bearer "+config.token,"Content-Type":"application/json"},body:JSON.stringify(["EVAL",script,1,key]),redirect:"error",cache:"no-store",signal:AbortSignal.any([signal,AbortSignal.timeout(1500)])});
-  if(!response.ok){await response.body?.cancel().catch(()=>{});return "unavailable";}
-  const data=JSON.parse(await smallBody(response));
-  if(signal.aborted||!data||typeof data!=="object"||Array.isArray(data)||Object.keys(data).length!==1)return "unavailable";
+  const deadline=AbortSignal.any([signal,AbortSignal.timeout(1500)]);
+  const response=await fetchUntilHeaders(attemptSignal=>fetcher(config.url,{method:"POST",headers:{"Authorization":"Bearer "+config.token,"Content-Type":"application/json"},body:JSON.stringify(["EVAL",script,1,key]),redirect:"error",cache:"no-store",signal:attemptSignal}),deadline,2500);
+  if(deadline.aborted||!response.ok){void response.body?.cancel().catch(()=>{});return "unavailable";}
+  const data=JSON.parse(await smallBody(response,deadline));
+  if(deadline.aborted||!data||typeof data!=="object"||Array.isArray(data)||Object.keys(data).length!==1)return "unavailable";
   return data.result===1?"allowed":data.result===0?"limited":"unavailable";
  }catch{return "unavailable";}
 }

@@ -1,10 +1,10 @@
 import {sanitizeKnowledgeMetrics,type KnowledgeMetrics} from "./knowledge-metrics.ts";
 /** Provider usage is distinct from estimates and from the external search bill. */
-export const STAGE_KEYS=["auth","requestBody","ownerAccess","attachments","plannerRouting","plannerQuota","plannerLog","context","catalog","health","billingAccess","research","evidence","routing","completionReserve","providerHeaders","providerFirstContent","providerBody","billingSettlement","healthWrite","usageLog"] as const;
+export const STAGE_KEYS=["auth","rateGate","requestBody","ownerAccess","attachments","plannerRouting","plannerQuota","plannerLog","context","catalog","health","billingAccess","research","evidence","routing","completionReserve","providerHeaders","providerFirstContent","providerBody","billingSettlement","healthWrite","usageLog"] as const;
 export type StageKey=typeof STAGE_KEYS[number];
 export type StageMs=Partial<Record<StageKey,number>>;
 export const STAGE_LABELS:Record<StageKey,string>={
- auth:"Kimlik doğrulama",requestBody:"İstek gövdesi",ownerAccess:"Sahip erişim kontrolü",attachments:"Ek dosya hazırlama",
+ auth:"Kimlik doğrulama",rateGate:"İstek hız sınırı kontrolü",requestBody:"İstek gövdesi",ownerAccess:"Sahip erişim kontrolü",attachments:"Ek dosya hazırlama",
  plannerRouting:"Planlayıcı model seçimi",plannerQuota:"Planlayıcı kota kontrolü",plannerLog:"Planlayıcı kullanım kaydı",
  context:"Bağlam hazırlama",catalog:"Model kataloğu",health:"Model sağlık ölçümleri",billingAccess:"Üyelik ve bütçe kontrolü",
  research:"Web araştırması (kota dahil)",evidence:"Kaynak hazırlama",routing:"Yanıt modeli yönlendirme",completionReserve:"Yanıt bütçe rezervasyonu",
