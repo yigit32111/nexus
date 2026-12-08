@@ -720,16 +720,18 @@ export async function POST(req: NextRequest) {
 
     const payload = await response.json().catch(() => ({}));
     stageMs.providerBody=Math.max(0,Date.now()-providerStarted);
-    const settlement=paidChoice?await settle(reportedCost(payload?.usage)):undefined;
     const costAnomaly=checkUnexpectedCost(payload?.usage);
     const choice = payload?.choices?.[0];
     const reply = typeof choice?.message?.content==="string"?choice.message.content.trim():"";
     const outcome=classifyChatCompletion({finishReason:choice?.finish_reason,providerError:Boolean(payload?.error),streamed:false,requestAborted:req.signal.aborted,costAnomaly,reportedCost:reportedCost(payload?.usage),reply,expectedModel:first.model.id,actualModel:effectiveModel,outputLimit:effectiveRoute.maxCompletionTokens,outputLimitReason:effectiveRoute.limitReason,paid:paidChoice});
     const observedLatency=Math.max(0,Date.now()-providerStarted);
-    // Financial settlement above stays serial and must finish first.
-    // Independent, bounded telemetry writes can overlap without changing the ledger.
+    // The reservation already exists and provider usage is final. Settlement mutates
+    // holds/balances; usage and health write separate telemetry records. Start them
+    // together, but never return before settlement and telemetry have completed.
+    // Missing cost remains held; the same settlement retry policy is unchanged.
     if(outcome.cacheable&&responseCacheKey)privateResponseCache.put(responseCacheKey,reply);
-    await Promise.all([
+    const [settlement]=await Promise.all([
+      paidChoice?settle(reportedCost(payload?.usage)):Promise.resolve(undefined),
       outcome.cacheable?sharedCache?.put(reply):undefined,
       outcome.recordHealth?timed("healthWrite",()=>observeModelHealth(effectiveModel,outcome.healthy,observedLatency)):Promise.resolve(),
       timed("usageLog",()=>writeUsageLog({

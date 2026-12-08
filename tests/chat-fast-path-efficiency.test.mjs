@@ -7,7 +7,7 @@ test("minimal greeting system never removes substantive system instructions or c
  assert.match(src,/let completionSystem = compactCasual\?system:system \+/);
  assert.match(src,/requested: automatic \? "auto" : model/);
  assert.match(src,/await reserveCompletion\(/);
- assert.match(src,/await settle\(reportedCost\(payload\?\.usage\)\)/);
+ assert.match(src,/paidChoice\?settle\(reportedCost\(payload\?\.usage\)\)/);
 });
 test("retry cancellation is nonblocking and provider health excludes reservation time",()=>{
  assert.match(src,/if\(retry\)\{void response\.body\?\.cancel\(\)\.catch\(\(\)=>\{\}\);response=retry;\}/);
