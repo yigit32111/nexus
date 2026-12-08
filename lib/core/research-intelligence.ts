@@ -1,6 +1,7 @@
 import type {SearchResult} from "./chat-web-research.ts";
-import {sanitizeWebSources} from "./web-source.ts";
-import {generalSearchTerms} from "./chat-web-research.ts";
+import {sanitizeWebSources,researchUrlKey} from "./web-source.ts";
+import {prepareWebSources} from "./integrated-web-search.ts";
+import {generalSearchTerms,generalTermMatch} from "./chat-web-research.ts";
 
 /** Extractive compression: no generated text or new claims; citation order is unchanged. */
 export function compressEvidence(rows:readonly SearchResult[],query:string,maxChars=3600):SearchResult[]{
@@ -50,7 +51,7 @@ export function assessEvidence(query:string,rows:readonly SearchResult[]){
   if(!s.excerpt||s.excerpt.length<80||(s.coverage==="Yayıncının RSS haber özeti"||s.coverage==="Haber başlığı (tam metin değil)"))return false;
   const text=normalize(s.title+" "+s.excerpt);
   // Keyword overlap is a conservative quality signal, not fact verification.
-  return !terms.length||terms.some(t=>text.includes(t));
+  return !terms.length||terms.some(t=>generalTermMatch(t,text));
  });
  const hosts=new Set(usable.map(s=>{try{return new URL(s.url).hostname.replace(/^www\./,"")}catch{return ""}}).filter(Boolean));
  // Identical excerpts copied across URLs are not three independent pieces of evidence.
@@ -66,7 +67,7 @@ export function assessEvidence(query:string,rows:readonly SearchResult[]){
  // Distinct excerpt groups must also span at least two independently located hosts.
  const independentHosts=independent.length>=3&&independent.some((group,i)=>independent.slice(i+1).some(other=>[...group.hosts].some(h=>[...other.hosts].some(k=>k!==h))));
  const corpus=normalize(usable.map(s=>s.title+" "+s.excerpt).join(" "));
- const missing=terms.filter(t=>!corpus.includes(t));
+ const missing=terms.filter(t=>!generalTermMatch(t,corpus));
  return {usable:usable.length,distinctHosts:hosts.size,distinctExcerpts:distinctExcerpts.size,independentExcerptGroups:independent.length,missing,adequate:distinctExcerpts.size>=3&&independent.length>=3&&independentHosts&&hosts.size>=2&&(terms.length===0||missing.length<=Math.floor(terms.length/3))};
 }
 export function followupQuery(query:string,rows:readonly SearchResult[]):string|null{
@@ -77,16 +78,18 @@ export function followupQuery(query:string,rows:readonly SearchResult[]):string|
  const next=(quality.missing.length?quality.missing.join(" ")+" "+keywords:keywords+" kaynaklar ayrıntılar").slice(0,250);
  return next===query?null:next;
 }
-export function mergeEvidence(first:readonly SearchResult[],second:readonly SearchResult[]){
+export function mergeEvidence(first:readonly SearchResult[],second:readonly SearchResult[],query?:string,fresh=false,manual=false){
  const best=new Map<string,SearchResult>();
  const evidenceScore=(s:SearchResult)=>((s.coverage==="Yayıncının RSS haber özeti"||s.coverage==="Haber başlığı (tam metin değil)")?0:1000)+Math.min(s.excerpt?.length||0,1000);
  // Validate each candidate before ranking or deduplication, so malformed rows cannot
  // occupy a result slot or replace a usable source.
  for(const raw of [...first.slice(0,6),...second.slice(0,6)]){
   const row=sanitizeWebSources([raw])[0];if(!row)continue;
-  const old=best.get(row.url);
-  if(!old||evidenceScore(row)>evidenceScore(old))best.set(row.url,row);
+  const key=researchUrlKey(row.url);if(!key)continue;
+  const old=best.get(key);
+  if(!old||evidenceScore(row)>evidenceScore(old))best.set(key,row);
  }
+ if(query)return prepareWebSources([...best.values()],fresh,manual,query);
  const ordered=[...best.values()].sort((a,b)=>evidenceScore(b)-evidenceScore(a));
  const chosen:SearchResult[]=[],deferred:SearchResult[]=[];
  const hosts=new Map<string,number>();

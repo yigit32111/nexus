@@ -57,3 +57,16 @@ export function newsSearchQuery(query:string,window:"day"|"week",now=new Date())
  if(!broadTechNews(query))return query.trim();
  return "Major global technology news, AI, semiconductors, consumer technology and technology companies — individual news articles published "+(window==="day"?dayKey(now):"in the last seven days");
 }
+
+/** A request for the latest released product is not a request for articles
+ * published today. Keep explicit historical queries unrestricted; dated news
+ * is handled separately by the stricter Istanbul publication window. */
+export function researchFreshnessHours(request:Request,now=new Date()):number|undefined{
+ if(!request.fresh||researchWindow(request))return undefined;
+ const q=norm(request.query);
+ const years=q.match(/\b(?:19|20)\d{2}\b/gu)||[];
+ if(years.some(y=>y!==String(now.getUTCFullYear())))return undefined;
+ if(/\b(?:bugun\w*|today|son 24 saat|su anda|right now|canli skor|live score)\b/u.test(q))return 24;
+ if(/\b(?:en yeni|en son|son surum|latest|newest|release|model\w*|surum\w*|ekran kart\w*|duyuru\w*|cikis tarihi)\b/u.test(q))return 2160;
+ return 720;
+}
