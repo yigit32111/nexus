@@ -4,12 +4,12 @@ import {readFileSync} from "node:fs";
 const route=readFileSync(new URL("../app/api/chat/route.ts",import.meta.url),"utf8");
 test("paid catalog and remaining budget complete before atomic reservation; only verified admin reads start early",()=>{
  const membership=route.indexOf('Bu model için etkin Pro üyeliği gerekir.');
- const parallel=route.indexOf('const [{premiumModels,budget},{data:remaining,error:remainingError}]=await Promise.all([');
+ const parallel=route.indexOf('const [{premiumModels,budget},{data:remaining,error:remainingError},saved]=await Promise.all([');
  const end=route.indexOf(']);',parallel);
  const catalogCheck=route.indexOf('if (!budget || !premiumModels.some',end);
  const remainingCheck=route.indexOf('if (remainingError || remaining == null',catalogCheck);
  const budget=route.indexOf('paidBudget = capChatRequestBudget(Math.min(budget,Number(remaining)),accountBudgetApproved)',remainingCheck);
- const verifiedPreference=route.indexOf('accountBudgetApproved=!saved.error&&accountBudgetChoiceConfirmed',remainingCheck);
+ const verifiedPreference=route.indexOf('accountBudgetApproved=!!saved&&!saved.error&&accountBudgetChoiceConfirmed',remainingCheck);
  assert.ok(verifiedPreference>remainingCheck&&budget>verifiedPreference);
  assert.match(route,/supabase\.from\("nexus_user_settings"\)\.select\("prefs"\)\.eq\("user_id",user\.id\)/);
  const reservation=route.indexOf('await reserveCompletion(',budget);
@@ -27,4 +27,16 @@ test("paid catalog and remaining budget complete before atomic reservation; only
  assert.match(remainingRead,/nexus_core_chat_remaining/);
  assert.match(remainingRead,/p_user:user.id/);
  assert.match(remainingRead,/catch\(\(\)=>\(\{data:null,error:true\}\)\)/);
+});
+
+test("request-local billing reader shares only environment verification; account settings remain gated",()=>{
+ const billing=readFileSync(new URL("../lib/billing/server.ts",import.meta.url),"utf8");
+ assert.match(billing,/const readMode=oncePerRequest\(billingMode\)/);
+ assert.match(billing,/if \(!\(await readMode\(\)\)\) throw new Error/);
+ assert.match(billing,/const modeRead = readMode\(\)/);
+ assert.match(route,/const \{balance,billingAvailability\}=createRequestBillingReader\(\)/);
+ const membership=route.indexOf("Bu model için etkin Pro üyeliği gerekir.");
+ const settings=route.indexOf('supabase.from("nexus_user_settings").select("prefs")');
+ const approve=route.indexOf("accountBudgetApproved=!!saved");
+ assert.ok(settings>membership&&approve>settings);
 });

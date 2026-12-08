@@ -5,6 +5,7 @@ import {OPENROUTER_BASE} from "../core/free-catalog";
 import {getPremiumCatalog} from "../core/model-router";
 import {isCoreAdminId,isCoreOwnerId} from "../core/permissions";
 import {offerIds, type Offer} from "./offers";
+import {oncePerRequest} from "./request-read.ts";
 
 export function variant(id: Offer) { return process.env["LEMON_VARIANT_" + id.toUpperCase()] || ""; }
 export function configured() {
@@ -29,9 +30,9 @@ export async function lemon(path: string, body?: object) {
   if (!response.ok) throw new Error("BILLING_PROVIDER");
   return (await response.json()).data;
 }
-export async function balance(user: string) {
+async function readBalance(user: string,readMode:typeof billingMode) {
   if (!configured()) return {pro:false, monthly:0, extra:0, pending:0};
-  if (!(await billingMode())) throw new Error("Billing environment mismatch");
+  if (!(await readMode())) throw new Error("Billing environment mismatch");
   const {data,error} = await createAdminClient().rpc("nexus_billing_balance",{p_user:user});
   if (error || !data) throw new Error("BILLING_DATABASE");
   return data as {pro:boolean; monthly:number; extra:number; pending:number};
@@ -49,10 +50,10 @@ export async function billingMode() {
   }
 }
 
-export async function billingAvailability(adminId?: string) {
+async function readAvailability(adminId:string|undefined,readMode:typeof billingMode) {
   const key = process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY;
   const admin = adminId && isCoreAdminId(adminId) && process.env.NEXUS_BILLING_MODE !== "test" ? adminId : null;
-  const modeRead = billingMode();
+  const modeRead = readMode();
   // Admin eligibility can be evaluated independently of the billing environment.
   // For regular users retain the existing live-mode gate before privileged reads.
   const readLimitsAndGrant=async()=>{
@@ -82,6 +83,14 @@ export async function billingAvailability(adminId?: string) {
   } catch {
     return unavailable;
   }
+}
+
+export function balance(user:string){return readBalance(user,billingMode);}
+export function billingAvailability(adminId?:string){return readAvailability(adminId,billingMode);}
+// One verified environment read per chat request; never share balances, grants or limits across requests.
+export function createRequestBillingReader(){
+  const readMode=oncePerRequest(billingMode);
+  return {balance:(user:string)=>readBalance(user,readMode),billingAvailability:(adminId?:string)=>readAvailability(adminId,readMode)};
 }
 
 export async function checkEnvironment(){
