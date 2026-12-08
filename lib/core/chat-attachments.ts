@@ -38,7 +38,7 @@ export async function prepareChatAttachments(attachments:readonly Attachment[],e
     const extractedTexts: string[] = [];
     const pdfs: PdfText[] = [];
 
-    for (const file of attachments) {
+    for (const [attachmentIndex,file] of attachments.entries()) {
       if (
         !file ||
         typeof file.name !== "string" ||
@@ -60,7 +60,7 @@ export async function prepareChatAttachments(attachments:readonly Attachment[],e
         }
         try {
           const result = await extractPdf(buffer);
-          pdfs.push(typeof result==="string"?{name:file.name,text:result}:{name:file.name,...result});
+          pdfs.push(typeof result==="string"?{name:file.name,text:result}:{name:file.name,...result,attachmentNumber:attachmentIndex+1});
         } catch (error) {
           if(error instanceof WorkCapacityError)return invalid("PDF işleme kapasitesi dolu. Biraz sonra tekrar dene.",503);
           console.error("NEXUS PDF ERROR");

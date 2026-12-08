@@ -43,6 +43,7 @@ export function createPdfOcrExtractor(
   const result=await extract(buffer);
   if(!options.enabled||!remaining||options.signal?.aborted)return result;
   const pages=result.pages.map(p=>({...p}));
+  let changed=false;
   for(const p of pages){
    if(!remaining||options.signal?.aborted)break;
    // Only empty text layers are candidates. Blank pages may also match.
@@ -52,11 +53,12 @@ export function createPdfOcrExtractor(
    const signal=options.signal?AbortSignal.any([options.signal,deadline]):deadline;
    try{
     const text=await gate.run(()=>(options.recognize??recognize)(buffer,p.number,signal));
-    if(!signal.aborted&&text.trim()){p.text=text.trim().slice(0,MAX_TEXT);p.ocr=true;}
+    if(!signal.aborted&&text.trim()){p.text=text.trim().slice(0,MAX_TEXT);p.ocr=true;changed=true;}
    }catch{
     // OCR absence, timeout or overload must not discard other extracted PDF text.
    }
   }
+  if(!changed)return result;
   return {...result,pages,text:pages.map(p=>p.text).join("\n\n").trim()};
  };
 }

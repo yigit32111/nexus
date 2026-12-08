@@ -498,7 +498,7 @@ export async function POST(req: NextRequest) {
         ? `${pdfContext.totalBlocks} metin bloğundan ${pdfContext.selectedBlocks} tanesi modele gönderildi.`
         : "PDF’de okunabilir metin bulunamadı.";
       const extraction = pdfContext.limitedExtraction ? " Çok uzun sayfa metinleri de sınırlandırıldı." : "";
-      const coverage=pdfContext.pageCoverage.map((p,i)=>`#${i+1}: ${p.parsedPages??"?"}/${p.totalPages??"?"} sayfa okundu, ${p.selectedPages} sayfadan alıntı seçildi`).join("; ");
+      const coverage=pdfContext.pageCoverage.map((p,i)=>`#${pdfs[i].attachmentNumber??i+1}: ${p.parsedPages??"?"}/${p.totalPages??"?"} sayfa okundu, ${p.selectedPages} sayfadan alıntı seçildi`).join("; ");
       const ocrCount=pdfs.reduce((n,doc)=>n+(doc.pages?.filter(p=>p.ocr).length??0),0);
       const blankCount=pdfs.reduce((n,doc)=>n+(doc.pages?.filter(p=>!p.text.trim()).length??0),0);
       const ocrNotice=` OCR: ${ocrCount} sayfa; metin çıkarılamayan ${blankCount} sayfa.`;

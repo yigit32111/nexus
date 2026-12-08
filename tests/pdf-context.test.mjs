@@ -53,3 +53,8 @@ test("page metadata does not bypass input byte limits",()=>{
  assert.doesNotMatch(result.appendix,/secretmarker/);
  assert.ok(Buffer.byteLength(JSON.stringify(result.appendix))-2<=35000);
 });
+
+test("mixed attachment citations use the real upload position",()=>{
+ const result=selectPdfContext([{name:"b.pdf",attachmentNumber:3,text:"evidence",pages:[{number:2,text:"evidence"}],totalPages:2}],"evidence",0,"free");
+ assert.match(result.appendix,/"file":3,"page":2/);
+});

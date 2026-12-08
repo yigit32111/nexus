@@ -28,3 +28,9 @@ test("OCR output is capped and marked",async()=>{
  const f=createPdfOcrExtractor(async()=>blank(),{enabled:true,recognize:async()=>"a".repeat(20000)});
  const doc=await f(buffer);assert.equal(doc.pages[0].text.length,12000);assert.equal(doc.pages[0].ocr,true);
 });
+
+test("OCR failure preserves the exact original flattened text including separators",async()=>{
+ const original={text:"native\n\npage separator\n\ntext",pages:[{number:1,text:"native"},{number:2,text:""},{number:3,text:"text"}],totalPages:3};
+ const f=createPdfOcrExtractor(async()=>original,{enabled:true,recognize:async()=>{throw Error("unavailable");}});
+ assert.deepEqual(await f(buffer),original);
+});

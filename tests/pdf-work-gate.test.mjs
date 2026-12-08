@@ -41,5 +41,12 @@ test("chat attachment retains structured physical page metadata",async()=>{
  const file={name:"test.pdf",type:"application/pdf",dataUrl:"data:application/pdf;base64,"+Buffer.from("%PDF-1.7 fixture").toString("base64")};
  const extracted={text:"example",pages:[{number:3,text:"example"}],totalPages:5};
  const result=await prepareChatAttachments([file],async()=>extracted);
- assert.equal(result.ok,true);assert.deepEqual(result.pdfs,[{name:"test.pdf",...extracted}]);
+ assert.equal(result.ok,true);assert.deepEqual(result.pdfs,[{name:"test.pdf",...extracted,attachmentNumber:1}]);
+});
+
+test("structured PDF tracks actual mixed-attachment position",async()=>{
+ const txt={name:"a.txt",type:"text/plain",dataUrl:"data:text/plain;base64,YQ=="};
+ const pdf={name:"b.pdf",type:"application/pdf",dataUrl:"data:application/pdf;base64,"+Buffer.from("%PDF-1.7 fixture").toString("base64")};
+ const result=await prepareChatAttachments([txt,pdf],async()=>({text:"b",pages:[{number:1,text:"b"}],totalPages:1}));
+ assert.equal(result.ok,true);assert.equal(result.pdfs[0].attachmentNumber,2);
 });
