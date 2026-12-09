@@ -74,9 +74,6 @@ export const dynamic = "force-dynamic";
 
 type SafeMessage = { role: "user" | "assistant"; content: string | any[] };
 
-const VISION_ID_RE =
-  /(?:vision|vl\b|-vl-|qwen3|gpt-4o|gpt-4\.1|claude-3|claude-sonnet-4|gemini|pixtral|llava)/i;
-
 const rateGate = new FixedWindowRateGate();
 
 
@@ -338,12 +335,7 @@ export async function POST(req: NextRequest) {
       )}\n\nEKLENEN DOSYALAR:\n${referenceData("attachment",extractedTexts.join("\n\n").slice(0, MAX_TEXT_LENGTH))}`;
     }
     const base = (process.env.AI_BASE_URL || "https://openrouter.ai/api/v1").replace(/\/+$/, "");
-    const selectedSupportsVision =
-      body.modelSupportsVision === true || VISION_ID_RE.test(model) || model === "auto";
-
-    if (imageParts.length && !selectedSupportsVision && !process.env.AI_VISION_MODEL) {
-      return fail("Seçilen modelin görsel desteği doğrulanamadı. Görsel destekli bir model seç.");
-    }
+    // Vision eligibility is enforced by routeModel using verified server catalog metadata.
 
     let effectiveModel = model;
 
@@ -564,7 +556,7 @@ export async function POST(req: NextRequest) {
       error instanceof Error && error.message === "CORE_BUDGET" ? "budget" : error instanceof Error && error.message==="CORE_COOLDOWN" ? "cooldown" : null);
     if(first==="cooldown")return fail("Ücretsiz model sağlayıcısı geçici olarak sınırlandırıldı. Biraz sonra tekrar dene; ücretli modele otomatik geçilmez.",429);
     if (first === "budget") return fail("Bu mesaj seçilen modelin kullanım bütçesini aşıyor. Daha kısa bir mesaj veya daha ekonomik bir model dene.", 429);
-    if (!first) return fail("Uygun model bulunamadı.", 503);
+    if (!first) return fail(imageParts.length ? "Görseli işleyebilecek uygun model bulunamadı. Görsel destekli bir model veya Auto seç." : "Uygun model bulunamadı.", 503);
     if (useCodeExecution) return fail("Kod çalıştırmak için çalışma alanındaki Code Lab'i aç.", 400);
 
     let providerStarted=0;
