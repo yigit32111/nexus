@@ -8,6 +8,38 @@ export function clipSampleTimes(duration:number):number[]{
  if(!Number.isFinite(duration)||duration<=0||duration>MAX_CLIP_SECONDS)throw Error("clip_duration");
  return [0.125,0.375,0.625,0.875].map(f=>duration*f);
 }
+/** Probe up to twelve locations; retain one representative per quarter. */
+export function clipProbeTimes(duration:number):number[]{
+ clipSampleTimes(duration);return Array.from({length:12},(_,i)=>duration*(i+.5)/12);
+}
+export type ClipProbe={time:number;signature:Uint8ClampedArray;baseline:boolean};
+export function clipFrameDistance(a:Uint8ClampedArray,b:Uint8ClampedArray):number{
+ if(a.length!==b.length||!a.length||a.length%4!==0)throw Error("clip_signature");
+ let diff=0;
+ for(let i=0;i<a.length;i+=4)diff+=Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2]);
+ return diff/(a.length/4*3*255);
+}
+/** Coarse appearance-change heuristic, not motion tracking or cut detection.
+ * Retain baseline on weak changes; guarantee temporal coverage. */
+export function selectClipProbes<T extends ClipProbe>(probes:readonly T[],duration:number):T[]{
+ clipSampleTimes(duration);
+ const ordered=[...probes].sort((a,b)=>a.time-b.time);
+ if(ordered.length>12||ordered.some(p=>!Number.isFinite(p.time)||p.time<0||p.time>=duration))throw Error("clip_probes");
+ const selected:T[]=[];
+ for(let quarter=0;quarter<4;quarter++){
+  const candidates=ordered.filter(p=>Math.min(3,Math.floor(p.time/duration*4))===quarter);
+  const baseline=candidates.find(p=>p.baseline);if(!baseline)throw Error("clip_baseline");
+  let best=baseline,score=.12;
+  for(const p of candidates){
+   const index=ordered.indexOf(p);
+   if(index===0)continue;
+   const difference=clipFrameDistance(ordered[index-1].signature,p.signature);
+   if(difference>score){best=p;score=difference;}
+  }
+  selected.push(best);
+ }
+ return selected;
+}
 function untilEvent(media:HTMLVideoElement,event:string,signal:AbortSignal,start?:()=>void):Promise<void>{
  return new Promise((resolve,reject)=>{
   const finish=(error?:unknown)=>{media.removeEventListener(event,done);media.removeEventListener("error",failed);signal.removeEventListener("abort",cancel);error?reject(error):resolve();};
@@ -32,19 +64,40 @@ export async function extractClipSheet(file:File):Promise<{name:string;type:stri
   const ctx=canvas.getContext("2d");if(!ctx)throw Error("clip_canvas");
   ctx.fillStyle="#101010";ctx.fillRect(0,0,1280,800);
   ctx.fillStyle="#fff";ctx.font="22px sans-serif";
-  ctx.fillText("VIDEO FRAME SAMPLES — 4 stills, no audio — "+media.duration.toFixed(2)+"s",16,28);
+  ctx.fillText("VIDEO FRAME SAMPLES — 4 selected stills, no audio — "+media.duration.toFixed(2)+"s",16,28);
   const w=620,h=340,scale=Math.min(w/media.videoWidth,h/media.videoHeight);
   const dw=media.videoWidth*scale,dh=media.videoHeight*scale;
-  for(let i=0;i<times.length;i++){
-   signal.throwIfAborted();
-   const time=times[i];
-   if(Math.abs(media.currentTime-time)>0.0001)await untilEvent(media,"seeked",signal,()=>{media.currentTime=time;});
+  const thumb=document.createElement("canvas");thumb.width=16;thumb.height=16;
+  const small=thumb.getContext("2d",{willReadFrequently:true});if(!small)throw Error("clip_canvas");
+  type Sample=ClipProbe&{actualTime:number;image:HTMLCanvasElement};
+  const samples:Sample[]=[];
+  async function capture(time:number,baseline:boolean,deadline:AbortSignal){
+   deadline.throwIfAborted();
+   if(Math.abs(media.currentTime-time)>0.0001)await untilEvent(media,"seeked",deadline,()=>{media.currentTime=time;});
+   deadline.throwIfAborted();
    if(media.readyState<2)throw Error("clip_frame");
-   const x=10+(i%2)*640,y=42+Math.floor(i/2)*375;
-   ctx.drawImage(media,x+(w-dw)/2,y+(h-dh)/2,dw,dh);
-   ctx.fillStyle="#fff";ctx.fillText("Frame "+(i+1)+" | "+media.currentTime.toFixed(2)+"s",x+8,y+h+23);
+   const frame=document.createElement("canvas");frame.width=Math.max(1,Math.round(dw));frame.height=Math.max(1,Math.round(dh));
+   const target=frame.getContext("2d");if(!target)throw Error("clip_canvas");
+   target.drawImage(media,0,0,frame.width,frame.height);
+   small!.drawImage(frame,0,0,16,16);
+   samples.push({time,baseline,actualTime:media.currentTime,image:frame,signature:small!.getImageData(0,0,16,16).data});
   }
-  signal.throwIfAborted();
+  // Capture the four guaranteed frames first. Optional probes can fail without losing them.
+  for(const time of times)await capture(time,true,signal);
+  const optional=AbortSignal.any([signal,AbortSignal.timeout(5000)]);
+  try{
+   for(const time of clipProbeTimes(media.duration)){
+    if(times.some(t=>Math.abs(t-time)<0.00001))continue;
+    await capture(time,false,optional);
+   }
+  }catch{/* already captured baseline remains usable */}
+  const chosen=selectClipProbes(samples,media.duration);
+  for(let i=0;i<chosen.length;i++){
+   const frame=chosen[i],x=10+(i%2)*640,y=42+Math.floor(i/2)*375;
+   ctx.drawImage(frame.image,x+(w-dw)/2,y+(h-dh)/2,dw,dh);
+   ctx.fillStyle="#fff";ctx.fillText("Frame "+(i+1)+" | "+frame.actualTime.toFixed(2)+"s",x+8,y+h+23);
+  }
+  // The required baseline is complete; an optional probe timeout must not discard it.
   const dataUrl=canvas.toDataURL("image/jpeg",0.8);
   if(!dataUrl.startsWith("data:image/jpeg;base64,")||dataUrl.length>1400000)throw Error("clip_sheet_size");
   const base64=dataUrl.slice(dataUrl.indexOf(",")+1);
