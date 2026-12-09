@@ -1,14 +1,24 @@
+import {ReleaseReadiness} from "../../components/ReleaseReadiness";
+import {OpenAISpecialTools} from "../../components/OpenAISpecialTools";
+import {OpenAIReadiness} from "../../components/OpenAIReadiness";
+import {MemoryReadiness} from "../../components/MemoryReadiness";
+import {ImageStorageReadiness} from "../../components/ImageStorageReadiness";
+import {ImageAssetManagement} from "../../components/ImageAssetManagement";
 import Link from "next/link";
 import {notFound} from "next/navigation";
-import {BILLING_RELEASE,PRO_OFFER} from "../../lib/core/plans";
-import {getCoreAdmin} from "../../lib/core/permissions";
+import {configured} from "../../lib/billing/server";
+import {GiftProAdmin} from "../../components/GiftProAdmin";
+import {giftEnabled} from "../../lib/billing/gift-pro";
+import {CommercialReadiness} from "../../components/CommercialReadiness";
+import {getCoreAdmin,isCoreOwnerId} from "../../lib/core/permissions";
 import {createAdminClient} from "../../utils/supabase/admin";
 import {NexusLogo} from "../../components/NexusBrand";
 import {CostIntelligence} from "../../components/CostIntelligence";
 import {utcUsageWindow} from "../../lib/core/cost-intelligence";
 export const dynamic="force-dynamic";
 export default async function AdminPage(){
-  if(!await getCoreAdmin())notFound();
+  const admin=await getCoreAdmin();
+  if(!admin)notFound();
   const db=createAdminClient();
   const now=new Date(),day=now.toISOString().slice(0,10),window=utcUsageWindow(now);
   const [limits,rows,logs,counts,usage]=await Promise.all([
@@ -28,16 +38,16 @@ export default async function AdminPage(){
   const pct=quota>0?Math.max(0,Math.min(100,requests/quota*100)):0;
   return <main className="n51-admin">
     <aside className="n51-nav">
-      <Link className="n51-brand" href="/"><NexusLogo size={42}/><div><strong>NEXUS</strong><small>5.1 / ADMIN CENTER</small></div></Link>
-      <nav aria-label="Yönetim bölümleri"><a href="#overview">Genel bakış</a><a href="#cost">Kullanım ve maliyet</a><a href="#limits">Kota ve üyelik</a></nav>
+      <Link className="n51-brand" href="/"><NexusLogo size={42}/><div><strong>NEXUS</strong><small>6.5 / ADMIN CENTER</small></div></Link>
+      <nav aria-label="Yönetim bölümleri"><a href="#overview">Genel bakış</a><a href="#cost">Kullanım ve maliyet</a><a href="#limits">Kota ve üyelik</a><Link href="/admin/support">Destek talepleri</Link>{isCoreOwnerId(admin.id)&&<Link href="/admin/floorplan">Sistem haritası</Link>}{isCoreOwnerId(admin.id)&&<a href="#release-readiness">7.0 yayın hazırlığı</a>}{isCoreOwnerId(admin.id)&&<a href="#commercial-readiness">Satışa hazırlık</a>}</nav>
       <Link className="n51-back" href="/">← NEXUS sohbet</Link>
     </aside>
     <div className="n51-main">
-      <header id="overview" className="n51-header"><span className="n51-kicker">NEXUS · 5.1 ÖNİZLEME</span><h1>Admin Center 3.0</h1><p>UTC gün: {day} · Salt okunur yönetim</p></header>
+      <header id="overview" className="n51-header"><span className="n51-kicker">NEXUS · 6.5</span><h1>Admin Center 3.0</h1><p>UTC gün: {day} · Salt okunur yönetim</p></header>
       {counts.error||!counts.data?<p className="n51-warning">Genel göstergeler alınamadı.</p>:<div className="n51-grid n51-overview">{Object.entries({
         "Çevrimiçi · son 2 dakika":counts.data.online,
-        "Free · eski metadata":counts.data.free,
-        "Pro · eski metadata":counts.data.pro,
+        "Free":counts.data.free,
+        "Pro":counts.data.pro,
         "Toplam token · tüm zamanlar":counts.data.tokens
       }).map(([label,value])=><div className="n51-card" key={label}><span>{label}</span><strong>{BigInt(String(value)).toLocaleString("tr-TR")}</strong></div>)}</div>}
       {usage.error?<section id="cost" className="n51-card"><h2>Kullanım ve maliyet</h2><p role="status">Kullanım kayıtları alınamadı. Veri yok olarak yorumlanmamalıdır.</p></section>:<CostIntelligence rows={usage.data??[]} exactCount={usage.count} now={now}/>}
@@ -46,12 +56,22 @@ export default async function AdminPage(){
           <div className="n51-card"><h3>Günlük kota</h3><strong>{requests} / {quota}</strong><span>{incomplete?"Kısmi istek toplamı":"Bugünkü istek"}</span><div className="n51-progress" aria-hidden="true"><div style={{width:pct+"%"}}/></div>
             <small>{incomplete?"Satır limiti: toplam eksik.":requests>=quota?"Genel istek kotası doldu.":"Genel istek kotası kullanılabilir."}</small>
             <p>Rezerve bütçe: {usd(sum("reserved_microusd"))} / {usd(Number(cfg.global_budget_microusd))}</p>
-            <small>Rezervasyonlar tahmindir. {rows.count??data.length} kota kullanan kullanıcı · {logs.count??"—"} kullanım kaydı.</small><small>Görsel üretimi kapalı · geçmiş günlük denemeler: {sum("images")}</small>
+            <small>Rezervasyonlar tahmindir. {rows.count??data.length} kota kullanan kullanıcı · {logs.count??"—"} kullanım kaydı.</small><small>Günlük görsel istekleri: {sum("images")}</small>
           </div>
           <div className="n51-card"><h3>Kullanıcı limitleri</h3><strong>{cfg.user_requests} istek</strong><span>Tahmini bütçe: {usd(Number(cfg.user_budget_microusd))}</span><small>Limitler yetkili Supabase yönetiminden düzenlenir.</small></div>
         </div>
-        <div className="n51-card"><h3>Üyelik ve ödeme</h3><p>Yönetici Pro önizlemesi açık · diğer hesaplar Free. Eski hesap etiketleri ücretli erişim sağlamaz.</p><p>Ücretli AI: {BILLING_RELEASE.premiumEnabled?"Açık":"Kapalı"} · Ödeme: {BILLING_RELEASE.paymentsEnabled?"Açık":"Kapalı"} · hedef {BILLING_RELEASE.targetMajor}.0</p><p>Planlanan Pro: {PRO_OFFER.priceTry} TL/ay · {PRO_OFFER.monthlyBudgetMicrousd/1e6} USD ortak bütçe. Sadece önizleme; gerçek ödeme yok.</p><small>Eski ücretli kota bayrağı: {cfg.paid_enabled?"Açık":"Kapalı"} (premium erişim vermez). Kota muhasebesi gerçek fatura değildir.</small></div>
+        <div className="n51-card"><h3>Üyelik ve ödeme</h3><p>Ödeme ortamı · {configured()?process.env.NEXUS_BILLING_MODE:"Kapalı"}</p><Link href="/plans">Planlar ve kullanım limitleri</Link></div>
       </section>
+      <section className="n51-section"><div className="n51-card"><h2>Destek yönetimi</h2><p>Yardım merkezinden gelen talepleri ayrı destek panelinde incele ve yanıtla.</p><Link href="/admin/support">Destek taleplerini aç →</Link></div></section>
+      {isCoreOwnerId(admin.id)&&<ReleaseReadiness/>}
+      {isCoreOwnerId(admin.id)&&<OpenAIReadiness/>}
+      {isCoreOwnerId(admin.id)&&<ImageStorageReadiness/>}
+      {isCoreOwnerId(admin.id)&&<MemoryReadiness/>}
+      {isCoreOwnerId(admin.id)&&<ImageAssetManagement/>}
+      {isCoreOwnerId(admin.id)&&<section className="n51-section"><div className="n51-card"><h2>Görsel Stüdyosu</h2><p>OpenAI görsel üretimi ayrı kota ve bütçeye tabidir.</p><Link href="/studio/images">Görsel Stüdyosunu aç →</Link></div></section>}
+      {isCoreOwnerId(admin.id)&&<OpenAISpecialTools enabled={process.env.NEXUS_OPENAI_SPECIAL_ENABLED==="true"&&Boolean(process.env.OPENAI_API_KEY?.trim())}/>}
+      {isCoreOwnerId(admin.id)&&<><CommercialReadiness/><GiftProAdmin enabled={giftEnabled()}/></>}
     </div>
   </main>;
 }
+

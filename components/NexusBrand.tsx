@@ -4,6 +4,10 @@ export function NexusLogo({size=64,className="",decorative=false}:{size?:number;
   return <Image src="/icon.svg" alt={decorative?"":"NEXUS logosu"} width={size} height={size} unoptimized className={`nexus-logo ${className}`} />;
 }
 
+export function NexusWordmark({hero=false,size=36}:{hero?:boolean;size?:number}) {
+  return <span className={hero?"nexus-hero-mark":"nexus-wordmark"}><NexusLogo size={size} decorative/><span>NEXUS</span></span>;
+}
+
 export function NexusSplash() {
   return (
     <main className="loading-screen nexus-splash">
@@ -13,7 +17,7 @@ export function NexusSplash() {
         <h1>Hoş geldin.</h1>
         <p>Çalışma alanın hazırlanıyor…</p>
         <div className="nexus-progress" aria-hidden="true"><span/></div>
-        <small className="nexus-splash-version">5.0 RC1</small>
+        <small className="nexus-splash-version">7.0.0-rc.1</small>
       </div>
     </main>
   );

@@ -3,8 +3,8 @@
 import { RefObject } from "react";
 import {
   Code2,
+  Brain,
   FileText,
-  Globe,
   Image as ImageIcon,
   LockKeyhole,
   Mic,
@@ -17,11 +17,14 @@ import {
 } from "lucide-react";
 import { UploadAttachment } from "../types/nexus";
 import { bytesLabel } from "../lib/nexus-utils";
+import {imageCreationPrompt} from "../lib/chat/tool-intent";
 
 type ComposerProps = {
   input: string;
   onInputChange: (val: string) => void;
   onSubmit: () => void;
+  imageEnabled?: boolean;
+  imageReservation?: string;
   onStop: () => void;
   busy: boolean;
   notice: string;
@@ -35,20 +38,23 @@ type ComposerProps = {
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   isRecording: boolean;
   onToggleDictate: () => void;
-  webSearch: boolean;
-  onToggleWebSearch: () => void;
+  deepThinking: boolean;
+  onToggleDeepThinking: () => void;
   codeExecution: boolean;
   onToggleCodeExecution: () => void;
   onOpenLiveVoice: () => void;
   isGroqProvider: boolean;
   onEnhancePrompt: () => void;
   modelLabel: string;
+  extraCredit?: {checked:boolean;onChange:(checked:boolean)=>void};
 };
 
 export function Composer({
   input,
   onInputChange,
   onSubmit,
+  imageEnabled=false,
+  imageReservation="$0.25",
   onStop,
   busy,
   notice,
@@ -62,14 +68,15 @@ export function Composer({
   textareaRef,
   isRecording,
   onToggleDictate,
-  webSearch,
-  onToggleWebSearch,
+  deepThinking,
+  onToggleDeepThinking,
   codeExecution,
   onToggleCodeExecution,
   onOpenLiveVoice,
   isGroqProvider,
   onEnhancePrompt,
   modelLabel,
+  extraCredit,
 }: ComposerProps) {
   function handlePaste(e: React.ClipboardEvent<HTMLTextAreaElement>) {
     const items = e.clipboardData?.items;
@@ -127,6 +134,13 @@ export function Composer({
       )}
 
       <div className="composer-box">
+        {extraCredit && (
+          <label className="composer-extra-credit">
+            <input type="checkbox" checked={extraCredit.checked} disabled={busy} onChange={e=>extraCredit.onChange(e.target.checked)} />
+            <span>Aylık hakkım yetmezse satın aldığım ek krediyi kullan</span>
+          </label>
+        )}
+        {!busy&&!files.length&&!editingMessageId&&imageCreationPrompt(input)&&<div className="edit-indicator" role="status"><ImageIcon size={15}/> {imageEnabled?<>Görsel oluşturulacak · Uygunsa hesabına özel sohbet geçmişine kaydedilir · {imageReservation?`${imageReservation} bütçe rezervi`:"OpenRouter kredisi kullanılır"}</>:"Bu hesapta görsel oluşturma erişimi etkin değil."}</div>}
         <textarea
           ref={textareaRef}
           value={input}
@@ -138,8 +152,8 @@ export function Composer({
               onSubmit();
             }
           }}
-          aria-label="NEXUS’a mesaj yaz"
-          placeholder="NEXUS’a bir şey sor…"
+          aria-label="NEXUS mesaj alanı"
+          placeholder="NEXUS’a sor veya bir görsel oluşturmasını iste…"
           rows={1}
           disabled={busy}
         />
@@ -150,14 +164,14 @@ export function Composer({
               ref={fileRef}
               type="file"
               multiple
-              accept=".pdf,.txt,image/png,image/jpeg,image/webp"
+              accept=".pdf,.txt,.csv,.docx,.xlsx,.pptx,text/csv,image/png,image/jpeg,image/webp,.mp4,.webm,video/mp4,video/webm"
               hidden
               onChange={(e) => onFilesSelected(e.target.files)}
             />
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
-              title="Dosya ekle (PDF, TXT, PNG, JPG, WEBP)"
+              title="Dosya ekle (belge, görsel, MP4/WebM — 4 kare, ses yok)"
             >
               <Paperclip size={17} />
             </button>
@@ -177,16 +191,6 @@ export function Composer({
               title="NEXUS Live — Tam ekran eller serbest sesli sohbet"
             >
               <Radio size={17} />
-            </button>
-
-            <button
-              type="button"
-              className={`composer-tool-toggle ${webSearch ? "active" : ""}`}
-              onClick={onToggleWebSearch}
-              title="Ücretsiz araştırma çalışma alanını aç"
-            >
-              <Globe size={15} />
-              <span>Araştırma</span>
             </button>
 
             {isGroqProvider && (
@@ -234,10 +238,16 @@ export function Composer({
                 disabled={!input.trim() && !files.length}
                 title="Gönder"
               >
-                <Send size={17} />
+                <Send size={17}/>
               </button>
             )}
           </div>
+        </div>
+        <div className="composer-modes">
+          <button type="button" className="composer-tool-toggle" aria-pressed={deepThinking}
+            disabled={busy} onClick={onToggleDeepThinking}>
+            <Brain size={15} aria-hidden="true" /> Derin düşünme
+          </button>
         </div>
       </div>
 

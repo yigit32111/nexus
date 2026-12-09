@@ -14,8 +14,13 @@ import {
 } from "lucide-react";
 import { CanvasDoc } from "../types/nexus";
 import { uid } from "../lib/nexus-utils";
+import {canvasDownloadName} from "../lib/workspace/canvas-download";
+import {CanvasCloudControls} from "./CanvasCloudControls";
+import {canvasHasUnsavedChanges,saveCanvasVersion,switchCanvasVersion} from "../lib/workspace/canvas-versions";
+import {buildStaticCanvasPreview,canvasPreviewKind,interactiveCanvasApproved,canvasShareUrl,MAX_STATIC_PREVIEW_CHARS,MAX_INTERACTIVE_PREVIEW_CHARS,type CanvasPreviewSource} from "../lib/workspace/canvas-preview";
 
 type CanvasPanelProps = {
+  cloudAccountId?:string;
   doc: CanvasDoc;
   onChange: (updated: CanvasDoc) => void;
   onClose: () => void;
@@ -23,18 +28,7 @@ type CanvasPanelProps = {
   onNotify: (msg: string) => void;
 };
 
-function buildSandboxDocument(content: string, language: string): string {
-  const lang = language.toLowerCase();
-  const isReact =
-    ["jsx", "tsx", "react"].includes(lang) ||
-    /export\s+default\s+function|React\.useState|useState\s*\(|import\s+.*from\s+['"]react['"]/.test(
-      content
-    );
-
-  if (!isReact) {
-    return content;
-  }
-
+function buildReactPreview(content: string): string {
   // Clean ES module imports so Babel Standalone UMD runs smoothly
   const cleanedCode = content
     .replace(/import\s+[\s\S]*?from\s+['"][^'"]+['"];?\n?/g, "")
@@ -78,30 +72,25 @@ export function CanvasPanel({
   onClose,
   onAskNexusRefine,
   onNotify,
+  cloudAccountId,
 }: CanvasPanelProps) {
-  const isPreviewable = useMemo(() => {
-    const lang = doc.language.toLowerCase();
-    return (
-      ["html", "svg", "xml", "jsx", "tsx", "react"].includes(lang) ||
-      /<(html|div|svg|body|style|script)\b/i.test(doc.content) ||
-      /export\s+default\s+function|useState\s*\(/.test(doc.content)
-    );
-  }, [doc.language, doc.content]);
+  const previewKind = canvasPreviewKind(doc.language, doc.content);
 
   const [tab, setTab] = useState<"edit" | "preview">("edit");
+  const [approvedPreview,setApprovedPreview]=useState<CanvasPreviewSource|null>(null);
+  const previewTooLarge=doc.content.length>(previewKind==="react"?MAX_INTERACTIVE_PREVIEW_CHARS:MAX_STATIC_PREVIEW_CHARS);
+  const interactiveApproved=interactiveCanvasApproved(approvedPreview,doc);
   const [copied, setCopied] = useState(false);
   const [sharing, setSharing] = useState(false);
 
-  const versions = doc.versions || [
-    { id: "v1", label: "v1", content: doc.content, createdAt: Date.now() },
-  ];
+  const versions = doc.versions ?? [];
   const activeIdx =
     typeof doc.activeVersionIndex === "number" ? doc.activeVersionIndex : versions.length - 1;
 
-  const sandboxHtml = useMemo(
-    () => (isPreviewable ? buildSandboxDocument(doc.content, doc.language) : ""),
-    [isPreviewable, doc.content, doc.language]
-  );
+  const sandboxHtml = useMemo(() => {
+    if(tab!=="preview"||!previewKind||previewTooLarge)return null;
+    return previewKind==="static"?buildStaticCanvasPreview(doc.content):interactiveApproved?buildReactPreview(doc.content):null;
+  },[tab,previewKind,doc.content,previewTooLarge,interactiveApproved]);
 
   async function handleCopy() {
     try {
@@ -109,26 +98,21 @@ export function CanvasPanel({
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
-      /* ignore */
+      onNotify("İçerik kopyalanamadı. Tarayıcı izinlerini kontrol et.");
     }
   }
 
   function handleSaveVersion() {
-    const nextNum = versions.length + 1;
-    const nextVersions = [
-      ...versions,
-      { id: uid(), label: `v${nextNum}`, content: doc.content, createdAt: Date.now() },
-    ];
-    onChange({
-      ...doc,
-      versions: nextVersions,
-      activeVersionIndex: nextVersions.length - 1,
-    });
-    onNotify(`Canvas sürümü kaydedildi (v${nextNum}).`);
+    const result=saveCanvasVersion(doc,uid());
+    if(result.status==="unchanged"){onNotify("Kaydedilecek yeni değişiklik yok.");return;}
+    if(result.status==="limit"){onNotify("Canvas sürüm sınırına ulaşıldı. Çalışmanı dosya olarak indirebilirsin.");return;}
+    if(result.status==="saved"){onChange(result.doc);onNotify(`Canvas sürümü bu sekmede kaydedildi (${result.version.label}).`);}
   }
 
   async function handleShare() {
     if (sharing) return;
+    if(doc.content.length>100000){onNotify("Paylaşım sınırı 100.000 karakter. İçeriğin tamamını korumak için dosyayı indir.");return;}
+    if (!window.confirm("Canvas içeriği bağlantıyı bilen herkes tarafından görüntülenebilir. Herkese açık paylaşım oluşturulsun mu?")) return;
     setSharing(true);
     try {
       const res = await fetch("/api/share", {
@@ -138,14 +122,20 @@ export function CanvasPanel({
           shareType: "canvas",
           title: doc.title,
           language: doc.language,
-          content: isPreviewable ? sandboxHtml : doc.content,
+          content: doc.content,
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Paylaşım oluşturulamadı.");
-      await navigator.clipboard.writeText(data.url);
-      onChange({ ...doc, shareId: data.shareId });
-      onNotify(`Herkese açık bağlantı kopyalandı: ${data.url}`);
+      const url=canvasShareUrl(data,window.location.origin);
+      if(!url){onNotify("Paylaşım yanıtındaki bağlantı doğrulanamadı.");return;}
+      // Publishing a snapshot never overwrites current local edits.
+      try {
+        await navigator.clipboard.writeText(url);
+        onNotify(`Herkese açık bağlantı kopyalandı: ${url}`);
+      } catch {
+        onNotify(`Paylaşım oluşturuldu; bağlantı kopyalanamadı: ${url}`);
+      }
     } catch (err: any) {
       onNotify(err?.message || "Paylaşım linki oluşturulamadı.");
     } finally {
@@ -154,27 +144,20 @@ export function CanvasPanel({
   }
 
   function handleDownload() {
-    const extMap: Record<string, string> = {
-      javascript: "js",
-      typescript: "ts",
-      jsx: "jsx",
-      tsx: "tsx",
-      python: "py",
-      markdown: "md",
-      html: "html",
-      css: "css",
-      json: "json",
-      sql: "sql",
-    };
-    const ext = extMap[doc.language.toLowerCase()] || doc.language || "txt";
-    const filename = doc.title.includes(".") ? doc.title : `nexus-canvas.${ext}`;
-    const blob = new Blob([doc.content], { type: "text/plain;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
+    let url:string|undefined;
+    try {
+      const filename=canvasDownloadName(doc.title,doc.language);
+      url=URL.createObjectURL(new Blob([doc.content],{type:"text/plain;charset=utf-8"}));
+      const a=document.createElement("a");
+      a.href=url;a.download=filename;
+      document.body.appendChild(a);
+      try{a.click();}finally{a.remove();}
+    } catch {
+      onNotify("Dosya indirilemedi.");
+    } finally {
+      // Mobile browsers may consume the object URL after the click returns.
+      if(url){const objectUrl=url;window.setTimeout(()=>URL.revokeObjectURL(objectUrl),30000);}
+    }
   }
 
   return (
@@ -185,27 +168,31 @@ export function CanvasPanel({
           <input
             className="canvas-title-input"
             value={doc.title}
+            aria-label="Canvas dosya adı"
+            maxLength={512}
             onChange={(e) => onChange({ ...doc, title: e.target.value })}
           />
           <span className="canvas-lang-badge">{doc.language || "metin"}</span>
         </div>
 
         <div className="canvas-actions">
-          {isPreviewable && (
+          {previewKind && (
             <div className="canvas-tabs">
               <button
                 type="button"
                 className={tab === "edit" ? "active" : ""}
-                onClick={() => setTab("edit")}
+                aria-pressed={tab==="edit"}
+                onClick={() => {setApprovedPreview(null);setTab("edit");}}
               >
                 Kod
               </button>
               <button
                 type="button"
                 className={tab === "preview" ? "active" : ""}
-                onClick={() => setTab("preview")}
+                aria-pressed={tab==="preview"}
+                onClick={() => {setApprovedPreview(null);setTab("preview");}}
               >
-                <Eye size={13} /> Canlı
+                <Eye size={13} /> {previewKind === "static" ? "Önizleme" : "Canlı"}
               </button>
             </div>
           )}
@@ -243,6 +230,7 @@ export function CanvasPanel({
         </div>
       </header>
 
+      {cloudAccountId&&<CanvasCloudControls key={cloudAccountId} accountId={cloudAccountId} doc={doc} onLoad={onChange} onNotify={onNotify}/>}
       {/* Version switcher bar */}
       {versions.length > 1 && (
         <div className="canvas-version-bar">
@@ -252,13 +240,13 @@ export function CanvasPanel({
               key={v.id}
               type="button"
               className={idx === activeIdx ? "active" : ""}
-              onClick={() =>
-                onChange({
-                  ...doc,
-                  content: v.content,
-                  activeVersionIndex: idx,
-                })
-              }
+              aria-pressed={idx===activeIdx}
+              onClick={() => {
+                if(idx===activeIdx)return;
+                const dirty=canvasHasUnsavedChanges(doc);
+                if(dirty&&!window.confirm("Kaydedilmemiş düzenlemeler var. Bu değişiklikleri bırakıp başka sürüme geçilsin mi?"))return;
+                onChange(switchCanvasVersion(doc,idx,dirty));
+              }}
             >
               {v.label}
             </button>
@@ -267,12 +255,13 @@ export function CanvasPanel({
       )}
 
       <div className="canvas-body">
-        {tab === "preview" && isPreviewable ? (
-          <iframe
+        {tab === "preview" && previewKind ? (
+          previewTooLarge?<p role="status">Önizleme için en fazla 100.000 karakter kullanılabilir.</p>:previewKind==="react"&&!interactiveApproved?<div className="canvas-preview-consent"><p>Canlı önizleme kod çalıştırır ve harici kitaplıkları yükler. Yalnızca güvendiğin kodu çalıştır; hassas bilgileri önizlemeye ekleme.</p><button type="button" onClick={()=>setApprovedPreview({language:doc.language,content:doc.content})}>Bu kodu çalıştır</button></div>:sandboxHtml===null?<p role="status">Önizleme oluşturulamadı.</p>:<iframe
             className="canvas-preview-frame"
-            sandbox="allow-scripts"
+            sandbox={previewKind === "static" ? "" : "allow-scripts"}
+            referrerPolicy="no-referrer"
             srcDoc={sandboxHtml}
-            title="Canvas 2.0 Canlı Önizleme"
+            title="Canvas önizlemesi"
           />
         ) : (
           <textarea
@@ -280,6 +269,7 @@ export function CanvasPanel({
             value={doc.content}
             onChange={(e) => onChange({ ...doc, content: e.target.value })}
             spellCheck={false}
+            aria-label="Canvas düzenleyici"
           />
         )}
       </div>
@@ -296,7 +286,7 @@ export function CanvasPanel({
         >
           <Sparkles size={14} /> NEXUS ile İyileştir
         </button>
-        <span>{doc.content.length} karakter</span>
+        <span>{canvasHasUnsavedChanges(doc)?"Kaydedilmemiş değişiklik · ":""}{doc.content.length} karakter · Sekme içi sürümler</span>
       </footer>
     </aside>
   );

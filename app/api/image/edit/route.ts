@@ -1,0 +1,45 @@
+import {validSpecialOrigin} from "../../../../lib/providers/special-origin";
+import {writeUsageLog} from "../../../../utils/supabase/admin";
+import {imageUsageRow} from "../../../../lib/providers/image-usage";
+import {IMAGE_MODEL} from "../../../../lib/providers/openai-image";
+import {OPENROUTER_IMAGE_MODEL} from "../../../../lib/providers/image-provider";
+import {imageProviderError,imageException} from "../../../../lib/providers/image-errors";
+import {getCoreAdmin,isCoreOwnerId} from "../../../../lib/core/permissions";
+import {readJsonLimited} from "../../../../lib/core/request-guard";
+import {reserveRequest} from "../../../../lib/core/budget";
+import {imageGates} from "../../../../lib/providers/image-gates";
+import {WorkCapacityError} from "../../../../lib/core/work-gate";
+import {ownerImageQuotaDisabled,imageProviderConfig,requestProviderImage} from "../../../../lib/providers/image-provider";
+import {parseEditRequest,IMAGE_RESERVATION} from "../../../../lib/providers/openai-image";
+export const runtime="nodejs";
+export const dynamic="force-dynamic";
+const {rate,work}=imageGates;
+const headers={"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"};
+const reply=(error:string,status:number)=>Response.json({error},{status,headers});
+export async function POST(req:Request){
+ const user=await getCoreAdmin().catch(()=>null);
+ if(!user||!isCoreOwnerId(user.id))return reply("unauthorized",401);
+ if(!validSpecialOrigin(req,{NEXT_PUBLIC_APP_URL:process.env.NEXT_PUBLIC_APP_URL,RENDER_EXTERNAL_URL:process.env.RENDER_EXTERNAL_URL}))return reply("invalid_origin",403);
+ const provider=imageProviderConfig();
+ if(!provider)return reply("disabled",503);
+ const body=await readJsonLimited(req,2810000,10000);
+ if(!body.ok)return reply("invalid_request",body.status);
+ const request=parseEditRequest(body.value);
+ if(!request)return reply("invalid_request",400);
+ if(req.signal.aborted)return reply("cancelled",499);
+ if(!rate.allow(user.id))return reply("rate_limited",429);
+ try{
+  return await work.run(async()=>{
+   if(!ownerImageQuotaDisabled(provider)&&!await reserveRequest(user.id,"image",IMAGE_RESERVATION))return reply("budget_unavailable",402);
+   if(req.signal.aborted)return reply("cancelled",499);
+   const operationId=crypto.randomUUID();
+   const result=await requestProviderImage(request,provider,req.signal).catch(async error=>{
+    await writeUsageLog(imageUsageRow(user.id,provider.name,provider.name==="openrouter"?OPENROUTER_IMAGE_MODEL:IMAGE_MODEL,"image_edit",undefined,operationId));
+    throw error;
+   });
+   await writeUsageLog(imageUsageRow(user.id,provider.name,provider.name==="openrouter"?OPENROUTER_IMAGE_MODEL:IMAGE_MODEL,"image_edit",result.costMicrousd,operationId));
+   if(!result.ok)return reply(result.code??imageProviderError(result.status),result.status);
+   return new Response(Uint8Array.from(result.bytes),{headers:{...headers,"Content-Type":"image/jpeg","Content-Disposition":'inline; filename="nexus-image.jpg"'}});
+  });
+ }catch(error){if(error instanceof WorkCapacityError)return reply("busy",503);const failure=imageException(error,req.signal.aborted);return reply(failure.code,failure.status);}
+}

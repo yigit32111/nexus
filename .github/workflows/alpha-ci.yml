@@ -1,28 +1,49 @@
 name: NEXUS Release CI
 on:
+  workflow_dispatch:
   push:
-    branches: ["feature/nexus-3.3-alpha1", "feature/nexus-4.0", "feature/nexus-5.0"]
+    branches: ["main", "feature/nexus-3.3-alpha1", "feature/nexus-4.0", "feature/nexus-5.0"]
   pull_request:
     branches: ["main"]
+# Superseded runs of the same pull request need not consume runner minutes.
+# Push/manual runs retain their own groups and complete independently.
+concurrency:
+  group: nexus-alpha-ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    # The image matches the Playwright version in package-lock.json and includes
+    # Chromium, WebKit and their OS dependencies (no slow apt mirror downloads).
+    container:
+      image: mcr.microsoft.com/playwright:v1.56.1-noble
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
       - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run lint
       - run: npm test
+      - name: Check migration filename integrity
+        run: node scripts/audit-migrations.mjs
       - name: Public OpenRouter catalog compatibility (no inference or credentials)
         run: node --experimental-strip-types tests/public-catalog.mjs
-      - run: npm run build
+      - name: Validate core environment fixture
+        run: node scripts/check-env.mjs
         env:
           NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: test-placeholder
+      - run: npm run build
+        env:
+          RENDER_GIT_COMMIT: ${{ github.sha }}
+          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: test-placeholder
+      - name: Check TypeScript (no emission)
+        run: npx --no-install tsc --noEmit
       - name: Production smoke test (no account or provider keys)
         run: |
           npm run start > /tmp/nexus-smoke.log 2>&1 &
@@ -30,17 +51,18 @@ jobs:
           trap 'kill "$pid" 2>/dev/null || true; cat /tmp/nexus-smoke.log' EXIT
           node tests/smoke.mjs
         env:
+          EXPECTED_BUILD_COMMIT: ${{ github.sha }}
           NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: test-placeholder
       - name: Runtime dependency audit
         run: npm audit --omit=dev --audit-level=moderate
-      - name: Install browser engines
-        run: npx playwright install --with-deps chromium webkit
+      - name: Verify bundled browser engines
+        run: node --input-type=module -e 'import { chromium, webkit } from "playwright"; for (const engine of [chromium, webkit]) { const browser = await engine.launch(); await browser.close(); }'
       - name: Live service smoke test (anonymous only)
         run: node tests/smoke.mjs
         env:
           SMOKE_URL: https://nexus-ifn5.onrender.com
-      - name: Desktop and mobile login browser smoke
+      - name: Chromium and WebKit browser checks with local load
         run: |
           npm run start -- --port 3001 > /tmp/nexus-browser.log 2>&1 &
           pid=$!
@@ -48,8 +70,37 @@ jobs:
           for i in {1..30}; do curl -fsS http://127.0.0.1:3001/login >/dev/null && break; sleep 1; done
           kill -0 "$pid"
           SMOKE_URL=http://127.0.0.1:3001 node tests/browser-smoke.mjs
-          SMOKE_URL=http://127.0.0.1:3001 node tests/browser-workspace.mjs
+          SMOKE_URL=http://127.0.0.1:3001 node --experimental-strip-types tests/browser-workspace.mjs
+          SMOKE_URL=http://127.0.0.1:3001 SMOKE_BROWSER=webkit node --experimental-strip-types tests/browser-workspace.mjs
           node tests/local-load.mjs
         env:
           NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: test-placeholder
+
+  provider-correlation-schema:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: fixture-only
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify least-privilege correlation schema in isolated PostgreSQL
+        run: |
+          container="${{ job.services.postgres.id }}"
+          docker exec -i "$container" psql -U postgres -v ON_ERROR_STOP=1 <<'SQL'
+          create role anon;
+          create role authenticated;
+          create role service_role bypassrls;
+          create table public.nexus_usage_logs(id uuid primary key);
+          alter default privileges in schema public grant all on tables to anon,authenticated,service_role;
+          SQL
+          docker exec -i "$container" psql -U postgres -v ON_ERROR_STOP=1 < supabase/migrations/20261204155849_nexus_70_provider_generation_links.sql
+          docker exec -i "$container" psql -U postgres -v ON_ERROR_STOP=1 < tests/provider-correlation-schema.sql

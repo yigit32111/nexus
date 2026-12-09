@@ -1,9 +1,17 @@
+import {imageAssetId} from "./providers/image-assets";
+import {sanitizeCompletionStatus} from "./chat/completion-state";
 import { Chat, MemoryCategory, Message, INTRO_MESSAGE } from "../types/nexus";
+import {sanitizeMetrics} from "./core/response-metrics";
+import {sanitizeWebSources} from "./core/web-source";
 
 export const MAX_FILES = 4;
 export const ALLOWED_TYPES = [
   "application/pdf",
   "text/plain",
+  "text/csv",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   "image/jpeg",
   "image/png",
   "image/webp",
@@ -49,20 +57,25 @@ export function fileToDataUrl(file: File): Promise<string> {
 }
 
 export function safeMessageList(value: unknown): Message[] {
-  if (!Array.isArray(value)) return [{ ...INTRO_MESSAGE, id: uid() }];
+  if (!Array.isArray(value)) return [{ ...INTRO_MESSAGE, id: "intro" }];
   const parsed = value
     .filter(
       (m: any) =>
         m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string"
     )
-    .slice(0, 500)
     .map((m: any) => ({
       id: typeof m.id === "string" ? m.id : uid(),
       role: m.role as "user" | "assistant",
       content: m.content.slice(0, 80000),
       reasoning: typeof m.reasoning === "string" ? m.reasoning.slice(0, 40000) : undefined,
+      completionStatus: m.role==="assistant"?sanitizeCompletionStatus(m.completionStatus):undefined,
       imageUrl: typeof m.imageUrl === "string" ? m.imageUrl : undefined,
+      imageAssetId: m.role==="assistant"?imageAssetId(m.imageAssetId):undefined,
       ragSources: Array.isArray(m.ragSources) ? m.ragSources.slice(0, 6) : undefined,
+      webSources: sanitizeWebSources(m.webSources),
+       metrics: sanitizeMetrics(m.metrics),
+       feedback: m.feedback==="up"||m.feedback==="down"?m.feedback:undefined,
+      modelId: typeof m.modelId === "string" ? m.modelId.slice(0,180) : undefined,
       createdAt: Number(m.createdAt) || Date.now(),
       attachments: Array.isArray(m.attachments)
         ? m.attachments.slice(0, MAX_FILES).map((a: any) => ({
@@ -72,7 +85,7 @@ export function safeMessageList(value: unknown): Message[] {
           }))
         : [],
     }));
-  return parsed.length ? parsed : [{ ...INTRO_MESSAGE, id: uid() }];
+  return parsed.length ? parsed : [{ ...INTRO_MESSAGE, id: "intro" }];
 }
 
 export function extractThinkingTags(
@@ -114,10 +127,23 @@ export function detectMemoryCandidates(
 ): { text: string; category: MemoryCategory }[] {
   const results: { text: string; category: MemoryCategory }[] = [];
   const trimmed = text.trim();
+  // Questions and quoted examples are not stable profile declarations.
+  const profileClauses = trimmed.split(/[.!?;\n,]+/u).map(s=>s.trim()).filter(Boolean);
+  if (autonomous && !trimmed.includes("?")) {
+    for (const clause of profileClauses) {
+      const name = clause.match(/^(?:benim\s+)?adım\s*[:=]?\s+([\p{L}][\p{L}'’-]{1,39}(?:\s+[\p{L}][\p{L}'’-]{1,39})?)$/iu);
+      const age = clause.match(/^(?:ben\s+)?(\d{1,3})\s+yaşındayım$/iu);
+      const sport = clause.match(/^(?:ben\s+)?([\p{L}][\p{L}\s-]{1,39})\s+(?:sporunu\s+)?yapıyorum$/iu);
+      if (name) results.push({text:"Adım "+name[1],category:"Profil"});
+      if (age && Number(age[1]) >= 1 && Number(age[1]) <= 120) results.push({text:age[1]+" yaşındayım",category:"Profil"});
+      if (sport && /^(?:tekvando|taekwondo|futbol|basketbol|yüzme|tenis|voleybol|jimnastik|atletizm)$/iu.test(sport[1].trim()))
+        results.push({text:sport[1].trim()+" sporu yapıyorum",category:"Profil"});
+    }
+  }
 
   const explicitPatterns: { regex: RegExp; category: MemoryCategory }[] = [
     { regex: /^(?:hatırla|aklında tut|unutma)\s+(.{4,220})/i, category: "Diğer" },
-    { regex: /^(?:benim adım|adım)\s+(.{3,100})/i, category: "Profil" },
+    { regex: /^((?:benim adım|adım)\s+.{2,100})$/i, category: "Profil" },
     {
       regex: /^(?:tercihim|bundan sonra|cevaplarını|şöyle cevap ver|tercih ederim)\s+(.{4,180})/i,
       category: "Tercih",
@@ -128,7 +154,7 @@ export function detectMemoryCandidates(
 
   for (const p of explicitPatterns) {
     const res = trimmed.match(p.regex);
-    if (res?.[1]) {
+    if (res?.[1] && !trimmed.includes("?") && !results.some(r=>r.category===p.category && r.text.toLocaleLowerCase("tr-TR")===res[1].trim().toLocaleLowerCase("tr-TR"))) {
       results.push({ text: res[1].trim(), category: p.category });
     }
   }

@@ -1,8 +1,23 @@
 "use client";
+import {addMemoryRecord} from "../lib/workspace/memory-records";
+import {imageAssetId,imageAssetUrl} from "../lib/providers/image-assets";
+import {initializeCanvasVersions,canvasHasUnsavedChanges} from "../lib/workspace/canvas-versions";
+import {readCanvasDraft,writeCanvasDraft} from "../lib/workspace/canvas-draft";
+import {normalizeAppearance} from "../lib/core/appearance";
+import {normalizeChatSpendingPreference,type ChatSpendingPreference} from "../lib/core/chat-spending";
+import {ChatSpendingDialog} from "../components/ChatSpendingDialog";
+import {hydrateAccountPrefs,normalizeAccountStatus,normalizeAccountModels,preferenceStorageKey,type AccountPlan} from "../lib/core/account-bootstrap";
+import {imageErrorMessage} from "../lib/providers/image-errors";
+import {imageCreationPrompt} from "../lib/chat/tool-intent";
+import {chatImageSize} from "../lib/chat/image-prompt";
+import {isClipFile,extractClipSheet} from "../lib/chat/clip-frames";
 
+import {canContinue,CONTINUATION_PROMPT} from "../lib/chat/completion-state";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { PanelsTopLeft, Sparkles, Upload } from "lucide-react";
+import dynamic from "next/dynamic";
+import { Sparkles } from "lucide-react";
+import {ChatProjectTools,ChatFileDropOverlay} from "../components/ChatWorkspaceTools";
 import { createClient } from "../utils/supabase/client";
 import {
   BUILTIN_GEMS,
@@ -15,7 +30,6 @@ import {
   Message,
   ModelInfo,
   Prefs,
-  RagSource,
   UploadAttachment,
 } from "../types/nexus";
 import {
@@ -30,20 +44,43 @@ import {
   titleFrom,
   uid,
 } from "../lib/nexus-utils";
-import {normalizeAppearance} from "../lib/core/appearance";
-import { speechError, speechText } from "../lib/core/speech";
+import type {VoiceLanguage} from "../lib/core/speech";
+import {useDictation} from "../lib/chat/use-dictation";
+import {withoutInlineWebCitations} from "../lib/core/inline-web-citations";
+import {serializeChatMarkdown,serializeAccountBackup,downloadChatFile} from "../lib/chat/chat-export";
 import { Sidebar } from "../components/Sidebar";
 import { TopBar } from "../components/TopBar";
 import { MessageList } from "../components/MessageList";
+import {createStreamBatcher} from "../lib/core/stream-batcher";
+import {newChatResponseState,consumeChatResponse} from "../lib/chat/response-transport";
+import {prepareOutgoingTurn,streamMessagePatch,wireChatMessages} from "../lib/chat/stream-message-state";
+import {readCloudChatHistory,writeCloudChat,type CloudChat} from "../lib/chat/cloud-history";
+import {readCloudChatChanges} from "../lib/chat/cloud-changes";
+import {deleteCloudChats} from "../lib/chat/cloud-delete";
+import {createHistoryRefreshGate,HISTORY_REFRESH_INTERVAL_MS} from "../lib/chat/history-refresh";
+import {planChatWrites,resolveChatWriteVersion,acknowledgeChatDraft,mergeRemoteChatRows,type ChatWriteAcknowledgement} from "../lib/chat/sync-state";
+import {chatStorageKey,draftStorageKey,readStoredChats,storeChatDrafts as persistChatDrafts,readCloudChat as decodeCloudChat} from "../lib/chat/browser-storage";
 import { Composer } from "../components/Composer";
-import { CanvasPanel } from "../components/CanvasPanel";
-import { GemModal } from "../components/GemModal";
-import { SettingsModal } from "../components/SettingsModal";
+
+
+
 import { LiveVoiceModal } from "../components/LiveVoiceModal";
 import { NexusSplash } from "../components/NexusBrand";
+import {NexusHomeActions} from "../components/NexusHomeActions";
+import {NexusMobileNav} from "../components/NexusMobileNav";
 
-const CHAT_KEY = "nexus_chats_v3";
-const PREF_KEY = "nexus_prefs_v3";
+const CanvasPanel=dynamic(()=>import("../components/CanvasPanel").then(m=>m.CanvasPanel),{ssr:false});
+const GemModal=dynamic(()=>import("../components/GemModal").then(m=>m.GemModal),{ssr:false});
+const SettingsModal=dynamic(()=>import("../components/SettingsModal").then(m=>m.SettingsModal),{ssr:false});
+
+const chatDecodeOptions={decode:safeMessageList,uid};
+const readCloudChat=(row:CloudChat,gemId?:string)=>decodeCloudChat(row,safeMessageList,gemId);
+function storeChatDrafts(accountId:string,drafts:ReadonlyMap<string,Chat>){
+ try{return persistChatDrafts(window.sessionStorage,accountId,drafts);}catch{return false;}
+}
+function loadBrowserChats(storage:"localStorage"|"sessionStorage",key:string){
+ try{return readStoredChats(window[storage],key,chatDecodeOptions);}catch{return [];}
+}
 
 export default function Home() {
   const router = useRouter();
@@ -55,6 +92,8 @@ export default function Home() {
   const [syncStatus, setSyncStatus] = useState("Bağlanıyor");
 
   const [chats, setChats] = useState<Chat[]>([]);
+  const refreshSnapshot=useRef<Chat[]>([]);
+  useEffect(()=>{refreshSnapshot.current=chats;},[chats]);
   const [activeId, setActiveId] = useState("");
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -72,25 +111,35 @@ export default function Home() {
 
   const [prefs, setPrefs] = useState<Prefs>(DEFAULT_PREFS);
   const [prefsLoaded, setPrefsLoaded] = useState(false);
-  const appearance=normalizeAppearance(prefs.appearance);
+  const [showSpendingChoice,setShowSpendingChoice]=useState(false);
+  const [savedSpendingChoice,setSavedSpendingChoice]=useState<{accountId:string;choice:ChatSpendingPreference}|null>(null);
 
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [modelsError, setModelsError] = useState("");
   const [provider, setProvider] = useState("AI SAĞLAYICISI");
   const [configured, setConfigured] = useState(false);
   const [adminAccountId, setAdminAccountId] = useState("");
-  const [planStatus, setPlanStatus] = useState<{accountId:string;plan:"free"|"pro"}|null>(null);
+  const [imageStudioAccountId,setImageStudioAccountId]=useState("");
+  const [imageHistoryAccountId,setImageHistoryAccountId]=useState("");
+  const [canvasCloudAccountId,setCanvasCloudAccountId]=useState("");
+  const [imageReservation,setImageReservation]=useState("$0.25");
+  const imagePreviewsRef=useRef<{accountId:string;chatId:string;messageId:string;url:string}[]>([]);
+  const [imagePreviews,setImagePreviews]=useState<typeof imagePreviewsRef.current>([]);
+  useEffect(()=>()=>{for(const preview of imagePreviewsRef.current)URL.revokeObjectURL(preview.url);imagePreviewsRef.current=[];},[]);
+  const [planStatus, setPlanStatus] = useState<AccountPlan|null>(null);
   const [projects, setProjects] = useState<{id:string;name:string}[]>([]);
   const [projectFilter, setProjectFilter] = useState("");
 
   const [files, setFiles] = useState<UploadAttachment[]>([]);
+  const attachmentReadRef=useRef(false);
+  const attachmentTargetRef=useRef({account:"",chat:""});
   const [isDragging, setIsDragging] = useState(false);
   const [notice, setNotice] = useState("");
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
-  const [isRecording, setIsRecording] = useState(false);
   const [liveVoiceOpen, setLiveVoiceOpen] = useState(false);
 
   const [canvasDoc, setCanvasDoc] = useState<CanvasDoc | null>(null);
+  const canvasAccountRef=useRef("");
   const [gemModalState, setGemModalState] = useState<{ open: boolean; gem?: Gem }>({
     open: false,
   });
@@ -100,12 +149,19 @@ export default function Home() {
   const endRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
-  const recognitionRef = useRef<any>(null);
+  const {isRecording,toggleDictate,cancelDictation}=useDictation({input,onInput:setInput,onNotice:setNotice,textareaRef});
   const chatWrites = useRef(Promise.resolve());
+  const pendingCloudWrites = useRef(0);
+  const pendingChatDrafts = useRef(new Map<string, Chat>());
+  const [reconnectAttempt, setReconnectAttempt] = useState(0);
+  const historyIncomplete = useRef(false);
+  const chatWriteVersions = useRef(new Map<string, ChatWriteAcknowledgement>());
+  const chatWriteConflicts = useRef(new Set<string>());
   const removedIds = useRef(new Set<string>());
   const dirtyChatIdsRef = useRef<Set<string>>(new Set());
 
   const activeChat = chats.find((c) => c.id === activeId) || null;
+  useEffect(()=>{attachmentTargetRef.current={account:userId??"",chat:activeId};},[userId,activeId]);
   const allGems = useMemo(() => [...BUILTIN_GEMS, ...(prefs.gems || [])], [prefs.gems]);
   const activeGem = useMemo(
     () => allGems.find((g) => g.id === activeChat?.gemId),
@@ -128,9 +184,11 @@ export default function Home() {
     () => prefs.memoryItems.filter((m) => m.approved),
     [prefs.memoryItems]
   );
-  const desiredModelId = activeGem?.model || prefs.model;
-  const effectiveModelId = models.some(m=>m.id===desiredModelId&&m.free===true) ? desiredModelId : "auto";
+  const desiredModelId = prefs.model;
+  const [extraAccount,setExtraAccount]=useState("");
+  const effectiveModelId = models.some(m=>m.id===desiredModelId&&m.available!==false&&(m.free===true || (planStatus?.accountId===userId && planStatus?.plan==="pro"))) ? desiredModelId : "auto";
   const selectedModel = models.find((m) => m.id === effectiveModelId);
+  const canUseExtra = Boolean(userId && planStatus?.accountId===userId && planStatus.hasExtraCredits && selectedModel && !selectedModel.free);
   const isGroqProvider = provider === "GROQ";
 
   useEffect(() => {
@@ -145,155 +203,182 @@ export default function Home() {
   }, [input]);
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let verifiedAccountId: string | undefined;
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (signal.aborted || event === "INITIAL_SESSION") return;
+      if (event !== "SIGNED_OUT" && (!verifiedAccountId || session?.user.id === verifiedAccountId)) return;
+      controller.abort();
+      abortRef.current?.abort();
+      cancelDictation();
+      setLoading(true);
+      setUserId("");
+      setSavedSpendingChoice(null);
+      setShowSpendingChoice(false);
+      setImageHistoryAccountId("");
+      setCanvasCloudAccountId("");
+      for(const preview of imagePreviewsRef.current)URL.revokeObjectURL(preview.url);
+      imagePreviewsRef.current=[];setImagePreviews([]);
+      setChats([]);
+      const canvasAccount=canvasAccountRef.current;
+      canvasAccountRef.current="";
+      try{if(canvasAccount)writeCanvasDraft(window.sessionStorage,canvasAccount,null);}catch{/* storage unavailable */}
+      setCanvasDoc(null);
+      window.location.replace(session ? "/" : "/login");
+    });
     async function init() {
       const { data, error } = await supabase.auth.getUser();
-      if (cancelled) return;
+      if (signal.aborted) return;
       if (error || !data.user) {
         router.replace("/login");
         setLoading(false);
         return;
       }
       const id = data.user.id;
+      verifiedAccountId = id;
+      canvasAccountRef.current=id;
+      try{setCanvasDoc(readCanvasDraft(window.sessionStorage,id));}catch{/* storage unavailable */}
       setUserId(id);
       setEmail(data.user.email || "");
       setSyncStatus("Bulut verileri yükleniyor");
 
-      const cloudChatResult = await supabase
-        .from("nexus_chats")
-        .select("id,title,messages,updated_at,pinned,archived,project_id")
-        .eq("user_id", id)
-        .order("updated_at", { ascending: false });
-      if (cancelled) return;
+      const [cloudChatResult, projectResult, cloudPrefsResult, statusResponse, modelResponse] = await Promise.all([
+        readCloudChatHistory(supabase, id, signal),
+        supabase.from("nexus_projects").select("id,name").eq("user_id", id)
+          .order("created_at", { ascending: false }).limit(100).abortSignal(signal),
+        supabase.from("nexus_user_settings").select("prefs").eq("user_id", id)
+          .abortSignal(signal).maybeSingle(),
+        fetch("/api/status", { cache: "no-store", signal }).catch(() => null),
+        fetch("/api/models", { cache: "no-store", signal }).catch(() => null),
+      ]);
+      if (signal.aborted) return;
 
-      let localChats: Chat[] = [];
-      try {
-        const saved = localStorage.getItem(`${CHAT_KEY}_${id}`);
-        const json = saved ? JSON.parse(saved) : [];
-        if (Array.isArray(json)) {
-          localChats = json.map((c: any) => ({
-            id: String(c.id || uid()),
-            title: String(c.title || "Yeni sohbet"),
-            messages: safeMessageList(c.messages),
-            updatedAt: Number(c.updatedAt) || Date.now(),
-            pinned: Boolean(c.pinned),
-            archived: Boolean(c.archived),
-            gemId: typeof c.gemId === "string" ? c.gemId : undefined,
-            projectId: typeof c.projectId === "string" ? c.projectId : undefined,
-          }));
+      const stored = new Map(loadBrowserChats("localStorage",chatStorageKey(id)).map(chat => [chat.id, chat]));
+      const drafts = new Map(loadBrowserChats("sessionStorage",draftStorageKey(id)).map(chat => [chat.id, chat]));
+      for (const [draftId, draft] of drafts) {
+        const cached = stored.get(draftId);
+        if (cached?.localReason === "conflict" && !draft.localReason) drafts.set(draftId, cached);
+        else stored.set(draftId, draft);
+      }
+      const localChats: Chat[] = [...stored.values()].map(chat => {
+        if (chat.localReason !== "conflict") return chat;
+        const recovered: Chat = { ...chat, id: uid(), title: `Yerel kopya: ${chat.title}`, localReason: "recovered" };
+        if (drafts.delete(chat.id)) drafts.set(recovered.id, recovered);
+        return recovered;
+      });
+      pendingChatDrafts.current = drafts;
+
+      const localById = new Map(localChats.map(chat => [chat.id, chat]));
+      const loadedById = cloudChatResult.complete ? new Map(localChats.filter(chat => chat.localReason).map(chat => [chat.id, chat])) : localById;
+      for (const row of cloudChatResult.data) {
+        const local = localById.get(row.id);
+        const cloud = readCloudChat(row, local?.gemId);
+        if (cloudChatResult.complete || !local || cloud.updatedAt > local.updatedAt) {
+          loadedById.set(row.id, cloud);
         }
-      } catch {
-        localChats = [];
       }
-
-      let loadedChats: Chat[] = [];
-      if (!cloudChatResult.error && Array.isArray(cloudChatResult.data) && cloudChatResult.data.length) {
-        const localGemMap = new Map(localChats.map((lc) => [lc.id, lc.gemId]));
-        loadedChats = cloudChatResult.data.map((r: any) => ({
-          id: String(r.id),
-          title: String(r.title || "Yeni sohbet"),
-          messages: safeMessageList(r.messages),
-          updatedAt: r.updated_at ? new Date(r.updated_at).getTime() : Date.now(),
-          pinned: Boolean(r.pinned),
-          archived: Boolean(r.archived),
-          gemId: localGemMap.get(String(r.id)),
-          projectId: typeof r.project_id==="string"?r.project_id:undefined,
-        }));
-        setSyncStatus("Buluttan yüklendi");
-      } else if (cloudChatResult.error && localChats.length) {
-        loadedChats = localChats;
-        setSyncStatus("Yerel yedekten yüklendi");
-      } else {
-        loadedChats = [newChat()];
-        setSyncStatus("Hazır");
+      for (const draft of drafts.values()) {
+        loadedById.set(draft.id, draft);
+        if (!draft.localReason) dirtyChatIdsRef.current.add(draft.id);
       }
-
-      if (cancelled) return;
+      const loadedChats = [...loadedById.values()].sort((a, b) => b.updatedAt - a.updatedAt);
+      historyIncomplete.current = !cloudChatResult.complete;
+      if (historyIncomplete.current) setSyncStatus("Bulut geçmişi eksik, yeniden denenecek");
+      else setSyncStatus(loadedChats.length ? "Buluttan yüklendi" : "Hazır");
       if (!loadedChats.some(c => !c.archived)) loadedChats.unshift(newChat());
       setChats(loadedChats);
       setActiveId(loadedChats.find(c => !c.archived)!.id);
 
       let savedPrefs: any = {};
       try {
-        savedPrefs = JSON.parse(localStorage.getItem(`${PREF_KEY}_${id}`) || "{}");
+        savedPrefs = JSON.parse(localStorage.getItem(preferenceStorageKey(id)) || "{}");
       } catch {
         savedPrefs = {};
       }
 
-      const projectResult = await supabase.from("nexus_projects").select("id,name").eq("user_id",id).order("created_at",{ascending:false}).limit(100);
-      if(cancelled)return;
       if(!projectResult.error)setProjects(projectResult.data||[]);
-      const cloudPrefsResult = await supabase
-        .from("nexus_user_settings")
-        .select("prefs")
-        .eq("user_id", id)
-        .maybeSingle();
-      if (cancelled) return;
 
-      const source =
-        cloudPrefsResult.data?.prefs && typeof cloudPrefsResult.data.prefs === "object"
-          ? cloudPrefsResult.data.prefs
-          : savedPrefs;
-
-      const hydrated: Prefs = {
-        ...DEFAULT_PREFS,
-        ...source,
-        memoryItems: Array.isArray(source.memoryItems) ? source.memoryItems.slice(0, 100) : [],
-        gems: Array.isArray(source.gems) ? source.gems.slice(0, 30) : [],
-        usageStats: source.usageStats ? { ...EMPTY_USAGE_STATS, ...source.usageStats } : EMPTY_USAGE_STATS,
-        theme: source.theme === "light" ? "light" : "dark",
-        appearance:normalizeAppearance(source.appearance),
-      };
+      const hydrated=hydrateAccountPrefs(cloudPrefsResult.data?.prefs,savedPrefs);
       setPrefs(hydrated);
+      const savedChoice=normalizeChatSpendingPreference(cloudPrefsResult.data?.prefs?.chatSpendingPreference);
+      setSavedSpendingChoice(savedChoice?{accountId:id,choice:savedChoice}:null);
       setPrefsLoaded(true);
-
-      const [statusResponse, modelResponse] = await Promise.all([
-        fetch("/api/status", { cache: "no-store" }).catch(() => null),
-        fetch("/api/models", { cache: "no-store" }).catch(() => null),
-      ]);
-      if (cancelled) return;
 
       if (statusResponse?.ok) {
         const s = await statusResponse.json();
-        setProvider(String(s.provider || "AI"));
-        setConfigured(Boolean(s.configured));
-        setAdminAccountId(s.isAdmin === true ? String(s.accountId || "") : "");
-        setPlanStatus(typeof s.accountId === "string" ? {accountId:s.accountId,plan:s.plan==="pro"?"pro":"free"} : null);
-        if (!hydrated.model && s.model) setPrefs((p) => ({ ...p, model: String(s.model) }));
+        if (signal.aborted) return;
+        const status=normalizeAccountStatus(s,id);
+        setProvider(status.provider);
+        setConfigured(status.configured);
+        setAdminAccountId(status.adminAccountId);
+        setImageStudioAccountId(status.imageStudioAccountId);
+        setImageHistoryAccountId(status.imageHistoryAccountId);
+        setCanvasCloudAccountId(status.canvasCloudAccountId);
+        setImageReservation(status.imageReservation);
+        setPlanStatus(status.plan);
+        if(!hydrated.model&&status.model)setPrefs(p=>({...p,model:status.model}));
       }
       if (modelResponse?.ok) {
         const m = await modelResponse.json();
-        setModels(Array.isArray(m.models) ? m.models : []);
-        setModelsError(m.note || "");
+        if (signal.aborted) return;
+        const catalog=normalizeAccountModels(m,id);
+        if(catalog.matches||catalog.foreign)setPlanStatus(catalog.plan);
+        setModels(catalog.models);
+        setModelsError(catalog.note);
       } else if (modelResponse) {
         const m = await modelResponse.json().catch(() => ({}));
+        if (signal.aborted) return;
         setModelsError(m.error || "Model listesi alınamadı.");
       }
       setLoading(false);
     }
 
-    init().catch(() => setLoading(false));
+    init().catch(() => {
+      if (!signal.aborted) setLoading(false);
+    });
     return () => {
-      cancelled = true;
+      controller.abort();
+      subscription.unsubscribe();
     };
-  }, [router, supabase]);
+  }, [router, supabase, cancelDictation]);
 
   useEffect(() => {
     if (!userId || loading) return;
+    const drafts = pendingChatDrafts.current;
+    for (const chat of chats) {
+      if (removedIds.current.has(chat.id)) continue;
+      if ((dirtyChatIdsRef.current.has(chat.id) && !chat.localReason) || chat.localReason === "conflict") {
+        drafts.set(chat.id, chat);
+      }
+    }
+    const hasConflict = chats.some(chat => chat.localReason === "conflict");
     try {
-      localStorage.setItem(`${CHAT_KEY}_${userId}`, JSON.stringify(chats));
+      localStorage.setItem(chatStorageKey(userId), JSON.stringify(chats));
+      for (const [id, draft] of drafts) if (draft.localReason) drafts.delete(id);
+      if (hasConflict) setNotice("Sohbetin yerel kopyası korundu. Bulut sürümünü ayrı görmek için sayfayı yenile.");
     } catch {
-      /* ignore */
+      if (hasConflict) setNotice("Yerel kopya tarayıcıya kaydedilemedi. Sayfayı yenilemeden önce sohbeti dışa aktar.");
+    }
+    if (!storeChatDrafts(userId, drafts) && drafts.size && !hasConflict) {
+      setNotice("Taslak tarayıcıya kaydedilemedi. Sayfayı yenilemeden önce sohbeti dışa aktar.");
     }
   }, [chats, userId, loading]);
 
   useEffect(() => {
+    const retry = () => setReconnectAttempt(previous => previous + 1);
+    window.addEventListener("online", retry);
+    return () => window.removeEventListener("online", retry);
+  }, []);
+
+  useEffect(() => {
     if (!userId || loading || !prefsLoaded) return;
     try {
-      localStorage.setItem(`${PREF_KEY}_${userId}`, JSON.stringify(prefs));
+      localStorage.setItem(preferenceStorageKey(userId), JSON.stringify(prefs));
     } catch {
       /* ignore */
     }
+    let current=true;
     const timer = window.setTimeout(async () => {
       const { error } = await supabase
         .from("nexus_user_settings")
@@ -301,43 +386,106 @@ export default function Home() {
           { user_id: userId, prefs, updated_at: new Date().toISOString() },
           { onConflict: "user_id" }
         );
+      if(!current)return;
+      if(!error){
+        const choice=normalizeChatSpendingPreference(prefs.chatSpendingPreference);
+        setSavedSpendingChoice(choice?{accountId:userId,choice}:null);
+      }
       setSyncStatus(error ? "Hafıza yerel olarak kaydedildi" : "Hafıza ve ayarlar kaydedildi");
     }, 650);
-    return () => window.clearTimeout(timer);
+    return () => {current=false;window.clearTimeout(timer);};
   }, [prefs, prefsLoaded, userId, loading, supabase]);
 
   useEffect(() => {
     if (!userId || loading || chats.length === 0 || busy) return;
     const timer = window.setTimeout(async () => {
-      const dirtyIds = Array.from(dirtyChatIdsRef.current);
-      if (!dirtyIds.length) return;
+      const dirtyIds = dirtyChatIdsRef.current;
+      if (!dirtyIds.size) return;
 
-      const rows = chats
-        .filter((c) => dirtyIds.includes(c.id))
-        .map((c) => ({
-          id: c.id,
-          user_id: userId,
-          title: c.title.slice(0, 100),
-          messages: c.messages,
-          pinned: Boolean(c.pinned),
-          archived: Boolean(c.archived),
-          project_id: c.projectId || null,
-          updated_at: new Date(c.updatedAt || Date.now()).toISOString(),
-        }));
+      const rows = planChatWrites(chats,dirtyIds,userId);
 
       dirtyChatIdsRef.current.clear();
       if (!rows.length) return;
 
+      pendingCloudWrites.current++;
       chatWrites.current = chatWrites.current.then(async () => {
-      const liveRows = rows.filter(row => !removedIds.current.has(row.id));
-      if (!liveRows.length) return;
-      const { error } = await supabase.from("nexus_chats").upsert(liveRows, { onConflict: "id" });
-      if(error)for(const row of rows)dirtyChatIdsRef.current.add(row.id);
-      setSyncStatus(error ? "Sohbet yerel olarak kaydedildi" : "Tüm değişiklikler eşitlendi");
-      }).catch(() => setSyncStatus("Bulut kaydı başarısız"));
+        let saved = false;
+        let failed = false;
+        let conflicted = false;
+        for (const { snapshot, expected, values } of rows) {
+          const { id } = values;
+          if (removedIds.current.has(id) || chatWriteConflicts.current.has(id)) continue;
+          const acknowledged = chatWriteVersions.current.get(id);
+          const version = resolveChatWriteVersion(expected,acknowledged);
+          const result = await writeCloudChat(supabase, values, version).catch(() => ({ status: "error" } as const));
+          if (removedIds.current.has(id)) continue;
+          if (result.status === "saved") {
+            chatWriteVersions.current.set(id, { previous: expected, saved: result.version });
+            const drafts = pendingChatDrafts.current;
+            const pending = acknowledgeChatDraft(drafts.get(id),snapshot,result.version);
+            if(pending)drafts.set(id,pending);
+            else drafts.delete(id);
+            storeChatDrafts(userId, drafts);
+            setChats(current => current.map(chat => chat.id === id ? { ...chat, cloudVersion: result.version } : chat));
+            saved = true;
+          } else if (result.status === "conflict") {
+            chatWriteConflicts.current.add(id);
+            setChats(current => current.map(chat => chat.id === id ? { ...chat, localReason: "conflict" } : chat));
+            conflicted = true;
+          } else {
+            dirtyChatIdsRef.current.add(id);
+            failed = true;
+          }
+        }
+        if (conflicted) {
+          setSyncStatus("Bulut kaydıyla çakışma");
+        } else if (failed) setSyncStatus("Sohbet yerel olarak kaydedildi");
+        else if (saved) setSyncStatus("Tüm değişiklikler eşitlendi");
+      }).finally(() => { pendingCloudWrites.current--; });
     }, 850);
     return () => window.clearTimeout(timer);
-  }, [chats, userId, loading, busy, supabase]);
+  }, [chats, userId, loading, busy, reconnectAttempt, supabase]);
+
+  useEffect(() => {
+    if (!userId || loading || busy) return;
+    const controller = new AbortController();
+    const refreshGate=createHistoryRefreshGate();
+
+    async function refreshChats() {
+      if(!refreshGate.begin(performance.now(),!controller.signal.aborted&&document.visibilityState==="visible"&&!pendingCloudWrites.current))return;
+      try {
+        let data: CloudChat[] | null;
+        if (historyIncomplete.current) {
+          const result = await readCloudChatHistory(supabase, userId, controller.signal);
+          if (!result.complete || controller.signal.aborted || pendingCloudWrites.current) return;
+          data = result.data;
+          historyIncomplete.current = false;
+          setSyncStatus("Buluttan yüklendi");
+        } else {
+          data=await readCloudChatChanges(supabase,userId,refreshSnapshot.current,controller.signal);
+          if(controller.signal.aborted||pendingCloudWrites.current)return;
+        }
+        if (!data) return;
+        const rows=data;
+        setChats(current=>mergeRemoteChatRows(current,rows,{
+          accountId:userId,removed:removedIds.current,dirty:dirtyChatIdsRef.current,conflicts:chatWriteConflicts.current,
+        },readCloudChat));
+      } finally {
+        refreshGate.finish();
+      }
+    }
+
+    const refresh = () => { void refreshChats().catch(() => {}); };
+    const interval = window.setInterval(refresh,HISTORY_REFRESH_INTERVAL_MS);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      controller.abort();
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [userId, loading, busy, supabase]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -375,23 +523,10 @@ export default function Home() {
   }
 
   function addMemory(text: string, category: MemoryCategory, approved = true) {
-    const clean = text.trim().replace(/\s+/g, " ").slice(0, 240);
-    if (!clean) return;
-    setPrefs((p) => {
-      if (
-        p.memoryItems.some(
-          (m) => m.text.toLocaleLowerCase("tr-TR") === clean.toLocaleLowerCase("tr-TR")
-        )
-      ) {
-        return p;
-      }
-      return {
-        ...p,
-        memoryItems: [
-          { id: uid(), text: clean, category, createdAt: Date.now(), approved },
-          ...p.memoryItems,
-        ].slice(0, 100),
-      };
+    const candidate={id:uid(),text,category,createdAt:Date.now(),approved};
+    setPrefs(p=>{
+      const memoryItems=addMemoryRecord(p.memoryItems,candidate);
+      return memoryItems===p.memoryItems?p:{...p,memoryItems};
     });
   }
 
@@ -424,20 +559,37 @@ export default function Home() {
   }
 
   async function handleFiles(list: FileList | null) {
-    if (!list?.length) return;
+    if (!list?.length || attachmentReadRef.current || !userId || !activeChat || busy) return;
     const chosen = Array.from(list);
     if (files.length + chosen.length > MAX_FILES) {
       setNotice(`Bir mesajda en fazla ${MAX_FILES} dosya ekleyebilirsin.`);
       return;
     }
     const added: UploadAttachment[] = [];
+    const target={account:userId,chat:activeChat.id};
+    const stillCurrent=()=>attachmentTargetRef.current.account===target.account&&attachmentTargetRef.current.chat===target.chat&&canvasAccountRef.current===target.account;
+    attachmentReadRef.current=true;
+    let errorNotice="";
+    try {
     for (const file of chosen) {
-      if (!ALLOWED_TYPES.includes(file.type)) {
+      if(!stillCurrent())return;
+      if(isClipFile(file)){
+        setNotice("Video kareleri cihazında hazırlanıyor; ses analiz edilmeyecek.");
+        try{added.push(await extractClipSheet(file));}catch{errorNotice="Video okunamadı. 60 saniye ve 50 MB altında, tarayıcının desteklediği bir MP4 veya WebM dene.";}
+        continue;
+      }
+      // Browsers can report CSV as text/plain, an Excel MIME type or no MIME.
+      const csv = /\.csv$/i.test(file.name) && ["", "text/plain", "text/csv", "application/vnd.ms-excel", "application/octet-stream"].includes(file.type);
+      const docx = /\.docx$/i.test(file.name) && ["", "application/octet-stream", "application/zip", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"].includes(file.type);
+      const xlsx = /\.xlsx$/i.test(file.name) && ["", "application/octet-stream", "application/zip", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"].includes(file.type);
+      const pptx = /\.pptx$/i.test(file.name) && ["", "application/octet-stream", "application/zip", "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation"].includes(file.type);
+      const type = csv ? "text/csv" : docx ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : xlsx ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : pptx ? "application/vnd.openxmlformats-officedocument.presentationml.presentation" : file.type;
+      if (!ALLOWED_TYPES.includes(type)) {
         setNotice(`${file.name}: Bu dosya türü desteklenmiyor.`);
         continue;
       }
-      const image = file.type.startsWith("image/");
-      const limit = image ? 5 : file.type === "application/pdf" ? 8 : 2;
+      const image = type.startsWith("image/");
+      const limit = image ? 5 : type === "application/pdf" ? 8 : 2;
       if (file.size > limit * 1024 * 1024) {
         setNotice(`${file.name}: En fazla ${limit} MB olabilir.`);
         continue;
@@ -445,71 +597,66 @@ export default function Home() {
       try {
         added.push({
           name: file.name,
-          type: file.type,
+          type,
           size: file.size,
-          dataUrl: await fileToDataUrl(file),
+          dataUrl: await fileToDataUrl(type === file.type ? file : new File([file], file.name, {type})),
         });
       } catch {
         setNotice(`${file.name}: Dosya okunamadı.`);
       }
     }
-    if (added.length) {
-      setFiles((prev) => [...prev, ...added]);
-      setNotice("");
+    if(stillCurrent()){
+      if(added.length)setFiles(prev=>[...prev,...added].slice(0,MAX_FILES));
+      if(errorNotice)setNotice(errorNotice);
+      else if(added.some(f=>f.name.endsWith(" [4 video karesi].jpg")))setNotice("4 video karesi hazır. Ses ve kareler arasındaki olaylar analiz edilmez.");
+      else if(added.length)setNotice("");
     }
-    if (fileRef.current) fileRef.current.value = "";
+    }finally{attachmentReadRef.current=false;if(fileRef.current)fileRef.current.value="";}
   }
 
   function stopGeneration() {
     if (abortRef.current) {
       abortRef.current.abort();
-      abortRef.current = null;
+    } else {
+      setBusy(false);
+      setStreamingMessageId(null);
     }
-    setBusy(false);
-    setStreamingMessageId(null);
   }
 
   async function send(
     text?: string,
-    opts?: { regenerateFrom?: Message[]; editIndex?: number; liveVoice?: boolean }
+    opts?: { regenerateFrom?: Message[]; editIndex?: number; liveVoice?: boolean; voiceLanguage?: VoiceLanguage; signal?: AbortSignal; onVoiceProgress?:(text:string)=>void; quickRefine?: boolean; continuationModel?:string }
   ): Promise<string> {
+    if(attachmentReadRef.current){setNotice("Dosya hazırlanıyor.");return "";}
     const rawContent = (text ?? input).trim();
-    if ((!rawContent && !files.length && !opts?.regenerateFrom) || busy || !activeChat) return "";
+    if ((!rawContent && !files.length && !opts?.regenerateFrom) || busy || abortRef.current || !activeChat || opts?.signal?.aborted) return "";
 
     const targetChatId = activeChat.id;
-    if (/^\/(?:ciz|çiz|imagine|image)(?:\s|$)/i.test(rawContent)) {
-      setNotice("Görsel üretimi 5.0'da kapalı. Görsel yükleyip analiz ettirebilirsin.");
-      return "";
+    // Only a fresh, explicit typed creation request can invoke the paid image tool.
+    // Never create an image from an assistant reply, a regeneration, voice or an attachment.
+    const imagePrompt=imageCreationPrompt(rawContent);
+    const semanticImageRouting=text===undefined&&!files.length&&!editingMessageId&&opts?.editIndex===undefined&&!opts?.liveVoice&&!opts?.quickRefine&&!opts?.regenerateFrom&&!opts?.continuationModel;
+    if(imagePrompt&&text===undefined&&!opts?.liveVoice&&!opts?.quickRefine&&!opts?.regenerateFrom&&!opts?.continuationModel){
+      if(files.length||opts?.editIndex!==undefined||editingMessageId){
+        setNotice("Yeni görsel oluşturmak için dosyaları kaldır ve mesaj düzenlemesini bitir.");return "";
+      }
+      await generateChatImage(imagePrompt,rawContent);return "";
     }
 
-    const selectedFiles = [...files];
+    if(!prefsLoaded){setNotice("Ayarlar yüklenmeden mesaj gönderilemez.");return "";}
+    const spendingChoice=normalizeChatSpendingPreference(prefs.chatSpendingPreference);
+    if(!spendingChoice){setShowSpendingChoice(true);return "";}
+    const requestModel=opts?.continuationModel||effectiveModelId;
+    const requestModelInfo=models.find(m=>m.id===requestModel);
+    if(spendingChoice==="account_budget"&&requestModel!=="auto"&&requestModelInfo?.free!==true&&
+      (savedSpendingChoice?.accountId!==userId||savedSpendingChoice.choice!==spendingChoice)){
+      setNotice("Harcama tercihi henüz buluta kaydedilmedi. Ayarlar kaydedildikten sonra gönder veya 0,40 dolar sınırını seç.");return "";
+    }
+    const selectedFiles = opts?.liveVoice ? [] : [...files];
     const meta = selectedFiles.map(({ name, type, size }) => ({ name, type, size }));
-    const baseMessages = opts?.regenerateFrom || activeChat.messages;
+    const {outgoing,userText}=prepareOutgoingTurn({history:activeChat.messages,regenerateFrom:opts?.regenerateFrom,editIndex:opts?.editIndex,rawContent,attachments:meta,uid,now:Date.now});
 
-    let outgoing: Message[];
-    if (opts?.regenerateFrom) {
-      outgoing = baseMessages;
-    } else if (opts?.editIndex !== undefined) {
-      outgoing = [
-        ...baseMessages.slice(0, opts.editIndex),
-        { id: uid(), role: "user", content: rawContent, createdAt: Date.now(), attachments: meta },
-      ];
-    } else {
-      outgoing = [
-        ...baseMessages,
-        {
-          id: uid(),
-          role: "user",
-          content: rawContent || "Eklediğim dosyaları incele ve açıkla.",
-          createdAt: Date.now(),
-          attachments: meta,
-        },
-      ];
-    }
-
-    const userText = rawContent || "Eklediğim dosyaları incele ve açıkla.";
-
-    if (!opts?.regenerateFrom && prefs.memoryMode === "hybrid" && !activeChat.projectId) {
+    if (!opts?.regenerateFrom && prefs.cloudMemory!==true && prefs.memoryMode === "hybrid" && !activeChat.projectId) {
       const candidates = detectMemoryCandidates(userText, prefs.autoMemoryExtract);
       for (const c of candidates) {
         addMemory(c.text, c.category, false);
@@ -526,25 +673,29 @@ export default function Home() {
     };
 
     patchMessages(targetChatId, [...outgoing, initialAssistant]);
-    setInput("");
-    setFiles([]);
-    setEditingMessageId(null);
+    // Live is a separate input surface; leave the unsent text and attachments intact.
+    if(!opts?.liveVoice){setInput("");setFiles([]);setEditingMessageId(null);}
     setBusy(true);
     setStreamingMessageId(assistantId);
     setNotice("");
 
     const controller = new AbortController();
     abortRef.current = controller;
+    const cancelVoiceRequest = () => controller.abort();
+    opts?.signal?.addEventListener("abort", cancelVoiceRequest, { once: true });
 
-    let accumulatedContent = "";
-    let accumulatedReasoning = "";
-    let receivedSources: RagSource[] = [];
-    let routedModel: string | undefined;
+    const state=newChatResponseState();
+    const batcher=createStreamBatcher(()=>{
+      // Snapshot before enqueueing React state; never read mutable stream variables inside an updater.
+      const patch=streamMessagePatch(state);
+      const updatedAt=Date.now();
+      setChats(prev=>prev.map(c=>c.id!==targetChatId?c:{...c,updatedAt,messages:c.messages.map(m=>m.id===assistantId?{...m,...patch}:m)}));
+    });
 
     try {
       const supportsTemp =
-        !selectedModel?.supportedParameters?.length ||
-        selectedModel.supportedParameters.includes("temperature");
+        !requestModelInfo?.supportedParameters?.length ||
+        requestModelInfo.supportedParameters.includes("temperature");
 
       const res = await fetch("/api/chat", {
         method: "POST",
@@ -552,104 +703,68 @@ export default function Home() {
         signal: controller.signal,
         body: JSON.stringify({
           stream: true,
-          messages: outgoing.slice(-50).map((m) => ({ role: m.role, content: m.content })),
-          memory: approvedMemory.map((m) => `• [${m.category}] ${m.text}`).join("\n"),
+          semanticImageRouting,
+          messages:wireChatMessages(outgoing),
+          memory: prefs.cloudMemory!==true && prefs.memoryMode !== "off" && !activeChat.projectId ? approvedMemory.map((m) => `• [${m.category}] ${m.text}`).join("\n") : "",
           projectId: activeChat.projectId,
           chatId: activeChat.id,
-          model: effectiveModelId || undefined,
+          model: requestModel || undefined,
+          useExtra: Boolean(requestModelInfo&&!requestModelInfo.free&&planStatus?.accountId===userId&&planStatus.hasExtraCredits&&extraAccount===userId),
           modelSupportsVision:
-            selectedModel?.vision === true || VISION_ID_RE.test(effectiveModelId),
+            requestModelInfo?.vision === true || VISION_ID_RE.test(requestModel),
           modelSupportsTemperature: supportsTemp,
           preferences: {
+            chatSpendingPreference:spendingChoice,
             thinkingMode: prefs.thinkingMode,
             style: prefs.style,
             tone: prefs.tone,
             temperature: prefs.temperature,
             memoryMode: prefs.memoryMode,
+            cloudMemory: prefs.cloudMemory===true,
+            cloudMemoryAccountId: userId,
+            openaiMemory: prefs.openaiMemory===true,
             historyRecall: prefs.historyRecall === true,
             smartContext: prefs.smartContext !== false,
+            semanticEmbeddings: prefs.semanticEmbeddings===true,
             systemPrompt: prefs.systemPrompt,
             gemId: activeGem?.id || "",
             gemInstruction: activeGem?.instruction || "",
-            webSearch: false,
+            webSearch: false, // Server detects explicit research intent; no persistent composer toggle.
+             webAccess: prefs.webAccess!==false,
+             skipResponseCache: Boolean(opts?.regenerateFrom || opts?.quickRefine),
             codeExecution: false,
             liveVoice: opts?.liveVoice === true,
+            voiceLanguage: opts?.liveVoice ? opts.voiceLanguage : undefined,
           },
           attachments: selectedFiles,
         }),
       });
 
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.error || "İstek başarısız oldu.");
+      // A server decision carries no generated text or tool arguments. Reuse
+      // the exact fresh user input and existing turn/controller, never a model
+      // supplied prompt, and keep all original image authorization checks.
+      if(res.status===204&&res.headers.get("X-Nexus-Tool-Intent")==="image"&&res.headers.get("X-Nexus-Tool-Dispatch")==="client_image"){
+        batcher.cancel();
+        if(!semanticImageRouting||controller.signal.aborted||abortRef.current!==controller)throw Error("Geçersiz görsel yönlendirmesi.");
+        await generateChatImage(rawContent,rawContent,{targetChatId,assistantId,controller});
+        return "";
       }
-
-      const contentType = res.headers.get("content-type") || "";
-      if (contentType.includes("text/event-stream") && res.body) {
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let sseBuffer = "";
-
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-
-          sseBuffer += decoder.decode(value, { stream: true });
-          const lines = sseBuffer.split("\n");
-          sseBuffer = lines.pop() || "";
-
-          for (const rawLine of lines) {
-            const line = rawLine.trim();
-            if (!line.startsWith("data:")) continue;
-            const payloadStr = line.slice(5).trim();
-            if (payloadStr === "[DONE]") continue;
-
-            try {
-              const evt = JSON.parse(payloadStr);
-              if (evt.type === "sources" && Array.isArray(evt.sources)) {
-                receivedSources = evt.sources;
-              } else if (evt.type === "reasoning" && evt.text) {
-                accumulatedReasoning += evt.text;
-              } else if (evt.type === "content" && evt.text) {
-                accumulatedContent += evt.text;
-              } else if (evt.type === "usage" && evt.usage) {
-                routedModel = typeof evt.usage.model === "string" && evt.usage.model.length <= 180 ? evt.usage.model : undefined;
-                recordUsage(
-                  routedModel || effectiveModelId || "default",
-                  Number(evt.usage.promptTokens) || 0,
-                  Number(evt.usage.completionTokens) || 0
-                );
-              }
-
-              setChats((prev) =>
-                prev.map((c) => {
-                  if (c.id !== targetChatId) return c;
-                  return {
-                    ...c,
-                    updatedAt: Date.now(),
-                    messages: c.messages.map((m) =>
-                      m.id === assistantId
-                        ? {
-                            ...m,
-                            content: accumulatedContent,
-                            reasoning: accumulatedReasoning,
-                            ragSources: receivedSources.length ? receivedSources : undefined,
-                            modelId: routedModel,
-                          }
-                        : m
-                    ),
-                  };
-                })
-              );
-            } catch {
-              /* ignore */
-            }
+      let lastVoiceContent="";
+      await consumeChatResponse(res,state,{
+        onUpdate:()=>{
+          batcher.push();
+          if(opts?.liveVoice&&opts.onVoiceProgress&&!state.done&&!state.protocolError&&!controller.signal.aborted&&state.content!==lastVoiceContent){
+            lastVoiceContent=state.content;
+            opts.onVoiceProgress(state.content);
           }
-        }
-      }
-
-      if (!accumulatedContent.trim()) {
-        accumulatedContent = "Yanıt alınamadı. Modeli değiştirip tekrar dene.";
+        },
+        onNotice:setNotice,
+        onUsage:(model,metrics)=>recordUsage(model||requestModel||"default",metrics.promptTokens,metrics.completionTokens),
+      });
+      if(state.completionStatus==="interrupted"&&state.content.trim())setNotice("Yanıt kesildi. Alınan bölüm korundu.");
+      batcher.cancel(); // final update carries every received chunk and metadata
+      if (!state.content.trim()) {
+        state.content = "Yanıt alınamadı. Modeli değiştirip tekrar dene.";
       }
 
       updateChat(targetChatId, (c) => ({
@@ -660,10 +775,7 @@ export default function Home() {
           m.id === assistantId
             ? {
                 ...m,
-                content: accumulatedContent,
-                reasoning: accumulatedReasoning,
-                ragSources: receivedSources.length ? receivedSources : undefined,
-                            modelId: routedModel,
+                ...streamMessagePatch(state,true),
               }
             : m
         ),
@@ -671,17 +783,25 @@ export default function Home() {
 
       if (prefs.voiceResponses && !opts?.liveVoice && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
-        const utterance = new SpeechSynthesisUtterance(accumulatedContent);
+        const utterance = new SpeechSynthesisUtterance(withoutInlineWebCitations(state.content,state.webSources.length));
         utterance.lang = "tr-TR";
         window.speechSynthesis.speak(utterance);
       }
 
-      return accumulatedContent;
+      return opts?.liveVoice&&state.completionStatus==="interrupted"?"":state.content;
     } catch (error: any) {
-      if (error?.name === "AbortError") {
+      if (controller.signal.aborted || error?.name === "AbortError") {
+        batcher.flush();
+        batcher.cancel();
+        if(state.content.trim())updateChat(targetChatId,c=>({...c,messages:c.messages.map(m=>m.id===assistantId?{...m,content:state.content,reasoning:state.reasoning,modelId:state.model,completionStatus:"stopped"}:m)}));
+        if(!state.content.trim()&&!state.ragSources.length&&!state.webSources.length){
+          updateChat(targetChatId,c=>({...c,messages:c.messages.filter(m=>m.id!==assistantId)}));
+        }
         setNotice("Yanıt oluşturma durduruldu.");
       } else {
+        batcher.cancel();
         const message = error instanceof Error ? error.message : "Bilinmeyen hata";
+        if(state.content.trim())setNotice("Bağlantı kesildi. Alınan yanıt korundu.");
         updateChat(targetChatId, (c) => ({
           ...c,
           updatedAt: Date.now(),
@@ -689,7 +809,10 @@ export default function Home() {
             m.id === assistantId
               ? {
                   ...m,
-                  content: `**Bağlantı hatası**\n${message}`,
+                  content: state.content.trim()?state.content:`**İstek tamamlanamadı**\n${message}`,
+                  reasoning:state.reasoning,
+                  modelId:state.model,
+                  completionStatus:"interrupted",
                 }
               : m
           ),
@@ -697,12 +820,77 @@ export default function Home() {
       }
       return "";
     } finally {
-      abortRef.current = null;
-      setBusy(false);
-      setStreamingMessageId(null);
+      opts?.signal?.removeEventListener("abort", cancelVoiceRequest);
+      batcher.cancel();
+      if(abortRef.current===controller){abortRef.current=null;setBusy(false);setStreamingMessageId(null);}
       markDirty(targetChatId);
     }
   }
+
+  async function generateChatImage(prompt:string,userText:string,existing?:{targetChatId:string;assistantId:string;controller:AbortController}){
+    if(!userId||!activeChat||(!existing&&(busy||abortRef.current)))return;
+    if(existing&&(existing.controller.signal.aborted||abortRef.current!==existing.controller||canvasAccountRef.current!==userId||removedIds.current.has(existing.targetChatId)))return;
+    const refuse=(message:string)=>{
+      if(existing)updateChat(existing.targetChatId,c=>({...c,updatedAt:Date.now(),messages:c.messages.map(m=>m.id===existing.assistantId?{...m,content:message}:m)}));
+      else setNotice(message);
+    };
+    if(!prefsLoaded){refuse("Ayarlar yüklenmeden görsel oluşturulamaz.");return;}
+    if(imageStudioAccountId!==userId){refuse("Bu hesapta görsel oluşturma erişimi etkin değil.");return;}
+    if(!prompt.trim())return;
+    if(prompt.length>800){refuse("Görsel açıklaması en fazla 800 karakter olabilir.");return;}
+    if(files.length||editingMessageId){refuse("Yeni görsel oluşturmak için dosyaları kaldır ve mesaj düzenlemesini bitir.");return;}
+    const targetChatId=existing?.targetChatId??activeChat.id,accountId=userId,assistantId=existing?.assistantId??uid();
+    const controller=existing?.controller??new AbortController();
+    abortRef.current=controller;
+    setBusy(true);setStreamingMessageId(assistantId);setNotice("");
+    if(existing)updateChat(targetChatId,c=>({...c,messages:c.messages.map(m=>m.id===assistantId?{...m,content:"Görsel oluşturuluyor…"}:m)}));
+    else{
+      setInput("");
+      patchMessages(targetChatId,[...activeChat.messages,
+        {id:uid(),role:"user",content:userText,createdAt:Date.now()},
+        {id:assistantId,role:"assistant",content:"Görsel oluşturuluyor…",createdAt:Date.now()}]);
+    }
+    function finish(content:string,assetId?:string){
+      updateChat(targetChatId,c=>({...c,title:c.title==="Yeni sohbet"?titleFrom(prompt):c.title,updatedAt:Date.now(),
+        messages:c.messages.map(m=>m.id===assistantId?{...m,content,imageAssetId:assetId}:m)}));
+    }
+    try{
+      const response=await fetch("/api/image/generate",{method:"POST",headers:{"Content-Type":"application/json","X-Nexus-Persist-Image":"true","X-Nexus-Image-Account":accountId},
+        body:JSON.stringify({prompt,size:chatImageSize(prompt)}),cache:"no-store",signal:controller.signal});
+      if(!response.ok){
+        const body=await response.json().catch(()=>null);
+        const code=body?.error;
+        const message=imageErrorMessage(code,response.status);
+        if(!controller.signal.aborted)finish(message);
+        return;
+      }
+      if(response.headers.get("content-type")!=="image/jpeg")throw Error("invalid_response");
+      const blob=await response.blob();
+      if(!blob.size||blob.size>7*1024*1024)throw Error("invalid_response");
+      if(controller.signal.aborted||removedIds.current.has(targetChatId))return;
+      const url=URL.createObjectURL(blob);
+      const next=[...imagePreviewsRef.current,{accountId,chatId:targetChatId,messageId:assistantId,url}];
+      while(next.length>6){const old=next.shift();if(old)URL.revokeObjectURL(old.url);}
+      imagePreviewsRef.current=next;setImagePreviews(next);
+      const assetId=imageAssetId(response.headers.get("X-Nexus-Image-Asset"));
+      finish(assetId?"Görsel oluşturuldu ve kaydedildi.":"Görsel oluşturuldu. Bu oturumda görüntülenebilir; saklamak için indir.",assetId);
+    }catch(error){
+      if(!controller.signal.aborted)finish(imageErrorMessage(error instanceof Error&&error.message==="invalid_response"?"invalid_response":undefined,0));
+    }finally{
+      if(controller.signal.aborted&&!removedIds.current.has(targetChatId))finish("Görsel oluşturma durduruldu.");
+      if(abortRef.current===controller){abortRef.current=null;setBusy(false);setStreamingMessageId(null);}
+    }
+  }
+
+  const changeCanvas=(doc:CanvasDoc|null)=>{
+    if(!userId||canvasAccountRef.current!==userId)return;
+    setCanvasDoc(doc);
+    let saved=false;
+    try{saved=writeCanvasDraft(window.sessionStorage,userId,doc);}catch{/* storage unavailable */}
+    if(!saved)setNotice("Canvas sekme kaydı güncellenemedi. Son düzenlemeleri kaybetmemek için dosyayı indir.");
+  };
+  const confirmCanvasReplacement=()=>!canvasDoc||(!canvasHasUnsavedChanges(canvasDoc)&&(canvasDoc.versions?.length??0)<=1)||window.confirm("Canvas düzenlemeleri ve oturum içi sürümleri kapanacak. Devam edilsin mi?");
+  const openMessageCanvas=(doc:CanvasDoc)=>{if(confirmCanvasReplacement())changeCanvas(initializeCanvasVersions(doc,uid()));};
 
   function submitComposer() {
     if (editingMessageId && activeChat) {
@@ -715,46 +903,14 @@ export default function Home() {
     void send();
   }
 
-  useEffect(() => () => {
-    const rec = recognitionRef.current;
-    if (rec) { rec.onend = rec.onresult = rec.onerror = null; rec.abort(); }
-  }, []);
-
-  function toggleDictate() {
-    const w = window as any;
-    if (recognitionRef.current) {
-      recognitionRef.current.stop();
-      return;
-    }
-    const Speech = w.SpeechRecognition || w.webkitSpeechRecognition;
-    if (!Speech) {
-      textareaRef.current?.focus();
-      setNotice("Bu tarayıcıda klavyenin mikrofon tuşunu kullanarak yazdırabilirsin.");
-      return;
-    }
-    try {
-      const rec = new Speech();
-      const prefix = input.trimEnd();
-      rec.lang = "tr-TR";
-      rec.interimResults = true;
-      recognitionRef.current = rec;
-      setNotice("");
-      rec.onstart = () => setIsRecording(true);
-      rec.onresult = (event: any) => setInput([prefix, speechText(event.results)].filter(Boolean).join(" "));
-      rec.onerror = (event: any) => { setIsRecording(false); setNotice(speechError(event.error)); };
-      rec.onend = () => { setIsRecording(false); recognitionRef.current = null; };
-      rec.start();
-    } catch (error) {
-      recognitionRef.current = null;
-      setIsRecording(false);
-      setNotice(speechError(error instanceof Error ? error.name : ""));
-    }
-  }
-
   if (loading || !userId) {
     return <NexusSplash />;
   }
 
+  const appearance=normalizeAppearance(prefs.appearance);
+  const brandHome=Boolean(activeChat&&!activeGem&&!busy&&activeChat.messages.every(m=>m.id==="intro"));
+  const verifiedAdmin=Boolean(userId&&adminAccountId===userId);
+  const starter=(p:string)=>{setInput(p);textareaRef.current?.focus();};
   return (
     <main
       className={`nexus-app ${sidebarOpen ? "sidebar-visible" : "sidebar-hidden"} ${
@@ -776,18 +932,11 @@ export default function Home() {
         void handleFiles(e.dataTransfer.files);
       }}
     >
-      {isDragging && (
-        <div className="drag-overlay">
-          <div className="drag-overlay-card">
-            <Upload size={28} />
-            <b>Dosyaları buraya bırak</b>
-            <span>PDF, TXT, PNG, JPG veya WEBP ekleyebilirsin</span>
-          </div>
-        </div>
-      )}
+      <ChatFileDropOverlay visible={isDragging}/>
 
       <Sidebar
         mobileMenu={mobileMenu}
+        isAdmin={verifiedAdmin}
         onCloseMobile={() => setMobileMenu(false)}
         onCollapseSidebar={() => {
           setSidebarOpen(false);
@@ -814,11 +963,20 @@ export default function Home() {
         onDeleteChat={(id) => {
           if (!window.confirm("Bu sohbet silinsin mi?")) return;
           removedIds.current.add(id);
+          const draft = pendingChatDrafts.current.get(id);
+          if (pendingChatDrafts.current.delete(id)) storeChatDrafts(userId, pendingChatDrafts.current);
+          for(const preview of imagePreviewsRef.current.filter(p=>p.chatId===id))URL.revokeObjectURL(preview.url);
+          imagePreviewsRef.current=imagePreviewsRef.current.filter(p=>p.chatId!==id);setImagePreviews(imagePreviewsRef.current);
           chatWrites.current = chatWrites.current.then(async () => {
-            const { error } = await supabase.from("nexus_chats").delete().eq("id", id).eq("user_id", userId);
-            if (error) {
+            const deleted=await deleteCloudChats(supabase,userId,{kind:"single",id});
+            if (!deleted) {
               removedIds.current.delete(id);
               const original = chats.find(c => c.id === id);
+              if (draft) {
+                pendingChatDrafts.current.set(id, draft);
+                if(!draft.localReason)dirtyChatIdsRef.current.add(id);
+                storeChatDrafts(userId, pendingChatDrafts.current);
+              }
               if (original) setChats(current => current.some(c => c.id === id) ? current : [...current, original]);
               setNotice("Sohbet buluttan silinemedi. Tekrar deneyebilirsin.");
             }
@@ -853,6 +1011,7 @@ export default function Home() {
           setMobileMenu(false);
         }}
         email={email}
+        accountPlan={planStatus?.accountId===userId ? planStatus.plan : null}
         onLogout={async () => {
           stopGeneration();
           await supabase.auth.signOut();
@@ -862,61 +1021,64 @@ export default function Home() {
       />
 
       <div className="workspace-split">
-        <section className="main-area">
+        <section className={`main-area${brandHome&&!canvasDoc?" brand-home nexus-gold-atmosphere":""}`}>
           <TopBar
             chatTitle={activeChat?.title || "NEXUS"}
+            search={search}
+            onSearchChange={(value)=>{setSearch(value);setSidebarOpen(true);}}
             activeGem={activeGem}
             provider={provider}
             selectedModelId={effectiveModelId}
             models={models}
+            onRefreshModels={async () => {
+              try {
+                const response = await fetch("/api/models", {cache: "no-store"});
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.error || "Model listesi alınamadı.");
+                const catalog=normalizeAccountModels(data,userId);
+                if(!catalog.matches)throw new Error("Hesap durumu doğrulanamadı. Sayfayı yenile.");
+                setPlanStatus(catalog.plan);
+                setModels(catalog.models);
+                setModelsError(catalog.note);
+              } catch (error) {
+                setModelsError(error instanceof Error ? error.message : "Model listesi alınamadı.");
+              }
+            }}
+            modelsError={modelsError}
+            hasPro={planStatus?.accountId === userId && planStatus?.plan === "pro"}
+            favoriteModelIds={Array.isArray(prefs.favoriteModelIds)?prefs.favoriteModelIds.filter(id=>typeof id==="string").slice(0,100):[]}
+            onToggleFavorite={(id)=>setPrefs(p=>{const ids=Array.isArray(p.favoriteModelIds)?p.favoriteModelIds.filter(x=>typeof x==="string"):[];return {...p,favoriteModelIds:ids.includes(id)?ids.filter(x=>x!==id):[id,...ids].slice(0,100)}})}
             onSelectModel={(modelId) => setPrefs((p) => ({ ...p, model: modelId }))}
             theme={prefs.theme}
             onToggleTheme={() =>
               setPrefs((p) => ({ ...p, theme: p.theme === "dark" ? "light" : "dark" }))
             }
             canvasOpen={Boolean(canvasDoc)}
-            onToggleCanvas={() =>
-              setCanvasDoc((prev) =>
-                prev
-                  ? null
-                  : {
+            onToggleCanvas={() => {
+              if(canvasDoc){if(confirmCanvasReplacement())changeCanvas(null);return;}
+              changeCanvas(initializeCanvasVersions({
                       title: "App.jsx",
                       language: "jsx",
                       content:
                         "export default function App() {\n  const [count, setCount] = useState(0);\n  return (\n    <div className=\"p-8 text-center\">\n      <h1 className=\"text-2xl font-bold mb-4\">NEXUS Canvas 2.0</h1>\n      <button onClick={() => setCount(c => c + 1)} className=\"px-4 py-2 bg-blue-600 text-white rounded-lg\">\n        Tıklandı: {count}\n      </button>\n    </div>\n  );\n}",
-                    }
-              )
-            }
-            onExportChat={() => {
-              if (!activeChat) return;
-              const md = activeChat.messages
-                .map((m) => `## ${m.role === "user" ? "Sen" : "NEXUS"}\n\n${m.content}`)
-                .join("\n\n---\n\n");
-              const blob = new Blob([md], { type: "text/plain;charset=utf-8" });
-              const url = URL.createObjectURL(blob);
-              const a = document.createElement("a");
-              a.href = url;
-              a.download = "nexus-sohbet.md";
-              a.click();
-              URL.revokeObjectURL(url);
+                    },uid()));
             }}
-            onOpenSettings={() => {
-              setSettingsTab("general");
-              setShowSettings(true);
-            }}
+            onExportChat={()=>{if(activeChat)downloadChatFile(serializeChatMarkdown(activeChat.messages),"text/plain;charset=utf-8","nexus-sohbet.md");}}
             onMenuToggle={() => {
               if (window.innerWidth <= 820) setMobileMenu((v) => !v);
               else setSidebarOpen((v) => !v);
             }}
           />
 
-          <div className="project-tools">
-            <button type="button" onClick={()=>router.push("/workspace")}><PanelsTopLeft size={16}/> Çalışma alanı</button>
-            {projects.length > 0 && <select aria-label="Sohbet proje filtresi" value={projectFilter} onChange={e=>setProjectFilter(e.target.value)}><option value="">Tüm sohbetler</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>}
-            {projects.length > 0 && activeChat&&<select aria-label="Aktif sohbetin projesi" disabled={busy} value={activeChat.projectId||""} onChange={e=>{const projectId=e.target.value;updateChat(activeChat.id,c=>({...c,projectId:projectId||undefined,updatedAt:Date.now()}))}}><option value="">Projeye bağla</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>}
-          </div>
+          <ChatProjectTools projects={projects} filter={projectFilter} activeProjectId={activeChat?.projectId}
+            hasActiveChat={Boolean(activeChat)} busy={busy} onFilter={setProjectFilter}
+            onAssign={projectId=>{if(activeChat)updateChat(activeChat.id,c=>({...c,projectId:projectId||undefined,updatedAt:Date.now()}));}}/>
           <MessageList
-            activeChat={activeChat}
+            activeChat={activeChat?{...activeChat,messages:activeChat.messages.map(m=>{
+              const preview=imagePreviews.find(p=>p.accountId===userId&&p.chatId===activeChat.id&&p.messageId===m.id);
+              const assetUrl=userId&&imageHistoryAccountId===userId&&m.role==="assistant"?imageAssetUrl(m.imageAssetId):undefined;
+              return preview?{...m,imageUrl:preview.url}:assetUrl?{...m,imageUrl:assetUrl}:m;
+            })}:null}
             activeGem={activeGem}
             email={email}
             busy={busy}
@@ -946,20 +1108,34 @@ export default function Home() {
               const idx = activeChat.messages.map((m) => m.role).lastIndexOf("user");
               if (idx >= 0) void send(undefined, { regenerateFrom: activeChat.messages.slice(0, idx + 1) });
             }}
-            onQuickRefine={(inst) => void send(inst)}
-            onOpenCanvas={(doc) =>
-              setCanvasDoc({
-                ...doc,
-                versions: [{ id: uid(), label: "v1", content: doc.content, createdAt: Date.now() }],
-                activeVersionIndex: 0,
-              })
-            }
+            onContinue={(message)=>{
+              if(busy||abortRef.current||!canContinue(message.completionStatus,message.modelId,message.content)||activeChat?.messages.at(-1)?.id!==message.id)return;
+              if(input.trim()||files.length||editingMessageId){setNotice("Devam etmeden önce mevcut taslağı gönder veya temizle.");return;}
+              const original=models.find(m=>m.id===message.modelId&&m.available!==false&&(m.free===true||(planStatus?.accountId===userId&&planStatus?.plan==="pro")));
+              if(!original){setNotice("Önceki model şu anda erişilebilir değil; otomatik olarak başka modele geçilmedi.");return;}
+              void send(CONTINUATION_PROMPT,{quickRefine:true,continuationModel:original.id});
+            }}
+            onQuickRefine={(inst) => void send(inst,{quickRefine:true})}
+            onForkMessage={(message) => {
+              if(!activeChat || busy)return;
+              const index=activeChat.messages.findIndex(m=>m.id===message.id);
+              if(index<0)return;
+              const fork:Chat={...newChat(activeChat.gemId),title:titleFrom("Dal: "+activeChat.title),projectId:activeChat.projectId,messages:activeChat.messages.slice(0,index+1).map(m=>({...m,id:uid()})),updatedAt:Date.now()};
+              markDirty(fork.id);setChats(prev=>[fork,...prev]);setActiveId(fork.id);setInput("");setFiles([]);setEditingMessageId(null);setArchiveView(false);setNotice("Sohbetin bağımsız bir dalı oluşturuldu.");
+            }}
+            onFeedback={(message,vote)=>{
+              if(!activeChat||busy)return;
+              updateChat(activeChat.id,c=>({...c,updatedAt:Date.now(),messages:c.messages.map(m=>m.id===message.id?{...m,feedback:m.feedback===vote?undefined:vote}:m)}));
+            }}
+            onOpenCanvas={openMessageCanvas}
           />
 
           <Composer
             input={input}
             onInputChange={setInput}
             onSubmit={submitComposer}
+            imageEnabled={Boolean(userId&&imageStudioAccountId===userId)}
+            imageReservation={imageReservation}
             onStop={stopGeneration}
             busy={busy}
             notice={notice}
@@ -976,24 +1152,33 @@ export default function Home() {
             textareaRef={textareaRef}
             isRecording={isRecording}
             onToggleDictate={toggleDictate}
-            webSearch={false}
-            onToggleWebSearch={() => window.location.assign("/workspace")}
+            deepThinking={prefs.thinkingMode === "deep"}
+            onToggleDeepThinking={() => setPrefs((p) => ({
+              ...p,
+              thinkingMode: p.thinkingMode === "deep" ? "balanced" : "deep",
+            }))}
             codeExecution={prefs.codeExecution}
             onToggleCodeExecution={() =>
               setPrefs((p) => ({ ...p, codeExecution: !p.codeExecution }))
             }
-            onOpenLiveVoice={() => { recognitionRef.current?.abort(); setLiveVoiceOpen(true); }}
+            onOpenLiveVoice={() => { if(!prefsLoaded)return;if(!normalizeChatSpendingPreference(prefs.chatSpendingPreference)){setShowSpendingChoice(true);return;}cancelDictation(); setLiveVoiceOpen(true); }}
             isGroqProvider={isGroqProvider}
             onEnhancePrompt={() => setInput(buildEnhancedPrompt(input))}
             modelLabel={effectiveModelId}
+            extraCredit={canUseExtra ? {checked:extraAccount===userId,onChange:(checked:boolean)=>setExtraAccount(checked?userId:"")} : undefined}
           />
+          {brandHome&&!canvasDoc&&<NexusHomeActions imageEnabled={Boolean(userId&&imageStudioAccountId===userId)} imageReservation={imageReservation} onPrompt={starter} onFile={()=>fileRef.current?.click()}/>}
+          <NexusMobileNav historyOpen={mobileMenu} busy={busy} onHistory={()=>setMobileMenu(v=>!v)} onNew={()=>{setSearch("");setMobileMenu(false);createChat();}} onAccount={()=>{setMobileMenu(false);setSettingsTab("account");setShowSettings(true);}}/>
         </section>
+
 
         {canvasDoc && (
           <CanvasPanel
+            key={userId}
+            cloudAccountId={userId&&canvasCloudAccountId===userId?userId:undefined}
             doc={canvasDoc}
-            onChange={setCanvasDoc}
-            onClose={() => setCanvasDoc(null)}
+            onChange={changeCanvas}
+            onClose={() => {if(confirmCanvasReplacement())changeCanvas(null);}}
             onAskNexusRefine={(prompt) => void send(prompt)}
             onNotify={(msg) => setNotice(msg)}
           />
@@ -1003,13 +1188,15 @@ export default function Home() {
       <LiveVoiceModal
         open={liveVoiceOpen}
         onClose={() => setLiveVoiceOpen(false)}
-        onSendVoiceMessage={(transcript) => send(transcript, { liveVoice: true })}
+        onSendVoiceMessage={(transcript, voiceLanguage, signal, onVoiceProgress) => send(transcript, { liveVoice: true, voiceLanguage, signal, onVoiceProgress })}
       />
 
-      {gemModalState.open && (
+      {gemModalState.open && !loading && prefsLoaded && userId && (
         <GemModal
+          key={userId}
+          accountId={userId}
+          semanticEmbeddings={prefs.semanticEmbeddings===true}
           gem={gemModalState.gem}
-          models={models}
           onSave={(gem) => {
             setPrefs((p) => {
               const exists = p.gems.some((g) => g.id === gem.id);
@@ -1028,8 +1215,16 @@ export default function Home() {
         />
       )}
 
-      {showSettings && (
+      {showSpendingChoice && !loading && prefsLoaded && userId && !normalizeChatSpendingPreference(prefs.chatSpendingPreference) && (
+        <ChatSpendingDialog key={userId} onChoose={choice=>{
+          setPrefs(p=>({...p,chatSpendingPreference:choice}));
+          setShowSpendingChoice(false);
+          setNotice("Harcama tercihin kaydediliyor. Taslağın korunuyor; göndermek için tekrar Gönder'e bas.");
+        }}/>
+      )}
+      {showSettings && !loading && prefsLoaded && userId && (
         <SettingsModal
+          accountId={userId}
           isAdmin={Boolean(userId && adminAccountId === userId)}
           accountPlan={planStatus?.accountId===userId ? planStatus.plan : null}
           tab={settingsTab}
@@ -1039,44 +1234,46 @@ export default function Home() {
           onUpdatePrefs={setPrefs}
           models={models}
           modelsError={modelsError}
-          onRefreshModels={() => {
-            fetch("/api/models", { cache: "no-store" })
-              .then(async (r) => {
-                const d = await r.json();
-                if (r.ok) setModels(d.models || []);
-              })
-              .catch(() => {});
-          }}
           provider={provider}
           configured={configured}
           isGroqProvider={isGroqProvider}
           chatsCount={chats.length}
           email={email}
           importRef={importRef}
-          onExportAll={() => {
-            const backup = { app: "NEXUS AI", version: "5.0.0-rc.1", chats, prefs };
-            const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement("a");
-            a.href = url;
-            a.download = "nexus-5.0-yedek.json";
-            a.click();
-            URL.revokeObjectURL(url);
-          }}
+          onExportAll={()=>downloadChatFile(serializeAccountBackup(userId,chats,prefs),"application/json","nexus-6.1-yedek.json")}
           onImportBackup={async (file) => {
             if (!file) return;
-            const parsed = JSON.parse(await file.text());
-            if (Array.isArray(parsed?.chats)) {
+            try {
+              const parsed = JSON.parse(await file.text());
+              if (parsed?.accountId && parsed.accountId !== userId) {
+                setNotice("Bu yedek başka bir hesaba ait.");
+                return;
+              }
+              if (!Array.isArray(parsed?.chats)) throw new Error();
               setChats((prev) => [...parsed.chats, ...prev]);
               setNotice("Yedek içe aktarıldı.");
+            } catch {
+              setNotice("Sohbet yedeği okunamadı.");
             }
           }}
           onClearAllChats={async () => {
             if (!window.confirm("Tüm sohbetler silinsin mi?")) return;
             chats.forEach(c => removedIds.current.add(c.id));
+            const drafts = pendingChatDrafts.current;
+            pendingChatDrafts.current = new Map();
+            storeChatDrafts(userId, pendingChatDrafts.current);
             await chatWrites.current;
-            const {error} = await supabase.from("nexus_chats").delete().eq("user_id", userId);
-            if(error){ chats.forEach(c=>removedIds.current.delete(c.id)); setNotice("Sohbetler silinemedi."); return; }
+            const deleted=await deleteCloudChats(supabase,userId,{kind:"all"});
+            if(!deleted){
+              chats.forEach(c=>removedIds.current.delete(c.id));
+              for (const [id,draft] of drafts){
+                pendingChatDrafts.current.set(id,draft);
+                if(!draft.localReason)dirtyChatIdsRef.current.add(id);
+              }
+              storeChatDrafts(userId, pendingChatDrafts.current);
+              setNotice("Sohbetler silinemedi.");
+              return;
+            }
             setArchiveView(false); setProjectFilter(""); setSearch(""); setInput(""); setFiles([]); setEditingMessageId(null);
             const fresh = newChat();
             markDirty(fresh.id);
@@ -1093,3 +1290,4 @@ export default function Home() {
     </main>
   );
 }
+

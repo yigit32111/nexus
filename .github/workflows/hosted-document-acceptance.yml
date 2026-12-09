@@ -1,0 +1,23 @@
+name: NEXUS Hosted Document Acceptance
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    # Only the selected main commit may be accepted as the deployed candidate.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify exact live commit and anonymous document CSP
+        run: node scripts/hosted-csp-acceptance.mjs
+        env:
+          NEXUS_ACCEPTANCE_BUILD_COMMIT: ${{ github.sha }}
+          NEXUS_ACCEPTANCE_AUTH_CSP: "yes"
+          NEXUS_ACCEPTANCE_PUBLIC_INFO_CSP: "yes"
+          NEXUS_ACCEPTANCE_SHARED_CSP: "yes"

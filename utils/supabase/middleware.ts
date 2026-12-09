@@ -1,8 +1,29 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import {landingSecurityHeaders,isPrivateNonceDocument,isSharedNonceDocument} from "../../lib/core/content-security-policy";
 
 export async function updateSession(request: NextRequest) {
+  // These exact public routes and assets do not need a Supabase session.
+  if(["/robots.txt","/sitemap.xml","/api/mcp","/api/developer-mcp","/.well-known/oauth-protected-resource/api/developer-mcp","/.well-known/oauth-authorization-server","/nexus-code-worker.js"].includes(request.nextUrl.pathname))return NextResponse.next({request});
   let response = NextResponse.next({ request });
+  const pathname = request.nextUrl.pathname;
+  const authDocument=pathname==="/login"||pathname==="/reset-password";
+  const publicInfoDocument=pathname==="/plans"||pathname==="/help";
+  const privateDocument=isPrivateNonceDocument(pathname);
+  const sharedDocument=isSharedNonceDocument(pathname);
+  function nonceDocument(target:string) {
+    const url = request.nextUrl.clone();
+    url.pathname = target;
+    // Both rendering and the browser receive the same fresh nonce policy.
+    const {headers,policy}=landingSecurityHeaders(request.headers,process.env.NODE_ENV==="development");
+    const landing=pathname===target?NextResponse.next({request:{headers}}):NextResponse.rewrite(url,{request:{headers}});
+    response.cookies.getAll().forEach(cookie=>landing.cookies.set(cookie));
+    landing.headers.set("Content-Security-Policy",policy);
+    landing.headers.set("Cache-Control","private, no-store");
+    if(authDocument||privateDocument||sharedDocument)landing.headers.set("X-Robots-Tag","noindex, nofollow");
+    if(sharedDocument)landing.headers.set("Referrer-Policy","no-referrer");
+    return landing;
+  }
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseKey =
@@ -10,7 +31,7 @@ export async function updateSession(request: NextRequest) {
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   if (!supabaseUrl || !supabaseKey) {
-    return response;
+    return pathname === "/" || pathname === "/welcome" ? nonceDocument("/welcome") : (authDocument||publicInfoDocument||sharedDocument) ? nonceDocument(pathname) : response;
   }
 
   const supabase = createServerClient(supabaseUrl, supabaseKey, {
@@ -32,10 +53,14 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const pathname = request.nextUrl.pathname;
+  if ((!user && pathname === "/") || pathname === "/welcome") return nonceDocument("/welcome");
+  if (pathname === "/") response.headers.set("Cache-Control","private, no-store");
+  if (!["/welcome","/plans","/help"].includes(pathname)) response.headers.set("X-Robots-Tag","noindex, nofollow");
   const isPublicPage =
     pathname === "/login" ||
+    pathname === "/welcome" ||
     pathname === "/plans" ||
+    pathname === "/help" ||
     pathname === "/reset-password" ||
     pathname.startsWith("/auth/callback") ||
     pathname.startsWith("/share") ||
@@ -61,5 +86,5 @@ export async function updateSession(request: NextRequest) {
     return redirect;
   }
 
-  return response;
+  return (authDocument||publicInfoDocument||sharedDocument||(Boolean(user)&&privateDocument))?nonceDocument(pathname):response;
 }

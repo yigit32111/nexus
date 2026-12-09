@@ -1,0 +1,93 @@
+import {knowledgeIdentifiers,requestedKnowledgeIdentifiers,matchesKnowledgeIdentifier} from "./knowledge-identifiers.ts";
+/** Bounded local passage retrieval over already-authorized documents. No embedding/API calls. */
+type Chunk={fileName:string;content:string};
+const terms=(s:string)=>s.toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"").match(/[\p{L}\p{N}]{3,}/gu)??[];
+const stop=new Set(["bir","ile","icin","olan","olarak","nedir","nasil","hangi","bana","hakkinda","the","and","for","what","this"]);
+function stem(t:string){return t.replace(/(?:larinin|lerinin|lardan|lerden|larda|lerde|lari|leri|lar|ler|nin|nun|inin|unun)$/u,"");}
+const tokens=(s:string)=>terms(s).filter(t=>!stop.has(t)).map(stem).filter(t=>t.length>=3);
+function grams(s:string){return new Set(Array.from({length:Math.max(0,s.length-2)},(_,i)=>s.slice(i,i+3)));}
+function similarity(a:Set<string>,b:Set<string>){let n=0;for(const g of a)if(b.has(g))n++;return 2*n/Math.max(1,a.size+b.size);}
+function windows(content:string){
+ const out:string[]=[];
+ for(let start=0;start<content.length;start+=1100){
+  const end=Math.min(start+1500,content.length);
+  out.push(content.slice(start,end));
+  if(end===content.length)break;
+ }
+ return out;
+}
+export function rankKnowledge(query:string,chunks:readonly Chunk[],limit=4){
+ const identifiers=requestedKnowledgeIdentifiers(query);
+ const q=[...new Set([...identifiers,...tokens(query.slice(0,1024))])].slice(0,30);
+ if(!q.length)return [];
+ const seen=new Set<string>();
+ const docs=chunks.slice(0,120).flatMap(c=>{
+  const content=c.content.slice(0,12000);
+  const identity=JSON.stringify([c.fileName,content]);
+  if(!content.trim()||seen.has(identity))return [];
+  seen.add(identity);
+  return [{fileName:c.fileName.slice(0,200),content,tokens:[...tokens(content),...knowledgeIdentifiers(content)]}];
+ });
+ const documentTerms=docs.map(d=>new Set(d.tokens));
+ // These weights are invariant across every window of the same query.
+ const weights=new Map(q.map(t=>{
+  let df=0;
+  for(const terms of documentTerms)if(terms.has(t))df++;
+  return [t,Math.log(1+(docs.length-df+0.5)/(df+0.5))] as const;
+ }));
+ // Numeric values and alphanumeric identifiers must match exactly, not by spelling similarity.
+ const fuzzyWord=(t:string)=>t.length>=5&&t.length<=40&&/^\p{L}+$/u.test(t);
+ const qgrams=new Map(q.filter(fuzzyWord).map(t=>[t,grams(t)]));
+ // Bound memoization to this invocation; no document terms persist across accounts.
+ const gramCache=new Map<string,Set<string>>();
+ const cachedGrams=(word:string)=>{
+  const cached=gramCache.get(word);if(cached)return cached;
+  const value=grams(word);if(gramCache.size<4096)gramCache.set(word,value);return value;
+ };
+ const phrase=q.join(" ");
+ const ranked=docs.map((d,i)=>{
+  const name=new Set(tokens(d.fileName));
+  const nameBonus=q.filter(t=>name.has(t)).length*0.2;
+  const best=windows(d.content).map((content,j)=>{
+   if(!matchesKnowledgeIdentifier(identifiers,content))return {content,j,score:0};
+   const words=[...tokens(content),...knowledgeIdentifiers(content)];
+   const freq=new Map<string,number>();
+   for(const t of words)freq.set(t,(freq.get(t)||0)+1);
+   let score=0,coverage=0;
+   const lengthNorm=1.2*(0.25+0.75*words.length/220);
+   for(const t of q){
+    const f=freq.get(t)||0;
+    if(f){
+     score+=weights.get(t)!*(f*2.2)/(f+lengthNorm);
+     coverage++;
+    }else{
+     const g=qgrams.get(t);
+     if(g){
+      let max=0;
+      for(const w of freq.keys()){
+       if(!fuzzyWord(w)||Math.abs(w.length-t.length)>2||w.slice(0,2)!==t.slice(0,2))continue;
+       max=Math.max(max,similarity(g,cachedGrams(w)));
+      }
+      if(max>=0.75){score+=weights.get(t)!*max*0.22;coverage+=0.25;}
+     }
+    }
+   }
+   if(coverage===0)return {content,j,score:0};
+   const exactPhrase=q.length>1&&(" "+words.join(" ")+" ").includes(" "+phrase+" ");
+   score*=0.6+0.4*coverage/q.length;
+   if(exactPhrase)score+=1.4;
+   score+=nameBonus;
+   return {content,j,score};
+  }).sort((a,b)=>b.score-a.score||a.j-b.j)[0];
+  return {fileName:d.fileName,content:best?.content??"",score:best?.score??0,i};
+ }).filter(d=>d.score>0).sort((a,b)=>b.score-a.score||a.i-b.i);
+ const out:Array<{fileName:string;content:string;score:number}>=[];
+ const cap=Math.min(6,Math.max(1,Number.isFinite(limit)?Math.trunc(limit):4));
+ for(const d of ranked){
+  if(out.filter(x=>x.fileName===d.fileName).length>=2)continue;
+  if(out.some(x=>x.fileName===d.fileName&&x.content===d.content))continue;
+  out.push({fileName:d.fileName,content:d.content,score:d.score});
+  if(out.length>=cap)break;
+ }
+ return out;
+}
