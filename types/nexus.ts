@@ -84,6 +84,7 @@ export type ModelInfo = {
   free?: boolean;
   available?: boolean;
   vision?: boolean;
+  nativeVideo?: boolean;
   supportedParameters?: string[];
   costPerMillion?: {input: number; output: number};
 };

@@ -11,6 +11,7 @@ import {imageErrorMessage} from "../lib/providers/image-errors";
 import {imageCreationPrompt} from "../lib/chat/tool-intent";
 import {chatImageSize} from "../lib/chat/image-prompt";
 import {isClipFile,extractClipSheet} from "../lib/chat/clip-frames";
+import {nativeClipCandidate,MAX_NATIVE_CLIP_BYTES} from "../lib/core/clip-input";
 
 import {canContinue,CONTINUATION_PROMPT} from "../lib/chat/completion-state";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -574,7 +575,16 @@ export default function Home() {
       if(!stillCurrent())return;
       if(isClipFile(file)){
         setNotice("Video kareleri cihazında hazırlanıyor; ses analiz edilmeyecek.");
-        try{added.push(await extractClipSheet(file));}catch{errorNotice="Video okunamadı. 60 saniye ve 50 MB altında, tarayıcının desteklediği bir MP4 veya WebM dene.";}
+        try{
+          const sampled=await extractClipSheet(file);
+          if(!stillCurrent())return;
+          const nativeType=file.type==="video/mp4"||file.type==="video/webm"?file.type:/\.mp4$/i.test(file.name)?"video/mp4":"video/webm";
+          const native=chosen.length===1&&!files.length&&file.size<=MAX_NATIVE_CLIP_BYTES&&nativeClipCandidate(models,effectiveModelId)&&window.confirm("Videonun tamamı (ses içerebilir) OpenRouter ve seçilen ücretsiz modele gönderilecek. Tam video analizi istiyor musun? İptal edersen yalnızca dört örnek kare gönderilir.");
+          if(native){
+            const normalized=new File([file],file.name,{type:nativeType});
+            added.push({name:file.name.replace(/[\u0000-\u001f\u007f]/g,"").slice(0,180),type:nativeType,size:file.size,dataUrl:await fileToDataUrl(normalized)});
+          }else added.push(sampled);
+        }catch{errorNotice="Video okunamadı. 60 saniye ve 50 MB altında, tarayıcının desteklediği bir MP4 veya WebM dene.";}
         continue;
       }
       // Browsers can report CSV as text/plain, an Excel MIME type or no MIME.
@@ -607,6 +617,7 @@ export default function Home() {
     if(stillCurrent()){
       if(added.length)setFiles(prev=>[...prev,...added].slice(0,MAX_FILES));
       if(errorNotice)setNotice(errorNotice);
+      else if(added.some(f=>f.type.startsWith("video/")))setNotice("Tam video hazır. Gönderdiğinde yalnızca uygun ücretsiz modele iletilir.");
       else if(added.some(f=>f.name.endsWith(" [4 video karesi].jpg")))setNotice("4 video karesi hazır. Ses ve kareler arasındaki olaylar analiz edilmez.");
       else if(added.length)setNotice("");
     }

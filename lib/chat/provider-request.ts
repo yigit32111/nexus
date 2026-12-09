@@ -18,7 +18,7 @@ export async function requestProviderCompletion(options:RequestOptions):Promise<
   signal:attemptSignal,cache:"no-store",redirect:"error",
   body:JSON.stringify({
    model:route.model.id,messages,max_completion_tokens:route.maxCompletionTokens,stream,modalities:["text"],
-   provider:{max_price:route.maxPrice},usage:{include:true},
+   provider:{max_price:route.maxPrice,...(messages.some(m=>{const content=(m as {content?:unknown})?.content;return Array.isArray(content)&&content.some(p=>p?.type==="video_url");})?{allow_fallbacks:false}:{})},usage:{include:true},
    ...(route.model.supported.includes("temperature")?{temperature}:{})
   })
  }),signal,providerHeaderTimeout(route.maxCompletionTokens,stream));

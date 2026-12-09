@@ -1,4 +1,5 @@
 import {parseClipTimeline,type ClipReference} from "./clip-timeline.ts";
+import {parseNativeClip,MAX_NATIVE_CLIP_BYTES,type NativeClipPart} from "./clip-input.ts";
 import {pptxPreview} from "./pptx-preview.ts";
 import {xlsxPreview} from "./xlsx-preview.ts";
 import {docxPreview} from "./docx-preview.ts";
@@ -36,6 +37,7 @@ function validImage(type: string, buffer: Buffer) {
 export async function prepareChatAttachments(attachments:readonly Attachment[],extractPdf:(buffer:Buffer)=>Promise<string|ExtractedPdf>,onChartBars?:(bars:{label:string;value:number}[])=>void){
  if(attachments.length>MAX_ATTACHMENTS)return invalid(`Bir mesajda en fazla ${MAX_ATTACHMENTS} dosya ekleyebilirsin.`);
     const imageParts: ImagePart[] = [];
+    const nativeClips:NativeClipPart[]=[];
     const extractedTexts: string[] = [];
     const pdfs: PdfText[] = [];
     const clipReferences: ClipReference[] = [];
@@ -57,7 +59,12 @@ export async function prepareChatAttachments(attachments:readonly Attachment[],e
       const buffer = Buffer.from(match[2], "base64");
       if (!buffer.length) return invalid(`Dosya boş: ${file.name}`);
 
-      if (file.type === "application/pdf") {
+      if(file.type==="video/mp4"||file.type==="video/webm"){
+        if(attachments.length!==1||buffer.length>MAX_NATIVE_CLIP_BYTES)return invalid("Doğrudan video için tek bir video ve en fazla 2 MB gerekir.",413);
+        const part=parseNativeClip(file.type,match[2],buffer);
+        if(!part)return invalid("Video dosyası geçersiz.");
+        nativeClips.push(part);
+      } else if (file.type === "application/pdf") {
         if (buffer.length > MAX_PDF_SIZE) return invalid("PDF dosyaları en fazla 8 MB olabilir.", 413);
         if (buffer.subarray(0, 5).toString() !== "%PDF-") {
           return invalid("Geçerli bir PDF dosyası değil.");
@@ -121,5 +128,5 @@ export async function prepareChatAttachments(attachments:readonly Attachment[],e
     }
 
 
- return {ok:true as const,imageParts,extractedTexts,pdfs,clipReferences};
+ return {ok:true as const,imageParts,extractedTexts,pdfs,nativeClips,clipReferences};
 }
