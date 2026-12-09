@@ -60,12 +60,12 @@ export async function getPremiumCatalog(base:string,key:string){
  await getFreeCatalog(base,key);
  return catalog?.paid ?? [];
 }
-export async function routeModel(args:{base:string;key:string;requested:string;defaultId:string;query:string;images:number;inputTokens:number;maxCompletionTokens:number;budget?:number;web:boolean;freeOnly?:boolean;exclude?:string;purpose?:"answer"|"planner";preferModelCapacity?:boolean;accountBudgetApproved?:boolean;isolatedSocial?:boolean;onTiming?:(stage:"catalog"|"health",ms:number)=>void}){
- if(args.web)throw new Error("CORE_PAID_DISABLED");
+export async function routeModel(args:{base:string;key:string;requested:string;defaultId:string;query:string;images:number;nativeVideo?:boolean;inputTokens:number;maxCompletionTokens:number;budget?:number;web:boolean;freeOnly?:boolean;exclude?:string;purpose?:"answer"|"planner";preferModelCapacity?:boolean;accountBudgetApproved?:boolean;isolatedSocial?:boolean;onTiming?:(stage:"catalog"|"health",ms:number)=>void}){
+ if(args.web||args.nativeVideo&&args.freeOnly!==true)throw new Error("CORE_PAID_DISABLED");
  async function timed<T>(stage:"catalog"|"health",work:()=>Promise<T>){const started=Date.now();try{return await work();}finally{args.onTiming?.(stage,Date.now()-started);}}
  const [free]=await Promise.all([timed("catalog",()=>getFreeCatalog(args.base,args.key)),args.requested==="auto"?timed("health",()=>refreshPersistentHealth()):Promise.resolve()]);
  const catalog=args.freeOnly===false && args.requested!=="auto" ? [...free,...await getPremiumCatalog(args.base,args.key)] : free;
- const candidates=catalog.filter(m=>m.id!==args.exclude&&(args.freeOnly===false||costSafe(m.id))&&(args.requested!=="auto"||(availableFree(m.id)&&modelHealth.available(m.id))));
+ const candidates=catalog.filter(m=>(!args.nativeVideo||m.nativeVideo===true&&m.prompt===0&&m.completion===0&&m.request===0&&m.image===0)&&m.id!==args.exclude&&(args.freeOnly===false||costSafe(m.id))&&(args.requested!=="auto"||(availableFree(m.id)&&modelHealth.available(m.id))));
  const eligible=args.purpose==="planner"?candidates.filter(m=>plannerHealth.available(m.id)):candidates;
  const model=chooseModel(eligible,args.requested,args.defaultId,args.query,args.images,args.inputTokens,id=>args.purpose==="planner"?plannerHealth.score(id):combinedHealthPenalty(modelHealth.score(id),persistentHealthScore(id)),args.purpose);
  if(!model)throw new Error(args.requested==="auto"&&free.some(m=>!availableFree(m.id)||!modelHealth.available(m.id)||!costSafe(m.id)||args.purpose==="planner"&&!plannerHealth.available(m.id))?"CORE_COOLDOWN":"CORE_MODEL");

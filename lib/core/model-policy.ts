@@ -1,5 +1,5 @@
 import {modelPriorityForTask,routingTask} from "./plans.ts";
-export type CatalogModel = {id:string; context:number; vision:boolean; prompt:number; completion:number; request:number; image:number; supported:string[]; cachedInputCeiling?:number; created?:number; description?:string; maxCompletionTokens?:number};
+export type CatalogModel = {id:string; context:number; vision:boolean; nativeVideo?:boolean; prompt:number; completion:number; request:number; image:number; supported:string[]; cachedInputCeiling?:number; created?:number; description?:string; maxCompletionTokens?:number};
 /** Maximum reserved model cost per chat request (input + output + margin).
  * Existing smaller daily, wallet and account limits still apply. */
 export const MAX_CHAT_REQUEST_MICROUSD=400_000;

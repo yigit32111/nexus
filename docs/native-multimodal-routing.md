@@ -1,0 +1,3 @@
+# Native multimodal routing
+
+OpenRouter video input is supported through chat completions video_url with inline data URLs. This initial opt-in path is disabled unless NEXUS_NATIVE_CLIP_INPUT=true. Only verified zero-price text-output models with video input are selected; explicit user confirmation is required before raw media leaves the device. MP4/WebM, one clip, 2 MiB maximum, browser preflight currently uses existing sampled-frame extraction. Existing local JPEG sampling remains the alternative. The server validates bytes and catalog eligibility, never accepts remote URLs or paid video calls. Provider and codec acceptance, real costs, and model accuracy require staging verification. Paid vision is deliberately unchanged pending a billing review.

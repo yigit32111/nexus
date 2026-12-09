@@ -22,7 +22,7 @@ export async function GET(){
     getFreeCatalog(base,key), getPremiumCatalog(base,key),
     balance(user.id).catch(() => null), giftStatus(user.id),
   ]);
-  const models: ModelInfo[] = free.map(m=>({id:m.id,name:m.name,description:"Ücretsiz OpenRouter modeli",contextLength:m.context,free:true,vision:m.vision,supportedParameters:m.supported})).sort((a,b)=>Number(b.vision)-Number(a.vision)||a.name.localeCompare(b.name));
+  const models: ModelInfo[] = free.map(m=>({id:m.id,name:m.name,description:"Ücretsiz OpenRouter modeli",contextLength:m.context,free:true,vision:m.vision,nativeVideo:process.env.NEXUS_NATIVE_CLIP_INPUT==="true"&&m.nativeVideo===true,supportedParameters:m.supported})).sort((a,b)=>Number(b.vision)-Number(a.vision)||a.name.localeCompare(b.name));
   const eligible = adminPro || wallet?.pro === true;
   const [billing,giftBilling] = await Promise.all([
     eligible ? billingAvailability(adminPro ? user.id : undefined) : null,
