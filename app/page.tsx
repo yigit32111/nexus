@@ -9,6 +9,7 @@ import {ChatSpendingDialog} from "../components/ChatSpendingDialog";
 import {hydrateAccountPrefs,normalizeAccountStatus,normalizeAccountModels,preferenceStorageKey,type AccountPlan} from "../lib/core/account-bootstrap";
 import {imageErrorMessage} from "../lib/providers/image-errors";
 import {imageCreationPrompt} from "../lib/chat/tool-intent";
+import {isClipFile,extractClipSheet} from "../lib/chat/clip-frames";
 
 import {canContinue,CONTINUATION_PROMPT} from "../lib/chat/completion-state";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -129,6 +130,8 @@ export default function Home() {
   const [projectFilter, setProjectFilter] = useState("");
 
   const [files, setFiles] = useState<UploadAttachment[]>([]);
+  const attachmentReadRef=useRef(false);
+  const attachmentTargetRef=useRef({account:"",chat:""});
   const [isDragging, setIsDragging] = useState(false);
   const [notice, setNotice] = useState("");
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
@@ -157,6 +160,7 @@ export default function Home() {
   const dirtyChatIdsRef = useRef<Set<string>>(new Set());
 
   const activeChat = chats.find((c) => c.id === activeId) || null;
+  useEffect(()=>{attachmentTargetRef.current={account:userId??"",chat:activeId};},[userId,activeId]);
   const allGems = useMemo(() => [...BUILTIN_GEMS, ...(prefs.gems || [])], [prefs.gems]);
   const activeGem = useMemo(
     () => allGems.find((g) => g.id === activeChat?.gemId),
@@ -554,14 +558,25 @@ export default function Home() {
   }
 
   async function handleFiles(list: FileList | null) {
-    if (!list?.length) return;
+    if (!list?.length || attachmentReadRef.current || !userId || !activeChat || busy) return;
     const chosen = Array.from(list);
     if (files.length + chosen.length > MAX_FILES) {
       setNotice(`Bir mesajda en fazla ${MAX_FILES} dosya ekleyebilirsin.`);
       return;
     }
     const added: UploadAttachment[] = [];
+    const target={account:userId,chat:activeChat.id};
+    const stillCurrent=()=>attachmentTargetRef.current.account===target.account&&attachmentTargetRef.current.chat===target.chat&&canvasAccountRef.current===target.account;
+    attachmentReadRef.current=true;
+    let errorNotice="";
+    try {
     for (const file of chosen) {
+      if(!stillCurrent())return;
+      if(isClipFile(file)){
+        setNotice("Video kareleri cihazında hazırlanıyor; ses analiz edilmeyecek.");
+        try{added.push(await extractClipSheet(file));}catch{errorNotice="Video okunamadı. 60 saniye ve 50 MB altında, tarayıcının desteklediği bir MP4 veya WebM dene.";}
+        continue;
+      }
       // Browsers can report CSV as text/plain, an Excel MIME type or no MIME.
       const csv = /\.csv$/i.test(file.name) && ["", "text/plain", "text/csv", "application/vnd.ms-excel", "application/octet-stream"].includes(file.type);
       const docx = /\.docx$/i.test(file.name) && ["", "application/octet-stream", "application/zip", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"].includes(file.type);
@@ -589,11 +604,13 @@ export default function Home() {
         setNotice(`${file.name}: Dosya okunamadı.`);
       }
     }
-    if (added.length) {
-      setFiles((prev) => [...prev, ...added]);
-      setNotice("");
+    if(stillCurrent()){
+      if(added.length)setFiles(prev=>[...prev,...added].slice(0,MAX_FILES));
+      if(errorNotice)setNotice(errorNotice);
+      else if(added.some(f=>f.name.endsWith(" [4 video karesi].jpg")))setNotice("4 video karesi hazır. Ses ve kareler arasındaki olaylar analiz edilmez.");
+      else if(added.length)setNotice("");
     }
-    if (fileRef.current) fileRef.current.value = "";
+    }finally{attachmentReadRef.current=false;if(fileRef.current)fileRef.current.value="";}
   }
 
   function stopGeneration() {
@@ -609,6 +626,7 @@ export default function Home() {
     text?: string,
     opts?: { regenerateFrom?: Message[]; editIndex?: number; liveVoice?: boolean; voiceLanguage?: VoiceLanguage; signal?: AbortSignal; onVoiceProgress?:(text:string)=>void; quickRefine?: boolean; continuationModel?:string }
   ): Promise<string> {
+    if(attachmentReadRef.current){setNotice("Dosya hazırlanıyor.");return "";}
     const rawContent = (text ?? input).trim();
     if ((!rawContent && !files.length && !opts?.regenerateFrom) || busy || abortRef.current || !activeChat || opts?.signal?.aborted) return "";
 

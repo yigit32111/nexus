@@ -164,14 +164,14 @@ export function Composer({
               ref={fileRef}
               type="file"
               multiple
-              accept=".pdf,.txt,.csv,.docx,.xlsx,.pptx,text/csv,image/png,image/jpeg,image/webp"
+              accept=".pdf,.txt,.csv,.docx,.xlsx,.pptx,text/csv,image/png,image/jpeg,image/webp,.mp4,.webm,video/mp4,video/webm"
               hidden
               onChange={(e) => onFilesSelected(e.target.files)}
             />
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
-              title="Dosya ekle (PDF, TXT, CSV, DOCX, XLSX, PPTX, PNG, JPG, WEBP)"
+              title="Dosya ekle (belge, görsel, MP4/WebM — 4 kare, ses yok)"
             >
               <Paperclip size={17} />
             </button>
