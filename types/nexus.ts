@@ -9,6 +9,7 @@ export type AttachmentMeta = {
 
 export type UploadAttachment = AttachmentMeta & {
   dataUrl: string;
+  videoFrames?: import("../lib/core/video-frame-contract").VideoFrames;
 };
 
 export type RagSource = {

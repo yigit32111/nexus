@@ -9,6 +9,7 @@ import {ChatSpendingDialog} from "../components/ChatSpendingDialog";
 import {hydrateAccountPrefs,normalizeAccountStatus,normalizeAccountModels,preferenceStorageKey,type AccountPlan} from "../lib/core/account-bootstrap";
 import {imageErrorMessage} from "../lib/providers/image-errors";
 import {imageCreationPrompt} from "../lib/chat/tool-intent";
+import {extractVideoContactSheet,isSupportedVideoFile} from "../lib/client/video-frames";
 
 import {canContinue,CONTINUATION_PROMPT} from "../lib/chat/completion-state";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -141,6 +142,8 @@ export default function Home() {
   });
 
   const fileRef = useRef<HTMLInputElement>(null);
+  const fileImportRef=useRef<AbortController|null>(null);
+  useEffect(()=>()=>{fileImportRef.current?.abort();fileImportRef.current=null;},[userId,activeId]);
   const importRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -555,13 +558,22 @@ export default function Home() {
 
   async function handleFiles(list: FileList | null) {
     if (!list?.length) return;
+    if(fileImportRef.current){setNotice("Önce mevcut dosya hazırlama işlemini tamamla.");return;}
     const chosen = Array.from(list);
     if (files.length + chosen.length > MAX_FILES) {
       setNotice(`Bir mesajda en fazla ${MAX_FILES} dosya ekleyebilirsin.`);
       return;
     }
+    const controller=new AbortController();fileImportRef.current=controller;
     const added: UploadAttachment[] = [];
-    for (const file of chosen) {
+    let hadError=false;
+    try{for (const file of chosen) {
+      if(controller.signal.aborted)break;
+      if(isSupportedVideoFile(file)){
+        setNotice("Video kareleri cihazında hazırlanıyor. Ses gönderilmez.");
+        try{added.push(await extractVideoContactSheet(file,controller.signal));}catch(error){if(!controller.signal.aborted){hadError=true;setNotice(error instanceof Error?error.message:"Video okunamadı.");}}
+        continue;
+      }
       // Browsers can report CSV as text/plain, an Excel MIME type or no MIME.
       const csv = /\.csv$/i.test(file.name) && ["", "text/plain", "text/csv", "application/vnd.ms-excel", "application/octet-stream"].includes(file.type);
       const docx = /\.docx$/i.test(file.name) && ["", "application/octet-stream", "application/zip", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"].includes(file.type);
@@ -569,13 +581,13 @@ export default function Home() {
       const pptx = /\.pptx$/i.test(file.name) && ["", "application/octet-stream", "application/zip", "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation"].includes(file.type);
       const type = csv ? "text/csv" : docx ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : xlsx ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : pptx ? "application/vnd.openxmlformats-officedocument.presentationml.presentation" : file.type;
       if (!ALLOWED_TYPES.includes(type)) {
-        setNotice(`${file.name}: Bu dosya türü desteklenmiyor.`);
+        hadError=true;setNotice(`${file.name}: Bu dosya türü desteklenmiyor.`);
         continue;
       }
       const image = type.startsWith("image/");
       const limit = image ? 5 : type === "application/pdf" ? 8 : 2;
       if (file.size > limit * 1024 * 1024) {
-        setNotice(`${file.name}: En fazla ${limit} MB olabilir.`);
+        hadError=true;setNotice(`${file.name}: En fazla ${limit} MB olabilir.`);
         continue;
       }
       try {
@@ -586,14 +598,16 @@ export default function Home() {
           dataUrl: await fileToDataUrl(type === file.type ? file : new File([file], file.name, {type})),
         });
       } catch {
-        setNotice(`${file.name}: Dosya okunamadı.`);
+        if(!controller.signal.aborted){hadError=true;setNotice(`${file.name}: Dosya okunamadı.`);}
       }
     }
-    if (added.length) {
-      setFiles((prev) => [...prev, ...added]);
-      setNotice("");
+    if(!controller.signal.aborted&&fileImportRef.current===controller&&added.length&&canvasAccountRef.current===userId){
+      setFiles(prev=>[...prev,...added].slice(0,MAX_FILES));
+      if(!hadError)setNotice(added.some(f=>f.videoFrames)?"Video kareleri hazır. Yalnızca örnek kareler gönderilir; ses analiz edilmez.":"");
     }
-    if (fileRef.current) fileRef.current.value = "";
+    }finally{
+      if(fileImportRef.current===controller){fileImportRef.current=null;if(fileRef.current)fileRef.current.value="";}
+    }
   }
 
   function stopGeneration() {
@@ -610,6 +624,7 @@ export default function Home() {
     opts?: { regenerateFrom?: Message[]; editIndex?: number; liveVoice?: boolean; voiceLanguage?: VoiceLanguage; signal?: AbortSignal; onVoiceProgress?:(text:string)=>void; quickRefine?: boolean; continuationModel?:string }
   ): Promise<string> {
     const rawContent = (text ?? input).trim();
+    if(fileImportRef.current&&!opts?.liveVoice){setNotice("Dosya hazırlama henüz tamamlanmadı.");return "";}
     if ((!rawContent && !files.length && !opts?.regenerateFrom) || busy || abortRef.current || !activeChat || opts?.signal?.aborted) return "";
 
     const targetChatId = activeChat.id;

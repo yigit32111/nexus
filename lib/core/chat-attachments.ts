@@ -1,3 +1,4 @@
+import {parseVideoFrames,type VideoFrames} from "./video-frame-contract.ts";
 import {pptxPreview} from "./pptx-preview.ts";
 import {xlsxPreview} from "./xlsx-preview.ts";
 import {docxPreview} from "./docx-preview.ts";
@@ -5,7 +6,7 @@ import {csvPreview} from "./csv-preview.ts";
 import {WorkCapacityError} from "./work-gate.ts";
 import type {ExtractedPdf} from "./pdf-text.ts";
 import type {PdfText} from "./pdf-context.ts";
-export type Attachment = {name:string;type:string;dataUrl:string};
+export type Attachment = {name:string;type:string;dataUrl:string;videoFrames?:unknown};
 export type ImagePart={type:"image_url";image_url:{url:string}};
 export const MAX_ATTACHMENTS=4;
 export const MAX_TEXT_LENGTH=40000;
@@ -37,6 +38,7 @@ export async function prepareChatAttachments(attachments:readonly Attachment[],e
     const imageParts: ImagePart[] = [];
     const extractedTexts: string[] = [];
     const pdfs: PdfText[] = [];
+    const videoFrames:{attachment:number;frames:VideoFrames}[]=[];
 
     for (const [attachmentIndex,file] of attachments.entries()) {
       if (
@@ -53,6 +55,11 @@ export async function prepareChatAttachments(attachments:readonly Attachment[],e
       const buffer = Buffer.from(match[2], "base64");
       if (!buffer.length) return invalid(`Dosya boş: ${file.name}`);
 
+      if(file.videoFrames!==undefined){
+        const frames=parseVideoFrames(file.videoFrames);
+        if(!frames||file.type!=="image/jpeg"||buffer.length>2*1024*1024)return invalid("Video kare paketi geçersiz veya çok büyük.",400);
+        videoFrames.push({attachment:attachmentIndex+1,frames});
+      }
       if (file.type === "application/pdf") {
         if (buffer.length > MAX_PDF_SIZE) return invalid("PDF dosyaları en fazla 8 MB olabilir.", 413);
         if (buffer.subarray(0, 5).toString() !== "%PDF-") {
@@ -115,5 +122,5 @@ export async function prepareChatAttachments(attachments:readonly Attachment[],e
     }
 
 
- return {ok:true as const,imageParts,extractedTexts,pdfs};
+ return {ok:true as const,imageParts,extractedTexts,pdfs,videoFrames};
 }
