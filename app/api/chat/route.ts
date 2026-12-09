@@ -1,3 +1,4 @@
+import {clipTimelineInstruction} from "../../../lib/core/clip-timeline";
 import {imageCreationPrompt,possibleIncompleteImageRequest,imageHandoffResponse} from "../../../lib/chat/tool-intent";
 import {recordImageDispatch} from "../../../lib/providers/image-dispatch-telemetry";
 import {generationLogFields,generationLoggingAllowed} from "../../../lib/chat/provider-generation-id";
@@ -259,7 +260,7 @@ export async function POST(req: NextRequest) {
     });
     const preparedAttachments=await timed("attachments",()=>prepareChatAttachments(attachments,extractForChat));
     if(!preparedAttachments.ok)return fail(preparedAttachments.error,preparedAttachments.status);
-    const {imageParts,extractedTexts,pdfs}=preparedAttachments;
+    const {imageParts,extractedTexts,pdfs,clipReferences}=preparedAttachments;
 
     // RAG Retrieval for Active Gem Knowledge Base
     const gemId = typeof preferences.gemId === "string" ? preferences.gemId.trim() : "";
@@ -500,6 +501,7 @@ export async function POST(req: NextRequest) {
       addStage("evidence",Date.now()-evidenceStarted);
     }
     if(pdfs.length)completionSystem+="\nPDF referanslarında file ek sırasını, page fiziksel sayfa numarasını, block metin bloğunu belirtir. Belgeye dayalı önemli iddialarda [dosya N, s. M] biçiminde yalnızca sağlanan page değerini kullan; sayfa numarası olmayan bloklarda numara uydurma. method ocr olan alıntılar optik karakter tanıma sonucudur; hata içerebilir, kesin aktarım olarak sunma. Taranmış veya eksik sayfalarda metin okunamadığını belirt.";
+    completionSystem+=clipTimelineInstruction(clipReferences);
     completionSystem+=codeCompletionInstruction(latestUserQuery+routingHint,isLiveVoice);
     const systemMessage = { role: "system", content: completionSystem };
     const serializedText = () => JSON.stringify([systemMessage, ...messages.map(m => ({
