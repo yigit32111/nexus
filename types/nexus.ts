@@ -1,3 +1,4 @@
+import type {ClipTimeline} from "../lib/core/clip-timeline";
 import type {CompletionStatus} from "../lib/chat/completion-state";
 import type {ResponseMetrics} from "../lib/core/response-metrics";
 import type {WebSource} from "../lib/core/web-source";
@@ -9,6 +10,7 @@ export type AttachmentMeta = {
 
 export type UploadAttachment = AttachmentMeta & {
   dataUrl: string;
+  clipTimeline?: ClipTimeline;
 };
 
 export type RagSource = {

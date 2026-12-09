@@ -1,3 +1,4 @@
+import {parseClipTimeline,type ClipTimeline} from "../core/clip-timeline.ts";
 /** Browser-local clip sampling: only a bounded JPEG contact sheet leaves the device. */
 export const MAX_CLIP_BYTES=50*1024*1024;
 export const MAX_CLIP_SECONDS=60;
@@ -49,7 +50,7 @@ function untilEvent(media:HTMLVideoElement,event:string,signal:AbortSignal,start
   try{start?.();}catch(e){finish(e);}
  });
 }
-export async function extractClipSheet(file:File):Promise<{name:string;type:string;size:number;dataUrl:string}>{
+export async function extractClipSheet(file:File):Promise<{name:string;type:string;size:number;dataUrl:string;clipTimeline?:ClipTimeline}>{
  if(!isClipFile(file)||file.size<=0||file.size>MAX_CLIP_BYTES)throw Error("clip_size");
  const signal=AbortSignal.timeout(15000);
  const media=document.createElement("video");
@@ -103,6 +104,7 @@ export async function extractClipSheet(file:File):Promise<{name:string;type:stri
   const base64=dataUrl.slice(dataUrl.indexOf(",")+1);
   const size=Math.floor(base64.length*3/4)-(base64.endsWith("==")?2:base64.endsWith("=")?1:0);
   const name=file.name.replace(/[\u0000-\u001f\u007f]/g,"").slice(0,140)+" [4 video karesi].jpg";
-  return {name,type:"image/jpeg",size,dataUrl};
+  const clipTimeline=parseClipTimeline({durationMs:Math.round(media.duration*1000),timesMs:chosen.map(frame=>Math.round(frame.actualTime*1000))});
+  return {name,type:"image/jpeg",size,dataUrl,...(clipTimeline?{clipTimeline}:{})};
  }finally{media.pause();media.removeAttribute("src");media.load();URL.revokeObjectURL(url);}
 }
