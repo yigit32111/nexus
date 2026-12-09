@@ -10,7 +10,7 @@ test("explicit chat image intent dispatches directly to the existing image endpo
  assert.match(page,/!opts\?\.regenerateFrom&&!opts\?\.continuationModel/);
  assert.match(composer,/imageCreationPrompt\(input\)/);
  assert.match(page,/fetch\("\/api\/image\/generate"/);
- assert.match(page,/JSON\.stringify\(\{prompt,size:"1024x1024"\}\)/);
+ assert.match(page,/JSON\.stringify\(\{prompt,size:chatImageSize\(prompt\)\}\)/);
  assert.match(menu,/e\.preventDefault\(\);onGenerateImage\(\)/);
 });
 test("chat preview stays in the session and requires the authorized account and explicit action",()=>{
