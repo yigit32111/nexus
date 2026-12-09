@@ -105,6 +105,7 @@ export async function prepareChatAttachments(attachments:readonly Attachment[],e
         if (!validImage(file.type, buffer)) {
           return invalid(`Görsel dosyası bozuk veya geçersiz: ${file.name}`);
         }
+        if(file.name.endsWith(" [4 video karesi].jpg"))extractedTexts.push("Video kare örneklemesi: Ekli JPEG, zaman damgalı dört örnek kare olarak etiketlenmiştir. Bu bir tam video veya ses kaydı değildir. Yalnızca görünen kareleri yorumla; aradaki olayları, hareketi, sesi veya konuşmayı doğrulanmış gibi sunma.");
         imageParts.push({
           type: "image_url",
           image_url: { url: `data:${file.type};base64,${buffer.toString("base64")}` },
