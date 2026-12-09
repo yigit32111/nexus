@@ -47,3 +47,19 @@ test("only fresh typed user turns may hand off; existing image account and budge
  assert.match(page,/X-Nexus-Image-Account":accountId/);
  assert.match(page,/existing\.controller\.signal\.aborted/);
 });
+
+test("semantic planner distinguishes a visual scene request from a discussion of image synthesis",async()=>{
+ const cases=[["Bana elinde çay tutan insan yap","image"],["Bana uzayda kaykay yapan kedi görseli","image"],["Difüzyonla görsel üretimi nasıl çalışır?","chat"],["uzayda kaykay yapan kedi için bir prompt yaz","chat"],["uzayda kaykay yapan kedi","clarify"]];
+ for(const [query,tool] of cases){
+  const result=await requestModelDecision({query,key:"fixture",route,semanticTools:true,signal:new AbortController().signal,fetcher:async(_url,options)=>{
+   const body=JSON.parse(options.body);
+   assert.match(body.messages[0].content,/entire sentence and the requested deliverable/);
+   assert.match(body.messages[0].content,/Bana elinde çay tutan insan yap/);
+   assert.match(body.messages[0].content,/pasted explanation of text encoding or denoising select chat/);
+   assert.deepEqual(JSON.parse(body.messages[1].content),{request:query});
+   assert.equal(body.provider.max_price.prompt,0);
+   return Response.json({model:route.model.id,usage:{cost:0},choices:[{finish_reason:"stop",message:{content:JSON.stringify({...base,tool})}}]});
+  }});
+  assert.equal(result.decision?.tool,tool);
+ }
+});
