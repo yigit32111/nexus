@@ -1,0 +1,53 @@
+name: NEXUS Full System Test Engine
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/full-system-test.yml'
+      - 'scripts/full-system-*.mjs'
+      - 'tests/full-system*.mjs'
+      - 'tests/browser-workspace.mjs'
+# Superseded runs of the same pull request need not consume runner minutes.
+# Push/manual runs retain their own groups and complete independently.
+concurrency:
+  group: nexus-full-system-test-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    container:
+      image: mcr.microsoft.com/playwright:v1.56.1-noble
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run lint
+      - run: npm test
+      - run: node scripts/audit-migrations.mjs
+      - name: Isolated full system fixture
+        run: node scripts/full-system-fixture.mjs
+        env:
+          NEXUS_TEST_FIXTURE_ONLY: "yes"
+          NEXUS_TEST_BUILD_COMMIT: ${{ github.sha }}
+      - name: Upload sanitized fixture report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: full-system-fixture
+          path: test-results/full-system-fixture.json
+          if-no-files-found: warn
+          retention-days: 7
+  credit-and-isolation:
+    uses: ./.github/workflows/credit-ci.yml
+  support-isolation:
+    uses: ./.github/workflows/support-ci.yml
+  benchmark-quota:
+    uses: ./.github/workflows/nexus-benchmark-budget.yml

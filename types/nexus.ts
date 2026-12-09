@@ -1,3 +1,6 @@
+import type {CompletionStatus} from "../lib/chat/completion-state";
+import type {ResponseMetrics} from "../lib/core/response-metrics";
+import type {WebSource} from "../lib/core/web-source";
 export type AttachmentMeta = {
   name: string;
   type: string;
@@ -18,8 +21,14 @@ export type Message = {
   role: "user" | "assistant";
   content: string;
   reasoning?: string;
+  modelId?: string;
+  completionStatus?: CompletionStatus;
   imageUrl?: string;
+  imageAssetId?: string;
   ragSources?: RagSource[];
+  webSources?: WebSource[];
+  metrics?: ResponseMetrics;
+  feedback?: "up" | "down";
   createdAt: number;
   attachments?: AttachmentMeta[];
 };
@@ -29,6 +38,8 @@ export type Chat = {
   title: string;
   messages: Message[];
   updatedAt: number;
+  cloudVersion?: string | null;
+  localReason?: "conflict" | "recovered";
   pinned?: boolean;
   archived?: boolean;
   gemId?: string;
@@ -69,8 +80,10 @@ export type ModelInfo = {
   description?: string;
   contextLength?: number;
   free?: boolean;
+  available?: boolean;
   vision?: boolean;
   supportedParameters?: string[];
+  costPerMillion?: {input: number; output: number};
 };
 
 export type CanvasVersion = {
@@ -98,20 +111,37 @@ export type UsageStats = {
   daily: Record<string, number>;
 };
 
+import type {Appearance} from "../lib/core/appearance";
+import type {ChatSpendingPreference} from "../lib/core/chat-spending";
+
 export type Prefs = {
   memoryItems: MemoryItem[];
   memoryMode: "hybrid" | "manual" | "off";
   autoMemoryExtract: boolean;
+  cloudMemory?: boolean;
+  openaiMemory?: boolean;
   historyRecall: boolean;
+  smartContext?: boolean;
+  semanticEmbeddings?: boolean;
   style: "balanced" | "concise" | "detailed";
   tone: "natural" | "friendly" | "professional";
   thinkingMode: "fast" | "balanced" | "deep";
+  chatSpendingPreference?: ChatSpendingPreference;
   temperature: number;
   model: string;
+  favoriteModelIds?: string[];
   theme: "dark" | "light";
+  appearance?:Appearance;
   voiceResponses: boolean;
   systemPrompt: string;
   webSearch: boolean;
+  intelligenceMode?: "auto" | "manual";
+  webAccess?: boolean;
+  multiStepResearch?: boolean;
+  compressWebContext?: boolean;
+  searchCache?: boolean;
+  responseCache?: boolean;
+  promptVersions?: {id:string;text:string;createdAt:number}[];
   codeExecution: boolean;
   gems: Gem[];
   usageStats: UsageStats;
@@ -169,16 +199,23 @@ export const DEFAULT_PREFS: Prefs = {
   memoryItems: [],
   memoryMode: "hybrid",
   autoMemoryExtract: true,
+  cloudMemory: false,
+  openaiMemory: false,
   historyRecall: false,
+  smartContext: true,
+  semanticEmbeddings: false,
   style: "balanced",
   tone: "natural",
   thinkingMode: "balanced",
   temperature: 0.7,
-  model: "",
+  model: "auto",
   theme: "dark",
+  appearance:{accent:"default",density:"comfortable",motion:"system"},
   voiceResponses: false,
   systemPrompt: "",
   webSearch: false,
+  intelligenceMode: "auto",
+  webAccess: true,
   codeExecution: false,
   gems: [],
   usageStats: EMPTY_USAGE_STATS,
@@ -188,6 +225,6 @@ export const INTRO_MESSAGE: Message = {
   id: "intro",
   role: "assistant",
   content:
-    "Merhaba, ben NEXUS 4.0 Önizleme. Soru sorabilir, Gem bilgi bankana doküman yükleyebilir, Canvas 2.0 ile canlı React uygulamaları çalıştırabilir, görsel üretebilir veya NEXUS Live ile sesli sohbet edebilirsin.",
+    "Merhaba, ben NEXUS 6.3. Soru sorabilir, Gem bilgi bankana doküman yükleyebilir, Canvas 2.0 ile canlı React uygulamaları çalıştırabilir, yüklediğin görselleri analiz edebilir veya NEXUS Live ile sesli sohbet edebilirsin.",
   createdAt: Date.now(),
 };

@@ -1,3 +1,10 @@
+export const VOICE_LANGUAGES = { "tr-TR": "Türkçe", "en-US": "İngilizce", "de-DE": "Almanca" } as const;
+export type VoiceLanguage = keyof typeof VOICE_LANGUAGES;
+
+export function speechLanguage(value: unknown): VoiceLanguage | undefined {
+  return typeof value === "string" && Object.hasOwn(VOICE_LANGUAGES, value) ? value as VoiceLanguage : undefined;
+}
+
 export function speechError(code: string) {
   switch (code) {
     case "not-allowed":
@@ -11,6 +18,25 @@ export function speechError(code: string) {
   }
 }
 
-export function speechText(results: ArrayLike<{0?: {transcript?: string}}>) {
-  return Array.from(results, result => result[0]?.transcript?.trim() || "").filter(Boolean).join(" ");
+export function speechText(results: ArrayLike<{isFinal?: boolean; 0?: {transcript?: string}}>, finalOnly = false) {
+  return Array.from(results, result => finalOnly && result.isFinal !== true ? "" : result[0]?.transcript?.trim() || "")
+    .filter(Boolean).join(" ");
+}
+export function spokenReply(text: string) {
+  return text.replace(/```[\s\S]*?(?:```|$)/g, " ")
+    .replace(/!?\[([^\]\n]+)\]\(https?:\/\/[^\s)]+\)/g, "$1")
+    .replace(/^[ \t]{0,3}(?:#{1,6}|>)[ \t]+/gm, "")
+    .replace(/(\*\*|__)(\S[^\n]*?)\1/g, "$2")
+    .replace(/`([^`\n]+)`/g, "$1")
+    .replace(/\s+/g, " ").trim();
+}
+
+export const VOICE_FINAL_PAUSE_MS=1000;
+export const VOICE_START_TIMEOUT_MS=12000;
+export const VOICE_LISTEN_TIMEOUT_MS=45000;
+export const VOICE_FINISH_TIMEOUT_MS=5000;
+/** A quiet final-only snapshot can end automatically. Interim speech is never sent. */
+export function speechCanAutoFinish(results:ArrayLike<{isFinal?:boolean;0?:{transcript?:string}}>){
+ const items=Array.from(results);
+ return Boolean(speechText(items,true))&&!items.some(item=>item.isFinal!==true&&Boolean(item[0]?.transcript?.trim()));
 }

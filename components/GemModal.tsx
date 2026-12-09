@@ -1,14 +1,15 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FileText, FileUp, Sparkles, Trash2, X } from "lucide-react";
-import { Gem, GemDocMeta, ModelInfo } from "../types/nexus";
+import { Gem, GemDocMeta } from "../types/nexus";
 import { bytesLabel, fileToDataUrl, uid } from "../lib/nexus-utils";
 import { renderGemIcon } from "./Sidebar";
 
 type GemModalProps = {
   gem?: Gem;
-  models: ModelInfo[];
+  accountId: string;
+  semanticEmbeddings: boolean;
   onSave: (gem: Gem) => void;
   onDelete?: (id: string) => void;
   onClose: () => void;
@@ -16,20 +17,44 @@ type GemModalProps = {
 
 const ICONS: Gem["icon"][] = ["sparkles", "code", "search", "pen", "graduation"];
 
-export function GemModal({ gem, models, onSave, onDelete, onClose }: GemModalProps) {
+export function GemModal({ gem, accountId, semanticEmbeddings, onSave, onDelete, onClose }: GemModalProps) {
   const [gemId] = useState(() => gem?.id || uid());
   const [name, setName] = useState(gem?.name || "");
   const [description, setDescription] = useState(gem?.description || "");
   const [instruction, setInstruction] = useState(gem?.instruction || "");
   const [icon, setIcon] = useState<Gem["icon"]>(gem?.icon || "sparkles");
-  const [model, setModel] = useState(gem?.model || "");
   const [documents, setDocuments] = useState<GemDocMeta[]>(gem?.documents || []);
   const [uploading, setUploading] = useState(false);
   const [docError, setDocError] = useState("");
+  const [indexing, setIndexing] = useState(false);
+  const [indexNotice, setIndexNotice] = useState("");
+  const [indexController, setIndexController] = useState<AbortController | null>(null);
   const docInputRef = useRef<HTMLInputElement>(null);
 
+  useEffect(() => () => indexController?.abort(), [indexController]);
+
+  async function runIndex() {
+    if (!accountId || !semanticEmbeddings || indexing || uploading || !documents.length) return;
+    if (!window.confirm("Bir belge parçası için ücretsiz anlamsal indeksleme başlatılsın mı? Belge parçaları embedding sağlayıcısına gönderilebilir.")) return;
+    const controller = new AbortController();
+    setIndexController(controller);
+    setIndexing(true);
+    setIndexNotice("");
+    try {
+      const res = await fetch("/api/gems/index", {method:"POST", headers:{"Content-Type":"application/json","X-Nexus-Knowledge-Account":accountId}, body:JSON.stringify({gemId}), signal:controller.signal});
+      const data = await res.json();
+      if (!res.ok) {
+        setIndexNotice(data.error === "consent_required" ? "Anlamsal arama iznini ayarlardan kaydet." : data.error === "disabled" ? "Kalıcı indeksleme henüz etkin değil." : "İndeksleme doğrulanamadı. Otomatik tekrar yapılmadı.");
+      } else if (data.status === "completed") setIndexNotice("Bir belge parçasının indeksi doğrulandı. Diğer bekleyen parçalar için işlemi yeniden seçebilirsin.");
+      else if (data.status === "empty") setIndexNotice("Bekleyen indeks işi yok. Engellenmiş işler otomatik yeniden çalıştırılmaz.");
+      else if (data.status === "blocked") setIndexNotice("Bu indeks işi engellendi. Otomatik tekrar yapılmadı.");
+      else setIndexNotice("İndeksleme sonucu doğrulanamadı. Otomatik tekrar yapılmadı.");
+    } catch { if (!controller.signal.aborted) setIndexNotice("İndeksleme doğrulanamadı. Otomatik tekrar yapılmadı."); }
+    finally { if (!controller.signal.aborted) {setIndexing(false);setIndexController(null);} }
+  }
+
   async function handleDocUpload(list: FileList | null) {
-    if (!list?.length) return;
+    if (!list?.length || indexing) return;
     setUploading(true);
     setDocError("");
 
@@ -77,7 +102,6 @@ export function GemModal({ gem, models, onSave, onDelete, onClose }: GemModalPro
       description: description.trim().slice(0, 120) || "Özel NEXUS asistanı",
       instruction: instruction.trim().slice(0, 2000),
       icon,
-      model: model || undefined,
       documents,
     });
     onClose();
@@ -158,7 +182,7 @@ export function GemModal({ gem, models, onSave, onDelete, onClose }: GemModalPro
               type="button"
               className="gem-kb-upload-btn"
               onClick={() => docInputRef.current?.click()}
-              disabled={uploading}
+              disabled={uploading || indexing}
             >
               <FileUp size={15} />
               <span>{uploading ? "Parçalanıp indeksleniyor…" : "Referans Dosya Ekle"}</span>
@@ -177,6 +201,7 @@ export function GemModal({ gem, models, onSave, onDelete, onClose }: GemModalPro
                     </small>
                     <button
                       type="button"
+                      disabled={indexing}
                       onClick={() => void handleRemoveDoc(d.id)}
                       title="Dosyayı kaldır"
                     >
@@ -188,19 +213,12 @@ export function GemModal({ gem, models, onSave, onDelete, onClose }: GemModalPro
             )}
           </div>
 
-          <label className="setting-label">Varsayılan Model (İsteğe bağlı)</label>
-          <select
-            className="settings-select"
-            value={model}
-            onChange={(e) => setModel(e.target.value)}
-          >
-            <option value="">Aktif genel modeli kullan</option>
-            {models.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </select>
+          {documents.length > 0 && <div>
+            <button type="button" className="gem-kb-upload-btn" disabled={!semanticEmbeddings || indexing || uploading || !accountId} onClick={() => void runIndex()}>{indexing ? "İndeks doğrulanıyor…" : "Bir belge parçasını kalıcı olarak indeksle"}</button>
+            {!semanticEmbeddings && <small>Önce ayarlardan GEM anlamsal arama iznini aç.</small>}
+            {indexNotice && <p role="status">{indexNotice}</p>}
+          </div>}
+          <p className="settings-model-summary">Sohbet modeli üst menüden seçilir.</p>
 
           <footer className="gem-form-footer">
             {gem && !gem.builtIn && onDelete ? (

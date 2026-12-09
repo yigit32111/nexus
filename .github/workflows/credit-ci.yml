@@ -1,0 +1,164 @@
+name: NEXUS Credit Engine CI
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches: ["main", "feature/nexus-5.0"]
+  pull_request:
+    branches: ["main"]
+# Superseded runs of the same pull request need not consume runner minutes.
+# Push/manual runs retain their own groups and complete independently.
+concurrency:
+  group: nexus-credit-ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  credit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local-ci-only
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Initialize isolated database
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1 < tests/credit-fixture.sql
+          docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1 < supabase/manual/05_credit_engine_draft.sql
+      - name: Credit ledger and access assertions
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1 < tests/credit-engine.sql
+      - name: Concurrent credit reservations
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash tests/credit-concurrency.sh
+
+      - name: Billing grants, reservations, refunds and tenant isolation
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          {
+            cat tests/billing-fixture.sql
+            cat supabase/migrations/20261126160628_nexus_33_alpha1_core.sql
+            cat supabase/migrations/20261128000100_nexus_billing.sql
+            cat supabase/migrations/20261128185640_nexus_admin_model_access.sql
+            cat tests/admin-model-access.sql
+            echo "update public.nexus_core_limits set paid_enabled=true; set role service_role;"
+            cat tests/billing-ledger.sql
+          } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
+
+      - name: Gift Pro isolated reservation, revoke and tenant isolation
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          {
+            echo "reset role;"
+            cat supabase/migrations/20261129000100_core_chat_reservations.sql
+            cat supabase/setup/gift-pro-v1.sql
+            cat tests/gift-pro.sql
+          } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
+
+      - name: Image storage reservation quotas and access
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          {
+            echo "reset role;"
+            cat supabase/manual/07_image_storage_reservations_draft.sql
+            cat tests/image-storage-reservations.sql
+          } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
+
+      - name: Concurrent image storage reservations
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash tests/image-storage-concurrency.sh
+
+      - name: Image reference inventory and ownership checks
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          {
+            cat tests/image-storage-inventory-fixture.sql
+            cat supabase/migrations/20261203154240_nexus_70_alpha3_inventory_column_grants.sql
+            cat supabase/manual/07_image_storage_inventory_draft.sql
+            cat tests/image-storage-inventory.sql
+          } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
+
+      - name: Explicit image deletion claim and quota settlement
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          {
+            cat supabase/manual/07_image_storage_delete_draft.sql
+            cat tests/image-storage-delete.sql
+          } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
+
+      - name: Empty image storage account erasure
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          {
+            cat supabase/manual/07_image_storage_account_erasure_draft.sql
+            cat tests/image-storage-account-erasure.sql
+          } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
+
+      - name: Preserve unknown-cost holds and verify tracked settlement
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          {
+            cat supabase/migrations/20261129000200_billing_core_reservations.sql
+            cat supabase/manual/07_billing_unknown_cost_hold_draft.sql
+            cat tests/billing-unknown-cost-holds.sql
+          } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
+
+      - name: Private provider generation correlation
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          {
+            cat tests/provider-generation-links-fixture.sql
+            cat supabase/manual/07_provider_generation_id_draft.sql
+            cat tests/provider-generation-links.sql
+          } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
+
+      - name: Private memory and Canvas snapshot grants and revisions
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          {
+            echo 'alter default privileges in schema public grant all on tables to anon, authenticated, service_role;'
+            cat supabase/migrations/20261203172424_nexus_70_alpha4_memory_snapshots.sql
+            cat supabase/migrations/20261204054032_nexus_70_canvas_cloud_snapshots.sql
+            echo 'alter default privileges in schema public revoke all on tables from anon, authenticated, service_role;'
+            cat supabase/migrations/20261204153351_nexus_70_snapshot_service_grants.sql
+            cat tests/memory-snapshot.sql
+            cat tests/snapshot-service-grants.sql
+          } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
+
+      - name: Alpha 4 durable knowledge job claims and tenant isolation
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          {
+            cat tests/knowledge-jobs-fixture.sql
+            echo 'begin;'
+            cat supabase/migrations/20261203184804_nexus_70_alpha4_knowledge_job_queue.sql
+            echo 'commit;'
+            cat tests/knowledge-jobs.sql
+            echo 'begin;'
+            cat supabase/migrations/20261203184830_nexus_70_alpha4_knowledge_job_execution.sql
+            echo 'commit;'
+            cat tests/knowledge-jobs-execution.sql
+          } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1

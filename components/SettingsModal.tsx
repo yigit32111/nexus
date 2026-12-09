@@ -1,32 +1,37 @@
 "use client";
+import {APPEARANCE_ACCENTS,normalizeAppearance} from "../lib/core/appearance";
+import {normalizeChatSpendingPreference} from "../lib/core/chat-spending";
 
-import { RefObject, useState } from "react";
+import { type RefObject, useEffect, useRef } from "react";
 import {
   Activity,
   BarChart3,
   Brain,
-  Check,
   CheckCheck,
   CircleHelp,
   Code2,
   Download,
-  Globe,
   LogOut,
   Moon,
-  Pencil,
-  Plus,
   ShieldCheck,
   SlidersHorizontal,
+  ChevronRight,
+  Settings2,
   Sun,
   Trash2,
   Upload,
   Volume2,
   X,
 } from "lucide-react";
+
 import { EMPTY_USAGE_STATS, MemoryCategory, ModelInfo, Prefs } from "../types/nexus";
+import { MemorySettings } from "./MemorySettings";
+import {MemoryCloudPreview} from "./MemoryCloudPreview";
 
 type SettingsModalProps = {
   isAdmin: boolean;
+  accountId: string;
+  accountPlan: "free"|"pro"|null;
   tab: "general" | "gems" | "memory" | "analytics" | "account" | "system";
   onChangeTab: (tab: "general" | "gems" | "memory" | "analytics" | "account" | "system") => void;
   onClose: () => void;
@@ -34,7 +39,6 @@ type SettingsModalProps = {
   onUpdatePrefs: (updater: (prev: Prefs) => Prefs) => void;
   models: ModelInfo[];
   modelsError: string;
-  onRefreshModels: () => void;
   provider: string;
   configured: boolean;
   isGroqProvider: boolean;
@@ -50,6 +54,8 @@ type SettingsModalProps = {
 
 export function SettingsModal({
   isAdmin,
+  accountId,
+  accountPlan,
   tab,
   onChangeTab,
   onClose,
@@ -57,7 +63,6 @@ export function SettingsModal({
   onUpdatePrefs,
   models,
   modelsError,
-  onRefreshModels,
   provider,
   configured,
   isGroqProvider,
@@ -70,31 +75,21 @@ export function SettingsModal({
   onLogout,
   onAddMemory,
 }: SettingsModalProps) {
-  const [memoryDraft, setMemoryDraft] = useState("");
-  const [memoryCategory, setMemoryCategory] = useState<MemoryCategory>("Diğer");
-  const [editingMemory, setEditingMemory] = useState<string | null>(null);
-  const [editingMemoryText, setEditingMemoryText] = useState("");
-
+  const dialog = useRef<HTMLElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const promptBeforeEdit=useRef("");
+  useEffect(() => {
+    const previousFocus = document.activeElement;
+    closeButton.current?.focus();
+    return () => { if (previousFocus instanceof HTMLElement) previousFocus.focus(); };
+  }, []);
+  const promptVersions=(Array.isArray(prefs.promptVersions)?prefs.promptVersions:[]).filter(v=>v&&typeof v.id==="string"&&typeof v.text==="string"&&typeof v.createdAt==="number").slice(0,12);
   const approvedMemory = prefs.memoryItems.filter((m) => m.approved);
   const stats = prefs.usageStats || EMPTY_USAGE_STATS;
   const totalTokens = stats.totalPromptTokens + stats.totalCompletionTokens;
   const modelEntries = Object.entries(stats.byModel || {}).sort(
     (a, b) => b[1].tokens - a[1].tokens
   );
-
-  function saveMemoryEdit(id: string) {
-    const value = editingMemoryText.trim().replace(/\s+/g, " ");
-    if (value) {
-      onUpdatePrefs((p) => ({
-        ...p,
-        memoryItems: p.memoryItems.map((m) =>
-          m.id === id ? { ...m, text: value.slice(0, 240) } : m
-        ),
-      }));
-    }
-    setEditingMemory(null);
-    setEditingMemoryText("");
-  }
 
   return (
     <div
@@ -103,72 +98,64 @@ export function SettingsModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <section className="settings-dialog">
+      <section ref={dialog} className="settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title"
+        onKeyDown={event => {
+          if (event.key === "Escape") { event.stopPropagation(); onClose(); }
+          if (event.key !== "Tab") return;
+          const controls = [...(dialog.current?.querySelectorAll<HTMLElement>(
+            "button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, a[href]",
+          ) ?? [])].filter(item => item.offsetParent !== null);
+          const edge = event.shiftKey ? controls.at(-1) : controls[0];
+          const otherEdge = event.shiftKey ? controls[0] : controls.at(-1);
+          if (document.activeElement === otherEdge && edge) { event.preventDefault(); edge.focus(); }
+        }}>
         <header className="settings-header">
-          <div>
-            <div className="settings-eyebrow">NEXUS 4.0 Önizleme AYARLAR</div>
-            <h2>Ayarlar</h2>
-            <p>Çalışma alanını, hafızanı ve kullanım istatistiklerini yönet.</p>
+          <div className="settings-title-group">
+            <span className="settings-title-icon"><Settings2 size={24}/></span>
+            <div><span className="settings-eyebrow">NEXUS · KİŞİSEL ALAN</span><h2 id="settings-title">Ayarlar</h2><p>Deneyimini kendine göre özelleştir.</p></div>
           </div>
-          <button type="button" className="icon-button" onClick={onClose}>
+          <button ref={closeButton} type="button" className="icon-button" aria-label="Ayarları kapat" onClick={onClose}>
             <X size={18} />
           </button>
         </header>
 
         <div className="settings-body">
-          <nav className="settings-nav">
-            <button
-              type="button"
-              className={tab === "general" ? "selected" : ""}
-              onClick={() => onChangeTab("general")}
-            >
-              <SlidersHorizontal size={16} /> Genel
-            </button>
-            <button
-              type="button"
-              className={tab === "memory" ? "selected" : ""}
-              onClick={() => onChangeTab("memory")}
-            >
-              <Brain size={16} /> Hafıza <span>{approvedMemory.length}</span>
-            </button>
-            <button
-              type="button"
-              className={tab === "analytics" ? "selected" : ""}
-              onClick={() => onChangeTab("analytics")}
-            >
-              <BarChart3 size={16} /> Analitik
-            </button>
-            <button
-              type="button"
-              className={tab === "account" ? "selected" : ""}
-              onClick={() => onChangeTab("account")}
-            >
-              <ShieldCheck size={16} /> Hesap ve veri
-            </button>
-            <button
-              type="button"
-              className={tab === "system" ? "selected" : ""}
-              onClick={() => onChangeTab("system")}
-            >
-              <Activity size={16} /> Sistem
-            </button>
-            <button type="button" onClick={()=>window.location.assign("/workspace")}><Globe size={16}/> Çalışma alanı</button>
-            {isAdmin && (
-              <button type="button" onClick={() => window.location.assign("/admin")}>
-                <ShieldCheck size={16} /> Yönetici Paneli
+          <nav className="settings-nav" aria-label="Ayarlar bölümleri">
+            <div className="settings-nav-caption">TERCİHLER</div>
+            {([
+              ["general", "Genel", "Görünüm ve AI tercihleri", SlidersHorizontal],
+              ["memory", "Hafıza", "Kişiselleştirme ve kayıtlar", Brain],
+              ["analytics", "Analitik", "Token ve model kullanımı", BarChart3],
+              ["account", "Hesap ve veri", "Üyelik, güvenlik ve yedek", ShieldCheck],
+              ["system", "Sistem", "Bağlantı ve altyapı", Activity],
+            ] as const).map(([id, name, description, Icon]) => (
+              <button key={id} type="button" className={tab === id ? "selected" : ""} aria-label={name} aria-current={tab === id ? "true" : undefined} onClick={() => onChangeTab(id)}>
+                <span className="settings-nav-icon"><Icon size={19}/></span>
+                <span className="settings-nav-copy"><b>{name}</b><small>{description}</small></span>
+                {id === "memory" && approvedMemory.length > 0 ? <span className="settings-nav-count">{approvedMemory.length}</span> : <ChevronRight size={15} className="settings-nav-arrow"/>}
               </button>
-            )}
+            ))}
+            {isAdmin && <><div className="settings-nav-caption settings-nav-admin">YÖNETİM</div>
+              <button type="button" onClick={() => window.location.assign("/admin")} aria-label="Yönetici Paneli">
+                <span className="settings-nav-icon"><ShieldCheck size={19}/></span><span className="settings-nav-copy"><b>Yönetici Paneli</b><small>Sistem yönetimi</small></span><ChevronRight size={15} className="settings-nav-arrow"/>
+              </button>
+            </>}
           </nav>
 
-          <div className="settings-content">
+          <div className="settings-content" key={tab}>
+            <div className="settings-page-heading">
+              <h3>{{general:"Genel tercihler",gems:"Asistanlar",memory:"Hafıza ve kişiselleştirme",analytics:"Kullanım analitiği",account:"Hesap ve veri",system:"Sistem durumu"}[tab]}</h3>
+              <p>{{general:"Görünümü, yanıt tarzını ve AI davranışını düzenle.",gems:"Asistanlarını yönet.",memory:"NEXUS’un hangi bilgileri hatırlayacağını kontrol et.",analytics:"Bu cihazda kayıtlı model ve token istatistiklerini incele.",account:"Üyeliğini, güvenliğini ve verilerini yönet.",system:"Sağlayıcı bağlantısı ve altyapı bilgilerini görüntüle."}[tab]}</p>
+            </div>
             {tab === "general" && (
-              <>
-                <div className="settings-section-title">GÖRÜNÜM</div>
+              <div className="settings-card-stack">
+                <section className="settings-card"><div className="settings-section-title">GÖRÜNÜM</div>
                 <label className="setting-label">Tema</label>
                 <div className="segmented">
                   <button
                     type="button"
                     className={prefs.theme === "dark" ? "active" : ""}
+                    aria-pressed={prefs.theme==="dark"}
                     onClick={() => onUpdatePrefs((p) => ({ ...p, theme: "dark" }))}
                   >
                     <Moon size={15} /> Koyu
@@ -176,13 +163,23 @@ export function SettingsModal({
                   <button
                     type="button"
                     className={prefs.theme === "light" ? "active" : ""}
+                    aria-pressed={prefs.theme==="light"}
                     onClick={() => onUpdatePrefs((p) => ({ ...p, theme: "light" }))}
                   >
                     <Sun size={15} /> Açık
                   </button>
                 </div>
 
-                <div className="setting-divider" />
+                <div className="setting-label spaced" id="appearance-accent-label">Vurgu rengi</div>
+                <div className="appearance-options" role="group" aria-labelledby="appearance-accent-label">
+                  {APPEARANCE_ACCENTS.map(({id,label})=><button key={id} type="button" className="appearance-choice" aria-pressed={normalizeAppearance(prefs.appearance).accent===id} onClick={()=>onUpdatePrefs(p=>({...p,appearance:{...normalizeAppearance(p.appearance),accent:id}}))}><span className="appearance-swatch" data-swatch={id} aria-hidden="true"/>{label}</button>)}
+                </div>
+                <div className="setting-label spaced" id="appearance-density-label">Sohbet yoğunluğu</div>
+                <div className="appearance-options" role="group" aria-labelledby="appearance-density-label">
+                  {(["comfortable","compact"] as const).map(density=><button key={density} type="button" className="appearance-choice" aria-pressed={normalizeAppearance(prefs.appearance).density===density} onClick={()=>onUpdatePrefs(p=>({...p,appearance:{...normalizeAppearance(p.appearance),density}}))}>{density==="compact"?"Kompakt":"Rahat"}</button>)}
+                </div>
+                <label className="memory-toggle"><span>Animasyonları azalt</span><input type="checkbox" checked={normalizeAppearance(prefs.appearance).motion==="reduced"} onChange={e=>onUpdatePrefs(p=>({...p,appearance:{...normalizeAppearance(p.appearance),motion:e.target.checked?"reduced":"system"}}))}/></label>
+                </section><section className="settings-card">
                 <div className="settings-section-title">YANIT TERCİHLERİ</div>
                 <label className="setting-label">Yanıt uzunluğu</label>
                 <div className="segmented three">
@@ -234,8 +231,8 @@ export function SettingsModal({
                   </button>
                 </div>
 
-                <div className="setting-divider" />
-                <div className="settings-section-title">MODEL SEÇİMİ</div>
+                </section><section className="settings-card">
+                <div className="settings-section-title">YANIT VE DÜŞÜNME</div>
                 <label className="setting-label">
                   Düşünme profili
                   <select value={prefs.thinkingMode} onChange={e => {
@@ -248,36 +245,19 @@ export function SettingsModal({
                     <option value="deep">Derin analiz</option>
                   </select>
                 </label>
-                <label className="setting-label">Aktif model</label>
-                <select
-                  className="settings-select"
-                  value={prefs.model}
-                  onChange={(e) => onUpdatePrefs((p) => ({ ...p, model: e.target.value }))}
-                >
-                  <option value="">Sunucu varsayılanı</option>
-                  <option value="auto">NEXUS Auto (ücretsiz)</option>
-                  {models.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name}
-                      {m.vision ? " · Görsel" : ""}
-                      {m.free ? " · Ücretsiz" : ""}
-                    </option>
-                  ))}
-                </select>
-                <div className="model-health">
-                  <span className={`health-dot ${configured ? "" : "offline"}`} />
-                  <div>
-                    <b>{provider}</b>
-                    <small>
-                      {models.length
-                        ? `${models.length} model bulundu`
-                        : modelsError || "Model kataloğu bekleniyor"}
-                    </small>
-                  </div>
-                  <button type="button" onClick={onRefreshModels}>
-                    Yenile
-                  </button>
-                </div>
+                <p className="settings-model-summary">Model seçimini sohbetin üstündeki menüden yapabilirsin.</p>
+                <label className="setting-label">
+                  Sohbet harcama sınırı
+                  <select value={normalizeChatSpendingPreference(prefs.chatSpendingPreference)??""} onChange={e=>{
+                    const choice=normalizeChatSpendingPreference(e.target.value);
+                    if(choice)onUpdatePrefs(p=>({...p,chatSpendingPreference:choice}));
+                  }}>
+                    <option value="" disabled>Henüz seçilmedi</option>
+                    <option value="capped">İstek başına 0,40 dolar tavanı</option>
+                    <option value="account_budget">Mevcut hesap bütçesi</option>
+                  </select>
+                </label>
+                <p className="settings-description">Hesap bütçesi seçeneği 0,40 dolarlık istek tavanını kaldırır; bir yanıt daha pahalı olabilir. Günlük limit, bakiye, model erişimi ve güvenlik kontrolleri değişmez. Ücretsiz modeller için ücretli erişim açılmaz. Sağlayıcının gerçek faturası tahmini rezervasyondan farklı olabilir.</p>
 
                 <label className="setting-label spaced">
                   Yaratıcılık seviyesi{" "}
@@ -294,34 +274,9 @@ export function SettingsModal({
                   }
                 />
 
-                <div className="setting-divider" />
+                </section><section className="settings-card">
                 <div className="settings-section-title">GELİŞMİŞ ARAÇLAR</div>
-                <label className="toggle-setting">
-                  <span>
-                    <Globe size={16} /> Web araması varsayılanı
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={prefs.webSearch}
-                    onChange={(e) =>
-                      onUpdatePrefs((p) => ({ ...p, webSearch: e.target.checked }))
-                    }
-                  />
-                </label>
-                {isGroqProvider && (
-                  <label className="toggle-setting">
-                    <span>
-                      <Code2 size={16} /> Kod çalıştırma varsayılanı
-                    </span>
-                    <input
-                      type="checkbox"
-                      checked={prefs.codeExecution}
-                      onChange={(e) =>
-                        onUpdatePrefs((p) => ({ ...p, codeExecution: e.target.checked }))
-                      }
-                    />
-                  </label>
-                )}
+                <p className="settings-description">Araştırma ve Code Lab, sol menüdeki çalışma alanından açılabilir.</p>
                 <label className="toggle-setting">
                   <span>
                     <Volume2 size={16} /> Yanıtları otomatik seslendir
@@ -339,207 +294,40 @@ export function SettingsModal({
                 <textarea
                   className="memory-textarea"
                   value={prefs.systemPrompt}
+                  onFocus={()=>{promptBeforeEdit.current=prefs.systemPrompt}}
+                  onBlur={e=>{const previous=promptBeforeEdit.current;const next=e.currentTarget.value.slice(0,1800);if(prefs.intelligenceMode!=="manual"&&previous!==next&&next.trim())onUpdatePrefs(p=>{const versions=Array.isArray(p.promptVersions)?p.promptVersions:[];if(versions[0]?.text===next)return p;const entries=[{id:crypto.randomUUID(),text:next,createdAt:Date.now()},...(previous.trim()&&versions[0]?.text!==previous?[{id:crypto.randomUUID(),text:previous.slice(0,1800),createdAt:Date.now()}]:[]),...versions];return {...p,promptVersions:entries.slice(0,12)}})}}
                   onChange={(e) =>
                     onUpdatePrefs((p) => ({ ...p, systemPrompt: e.target.value.slice(0, 1800) }))
                   }
                   placeholder="NEXUS'un yanıtlarında uymasını istediğin ek tercihleri yaz…"
                 />
-              </>
+                <button type="button" disabled={!prefs.systemPrompt.trim()} onClick={()=>onUpdatePrefs(p=>({...p,promptVersions:[{id:crypto.randomUUID(),text:p.systemPrompt.slice(0,1800),createdAt:Date.now()},...promptVersions].slice(0,12)}))}>Talimat sürümünü kaydet</button>
+                {promptVersions.length>0&&<details><summary>Talimat geçmişi ({promptVersions.length})</summary>{promptVersions.map(v=><div key={v.id} style={{padding:"8px 0"}}><small>{new Date(v.createdAt).toLocaleString("tr-TR")} · {v.text.slice(0,90)}</small><div><button type="button" onClick={()=>onUpdatePrefs(p=>({...p,systemPrompt:v.text.slice(0,1800)}))}>Geri yükle</button> <button type="button" onClick={()=>onUpdatePrefs(p=>({...p,promptVersions:promptVersions.filter(x=>x.id!==v.id)}))}>Sürümü sil</button></div></div>)}</details>}
+                </section><section className="settings-card"><div className="settings-section-title">AKILLI ALTYAPI</div>
+                <label className="setting-label"><span>GEM anlamsal arama (soru ve belge parçalarının embedding sağlayıcısına gönderilmesine izin ver)</span><input type="checkbox" checked={prefs.semanticEmbeddings===true} onChange={e=>onUpdatePrefs(p=>({...p,semanticEmbeddings:e.target.checked}))}/></label>
+                <small>Varsayılan kapalıdır. Sunucu sağlayıcısı yapılandırılmadığında yerel belge araması kullanılır.</small>
+                <p className="settings-description">Sistem bu bileşenleri isteğe göre yönetir. Durum göstergeleri yapılandırmayı anlatır; canlı sağlayıcı sağlık testi değildir.</p>
+                <div aria-label="Altyapı durumları" style={{display:"grid",gap:10}}>
+                  {[
+                    ["Karar motoru","Niyet ve karmaşıklık analizi"],
+                    ["Model yönlendirme","Yetenek, bağlam, fiyat ve ölçülen performans"],
+                    ["Hata toleransı","Ücretsiz alternatif ve geçici bekleme"],
+                    ["Web araştırması","Kaynak çeşitliliği ve en fazla iki arama"],
+                    ["Bağlam optimizasyonu","İlgili kaynakları ve sohbet bağlamını seçer"],
+                    ["Arama önbelleği","Hesaba özel, kısa süreli"],
+                    ["Yanıt önbelleği","Yalnızca uygun, hafızasız ücretsiz istekler"],
+                    ["Bilgi bankası","İlgili belge parçalarının sıralanması"],
+                    ["Kredi koruması","Ücretli modele otomatik geçiş yok"],
+                    ["Yanıt analitiği","Token, maliyet, süre ve araştırma göstergeleri"],
+                  ].map(([name,detail])=><div key={name} style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,padding:"10px 0",borderBottom:"1px solid var(--border, #333)"}}><div style={{minWidth:0}}><b style={{fontSize:14}}>{name}</b><div className="settings-description" style={{margin:0,fontSize:12}}>{detail}</div></div><span style={{fontSize:12,whiteSpace:"nowrap",color:"inherit",opacity:.8}}>Otomatik</span></div>)}
+                </div>
+                <p className="settings-description">İkinci araştırma ek kota ve sağlayıcı kredisi kullanabilir. Web erişimi iznini ve hafıza gizlilik tercihlerini kontrol edebilirsin.</p>
+                <label className="setting-label"><span>Web erişimine izin ver</span><input type="checkbox" checked={prefs.webAccess!==false} onChange={e=>onUpdatePrefs(p=>({...p,webAccess:e.target.checked,webSearch:e.target.checked?p.webSearch:false}))}/></label>
+                </section>
+              </div>
             )}
 
-            {tab === "memory" && (
-              <>
-                <div className="settings-section-title">KİŞİSEL HAFIZA</div>
-                <p className="settings-description">
-                  NEXUS yalnızca onayladığın kayıtları yanıtlarında kullanır. Otonom çıkarım açık
-                  olduğunda sohbet içindeki meslek, proje ve tercih bilgilerini otomatik önerir.
-                </p>
-
-                <label className="toggle-setting">
-                  <span>
-                    <Brain size={16} /> Otonom hafıza çıkarımı (sohbetten otomatik algıla)
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={prefs.autoMemoryExtract}
-                    onChange={(e) =>
-                      onUpdatePrefs((p) => ({ ...p, autoMemoryExtract: e.target.checked }))
-                    }
-                  />
-                </label>
-
-                <label className="toggle-setting"><span><Brain size={16}/> Önceki sohbetleri hatırla</span><input type="checkbox" checked={prefs.historyRecall===true&&prefs.memoryMode==="hybrid"} disabled={prefs.memoryMode!=="hybrid"} onChange={e=>onUpdatePrefs(p=>({...p,historyRecall:e.target.checked}))}/></label>
-                <p className="settings-description">İsteğe bağlıdır. Akıllı modda ilgili eski sohbet parçaları AI sağlayıcısına gönderilebilir. Proje sohbetlerinde yalnızca aynı proje taranır. Kapattığında bu arama durur; eski sohbetlerin silinmez.</p>
-                <label className="setting-label">Hafıza modu</label>
-                <div className="segmented three memory-modes">
-                  <button
-                    type="button"
-                    className={prefs.memoryMode === "hybrid" ? "active" : ""}
-                    onClick={() => onUpdatePrefs((p) => ({ ...p, memoryMode: "hybrid" }))}
-                  >
-                    Akıllı
-                  </button>
-                  <button
-                    type="button"
-                    className={prefs.memoryMode === "manual" ? "active" : ""}
-                    onClick={() => onUpdatePrefs((p) => ({ ...p, memoryMode: "manual" }))}
-                  >
-                    Manuel
-                  </button>
-                  <button
-                    type="button"
-                    className={prefs.memoryMode === "off" ? "active" : ""}
-                    onClick={() => onUpdatePrefs((p) => ({ ...p, memoryMode: "off" }))}
-                  >
-                    Kapalı
-                  </button>
-                </div>
-
-                <div className="memory-stats">
-                  <div>
-                    <b>{approvedMemory.length}</b>
-                    <span>Onaylı kayıt</span>
-                  </div>
-                  <div>
-                    <b>{prefs.memoryItems.filter((m) => !m.approved).length}</b>
-                    <span>Bekleyen öneri</span>
-                  </div>
-                  <div>
-                    <b>{prefs.memoryItems.length}</b>
-                    <span>Toplam kayıt</span>
-                  </div>
-                </div>
-
-                <div className="memory-add">
-                  <input
-                    value={memoryDraft}
-                    onChange={(e) => setMemoryDraft(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        onAddMemory(memoryDraft, memoryCategory, true);
-                        setMemoryDraft("");
-                      }
-                    }}
-                    placeholder="Hatırlanmasını istediğin bilgiyi yaz…"
-                  />
-                  <select
-                    value={memoryCategory}
-                    onChange={(e) => setMemoryCategory(e.target.value as MemoryCategory)}
-                  >
-                    <option>Profil</option>
-                    <option>Tercih</option>
-                    <option>Hedef</option>
-                    <option>Proje</option>
-                    <option>Diğer</option>
-                  </select>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onAddMemory(memoryDraft, memoryCategory, true);
-                      setMemoryDraft("");
-                    }}
-                    disabled={!memoryDraft.trim()}
-                  >
-                    <Plus size={16} />
-                  </button>
-                </div>
-
-                <div className="memory-list">
-                  {prefs.memoryItems
-                    .slice()
-                    .sort((a, b) => Number(a.approved) - Number(b.approved) || b.createdAt - a.createdAt)
-                    .map((item) => (
-                      <div
-                        className={`memory-entry ${item.approved ? "" : "pending"}`}
-                        key={item.id}
-                      >
-                        <div className="memory-entry-main">
-                          <div>
-                            <span className="memory-category">{item.category}</span>
-                            <span className="memory-date">
-                              {new Date(item.createdAt).toLocaleDateString("tr-TR")}
-                            </span>
-                          </div>
-                          {editingMemory === item.id ? (
-                            <input
-                              className="memory-edit"
-                              value={editingMemoryText}
-                              onChange={(e) => setEditingMemoryText(e.target.value)}
-                              onKeyDown={(e) => e.key === "Enter" && saveMemoryEdit(item.id)}
-                            />
-                          ) : (
-                            <p>{item.text}</p>
-                          )}
-                        </div>
-                        <div className="memory-entry-actions">
-                          {editingMemory === item.id ? (
-                            <>
-                              <button type="button" onClick={() => saveMemoryEdit(item.id)}>
-                                <Check size={14} />
-                              </button>
-                              <button type="button" onClick={() => setEditingMemory(null)}>
-                                <X size={14} />
-                              </button>
-                            </>
-                          ) : (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingMemory(item.id);
-                                  setEditingMemoryText(item.text);
-                                }}
-                              >
-                                <Pencil size={14} />
-                              </button>
-                              {!item.approved && (
-                                <button
-                                  type="button"
-                                  className="approve"
-                                  onClick={() =>
-                                    onUpdatePrefs((p) => ({
-                                      ...p,
-                                      memoryItems: p.memoryItems.map((m) =>
-                                        m.id === item.id ? { ...m, approved: true } : m
-                                      ),
-                                    }))
-                                  }
-                                >
-                                  <Check size={14} />
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                className="delete"
-                                onClick={() =>
-                                  onUpdatePrefs((p) => ({
-                                    ...p,
-                                    memoryItems: p.memoryItems.filter((m) => m.id !== item.id),
-                                  }))
-                                }
-                              >
-                                <Trash2 size={14} />
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                </div>
-
-                <button
-                  type="button"
-                  className="clear-memory-button"
-                  onClick={() => {
-                    if (window.confirm("Tüm hafıza kayıtları silinsin mi?")) {
-                      onUpdatePrefs((p) => ({ ...p, memoryItems: [] }));
-                    }
-                  }}
-                >
-                  <Trash2 size={13} /> Tüm hafızayı temizle
-                </button>
-              </>
-            )}
+            {tab === "memory" && <><MemorySettings prefs={prefs} onUpdate={onUpdatePrefs} onAdd={onAddMemory}/><MemoryCloudPreview key={accountId} accountId={accountId} records={prefs.memoryItems} recall={prefs.cloudMemory===true} onRecall={enabled=>onUpdatePrefs(p=>({...p,cloudMemory:enabled}))}/></>}
 
             {tab === "analytics" && (
               <>
@@ -559,7 +347,7 @@ export function SettingsModal({
                   </div>
                   <div>
                     <b>{stats.totalImages}</b>
-                    <span>Üretilen Görsel</span>
+                    <span>Geçmişte üretilen görseller</span>
                   </div>
                 </div>
 
@@ -614,7 +402,11 @@ export function SettingsModal({
                   </div>
                 </div>
 
+                <div className="setting-divider" />
+                <div className="settings-section-title">ÜYELİK VE KREDİ</div>
+                <div className="system-info-row"><span>Hesap planı</span><b>{accountPlan === null ? "Doğrulanamadı" : accountPlan==="pro"?"Pro":"Free"}</b></div>
                 <div className="account-actions">
+                  <button type="button" onClick={()=>window.location.assign("/plans")}> <ShieldCheck size={15}/> Üyelik ve kullanım</button>
                   <button type="button" onClick={onExportAll}>
                     <Download size={15} /> Tüm verilerimi yedekle (.json)
                   </button>
@@ -656,7 +448,7 @@ export function SettingsModal({
                 </div>
 
                 {[
-                  ["Uygulama sürümü", "NEXUS AI 4.0 Önizleme"],
+                  ["Uygulama sürümü", "NEXUS AI 7.0 RC.1"],
                   ["Hesap oturumu", "Aktif"],
                   ["Hafıza kayıtları", String(prefs.memoryItems.length)],
                   ["Özel Gem sayısı", String(prefs.gems.length)],

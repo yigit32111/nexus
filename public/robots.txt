@@ -1,0 +1,9 @@
+# Public product information only. Robots directives are not access control.
+User-agent: *
+Disallow: /
+Allow: /welcome$
+Allow: /plans$
+Allow: /help$
+Allow: /_next/static/
+Allow: /icon.svg$
+Sitemap: https://nexus-ifn5.onrender.com/sitemap.xml

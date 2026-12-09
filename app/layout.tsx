@@ -1,17 +1,21 @@
 import {Presence} from "../components/Presence";
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import "./nexus-brand.css";
+import "./nexus-mobile.css";
+import "./nexus-tool-menu.css";
 
 export const metadata: Metadata = {
-  title: "NEXUS AI 4.0",
+  title: "NEXUS AI 7.0 RC.1",
   description: "Your private AI workspace with Gems, Canvas and Real-Time Streaming",
-  applicationName: "NEXUS AI 4.0",
-  appleWebApp: { capable: true, title: "NEXUS 4.0", statusBarStyle: "black-translucent" },
+  applicationName: "NEXUS AI 7.0 RC.1",
+  appleWebApp: { capable: true, title: "NEXUS 7.0 RC.1", statusBarStyle: "black-translucent" },
   manifest: "/manifest.webmanifest",
+  icons: { icon: [{url:"/icon.svg",type:"image/svg+xml"},{url:"/nexus-app-192-v2.png",sizes:"192x192",type:"image/png"}], apple:[{url:"/nexus-apple-180-v2.png",sizes:"180x180",type:"image/png"}] },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0a0c0f",
+  themeColor: "#080808",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",

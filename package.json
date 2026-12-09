@@ -1,40 +1,49 @@
 {
   "name": "nexus-ai-3",
-  "version": "4.0.0",
+  "version": "7.0.0-rc.1",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint",
-    "test": "node --experimental-strip-types --test tests/*.test.mjs"
+    "prestart": "node --experimental-strip-types scripts/cache-readiness.mjs",
+    "lint": "eslint app components lib utils types tests proxy.ts next.config.ts",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "prebuild": "node scripts/generate-app-icons.mjs && node scripts/floorplan.mjs && node scripts/build-code-lab-worker.mjs",
+    "predev": "node scripts/generate-app-icons.mjs && node scripts/floorplan.mjs && node scripts/build-code-lab-worker.mjs",
+    "floorplan": "node scripts/floorplan.mjs",
+    "test:full:fixture": "node scripts/full-system-fixture.mjs",
+    "test:full:stage": "node scripts/full-system-stage-launch.mjs",
+    "test:full:stage:provision": "node scripts/full-system-stage-provision.mjs"
   },
   "dependencies": {
+    "@jitl/quickjs-singlefile-browser-release-sync": "0.32.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.2",
+    "docx": "9.15.4",
+    "jszip": "3.10.1",
     "lucide-react": "^0.468.0",
     "next": "^16.4.6",
-    "pdf-parse": "^1.1.1",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "docx": "9.15.4",
-    "exceljs": "4.4.0",
+    "parse5": "8.1.1",
+    "pdf-parse": "2.4.5",
+    "pdfmake": "0.2.20",
     "pptxgenjs": "4.0.0",
-    "jszip": "3.10.1",
-    "pdfmake": "0.2.20"
+    "quickjs-emscripten-core": "0.32.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@next/eslint-plugin-next": "16.4.6",
     "@types/node": "^22",
-    "@types/pdf-parse": "^1.1.5",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "typescript": "^5.7.3",
-    "playwright": "1.56.1"
+    "@typescript-eslint/parser": "8.50.0",
+    "esbuild": "0.28.2",
+    "eslint": "9.39.2",
+    "playwright": "1.56.1",
+    "typescript": "^5.7.3"
   },
   "overrides": {
-    "exceljs": {
-      "uuid": "11.1.1"
-    },
     "image-size": "2.0.4"
   }
 }

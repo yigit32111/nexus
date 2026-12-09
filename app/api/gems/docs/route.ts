@@ -1,3 +1,6 @@
+import {WorkCapacityError} from "../../../../lib/core/work-gate";
+import {validDocumentId} from "../../../../lib/core/document-id";
+import { extractPdfText } from "../../../../lib/core/pdf-text";
 import {readJsonLimited} from "../../../../lib/core/request-guard";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "../../../../utils/supabase/server";
@@ -42,10 +45,12 @@ export async function POST(req: NextRequest) {
     let fullText = "";
     if (fileType === "application/pdf") {
       if(buffer.subarray(0,5).toString()!=="%PDF-")return NextResponse.json({error:"Geçersiz PDF."},{status:400});
-      const pdfModule = await import("pdf-parse");
-      const parse = (pdfModule as any).default ?? pdfModule;
-      const parsed = await parse(Uint8Array.from(buffer),{max:50});
-      fullText = String(parsed?.text || "");
+      try {
+        fullText = await extractPdfText(buffer);
+      } catch (error) {
+        if(error instanceof WorkCapacityError)return NextResponse.json({error:"PDF işleme kapasitesi dolu. Biraz sonra tekrar dene."},{status:503,headers:{"Retry-After":"5"}});
+        return NextResponse.json({ error: "PDF okunamadı." }, { status: 422 });
+      }
     } else {
       fullText = buffer.toString("utf8");
     }
@@ -67,7 +72,7 @@ export async function POST(req: NextRequest) {
 
     const { error: dbError } = await supabase.from("nexus_gem_docs").insert(rows);
     if (dbError) {
-      console.error("NEXUS GEM DOC INSERT ERROR", dbError);
+      console.error("NEXUS GEM DOC INSERT ERROR", dbError.code);
       return NextResponse.json(
         { error: "Veritabanı tablosu (nexus_gem_docs) bulunamadı. SQL migration dosyasını çalıştır." },
         { status: 500 }
@@ -80,8 +85,8 @@ export async function POST(req: NextRequest) {
       size: buffer.length,
       chunkCount: chunks.length,
     });
-  } catch (error) {
-    console.error("NEXUS GEM DOC ERROR", error);
+  } catch {
+    console.error("NEXUS GEM DOC ERROR");
     return NextResponse.json({ error: "Doküman işlenirken hata oluştu." }, { status: 500 });
   }
 }
@@ -98,18 +103,25 @@ export async function DELETE(req: NextRequest) {
     const docId = searchParams.get("docId");
     const gemId = searchParams.get("gemId");
 
+    if (Boolean(docId) === Boolean(gemId)) return NextResponse.json({ error: "Tek bir belge veya Gem kimliği gerekli." }, { status: 400 });
+    const site=req.headers.get("sec-fetch-site");
+    if(site && site!=="same-origin" && site!=="none")return NextResponse.json({error:"Siteler arası istek reddedildi."},{status:403});
     if (docId) {
-      await supabase
+      if(!validDocumentId(docId))return NextResponse.json({error:"Geçersiz belge kimliği."},{status:400});
+      const {error}=await supabase
         .from("nexus_gem_docs")
         .delete()
         .eq("user_id", user.id)
-        .like("id", `${docId}_%`);
+        .like("id", `${docId}\\_%`);
+      if(error)return NextResponse.json({error:"Belge silinemedi."},{status:500});
     } else if (gemId) {
-      await supabase
+      if(!/^[A-Za-z0-9-]{1,100}$/.test(gemId))return NextResponse.json({error:"Geçersiz Gem kimliği."},{status:400});
+      const {error}=await supabase
         .from("nexus_gem_docs")
         .delete()
         .eq("user_id", user.id)
         .eq("gem_id", gemId);
+      if(error)return NextResponse.json({error:"Belgeler silinemedi."},{status:500});
     }
 
     return NextResponse.json({ ok: true });

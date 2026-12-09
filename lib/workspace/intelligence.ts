@@ -1,20 +1,29 @@
 export function words(text:string){return Array.from(new Set(text.toLocaleLowerCase("tr-TR").match(/[\p{L}\p{N}]{3,}/gu)||[])).slice(0,100)}
-const memoryStopWords = new Set(["bir", "için", "olan", "ile", "bunu", "bana", "çok", "daha", "şimdi", "what", "the", "and", "for", "this", "that", "you", "nasıl"]);
+const memoryStopWords = new Set(["bir","için","olan","ile","bunu","bana","çok","daha","şimdi","what","the","and","for","this","that","you","nasıl","kaç","nedir","benim","hangi","yapıyorum","yapıyordum","ederim","musun","mısın","hakkımda","biliyor","hatırlıyor","misin","what's","how","old"]);
 
-// Local bilingual concepts supplement literal matches without transmitting saved notes.
+// Explicit, bounded concepts; do not use arbitrary short prefixes.
 const conceptGroups = [
-  ["yazılım", "software"], ["sınav", "imtihan", "exam"],
-  ["seyahat", "gezi", "travel"], ["renk", "color", "colour"],
-  ["kitap", "book"], ["yemek", "food"], ["müzik", "music"],
-  ["telefon", "phone"], ["bilgisayar", "computer"], ["doğumgünü", "birthday"],
-  ["tatil", "vacation"], ["araba", "otomobil", "car"],
+  ["yazılım","software"],["sınav","imtihan","exam"],["seyahat","gezi","travel"],["renk","color","colour"],
+  ["kitap","book"],["yemek","food"],["müzik","music"],["telefon","phone"],["bilgisayar","computer"],
+  ["doğumgünü","birthday"],["tatil","vacation"],["araba","otomobil","car"],
+  ["yaş","yaşım","yaşında","yaşındayım","yaşındasın","yaşımı","yaşındaki","yaşındaydım","yaşındaydı","age","aged"],
+  ["isim","ismim","ismimi","adım","adımı","adın","adı","name"],
+  ["spor","sporum","sporu","sporunu","sporla","branşım","branş","tekvando","taekwondo","tenis","futbol","basketbol","yüzme","voleybol","jimnastik","atletizm","sport","sports"],
+  ["meslek","mesleğim","işim","öğrenci","öğrenciyim","öğrencisi","student","occupation"],
+  ["hedef","hedefim","hedeflerim","amaç","amacım","goal","goals"],
+  ["proje","projem","projemin","projelerim","project","projects"],
+  ["tercih","tercihim","tercihlerim","tercihleri","preference","preferences"],
+  ["kısa","kısaca","özlü","concise","brief"],
 ];
-const concepts = new Map(conceptGroups.flatMap(group =>
-  group.map(word => [word, group[0]] as const)
-));
-
+const concepts = new Map(conceptGroups.flatMap(group => group.map(word => [word, group[0]] as const)));
+function memoryTerms(query:string){
+ const terms=words(query).filter(word=>!memoryStopWords.has(word));
+ // Common English age question has no literal "age" token.
+ if(/\bhow old am i\b/i.test(query)) terms.push("age");
+ return [...new Set(terms)];
+}
 function memoryScore(query: string[], text: string) {
-  const tokens = words(text);
+  const tokens = words(text.replace(/^\s*•?\s*\[[^\]]{1,24}\]\s*/u,""));
   const meanings = new Set(tokens.map(token => concepts.get(token)).filter(Boolean));
   let score = 0;
   for (const word of query) {
@@ -27,10 +36,11 @@ function memoryScore(query: string[], text: string) {
 }
 
 export function relevantMemory(memory: string, query: string) {
-  const terms = words(query).filter(word => !memoryStopWords.has(word));
-  if (!terms.length) return "";
+  const terms = memoryTerms(query);
+  const profileOverview = /^(?:beni hatırlıyor musun|benim hakkımda ne biliyorsun|hakkımda ne biliyorsun|what do you know about me)[?.!\s]*$/iu.test(query.trim());
+  if (!terms.length && !profileOverview) return "";
   const lines = new Set(memory.slice(0, 24000).split("\n").map(line => line.trim()).filter(Boolean));
-  return Array.from(lines, text => ({ text, score: memoryScore(terms, text) }))
+  return Array.from(lines, text => ({ text, score: memoryScore(terms, text) + (profileOverview && (/^\s*•?\s*\[(?:Profil|Tercih|Hedef|Proje)\]/u.test(text) || words(text).some(w=>["yaş","isim","spor","meslek","hedef","proje","tercih"].includes(concepts.get(w) || ""))) ? 4 : 0) }))
     .filter(item => item.score > 0).sort((a, b) => b.score - a.score)
     .slice(0, 8).map(item => item.text).join("\n").slice(0, 3000);
 }
@@ -79,16 +89,18 @@ export function parseChart(raw:string):{title:string;bars:Bar[]}|null {
 
 export function recallChats(rows:unknown,query:string,currentId:string,projectId:string|null){
  if(!Array.isArray(rows))return "";
- const q=words(query).filter(w=>!memoryStopWords.has(w));if(!q.length)return "";
- const candidates:{text:string;score:number}[]=[];
+ const q=memoryTerms(query);if(!q.length)return "";
+ const candidates:{text:string;score:number;content:string}[]=[];
  for(const row of rows.slice(0,12)){
   if(!row||typeof row.id!=="string"||row.id===currentId||(row.project_id??null)!==projectId||!Array.isArray(row.messages))continue;
   for(const m of row.messages.slice(-24)){
    if(!m||m.role!=="user"||typeof m.content!=="string")continue;
    const content=m.content.slice(0,4000).replace(/\s+/g," ").trim();
    const score=memoryScore(q,content);
-   if(score>0)candidates.push({text:String(row.title||"Sohbet").slice(0,100)+": "+content.slice(0,500),score});
+   if(score>0)candidates.push({text:String(row.title||"Sohbet").slice(0,100)+": "+content.slice(0,500),score,content});
   }
  }
- return Array.from(new Set(candidates.sort((a,b)=>b.score-a.score).map(x=>x.text))).slice(0,4).join("\n").slice(0,2200);
+ const unique=new Map<string,string>();
+ for(const hit of candidates.sort((a,b)=>b.score-a.score)){if(!unique.has(hit.content))unique.set(hit.content,hit.text);if(unique.size>=4)break;}
+ return [...unique.values()].join("\n").slice(0,2200);
 }

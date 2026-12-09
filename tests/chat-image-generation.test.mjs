@@ -1,0 +1,56 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+test("explicit chat image intent dispatches directly to the existing image endpoint",()=>{
+ const page=read("app/page.tsx"),composer=read("components/Composer.tsx"),menu=read("components/WorkspaceToolMenu.tsx");
+ assert.doesNotMatch(composer,/onGenerateImage|onToggleWebSearch|<ChatResearch/);
+ assert.match(page,/const imagePrompt=imageCreationPrompt\(rawContent\)/);
+ assert.match(page,/await generateChatImage\(imagePrompt,rawContent\)/);
+ assert.match(page,/!opts\?\.regenerateFrom&&!opts\?\.continuationModel/);
+ assert.match(composer,/imageCreationPrompt\(input\)/);
+ assert.match(page,/fetch\("\/api\/image\/generate"/);
+ assert.match(page,/JSON\.stringify\(\{prompt,size:chatImageSize\(prompt\)\}\)/);
+ assert.match(menu,/e\.preventDefault\(\);onGenerateImage\(\)/);
+});
+test("chat preview stays in the session and requires the authorized account and explicit action",()=>{
+ const page=read("app/page.tsx"),route=read("app/api/image/generate/route.ts");
+ const fn=page.slice(page.indexOf("async function generateChatImage("),page.indexOf("const openMessageCanvas"));
+ assert.match(fn,/imageStudioAccountId!==userId/);
+ assert.match(fn,/abortRef\.current/);
+ assert.match(fn,/URL\.createObjectURL\(blob\)/);
+ assert.match(fn,/while\(next\.length>6\)/);
+ assert.doesNotMatch(fn,/imageUrl:/);
+ assert.match(page,/p\.accountId===userId&&p\.chatId===activeChat\.id&&p\.messageId===m\.id/);
+ assert.match(route,/!isCoreOwnerId\(user.id\)/);
+ assert.match(route,/!ownerImageQuotaDisabled\(provider\)/);
+ assert.match(route,/reserveRequest\(user.id,"image"/);
+ assert.match(read("components/Composer.tsx"),/imageReservation\?"?/);
+});
+
+test("a stale persistence account is refused before budget work or generation",()=>{
+ const page=read("app/page.tsx"),route=read("app/api/image/generate/route.ts");
+ assert.match(page,/"X-Nexus-Persist-Image":"true","X-Nexus-Image-Account":accountId/);
+ const accountGuard=route.indexOf('if(persist&&!matchesImageAccount(user.id,req.headers.get("X-Nexus-Image-Account")))');
+ assert.ok(accountGuard>=0&&accountGuard<route.indexOf("await reserveRequest("));
+ assert.match(route,/reply\("account_changed",409\)/);
+ assert.match(route,/!isCoreOwnerId\(user.id\)/);
+ assert.match(route,/NEXUS_IMAGE_STORAGE_WRITE_ENABLED==="true"&&persist/);
+ assert.match(read("components/Composer.tsx"),/hesabına özel sohbet geçmişine kaydedilir/);
+});
+
+test("wrong chat endpoint blocks explicit image requests before planner, provider and budget",()=>{
+ const route=read("app/api/chat/route.ts");
+ const guard=route.indexOf("&&imageCreationPrompt(latestUserQuery)");
+ assert.ok(guard>route.indexOf("supabase.auth.getUser()"));
+ assert.ok(guard<route.indexOf("const configuredKey"));
+ assert.ok(guard<route.indexOf("await reserveCompletion("));
+ assert.match(route,/recordImageDispatch\("blocked","wrong_endpoint"\)/);
+ assert.match(route,/Görsel oluşturulmadı|görsel oluşturulmadı/);
+ const page=read("app/page.tsx");
+ const fn=page.slice(page.indexOf("async function generateChatImage("),page.indexOf("const changeCanvas="));
+ assert.doesNotMatch(fn,/\/api\/chat|await send\(/);
+ const image=read("app/api/image/generate/route.ts");
+ assert.match(image,/recordImageDispatch\("success",assetId\?"persisted":"session_preview"\)/);
+ assert.match(image,/X-Nexus-Tool-Dispatch/);
+});
