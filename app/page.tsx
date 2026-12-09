@@ -36,7 +36,6 @@ import {
 import {
   ALLOWED_TYPES,
   MAX_FILES,
-  VISION_ID_RE,
   buildEnhancedPrompt,
   detectMemoryCandidates,
   fileToDataUrl,
@@ -722,7 +721,7 @@ export default function Home() {
           model: requestModel || undefined,
           useExtra: Boolean(requestModelInfo&&!requestModelInfo.free&&planStatus?.accountId===userId&&planStatus.hasExtraCredits&&extraAccount===userId),
           modelSupportsVision:
-            requestModelInfo?.vision === true || VISION_ID_RE.test(requestModel),
+            requestModelInfo?.vision === true,
           modelSupportsTemperature: supportsTemp,
           preferences: {
             chatSpendingPreference:spendingChoice,

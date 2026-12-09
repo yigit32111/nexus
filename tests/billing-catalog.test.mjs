@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {premiumCatalog} from "../lib/billing/premium.ts";
-import {affordableOutput, estimateReservation} from "../lib/core/model-policy.ts";
+import {affordableOutput, estimateReservation, chooseModel} from "../lib/core/model-policy.ts";
 const model={id:"provider/text",context_length:64000,architecture:{input_modalities:["text"],output_modalities:["text"]},pricing:{prompt:"0.000001",completion:"0.000004"}};
 test("only listed, priced text models with bounded charges enter the paid catalog",()=>{
  assert.deepEqual(premiumCatalog([model],[]),[]);
@@ -42,3 +42,15 @@ test("Claude pricing outside the chat token cap can be listed while cache cost i
  const unsafe = { ...claude, pricing: { ...claude.pricing, overrides: [{ min_prompt_tokens: 80000, prompt: 1 }] } };
  assert.deepEqual(premiumCatalog([unsafe]), []);
 });
+
+ test("token-priced premium vision capability follows verified modalities without expanding paid entitlement",()=>{
+  const row={...model,architecture:{input_modalities:["text","image"],output_modalities:["text"]}};
+  const [vision]=premiumCatalog([row],[row.id]);
+  assert.equal(vision.vision,true);
+  assert.equal(premiumCatalog([model],[model.id])[0].vision,false);
+  assert.equal(premiumCatalog([row],[]).length,0);
+  assert.equal(premiumCatalog([{...row,pricing:{...row.pricing,image:"0.01"}}],[row.id]).length,0);
+  assert.equal(chooseModel([vision],row.id,"","inspect",1,8192)?.id,row.id);
+  assert.equal(chooseModel([vision],"auto","","inspect",1,8192),undefined);
+  assert.ok(estimateReservation(vision,8192,1,false,4096)>0);
+ });

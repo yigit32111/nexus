@@ -1,3 +1,4 @@
+import {parseClipTimeline,type ClipReference} from "./clip-timeline.ts";
 import {parseNativeClip,MAX_NATIVE_CLIP_BYTES,type NativeClipPart} from "./clip-input.ts";
 import {pptxPreview} from "./pptx-preview.ts";
 import {xlsxPreview} from "./xlsx-preview.ts";
@@ -6,7 +7,7 @@ import {csvPreview} from "./csv-preview.ts";
 import {WorkCapacityError} from "./work-gate.ts";
 import type {ExtractedPdf} from "./pdf-text.ts";
 import type {PdfText} from "./pdf-context.ts";
-export type Attachment = {name:string;type:string;dataUrl:string};
+export type Attachment = {name:string;type:string;dataUrl:string;clipTimeline?:unknown};
 export type ImagePart={type:"image_url";image_url:{url:string}};
 export const MAX_ATTACHMENTS=4;
 export const MAX_TEXT_LENGTH=40000;
@@ -39,6 +40,7 @@ export async function prepareChatAttachments(attachments:readonly Attachment[],e
     const nativeClips:NativeClipPart[]=[];
     const extractedTexts: string[] = [];
     const pdfs: PdfText[] = [];
+    const clipReferences: ClipReference[] = [];
 
     for (const [attachmentIndex,file] of attachments.entries()) {
       if (
@@ -52,6 +54,8 @@ export async function prepareChatAttachments(attachments:readonly Attachment[],e
       if (!file.name.trim() || file.name.length > 180) return invalid("Dosya adı geçersiz.");
       const match = file.dataUrl.match(/^data:([^;]+);base64,([A-Za-z0-9+/]+={0,2})$/);
       if (!match || match[1] !== file.type) return invalid(`Dosya biçimi geçersiz: ${file.name}`);
+      const timeline=file.clipTimeline===undefined?null:parseClipTimeline(file.clipTimeline);
+      if(file.clipTimeline!==undefined&&(!timeline||file.type!=="image/jpeg"||!file.name.endsWith(" [4 video karesi].jpg")))return invalid("Video kare bilgisi geçersiz.");
       const buffer = Buffer.from(match[2], "base64");
       if (!buffer.length) return invalid(`Dosya boş: ${file.name}`);
 
@@ -113,6 +117,7 @@ export async function prepareChatAttachments(attachments:readonly Attachment[],e
           return invalid(`Görsel dosyası bozuk veya geçersiz: ${file.name}`);
         }
         if(file.name.endsWith(" [4 video karesi].jpg"))extractedTexts.push("Video kare örneklemesi: Ekli JPEG, zaman damgalı dört örnek kare olarak etiketlenmiştir. Kare seçimi kaba görünüm değişimlerine dayanabilir; bu, sahne geçişlerini kesin olarak saptamaz. Bu bir tam video veya ses kaydı değildir. Yalnızca görünen kareleri yorumla; aradaki olayları, hareketi, sesi veya konuşmayı doğrulanmış gibi sunma.");
+        if(timeline)clipReferences.push({attachment:attachmentIndex+1,image:imageParts.length+1,timeline});
         imageParts.push({
           type: "image_url",
           image_url: { url: `data:${file.type};base64,${buffer.toString("base64")}` },
@@ -123,5 +128,5 @@ export async function prepareChatAttachments(attachments:readonly Attachment[],e
     }
 
 
- return {ok:true as const,imageParts,extractedTexts,pdfs,nativeClips};
+ return {ok:true as const,imageParts,extractedTexts,pdfs,nativeClips,clipReferences};
 }
