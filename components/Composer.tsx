@@ -119,8 +119,8 @@ export function Composer({
       {files.length > 0 && (
         <div className="attachment-tray">
           {files.map((f, i) => (
-            <div className="attachment-chip" key={`${f.name}{f.videoFrames ? " · 6 kare (ses yok)" : ""}-${i}`}>
-              {f.videoFrames ? <FileText size={14} /> : f.type.startsWith("image/") ? <ImageIcon size={14} /> : <FileText size={14} />}
+            <div className="attachment-chip" key={`${f.name}-${i}`}>
+              {f.type.startsWith("image/") ? <ImageIcon size={14} /> : <FileText size={14} />}
               <span>
                 {f.name}
                 <small>{bytesLabel(f.size)}</small>
@@ -164,14 +164,14 @@ export function Composer({
               ref={fileRef}
               type="file"
               multiple
-              accept=".pdf,.txt,.csv,.docx,.xlsx,.pptx,text/csv,image/png,image/jpeg,image/webp,.mp4,.webm,.mov,video/mp4,video/webm,video/quicktime"
+              accept=".pdf,.txt,.csv,.docx,.xlsx,.pptx,text/csv,image/png,image/jpeg,image/webp,.mp4,.webm,video/mp4,video/webm"
               hidden
               onChange={(e) => onFilesSelected(e.target.files)}
             />
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
-              title="Dosya ekle (PDF, TXT, CSV, DOCX, XLSX, PPTX, PNG, JPG, WEBP)"
+              title="Dosya ekle (belge, görsel, MP4/WebM — 4 kare, ses yok)"
             >
               <Paperclip size={17} />
             </button>

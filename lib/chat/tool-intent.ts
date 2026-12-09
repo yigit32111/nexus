@@ -20,11 +20,7 @@ export function imageCreationPrompt(raw:unknown):string|null{
  const subjectEnd=/\b(?:kus(?:u)?|kedi(?:yi)?|kopek|kopegi|ejderha(?:yi)?|at(?:i)?|balik|baligi|kaplan(?:i)?|aslan(?:i)?|maymun(?:u)?|goril(?:i)?|sempanze(?:yi)?|orangutan(?:i)?|fil(?:i)?|zurafa(?:yi)?|zebra(?:yi)?|panda(?:yi)?|ayi(?:yi)?|tilki(?:yi)?|tavsan(?:i)?|sincap|sincabi|penguen(?:i)?|yunus(?:u)?|balina(?:yi)?|kelebek|kelebegi|deve(?:yi)?|robot(?:u)?|manzara(?:yi)?|orman(?:i)?|dag(?:i)?|sahil(?:i)?|araba(?:yi)?|ev(?:i)?|cicek|cicegi|portre(?:yi)?|sehir|sehri|gezegen(?:i)?|uzay gemisi(?:ni)?|karakter(?:i)?)$/u;
  if(end.test(q)){
   const object=q.replace(end,"").trim();
-  // Scene syntax describes a visible composition rather than a fixed noun.
-  // Keep the strict negative/other-medium checks above and never infer a
-  // physical manufacturing or textual task from an ambiguous bare "yap".
-  const depictedScene=/^(?:bana|benim icin) (?:elinde|ellerinde|kucaginda|omzunda) (?:[\p{L}\p{N}-]+ ){1,6}(?:tutan|tasiyan|bulunduran) (?:[\p{L}\p{N}-]+ ){0,4}[\p{L}][\p{L}-]*$/u;
-  if(object&&(visual.test(object)||draw.test(q)||subjectEnd.test(object)||depictedScene.test(object)))return text;
+  if(object&&(visual.test(object)||draw.test(q)||subjectEnd.test(object)))return text;
  }
  const english=q.match(/^(?:please )?(draw|generate|create|make) (?:a |an |the )?(.+)$/u);
  if(english){
