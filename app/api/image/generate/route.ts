@@ -1,4 +1,5 @@
 import {recordImageDispatch,imageDispatchReason} from "../../../../lib/providers/image-dispatch-telemetry";
+import {enhanceOwnerImagePrompt} from "../../../../lib/providers/image-prompt-server";
 import {matchesImageAccount} from "../../../../lib/providers/image-assets";
 import {generateWithPersistence} from "../../../../lib/providers/image-persistence-flow";
 import {imagePersistenceOps} from "../../../../lib/providers/image-storage";
@@ -44,7 +45,9 @@ export async function POST(req:Request){
    const ops=process.env.NEXUS_IMAGE_STORAGE_WRITE_ENABLED==="true"&&persist?imagePersistenceOps(user.id):undefined;
    const persistence=await generateWithPersistence(ops?crypto.randomUUID():undefined,ops,async()=>{
     const operationId=crypto.randomUUID();
-    const result=await requestProviderImage(request,provider,req.signal).catch(async error=>{
+    const prepared=provider.name==="openrouter"&&process.env.NEXUS_IMAGE_PROMPT_INTELLIGENCE==="true"?await enhanceOwnerImagePrompt(request,user.id,provider.key,req.signal):request;
+    req.signal.throwIfAborted();
+    const result=await requestProviderImage(prepared,provider,req.signal).catch(async error=>{
      await writeUsageLog(imageUsageRow(user.id,provider.name,provider.name==="openrouter"?OPENROUTER_IMAGE_MODEL:IMAGE_MODEL,"image",undefined,operationId));
      throw error;
     });

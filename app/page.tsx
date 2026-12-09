@@ -9,6 +9,7 @@ import {ChatSpendingDialog} from "../components/ChatSpendingDialog";
 import {hydrateAccountPrefs,normalizeAccountStatus,normalizeAccountModels,preferenceStorageKey,type AccountPlan} from "../lib/core/account-bootstrap";
 import {imageErrorMessage} from "../lib/providers/image-errors";
 import {imageCreationPrompt} from "../lib/chat/tool-intent";
+import {chatImageSize} from "../lib/chat/image-prompt";
 
 import {canContinue,CONTINUATION_PROMPT} from "../lib/chat/completion-state";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -837,7 +838,7 @@ export default function Home() {
     }
     try{
       const response=await fetch("/api/image/generate",{method:"POST",headers:{"Content-Type":"application/json","X-Nexus-Persist-Image":"true","X-Nexus-Image-Account":accountId},
-        body:JSON.stringify({prompt,size:"1024x1024"}),cache:"no-store",signal:controller.signal});
+        body:JSON.stringify({prompt,size:chatImageSize(prompt)}),cache:"no-store",signal:controller.signal});
       if(!response.ok){
         const body=await response.json().catch(()=>null);
         const code=body?.error;
