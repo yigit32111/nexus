@@ -32,6 +32,7 @@ import {
   Settings,
   Sparkles,
   Trash2,
+  X,
 } from "lucide-react";
 import { Chat, Gem } from "../types/nexus";
 
@@ -106,6 +107,12 @@ export function Sidebar({
   const [accountOpen, setAccountOpen] = useState(false);
   const accountRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const searching = search.trim().length > 0;
+  function clearSearch() {
+    onSearchChange("");
+    searchRef.current?.focus();
+  }
   useEffect(() => {
     if (!accountOpen) return;
     function outside(event: PointerEvent) {
@@ -166,11 +173,25 @@ export function Sidebar({
         <div className="sidebar-search">
           <Search size={15} />
           <input
+            ref={searchRef}
+            type="search"
+            aria-label="Sohbetlerde ara"
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && search && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                e.stopPropagation();
+                clearSearch();
+              }
+            }}
             placeholder="Sohbetlerde ara…"
           />
-          <kbd>⌘/</kbd>
+          {search && (
+            <button type="button" className="sidebar-search-clear" aria-label="Aramayı temizle" title="Aramayı temizle" onClick={clearSearch}>
+              <X size={15} aria-hidden="true" />
+            </button>
+          )}
         </div>
 
         {/* Gemini-inspired Gems (Custom AI Personas) */}
@@ -217,6 +238,7 @@ export function Sidebar({
           </button>
         </div>
 
+        {searching && <div className="sidebar-search-summary" role="status">{visibleChats.length} sohbet bulundu · {archiveView ? "Arşiv" : "Sohbetler"}</div>}
         <div className="chat-list">
           {visibleChats.map((chat) => (
             <div
@@ -226,6 +248,7 @@ export function Sidebar({
               <button
                 type="button"
                 className="chat-select"
+                aria-current={chat.id === activeId ? "true" : undefined}
                 onClick={() => onSelectChat(chat.id)}
               >
                 <MessageSquare size={15} />
@@ -266,7 +289,7 @@ export function Sidebar({
           ))}
           {!visibleChats.length && (
             <div className="empty-history">
-              {search ? "Eşleşen sohbet bulunamadı." : "Henüz sohbet yok."}
+              {searching ? "Eşleşen sohbet bulunamadı." : archiveView ? "Arşivlenmiş sohbet yok." : "Henüz sohbet yok."}
             </div>
           )}
         </div>
