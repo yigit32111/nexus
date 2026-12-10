@@ -31,6 +31,7 @@ import {withoutInlineWebCitations,resolveWebCitations,auditWebCitations,auditCit
 import { extractThinkingTags } from "../lib/nexus-utils";
 import {streamedTokenRate,stageTimingRows} from "../lib/core/response-metrics";
 import {sanitizeWebSources} from "../lib/core/web-source";
+import {downloadChatFile,serializeChatMarkdown} from "../lib/chat/chat-export";
 import { RichText } from "./RichText";
 import {KnowledgeStats} from "./KnowledgeStats";
 import { ThinkingAccordion } from "./ThinkingAccordion";
@@ -340,7 +341,7 @@ export function MessageList({
                       </div>
                     )}
 
-                    {message.webSources && message.webSources.length > 0 && (
+                    {sourceRows.length > 0 && (
                       <details className="web-source-panel">
                         <summary><Globe size={13} aria-hidden="true" /><span>Web kaynakları ({sanitizeWebSources(message.webSources).length})</span><ChevronDown size={13} className="web-source-chevron" aria-hidden="true" /></summary>
                         {citationAudit&&citationAudit.unresolved>0&&<small role="status">Bazı atıflar getirilen kaynaklarla eşleşmedi. İlgili iddiaları ayrıca kontrol edin.</small>}
@@ -400,13 +401,16 @@ export function MessageList({
                     {!isStreaming && (cleanContent || message.imageUrl) && (
                       <>
                         <div className="message-toolbar">
-                          <button type="button" onClick={() => onCopyText(cleanContent)}>
+                          <button type="button" disabled={!cleanContent.trim()} onClick={() => onCopyText(cleanContent)}>
                             <Copy size={13} /> Kopyala
                           </button>
-                          <button type="button" onClick={() => onSpeakText(cleanContent)}>
+                          <button type="button" disabled={!cleanContent.trim()} onClick={() => onSpeakText(cleanContent)}>
                             <Volume2 size={13} /> Sesli oku
                           </button>
-                          {!message.imageUrl && (
+                          {!message.imageUrl&&!message.imageAssetId&&cleanContent.trim()&&<button type="button" title="Yanıtı Markdown olarak indir" onClick={()=>downloadChatFile(serializeChatMarkdown([{...message,content:rawContent,reasoning:undefined}]),"text/markdown;charset=utf-8","nexus-yanit.md")}>
+                            <Download size={13}/> İndir
+                          </button>}
+                          {!message.imageUrl&&!message.imageAssetId&&cleanContent.trim() && (
                             <button
                               type="button"
                               onClick={() =>
@@ -423,14 +427,14 @@ export function MessageList({
                           <button type="button" disabled={busy} onClick={()=>onForkMessage(message)}><GitBranch size={13}/> Yeni dal</button>
                           <button type="button" title="Yararlı" aria-label="Yararlı" aria-pressed={message.feedback==="up"} disabled={busy} onClick={()=>onFeedback(message,"up")}><ThumbsUp size={13}/>{message.feedback==="up"?" Seçildi":""}</button>
                           <button type="button" title="Yararlı değil" aria-label="Yararlı değil" aria-pressed={message.feedback==="down"} disabled={busy} onClick={()=>onFeedback(message,"down")}><ThumbsDown size={13}/>{message.feedback==="down"?" Seçildi":""}</button>
-                          {isLastAssistant && (
-                            <button type="button" onClick={onRegenerate}>
+                          {isLastAssistant && !message.imageUrl && !message.imageAssetId && (
+                            <button type="button" disabled={busy} onClick={onRegenerate}>
                               <RefreshCw size={13} /> Yeniden üret
                             </button>
                           )}
                         </div>
 
-                        {isLastAssistant && !busy && !message.imageUrl && (
+                        {isLastAssistant && !busy && !message.imageUrl && !message.imageAssetId && (
                           <div className="refine-pills">
                             <span>Yanıtı ayarla:</span>
                             <button

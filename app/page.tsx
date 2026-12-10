@@ -50,6 +50,7 @@ import type {VoiceLanguage} from "../lib/core/speech";
 import {useDictation} from "../lib/chat/use-dictation";
 import {withoutInlineWebCitations} from "../lib/core/inline-web-citations";
 import {serializeChatMarkdown,serializeAccountBackup,downloadChatFile} from "../lib/chat/chat-export";
+import {copyMessageText} from "../lib/chat/clipboard";
 import { Sidebar } from "../components/Sidebar";
 import { TopBar } from "../components/TopBar";
 import { MessageList } from "../components/MessageList";
@@ -1134,8 +1135,7 @@ export default function Home() {
             onSelectStarterPrompt={(p) => setInput(p)}
             onTriggerFileUpload={() => fileRef.current?.click()}
             onCopyText={(t) => {
-              void navigator.clipboard.writeText(t);
-              setNotice("Panoya kopyalandı.");
+              void copyMessageText(t,navigator.clipboard).then(copied=>setNotice(copied?"Panoya kopyalandı.":"Kopyalanamadı. Metni seçerek elle kopyalayabilirsin."));
             }}
             onEditMessage={(m) => {
               if (!activeChat) return;

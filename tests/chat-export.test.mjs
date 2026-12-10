@@ -11,3 +11,11 @@ test("account backup retains existing schema, version and account association",(
  const chats=[{id:"a",messages:[]}],prefs={theme:"dark"};
  assert.deepEqual(JSON.parse(serializeAccountBackup("owner",chats,prefs)),{app:"NEXUS AI",version:"6.5.0",accountId:"owner",chats,prefs});
 });
+
+test("export resolves explicit citations to retrieved links without exposing reasoning or mutating the answer",()=>{
+ const message={role:"assistant",content:"İddia [web 1]. Eksik [web 9].",reasoning:"PRIVATE_REASONING",webSources:[{title:"Rapor",url:"https://example.com/report"}]};
+ const output=serializeChatMarkdown([message]);
+ assert.match(output,/\[Kaynak 1\]\(https:\/\/example\.com\/report\)/);
+ assert.match(output,/kaynak eşleşmedi/);assert.doesNotMatch(output,/PRIVATE_REASONING/);
+ assert.equal(message.content,"İddia [web 1]. Eksik [web 9].");
+});
