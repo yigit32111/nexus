@@ -8,7 +8,7 @@ import {readCatalogResponse} from "./catalog-response";
 import {combinedHealthPenalty} from "./health-weight";
 import {refreshPersistentHealth,persistentHealthScore} from "./persistent-model-health";
 export {modelHealth} from "./model-health";
-import {answerOutputLimit,isolatedSocialOutputLimit,chooseModel,estimateReservation,capChatRequestBudget,MAX_CHAT_REQUEST_MICROUSD,hasBlockedEligibleFreeModel} from "./model-policy";
+import {answerOutputLimit,isolatedSocialOutputLimit,isFreeModel,chooseModel,estimateReservation,capChatRequestBudget,MAX_CHAT_REQUEST_MICROUSD,hasBlockedEligibleFreeModel} from "./model-policy";
 import {OPENROUTER_BASE,FREE_DISCOVERY_URL,discoverFreeCatalog,validProviderBase,includeUnlabelledZeroPriceModels,type FreeCatalogModel} from "./free-catalog";
 import {premiumCatalog} from "../billing/premium";
 import {FEATURED_PRO_MODELS} from "./plans";
@@ -78,7 +78,7 @@ export async function routeModel(args:{base:string;key:string;requested:string;d
  const maxPrice={prompt:model.prompt*1e6,completion:model.completion*1e6,request:0,image:0};
  // Every caller, including the planner, receives only a verified zero-cost Auto route.
  if((args.requested==="auto"||args.freeOnly!==false) &&
-    (reserve!==0||model.prompt!==0||model.completion!==0||model.request!==0||model.image!==0)){
+    (reserve!==0||!isFreeModel(model))){
   throw new Error("CORE_MODEL");
  }
  return {model,maxCompletionTokens,limitReason,reserve,maxPrice};
