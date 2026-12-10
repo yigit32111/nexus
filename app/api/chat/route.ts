@@ -4,7 +4,7 @@ import {recordImageDispatch} from "../../../lib/providers/image-dispatch-telemet
 import {generationLogFields,generationLoggingAllowed} from "../../../lib/chat/provider-generation-id";
 import {reserveCompletion} from "../../../lib/chat/reservation-policy";
 import {requestProviderCompletion, providerCompletionTimeout} from "../../../lib/chat/provider-request";
-import {providerRejection,inspectProviderRateLimit,canRetryAutoRejection,type ProviderRateLimit} from "../../../lib/chat/provider-rejection";
+import {providerRejection,inspectProviderRateLimit,canRetryAutoRejection,incompatibleEndpoint,type ProviderRateLimit} from "../../../lib/chat/provider-rejection";
 import {isContinuationPrompt} from "../../../lib/chat/completion-state";
 import {classifyChatCompletion} from "../../../lib/chat/completion-policy";
 import {loadChatContext} from "../../../lib/chat/context-loader";
@@ -50,7 +50,7 @@ import {definitionIntent,equivalentPayload} from "../../../lib/core/cache-equiva
 import {nativeResearch} from "../../../lib/core/native-research";
 import {observeModelHealth} from "../../../lib/core/persistent-model-health";
 import {isLocalAnswerRefinement,isContextualContinuation} from "../../../lib/core/answer-refinement";
-import {contextualRoutingHint} from "../../../lib/core/plans";
+import {contextualRoutingHint,routingTask} from "../../../lib/core/plans";
 import {isolateGreeting,isolateCheckIn,skipGreetingPlanner,GREETING_INSTRUCTION,CHECK_IN_INSTRUCTION} from "../../../lib/core/greeting-context";
 import {automaticIntelligence,shouldCompressEvidence} from "../../../lib/core/automatic-intelligence";
 import {requestModelDecision,applyModelDecision,plannerInstruction,semanticPlannerInstruction,parseModelDecision,type PlannerFailure} from "../../../lib/core/model-intelligence";
@@ -78,8 +78,8 @@ type SafeMessage = { role: "user" | "assistant"; content: string | any[] };
 const rateGate = new FixedWindowRateGate();
 
 
-function fail(message: string, status = 400) {
-  return NextResponse.json({ error: message }, { status });
+function fail(message: string, status = 400, code?: string) {
+  return NextResponse.json({ error: message, code }, { status });
 }
 
 export async function POST(req: NextRequest) {
@@ -212,13 +212,18 @@ export async function POST(req: NextRequest) {
         plannerFailure="quota";
         if(!req.signal.aborted&&await timed("plannerQuota",()=>ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0))){
           plannerModel=route.model.id;
-          const result=await requestModelDecision({query:latestUserQuery,key,route,signal:req.signal,profile:fallback.thinking,semanticTools});
+          // A local task category gives the existing classifier context without disclosing earlier text.
+          const priorUser=!scope.specialContext && !scope.live && !scope.comparison && lastUserIndex>0
+            ? messages.slice(Math.max(0,lastUserIndex-8),lastUserIndex).findLast(turn=>turn.role==="user") : undefined;
+          const previousTask=typeof priorUser?.content==="string"?routingTask(priorUser.content.slice(0,2000),0):undefined;
+          const priorTask=previousTask==="code"||previousTask==="reasoning"?previousTask:undefined;
+          const result=await requestModelDecision({query:latestUserQuery,priorTask,key,route,signal:req.signal,profile:fallback.thinking,semanticTools});
           plannerMs=result.latencyMs;
           plannerFailure=result.reason;
-          if(!req.signal.aborted)notePlannerOutcome(route.model.id,result);
+          if(!req.signal.aborted)await notePlannerOutcome(route.model.id,result);
           const cost=reportedCost(result.usage);
-          if(cost!==undefined&&cost>0)noteUnexpectedFreeCost(route.model.id);
-          if(result.status===429)noteFreeRateLimit(route.model.id);
+          if(cost!==undefined&&cost>0)await noteUnexpectedFreeCost(route.model.id);
+          if(result.status===429)await noteFreeRateLimit(route.model.id,result.rateLimit?.wait,result.rateLimit?.scope);
           const plannerUsage=result.usage;
           if(plannerUsage)await timed("plannerLog",()=>writeUsageLog({user_id:user.id,model:route.model.id,provider:"OPENROUTER",feature:"planner",prompt_tokens:Number.isSafeInteger(plannerUsage.prompt_tokens)&&plannerUsage.prompt_tokens>=0?plannerUsage.prompt_tokens:estimateTokens(latestUserQuery+(semanticTools?semanticPlannerInstruction:plannerInstruction)),completion_tokens:Number.isSafeInteger(plannerUsage.completion_tokens)&&plannerUsage.completion_tokens>=0?plannerUsage.completion_tokens:384,cost_microusd:cost}));
           if(result.decision&&!req.signal.aborted){
@@ -268,7 +273,7 @@ export async function POST(req: NextRequest) {
     const gemId = typeof preferences.gemId === "string" ? preferences.gemId.trim() : "";
     let ragContext = "";
     let knowledge:KnowledgeMetrics|undefined;
-    let ragSources: { fileName: string; snippet: string }[] = [];
+    let ragSources: { docId?:string; fileName: string; snippet: string }[] = [];
     const cloudSelected=preferences.cloudMemory===true;
     const recallEnabled=!cloudSelected&&!greeting&&preferences.memoryMode==="hybrid"&&preferences.historyRecall===true;
     const {docResult,projectResult,historyResult}=await loadChatContext(supabase,{
@@ -290,8 +295,9 @@ export async function POST(req: NextRequest) {
         if(preferences.semanticEmbeddings!==true){noteLexical(knowledge,ranked,elapsed(localStart));knowledge.totalMs=elapsed(localStart);knowledge.reason="consent_off";}
 
         ragSources = ranked.map((r) => ({
+          docId: r.docId,
           fileName: r.fileName,
-          snippet: r.content.slice(0, 140) + "…",
+          snippet: r.content.length>600?r.content.slice(0,600)+"…":r.content,
         }));
 
         if(ranked.length)ragContext = "\n\nGEM BİLGİ BANKASI (REFERANS DOKÜMANLAR):"+referenceData("gem",ranked.map((r,idx)=>({number:idx+1,fileName:r.fileName,content:r.content})));
@@ -304,10 +310,15 @@ export async function POST(req: NextRequest) {
     let memory =
       !cloudSelected && !greeting && !projectId && memoryMode === "on" && typeof body.memory === "string" ? relevantMemory(body.memory,latestUserQuery) : "";
     if(allowCloudRecall({selected:cloudSelected,off:memoryMode==="off",greeting,project:Boolean(projectId),gem:Boolean(gemId||gemInstruction),attachments:attachments.length>0,research:Boolean(research||linkRequest),live:isLiveVoice,comparison:body.comparison===true})&&user.is_anonymous!==true&&memoryAccessAllowed(process.env,user.id,isCoreOwnerId(user.id))&&matchesMemoryAccount(user.id,preferences.cloudMemoryAccountId)&&!req.signal.aborted){
+      const deadline=AbortSignal.timeout(3000);
+      let outcome="no_match";
       try{
-        const {data,error}=await createAdminClient().from("nexus_memory_snapshots").select("revision,records").eq("user_id",user.id).abortSignal(AbortSignal.any([req.signal,AbortSignal.timeout(3000)])).maybeSingle();
-        if(!error&&data)memory=recallCloudMemory(data,latestUserQuery,contextBudget(intelligence.thinking).referenceBytes);
-      }catch{/* Cloud memory unavailable: do not resurrect old client or history records. */}
+        const {data,error}=await createAdminClient().from("nexus_memory_snapshots").select("revision,records").eq("user_id",user.id).abortSignal(AbortSignal.any([req.signal,deadline])).maybeSingle();
+        if(error)outcome="read_error";
+        else if(data)memory=recallCloudMemory(data,latestUserQuery,contextBudget(intelligence.thinking).referenceBytes);
+        if(memory)outcome="matched";
+      }catch{outcome="read_error";}
+      if(!req.signal.aborted)console.info("NEXUS MEMORY RECALL",{outcome:deadline.aborted?"timeout":outcome});
     }
     // Separate paid memory opt-in. No document, project, Gem, web or live-voice context is transmitted.
     if(!cloudSelected&&!greeting&&!projectId&&!gemId&&!preferences.gemInstruction&&!attachments.length&&!research&&!linkRequest&&!isLiveVoice&&body.comparison!==true&&preferences.memoryMode==="hybrid"&&preferences.openaiMemory===true&&isCoreOwnerId(user.id)&&process.env.NEXUS_MEMORY_ENABLED==="true"&&process.env.NEXUS_OPENAI_SPECIAL_ENABLED==="true"&&process.env.OPENAI_API_KEY?.trim()&&typeof body.memory==="string"&&body.memory.trim()&&latestUserQuery.length<=400&&!req.signal.aborted){
@@ -424,10 +435,10 @@ export async function POST(req: NextRequest) {
     }
     let researchPasses=0,sourceCacheHit=false,compressedChars=0;
     const searchMode=linkRequest?"manual":research?(intelligence.forceWeb?"manual":"auto"):undefined;
-    function checkUnexpectedCost(usage:unknown){
+    async function checkUnexpectedCost(usage:unknown){
       const cost=reportedCost(usage);
       const freeAnomaly=unexpectedFreeCost(paidChoice,cost);
-      if(freeAnomaly){noteUnexpectedFreeCost(effectiveModel);console.error("NEXUS FREE MODEL COST ANOMALY",effectiveModel);}
+      if(freeAnomaly){await noteUnexpectedFreeCost(effectiveModel);console.error("NEXUS FREE MODEL COST ANOMALY",effectiveModel);}
       const capAnomaly=paidChoice&&cost!==undefined&&paidBudget!==undefined&&cost>paidBudget;
       if(capAnomaly)console.error("NEXUS CHAT REQUEST COST CAP OVERRUN");
       return freeAnomaly||capAnomaly;
@@ -559,13 +570,15 @@ export async function POST(req: NextRequest) {
       exclude: excludedModel,
       onTiming:(stage:"catalog"|"health",ms:number)=>addStage(stage,ms),
     };
+    const autoRecovery = model === "auto" && !comparison && !isLiveVoice && !nativeClips.length;
     const first = await timed("routing",()=>routeModel(routing)).catch((error: unknown) =>
-      error instanceof Error && error.message === "CORE_BUDGET" ? "budget" : error instanceof Error && error.message==="CORE_COOLDOWN" ? "cooldown" : error instanceof Error && error.message==="CORE_CATALOG" ? "catalog" : null);
-    if(first==="catalog")return fail("Model kataloğu şu anda alınamadı. Biraz sonra tekrar dene; ücretli modele otomatik geçilmez.",503);
-    if(first==="cooldown")return fail("Ücretsiz model sağlayıcısı geçici olarak sınırlandırıldı. Biraz sonra tekrar dene; ücretli modele otomatik geçilmez.",429);
+      error instanceof Error && error.message === "CORE_BUDGET" ? "budget" : error instanceof Error && error.message==="CORE_COOLDOWN" ? "cooldown" : error instanceof Error && error.message==="CORE_CATALOG" ? "catalog" : error instanceof Error && error.message==="CORE_MODEL" ? "no_model" : null);
+    if(first==="no_model" && autoRecovery)return fail("Uygun ücretsiz model bulunamadı.",503,"auto_unavailable");
+    if(first==="catalog")return fail("Model kataloğu şu anda alınamadı. Biraz sonra tekrar dene; ücretli modele otomatik geçilmez.",503,autoRecovery?"auto_unavailable":undefined);
+    if(first==="cooldown")return fail("Ücretsiz model sağlayıcısı geçici olarak sınırlandırıldı. Biraz sonra tekrar dene; ücretli modele otomatik geçilmez.",429,autoRecovery?"auto_unavailable":undefined);
     if (first === "budget") return fail("Bu mesaj seçilen modelin kullanım bütçesini aşıyor. Daha kısa bir mesaj veya daha ekonomik bir model dene.", 429);
-    if (!first&&nativeClips.length)return fail("Uygun ücretsiz video destekli model bulunamadı. Videoyu yeniden ekleyip kare analizini seç.",503);
-    if (!first) return fail(imageParts.length ? "Görseli işleyebilecek uygun model bulunamadı. Görsel destekli bir model veya Auto seç." : "Uygun model bulunamadı.", 503);
+    if ((!first||first==="no_model")&&nativeClips.length)return fail("Uygun ücretsiz video destekli model bulunamadı. Videoyu yeniden ekleyip kare analizini seç.",503);
+    if (!first||first==="no_model") return fail(imageParts.length ? "Görseli işleyebilecek uygun model bulunamadı. Görsel destekli bir model veya Auto seç." : "Uygun model bulunamadı.", 503);
     if (useCodeExecution) return fail("Kod çalıştırmak için çalışma alanındaki Code Lab'i aç.", 400);
 
     let providerStarted=0;
@@ -617,6 +630,10 @@ export async function POST(req: NextRequest) {
         base,key,referer:process.env.NEXT_PUBLIC_APP_URL||"https://nexus-ifn5.onrender.com",
         route,messages:[systemMessage,...messages],temperature,stream:wantStream,
         signal:paidChoice?AbortSignal.timeout(completionTimeout):AbortSignal.any([req.signal,AbortSignal.timeout(completionTimeout)]),
+      }).catch(error=>{
+        if(!automatic||paidChoice||req.signal.aborted)throw error;
+        if(error instanceof TypeError||error?.name==="TimeoutError")return new Response(null,{status:503});
+        throw error;
       });
       stageMs.providerHeaders=Math.max(0,Date.now()-providerStarted);
       return providerResponse;
@@ -643,13 +660,14 @@ export async function POST(req: NextRequest) {
     // different eligible zero-priced model with a fresh quota reservation.
     if(response?.status===429&&!paidChoice&&automatic&&!comparison&&!req.signal.aborted){
       rateLimit=await inspectProviderRateLimit(response,req.signal);
-      noteFreeRateLimit(first.model.id,rateLimit.wait,rateLimit.scope);
+      await noteFreeRateLimit(first.model.id,rateLimit.wait,rateLimit.scope);
       rateLimitNoted=true;
       console.info("NEXUS AUTO RATE LIMIT",{scope:rateLimit.scope,model:first.model.id});
     }
-    if(response&&!response.ok&&canRetryFreeModel(response.status)&&!req.signal.aborted)await observeModelHealth(first.model.id,false,Date.now()-attemptStarted);
+    let incompatible=Boolean(automatic&&!paidChoice&&response&&await incompatibleEndpoint(response,req.signal));
+    if(response&&!response.ok&&(canRetryFreeModel(response.status)||incompatible)&&!req.signal.aborted)await observeModelHealth(first.model.id,false,Date.now()-attemptStarted);
     // Retry only an eligible zero-priced Auto model, before any response is streamed.
-    if(!nativeClips.length&&response && !response.ok && canRetryAutoRejection(response.status,rateLimit,{paid:paidChoice,automatic,comparison,aborted:req.signal.aborted})){
+    if(!nativeClips.length&&response && !response.ok && canRetryAutoRejection(response.status,rateLimit,{paid:paidChoice,automatic,comparison,aborted:req.signal.aborted},incompatible)){
       const alternative=await timed("routing",()=>routeModel({...routing,exclude:first.model.id})).catch(()=>null);
       if(alternative&&alternative.model.id!==first.model.id&&alternative.reserve===0&&Object.values(alternative.maxPrice).every(v=>v===0)){
         const firstAttemptStarted=attemptStarted;
@@ -660,7 +678,8 @@ export async function POST(req: NextRequest) {
         attemptStarted=Date.now();
         const retry=await complete(alternative,true).catch(()=>null);
         if(!retry){effectiveModel=firstEffectiveModel;effectiveRoute=firstEffectiveRoute;attemptStarted=firstAttemptStarted;providerStarted=firstProviderStarted;stageMs.providerHeaders=firstProviderHeaders;}
-        if(retry&&!retry.ok&&canRetryFreeModel(retry.status)&&!req.signal.aborted)await observeModelHealth(alternative.model.id,false,Date.now()-attemptStarted);
+        if(retry)incompatible=await incompatibleEndpoint(retry,req.signal);
+        if(retry&&!retry.ok&&(canRetryFreeModel(retry.status)||incompatible)&&!req.signal.aborted)await observeModelHealth(alternative.model.id,false,Date.now()-attemptStarted);
         if(retry){void response.body?.cancel().catch(()=>{});response=retry;rateLimit=undefined;rateLimitNoted=false;}
         if(retry)console.info("NEXUS AUTO ALTERNATIVE",{model:alternative.model.id,status:retry.status});
       }
@@ -672,7 +691,8 @@ export async function POST(req: NextRequest) {
     if (!response.ok) {
       if(paidChoice)await settle(paidRejectionCost(response.status));
       const rejection=await providerRejection(response,{paid:paidChoice,model:effectiveModel,noteRateLimit:noteFreeRateLimit,rateLimit,alreadyNoted:rateLimitNoted});
-      return NextResponse.json(rejection.body,{status:rejection.status,headers:rejection.headers});
+      const recoverable = autoRecovery && (response.status===429 || incompatible || canRetryFreeModel(response.status));
+      return NextResponse.json({...rejection.body,code:recoverable?"auto_unavailable":undefined},{status:rejection.status,headers:rejection.headers});
     }
 
     if (wantStream && response.body) {
@@ -689,12 +709,9 @@ export async function POST(req: NextRequest) {
           emit(encoder.encode(`data: ${JSON.stringify({type:"response_model",model:effectiveModel})}\n\n`));
           if(webSources.length) emit(encoder.encode(`data: ${JSON.stringify({type:"web_sources",sources:webSources})}\n\n`));
           if (ragSources.length > 0) {
-            const uniqueSources = Array.from(
-              new Map(ragSources.map((s) => [s.fileName, s])).values()
-            );
             emit(
               encoder.encode(
-                `data: ${JSON.stringify({ type: "sources", sources: uniqueSources })}\n\n`
+                `data: ${JSON.stringify({ type: "sources", sources: ragSources })}\n\n`
               )
             );
           }
@@ -713,7 +730,7 @@ export async function POST(req: NextRequest) {
             const {fullReply,providerUsage,finishReason,receivedDone}=providerState;
             stageMs.providerBody=Math.max(0,Date.now()-providerStarted);
             const settlement=paidChoice?await settle(reportedCost(providerUsage)):undefined;
-            const costAnomaly=checkUnexpectedCost(providerUsage);
+            const costAnomaly=await checkUnexpectedCost(providerUsage);
             const outcome=classifyChatCompletion({finishReason,streamed:true,receivedDone,clientCancelled,requestAborted:req.signal.aborted,costAnomaly,reportedCost:reportedCost(providerUsage),reply:fullReply,expectedModel:first.model.id,actualModel:effectiveModel,outputLimit:effectiveRoute.maxCompletionTokens,outputLimitReason:effectiveRoute.limitReason,paid:paidChoice});
             const observedLatency=firstTokenMs===undefined?stageMs.providerBody:Math.max(0,requestStarted+firstTokenMs-providerStarted);
             if(outcome.cacheable&&responseCacheKey)privateResponseCache.put(responseCacheKey,fullReply);
@@ -761,7 +778,7 @@ export async function POST(req: NextRequest) {
 
     const payload = await response.json().catch(() => ({}));
     stageMs.providerBody=Math.max(0,Date.now()-providerStarted);
-    const costAnomaly=checkUnexpectedCost(payload?.usage);
+    const costAnomaly=await checkUnexpectedCost(payload?.usage);
     const choice = payload?.choices?.[0];
     const reply = typeof choice?.message?.content==="string"?choice.message.content.trim():"";
     const outcome=classifyChatCompletion({finishReason:choice?.finish_reason,providerError:Boolean(payload?.error),streamed:false,requestAborted:req.signal.aborted,costAnomaly,reportedCost:reportedCost(payload?.usage),reply,expectedModel:first.model.id,actualModel:effectiveModel,outputLimit:effectiveRoute.maxCompletionTokens,outputLimitReason:effectiveRoute.limitReason,paid:paidChoice});

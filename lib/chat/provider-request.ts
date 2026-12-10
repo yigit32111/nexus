@@ -2,6 +2,10 @@ import {fetchUntilHeaders} from "../core/provider-timeout.ts";
 import {validProviderBase} from "../core/free-catalog.ts";
 type ProviderRoute={model:{id:string;supported:string[]};maxCompletionTokens:number;maxPrice:{prompt:number;completion:number;request:number;image:number}};
 type RequestOptions={base:string;key:string;referer:string;route:ProviderRoute;messages:readonly unknown[];temperature:number;stream:boolean;signal:AbortSignal;fetcher?:typeof fetch};
+export function outputTokenParameter(supported:readonly string[],limit:number){
+ return supported.includes("max_tokens")&&!supported.includes("max_completion_tokens")
+  ?{max_tokens:limit}:{max_completion_tokens:limit};
+}
 export function providerCompletionTimeout(maxCompletionTokens:number){
  return maxCompletionTokens>16384?480000:maxCompletionTokens>4096?240000:120000;
 }
@@ -17,7 +21,7 @@ export async function requestProviderCompletion(options:RequestOptions):Promise<
   method:"POST",headers:{Authorization:`Bearer ${key}`,"Content-Type":"application/json","HTTP-Referer":referer,"X-Title":"NEXUS"},
   signal:attemptSignal,cache:"no-store",redirect:"error",
   body:JSON.stringify({
-   model:route.model.id,messages,max_completion_tokens:route.maxCompletionTokens,stream,modalities:["text"],
+   model:route.model.id,messages,...outputTokenParameter(route.model.supported,route.maxCompletionTokens),stream,
    provider:{max_price:route.maxPrice,...(messages.some(m=>{const content=(m as {content?:unknown})?.content;return Array.isArray(content)&&content.some(p=>p?.type==="video_url");})?{allow_fallbacks:false}:{})},usage:{include:true},
    ...(route.model.supported.includes("temperature")?{temperature}:{})
   })

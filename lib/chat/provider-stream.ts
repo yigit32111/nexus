@@ -15,7 +15,12 @@ export async function consumeProviderStream(body:ReadableStream<Uint8Array>,stat
    let parsed:any;try{parsed=JSON.parse(data);}catch{state.finishReason="error";continue;}
    if(!parsed||typeof parsed!=="object"||Array.isArray(parsed)){state.finishReason="error";continue;}
    state.generation=observeGenerationIdentity(state.generation,parsed.id);
-   if(parsed.usage)state.providerUsage=parsed.usage;
+   if(state.generation.conflict){
+    // Usage cannot be attributed to this operation when generation identities disagree.
+    // Keep the reservation pending and prevent a later frame from restoring the cost.
+    state.providerUsage=undefined;
+    state.finishReason="error";
+   }else if(parsed.usage)state.providerUsage=parsed.usage;
    const reason=parsed?.choices?.[0]?.finish_reason;
    // An error or conflicting terminal reason must not become a successful completion.
    if(parsed.error)state.finishReason="error";

@@ -55,7 +55,7 @@ import { Sidebar } from "../components/Sidebar";
 import { TopBar } from "../components/TopBar";
 import { MessageList } from "../components/MessageList";
 import {createStreamBatcher} from "../lib/core/stream-batcher";
-import {newChatResponseState,consumeChatResponse} from "../lib/chat/response-transport";
+import {AutoUnavailableError,newChatResponseState,consumeChatResponse} from "../lib/chat/response-transport";
 import {prepareOutgoingTurn,streamMessagePatch,wireChatMessages} from "../lib/chat/stream-message-state";
 import {readCloudChatHistory,writeCloudChat,type CloudChat} from "../lib/chat/cloud-history";
 import {readCloudChatChanges} from "../lib/chat/cloud-changes";
@@ -139,6 +139,8 @@ export default function Home() {
   const attachmentEpochRef=useRef(0);
   const [isDragging, setIsDragging] = useState(false);
   const [notice, setNotice] = useState("");
+  const [recovery,setRecovery]=useState<{account:string;chat:string;epoch:number;assistantId:string}|null>(null);
+  const [modelPickerOpen,setModelPickerOpen]=useState(false);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [liveVoiceOpen, setLiveVoiceOpen] = useState(false);
 
@@ -413,6 +415,8 @@ export default function Home() {
   useEffect(() => {
     if (!userId || loading || chats.length === 0 || busy) return;
     const timer = window.setTimeout(async () => {
+      const ownsWrites = () => canvasAccountRef.current === userId;
+      if (!ownsWrites()) return;
       const dirtyIds = dirtyChatIdsRef.current;
       if (!dirtyIds.size) return;
 
@@ -427,11 +431,13 @@ export default function Home() {
         let failed = false;
         let conflicted = false;
         for (const { snapshot, expected, values } of rows) {
+          if (!ownsWrites()) return;
           const { id } = values;
           if (removedIds.current.has(id) || chatWriteConflicts.current.has(id)) continue;
           const acknowledged = chatWriteVersions.current.get(id);
           const version = resolveChatWriteVersion(expected,acknowledged);
           const result = await writeCloudChat(supabase, values, version).catch(() => ({ status: "error" } as const));
+          if (!ownsWrites()) return;
           if (removedIds.current.has(id)) continue;
           if (result.status === "saved") {
             chatWriteVersions.current.set(id, { previous: expected, saved: result.version });
@@ -847,6 +853,9 @@ export default function Home() {
         batcher.cancel();
         const message = error instanceof Error ? error.message : "Bilinmeyen hata";
         if(!state.content.trim())restoreAttachments();
+        if(error instanceof AutoUnavailableError && !state.content && canRestoreAttachmentDraft(sentAttachmentTarget,{...attachmentTargetRef.current,epoch:attachmentEpochRef.current},canvasAccountRef.current,removedIds.current.has(targetChatId))){
+          setRecovery({...sentAttachmentTarget,assistantId});
+        }
         if(state.content.trim())setNotice("Bağlantı kesildi. Alınan yanıt korundu.");
         updateChat(targetChatId, (c) => ({
           ...c,
@@ -919,7 +928,12 @@ export default function Home() {
       while(next.length>6){const old=next.shift();if(old)URL.revokeObjectURL(old.url);}
       imagePreviewsRef.current=next;setImagePreviews(next);
       const assetId=imageAssetId(response.headers.get("X-Nexus-Image-Asset"));
-      finish(assetId?"Görsel oluşturuldu ve kaydedildi.":"Görsel oluşturuldu. Bu oturumda görüntülenebilir; saklamak için indir.",assetId);
+      const storage=response.headers.get("X-Nexus-Image-Storage");
+      const previewNotice=storage==="unresolved"
+        ?"Görsel oluşturuldu. Kalıcı kayıt doğrulanamadı. Bu kopyayı indirebilirsin."
+        :storage==="unavailable"?"Görsel oluşturuldu. Kalıcı kayıt kullanılamıyor. Bu kopyayı indirebilirsin."
+        :"Görsel oluşturuldu. Bu oturumda görüntülenebilir; saklamak için indir.";
+      finish(assetId?"Görsel oluşturuldu ve kaydedildi.":previewNotice,assetId);
     }catch(error){
       if(!controller.signal.aborted)finish(imageErrorMessage(error instanceof Error&&error.message==="invalid_response"?"invalid_response":undefined,0));
     }finally{
@@ -937,6 +951,23 @@ export default function Home() {
   };
   const confirmCanvasReplacement=()=>!canvasDoc||(!canvasHasUnsavedChanges(canvasDoc)&&(canvasDoc.versions?.length??0)<=1)||window.confirm("Canvas düzenlemeleri ve oturum içi sürümleri kapanacak. Devam edilsin mi?");
   const openMessageCanvas=(doc:CanvasDoc)=>{if(confirmCanvasReplacement())changeCanvas(initializeCanvasVersions(doc,uid()));};
+
+  function recoverTurn(manual:boolean) {
+    if(busy || !activeChat || !recovery || recovery.assistantId!==activeChat.messages.at(-1)?.id)return;
+    const turn=activeChat.messages.at(-2);
+    if(turn?.role!=="user")return;
+    if(input.trim() && input.trim()!==turn.content || editingMessageId && editingMessageId!==turn.id){
+      setNotice("Önce mevcut taslağını tamamla.");return;
+    }
+    if(manual){
+      setInput(turn.content);
+      setEditingMessageId(turn.id);
+      setModelPickerOpen(true);
+      textareaRef.current?.blur();
+      return;
+    }
+    void send(turn.content,{regenerateFrom:activeChat.messages.slice(0,-1),continuationModel:"auto"});
+  }
 
   function submitComposer() {
     if (editingMessageId && activeChat) {
@@ -1071,6 +1102,7 @@ export default function Home() {
       <div className="workspace-split">
         <section className={`main-area${brandHome&&!canvasDoc?" brand-home nexus-gold-atmosphere":""}`}>
           <TopBar
+            dropdownOpen={modelPickerOpen} setDropdownOpen={setModelPickerOpen}
             chatTitle={activeChat?.title || "NEXUS"}
             search={search}
             onSearchChange={(value)=>{setSearch(value);setSidebarOpen(true);}}
@@ -1121,6 +1153,13 @@ export default function Home() {
           <ChatProjectTools projects={projects} filter={projectFilter} activeProjectId={activeChat?.projectId}
             hasActiveChat={Boolean(activeChat)} busy={busy} onFilter={setProjectFilter}
             onAssign={projectId=>{if(activeChat)updateChat(activeChat.id,c=>({...c,projectId:projectId||undefined,updatedAt:Date.now()}));}}/>
+          {recovery && activeChat && recovery.account===userId && recovery.chat===activeChat.id &&
+            recovery.epoch===attachmentEpochRef.current && recovery.assistantId===activeChat.messages.at(-1)?.id && (
+            <div role="group" aria-label="Ücretsiz model seçenekleri">
+              <button disabled={busy} onClick={()=>recoverTurn(false)}>Auto ile yeniden dene</button>
+              <button disabled={busy} onClick={()=>recoverTurn(true)}>Manuel model seç</button>
+            </div>
+          )}
           <MessageList
             activeChat={activeChat?{...activeChat,messages:activeChat.messages.map(m=>{
               const preview=imagePreviews.find(p=>p.accountId===userId&&p.chatId===activeChat.id&&p.messageId===m.id);

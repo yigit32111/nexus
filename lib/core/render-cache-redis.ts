@@ -1,4 +1,5 @@
 import {createConnection} from "node:net";
+import {allowedAutoHealthCommand} from "./auto-health-commands.ts";
 type Env=Record<string,string|undefined>;
 const limit=65536;
 let active=0;
@@ -13,6 +14,7 @@ export function cacheEncryptionKey(env:Env){
 }
 const keyPattern=/^nexus:(response|research|health):v1:[a-f0-9]{64}$/;
 export function allowedCacheCommand(args:string[]){
+ if(args[0]==="EVAL")return allowedAutoHealthCommand(args);
  return keyPattern.test(args[1]??"")&&(
   (args[0]==="GET"&&args.length===2)||
   (args[0]==="SET"&&Buffer.byteLength(args[2]??"")<=limit&&args[3]==="PX"&&

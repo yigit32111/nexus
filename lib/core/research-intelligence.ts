@@ -13,7 +13,7 @@ export function compressEvidence(rows:readonly SearchResult[],query:string,maxCh
  const budget=Number.isFinite(maxChars)?Math.max(0,Math.min(6000,Math.floor(maxChars))):0;
  const per=Math.floor(budget/valid.length);
  const remainder=budget%valid.length;
- return valid.map((row,index)=>{
+ const compressed=valid.map((row,index)=>{
   const limit=per+Number(index<remainder);
   const text=row.excerpt??"";
   if(text.length<=limit)return row;
@@ -31,6 +31,20 @@ export function compressEvidence(rows:readonly SearchResult[],query:string,maxCh
   const excerpt=selected.length?selected.sort((a,b)=>a.i-b.i).map(s=>s.s).join(" … "):boundedEvidencePrefix(text,limit);
   return {...row,excerpt};
  });
+ // A per-source share may fit no passage at all. Pool the unused budget
+ // for one complete query word and mark the omitted context on both sides.
+ if(budget>2 && terms.length && compressed.every(row=>!row.excerpt)){
+  for(const [index,row] of valid.entries()){
+   const text=row.excerpt??"";
+   for(const match of text.matchAll(/\S+/gu)){
+    const word=match[0];
+    if(word.length+2>budget || !/^\p{L}+$/u.test(word) || !terms.includes(normalize(word)))continue;
+    compressed[index]={...row,excerpt:"…"+word+"…"};
+    return compressed;
+   }
+  }
+ }
+ return compressed;
 }
 const normalize=(s:string)=>s.toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"");
 const topicWords=(q:string)=>generalSearchTerms(q).map(normalize).filter(t=>t.length>=3&&!/^(?:kaynak\w*|ayrinti\w*|karsilastir\w*|analiz\w*|model\w*|fiyat\w*|ozellik\w*|performans\w*)$/u.test(t));

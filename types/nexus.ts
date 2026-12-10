@@ -14,6 +14,7 @@ export type UploadAttachment = AttachmentMeta & {
 };
 
 export type RagSource = {
+  docId?: string;
   fileName: string;
   snippet: string;
 };

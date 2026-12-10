@@ -20,9 +20,9 @@ export function newKnowledgeMetrics(scanned:number):KnowledgeMetrics{
 export function noteLexical(m:KnowledgeMetrics,ranked:readonly unknown[],ms:number){
  m.lexicalMs=ms;m.lexicalMatches=ranked.length;m.selected=ranked.length;m.mode=ranked.length?"lexical":"none";
 }
-type Passage={fileName:string;content:string};
+type Passage={docId?:string;fileName:string;content:string};
 export function noteSelected(m:KnowledgeMetrics,selected:readonly Passage[],lexical:readonly Passage[],semantic:readonly Passage[]){
- const key=(p:Passage)=>JSON.stringify([p.fileName,p.content]);
+ const key=(p:Passage)=>JSON.stringify([p.docId??null,p.fileName,p.content]);
  const l=new Set(lexical.map(key)),v=new Set(semantic.map(key));
  const lexicalCount=selected.filter(p=>l.has(key(p))).length;
  const vectorCount=selected.filter(p=>v.has(key(p))).length;

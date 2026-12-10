@@ -1,6 +1,6 @@
 import {weightedHealthPenalty} from "./health-weight.ts";
 /** Process-local, bounded, content-free routing observations. No extra model requests. */
-type Sample={latency:number;failure:number;samples:number;updated:number;blockedUntil:number};
+type Sample={latency:number;failure:number;samples:number;updated:number;blockedUntil:number;failures:number};
 export class ModelHealth {
  private entries=new Map<string,Sample>();
  observe(id:string,success:boolean,ms:number,now=Date.now()){
@@ -12,10 +12,12 @@ export class ModelHealth {
   const failure=previous?0.75*previous.failure+0.25*Number(!success):Number(!success);
   const latency=previous?0.75*previous.latency+0.25*Math.min(ms,120000):Math.min(ms,120000);
   const samples=Math.min(100,(previous?.samples??0)+1);
-  const blockedUntil=!success&&samples>=3&&failure>=0.6?now+60000:0;
+  const failures=success?0:Math.min(7,(previous?.failures??0)+1);
+  const blockedUntil=success?(previous?.blockedUntil??0):now+15000*2**(failures-1);
   this.entries.delete(id);
   while(this.entries.size>=200){const k=this.entries.keys().next().value;if(k===undefined)break;this.entries.delete(k);}
-  this.entries.set(id,{latency,failure,samples,updated:now,blockedUntil});
+  this.entries.set(id,{latency,failure,samples,updated:now,blockedUntil,failures});
+  return success?0:blockedUntil-now;
  }
  score(id:string,now=Date.now()){
   const s=this.entries.get(id);

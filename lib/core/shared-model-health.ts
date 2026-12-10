@@ -21,23 +21,29 @@ export function sanitizeHealthRows(value:unknown,now=Date.now()):HealthRow[]|und
  }
  return rows;
 }
-export function sharedHealthSnapshot(env:Env,fetcher:typeof fetch=fetch){
+export function healthCacheTransport(env:Env,fetcher:typeof fetch=fetch){
  if(env.NEXUS_DISTRIBUTED_HEALTH_ENABLED!=="true"||! /^[a-f0-9]{64}$/i.test(cacheEncryptionKey(env)||""))return undefined;
  const config=distributedRateConfig({UPSTASH_REDIS_REST_URL:env.NEXUS_CACHE_REDIS_REST_URL,UPSTASH_REDIS_REST_TOKEN:env.NEXUS_CACHE_REDIS_REST_TOKEN});
  const host=renderCacheHost(env);
  if(env.NEXUS_RENDER_CACHE_REDIS_URL?!host:!config)return undefined;
  try{if(!host&&env.UPSTASH_REDIS_REST_URL&&new URL(env.UPSTASH_REDIS_REST_URL).origin===config!.url)return undefined;}catch{return undefined;}
  const signing=createHmac("sha256",Buffer.from(cacheEncryptionKey(env)!,"hex")).update("nexus:health:signing:v1").digest();
- const key="nexus:health:v1:"+createHmac("sha256",signing).update("snapshot").digest("hex");
  const sign=(payload:string)=>createHmac("sha256",signing).update(payload).digest("hex");
- async function command(args:string[]):Promise<unknown>{
-  if(host)return renderCacheCommand(host,args,AbortSignal.timeout(500));
+ async function command(args:string[],timeout=500):Promise<unknown>{
+  if(host)return renderCacheCommand(host,args,AbortSignal.timeout(timeout));
   try{
-   const deadline=AbortSignal.timeout(500);
+   const deadline=AbortSignal.timeout(timeout);
    const response=await fetcher(config!.url,{method:"POST",headers:{Authorization:"Bearer "+config!.token,"Content-Type":"application/json"},body:JSON.stringify(args),cache:"no-store",redirect:"error",signal:deadline});
    return await readCacheRestResult(response,maxBytes,deadline);
   }catch{return undefined;}
  }
+ return {command,sign};
+}
+export function sharedHealthSnapshot(env:Env,fetcher:typeof fetch=fetch){
+ const transport=healthCacheTransport(env,fetcher);
+ if(!transport)return undefined;
+ const {sign,command}=transport;
+ const key="nexus:health:v1:"+sign("snapshot");
  return {
   async get(now=Date.now()){
    const raw=await command(["GET",key]);

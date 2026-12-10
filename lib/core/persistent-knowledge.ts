@@ -89,14 +89,14 @@ export async function persistentKnowledge(args:{userId:string;gemId:string;query
   Object.assign(metrics,diagnostics);
   const matches=accepted.flatMap(({doc:d,similarity})=>{
    metrics.bestSimilarity=Math.max(metrics.bestSimilarity??0,similarity);
-   return [{fileName:d.fileName,content:d.context}];
+   return [{docId:d.id,fileName:d.fileName,content:d.context}];
   });
   metrics.vectorMatches=matches.length;
-  const fused=new Map<string,{fileName:string;content:string;score:number}>();
-  for(const list of [fallback,matches])list.forEach((d,i)=>{const id=JSON.stringify([d.fileName,d.content]);fused.set(id,{fileName:d.fileName,content:d.content,score:(fused.get(id)?.score||0)+1/(10+i)});});
+  const fused=new Map<string,(typeof fallback)[number]>();
+  for(const list of [fallback,matches])list.forEach((d,i)=>{const id=JSON.stringify([d.docId??d.fileName,d.content]);fused.set(id,{...d,score:(fused.get(id)?.score||0)+1/(10+i)});});
   const selected:typeof fallback=[];
   for(const p of [...fused.values()].sort((a,b)=>b.score-a.score)){
-   if(selected.filter(x=>x.fileName===p.fileName).length>=2)continue;
+   if(selected.filter(x=>(x.docId??x.fileName)===(p.docId??p.fileName)).length>=2)continue;
    selected.push(p);if(selected.length===4)break;
   }
   noteSelected(metrics,selected,fallback,matches);

@@ -3,13 +3,14 @@ import {sanitizeMetrics,type ResponseMetrics} from "../core/response-metrics.ts"
 import {sanitizeWebSources,type WebSource} from "../core/web-source.ts";
 import {readSseData} from "../core/sse-data.ts";
 import type {RagSource} from "../../types/nexus";
+export class AutoUnavailableError extends Error {}
 export type ChatResponseState={content:string;reasoning:string;ragSources:RagSource[];webSources:WebSource[];metrics?:ResponseMetrics;model?:string;completionStatus?:CompletionStatus;done:boolean;protocolError?:boolean};
 export function newChatResponseState():ChatResponseState{return {content:"",reasoning:"",ragSources:[],webSources:[],done:false};}
 type Observers={onUpdate:()=>void;onNotice:(text:string)=>void;onUsage:(model:string|undefined,metrics:ResponseMetrics)=>void};
 const object=(value:unknown):value is Record<string,unknown>=>Boolean(value&&typeof value==="object"&&!Array.isArray(value));
 const modelId=(v:unknown)=>typeof v==="string"&&v.length<=180&&/^[a-zA-Z0-9._/-]+(?::[a-zA-Z0-9._-]+)?$/.test(v)?v:undefined;
 function ragSources(value:unknown):RagSource[]{
- return Array.isArray(value)?value.slice(0,6).flatMap(x=>object(x)&&typeof x.fileName==="string"&&typeof x.snippet==="string"?[{fileName:x.fileName.slice(0,240),snippet:x.snippet.slice(0,2000)}]:[]):[];
+ return Array.isArray(value)?value.slice(0,6).flatMap(x=>object(x)&&typeof x.fileName==="string"&&typeof x.snippet==="string"?[{...(typeof x.docId==="string"&&x.docId.length<=64?{docId:x.docId}:{}),fileName:x.fileName.slice(0,240),snippet:x.snippet.slice(0,2000)}]:[]):[];
 }
 function notice(value:unknown,observer:Observers){if(typeof value==="string")observer.onNotice(value.slice(0,300));}
 function usage(value:unknown,state:ChatResponseState,observer:Observers){
@@ -43,7 +44,9 @@ export function applyChatFrame(raw:string,state:ChatResponseState,observer:Obser
 export async function consumeChatResponse(response:Response,state:ChatResponseState,observer:Observers){
  if(!response.ok){
   const error:unknown=await response.json().catch(()=>null);
-  throw Error(object(error)&&typeof error.error==="string"?error.error.slice(0,500):"İstek başarısız oldu.");
+  const message=object(error)&&typeof error.error==="string"?error.error.slice(0,500):"İstek başarısız oldu.";
+   if(object(error)&&error.code==="auto_unavailable")throw new AutoUnavailableError(message);
+   throw Error(message);
  }
  const pdf=response.headers.get("X-Nexus-Pdf-Notice");
  if(pdf){try{observer.onNotice(decodeURIComponent(pdf));}catch{observer.onNotice("PDF kapsamı bilgisi okunamadı.");}}
