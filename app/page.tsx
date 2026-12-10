@@ -9,6 +9,8 @@ import {ChatSpendingDialog} from "../components/ChatSpendingDialog";
 import {hydrateAccountPrefs,normalizeAccountStatus,normalizeAccountModels,preferenceStorageKey,type AccountPlan} from "../lib/core/account-bootstrap";
 import {imageErrorMessage} from "../lib/providers/image-errors";
 import {imageCreationPrompt} from "../lib/chat/tool-intent";
+import {canRestoreAttachmentDraft,needsAttachmentReupload} from "../lib/chat/attachment-draft";
+import {isImageCandidate,prepareLocalImage} from "../lib/chat/local-image-input";
 import {chatImageSize} from "../lib/chat/image-prompt";
 import {isClipFile,extractClipSheet} from "../lib/chat/clip-frames";
 import {nativeClipCandidate,MAX_NATIVE_CLIP_BYTES} from "../lib/core/clip-input";
@@ -133,6 +135,7 @@ export default function Home() {
   const [files, setFiles] = useState<UploadAttachment[]>([]);
   const attachmentReadRef=useRef(false);
   const attachmentTargetRef=useRef({account:"",chat:""});
+  const attachmentEpochRef=useRef(0);
   const [isDragging, setIsDragging] = useState(false);
   const [notice, setNotice] = useState("");
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
@@ -161,7 +164,14 @@ export default function Home() {
   const dirtyChatIdsRef = useRef<Set<string>>(new Set());
 
   const activeChat = chats.find((c) => c.id === activeId) || null;
-  useEffect(()=>{attachmentTargetRef.current={account:userId??"",chat:activeId};},[userId,activeId]);
+  useEffect(()=>{
+    const target={account:userId??"",chat:activeId};
+    if(target.account!==attachmentTargetRef.current.account||target.chat!==attachmentTargetRef.current.chat){
+      attachmentEpochRef.current++;
+      attachmentTargetRef.current=target;
+      setFiles([]);
+    }
+  },[userId,activeId]);
   const allGems = useMemo(() => [...BUILTIN_GEMS, ...(prefs.gems || [])], [prefs.gems]);
   const activeGem = useMemo(
     () => allGems.find((g) => g.id === activeChat?.gemId),
@@ -213,6 +223,9 @@ export default function Home() {
       abortRef.current?.abort();
       cancelDictation();
       setLoading(true);
+      attachmentEpochRef.current++;
+      attachmentTargetRef.current={account:"",chat:""};
+      setFiles([]);
       setUserId("");
       setSavedSpendingChoice(null);
       setShowSpendingChoice(false);
@@ -497,6 +510,8 @@ export default function Home() {
       const c = newChat(gemId);
       markDirty(c.id);
       setChats((prev) => [c, ...prev]);
+      attachmentEpochRef.current++;
+      attachmentTargetRef.current={account:canvasAccountRef.current,chat:c.id};
       setActiveId(c.id);
       setInput("");
       setFiles([]);
@@ -563,8 +578,8 @@ export default function Home() {
       return;
     }
     const added: UploadAttachment[] = [];
-    const target={account:userId,chat:activeChat.id};
-    const stillCurrent=()=>attachmentTargetRef.current.account===target.account&&attachmentTargetRef.current.chat===target.chat&&canvasAccountRef.current===target.account;
+    const target={account:userId,chat:activeChat.id,epoch:attachmentEpochRef.current};
+    const stillCurrent=()=>canRestoreAttachmentDraft(target,{...attachmentTargetRef.current,epoch:attachmentEpochRef.current},canvasAccountRef.current,removedIds.current.has(target.chat));
     attachmentReadRef.current=true;
     let errorNotice="";
     try {
@@ -582,6 +597,17 @@ export default function Home() {
             added.push({name:file.name.replace(/[\u0000-\u001f\u007f]/g,"").slice(0,180),type:nativeType,size:file.size,dataUrl:await fileToDataUrl(normalized)});
           }else added.push(sampled);
         }catch{errorNotice="Video okunamadı. 60 saniye ve 50 MB altında, tarayıcının desteklediği bir MP4 veya WebM dene.";}
+        continue;
+      }
+      if(isImageCandidate(file)){
+        try{
+          const prepared=await prepareLocalImage(file);
+          if(!stillCurrent())return;
+          added.push({name:prepared.name,type:prepared.type,size:prepared.size,dataUrl:await fileToDataUrl(prepared)});
+        }catch(error){
+          const code=error instanceof Error?error.message:"";
+          errorNotice=code==="image_size"?"Görsel boyutu sınırı aşıldı. JPEG, PNG veya WebP olarak 5 MB altında bir dosya seç.":code==="image_dimensions"?"Görsel çözünürlüğü çok büyük. Daha küçük bir kopyasını seç.":"Görsel bu tarayıcıda okunamadı. HEIC/HEIF ise Fotoğraflar uygulamasından JPEG veya PNG olarak dışa aktar ya da ekran görüntüsünü ekle.";
+        }
         continue;
       }
       // Browsers can report CSV as text/plain, an Excel MIME type or no MIME.
@@ -643,8 +669,8 @@ export default function Home() {
     // Never create an image from an assistant reply, a regeneration, voice or an attachment.
     const imagePrompt=imageCreationPrompt(rawContent);
     const semanticImageRouting=text===undefined&&!files.length&&!editingMessageId&&opts?.editIndex===undefined&&!opts?.liveVoice&&!opts?.quickRefine&&!opts?.regenerateFrom&&!opts?.continuationModel;
-    if(imagePrompt&&text===undefined&&!opts?.liveVoice&&!opts?.quickRefine&&!opts?.regenerateFrom&&!opts?.continuationModel){
-      if(files.length||opts?.editIndex!==undefined||editingMessageId){
+    if(imagePrompt&&!files.length&&text===undefined&&!opts?.liveVoice&&!opts?.quickRefine&&!opts?.regenerateFrom&&!opts?.continuationModel){
+      if(opts?.editIndex!==undefined||editingMessageId){
         setNotice("Yeni görsel oluşturmak için dosyaları kaldır ve mesaj düzenlemesini bitir.");return "";
       }
       await generateChatImage(imagePrompt,rawContent);return "";
@@ -659,7 +685,17 @@ export default function Home() {
       (savedSpendingChoice?.accountId!==userId||savedSpendingChoice.choice!==spendingChoice)){
       setNotice("Harcama tercihi henüz buluta kaydedilmedi. Ayarlar kaydedildikten sonra gönder veya 0,40 dolar sınırını seç.");return "";
     }
+    if(!opts?.liveVoice&&needsAttachmentReupload(opts?.regenerateFrom,opts?.editIndex===undefined?undefined:activeChat.messages[opts.editIndex],files.length)){
+      setNotice("Önceki dosyanın içeriği bu istekte mevcut değil. Görseli veya dosyayı yeniden ekleyip gönder.");return "";
+    }
     const selectedFiles = opts?.liveVoice ? [] : [...files];
+    const sentAttachmentTarget={account:userId,chat:targetChatId,epoch:attachmentEpochRef.current};
+    const restoreAttachments=()=>{
+      if(!selectedFiles.length||!canRestoreAttachmentDraft(sentAttachmentTarget,{...attachmentTargetRef.current,epoch:attachmentEpochRef.current},canvasAccountRef.current,removedIds.current.has(targetChatId)))return;
+      setFiles(current=>current.length?current:selectedFiles);
+      setInput(current=>current.trim()?current:rawContent);
+      setNotice("Dosyalar bu sohbetin taslağına geri eklendi. Modeli değiştirip tekrar gönderebilirsin.");
+    };
     const meta = selectedFiles.map(({ name, type, size }) => ({ name, type, size }));
     const {outgoing,userText}=prepareOutgoingTurn({history:activeChat.messages,regenerateFrom:opts?.regenerateFrom,editIndex:opts?.editIndex,rawContent,attachments:meta,uid,now:Date.now});
 
@@ -771,6 +807,7 @@ export default function Home() {
       if(state.completionStatus==="interrupted"&&state.content.trim())setNotice("Yanıt kesildi. Alınan bölüm korundu.");
       batcher.cancel(); // final update carries every received chunk and metadata
       if (!state.content.trim()) {
+        if(state.completionStatus==="interrupted")restoreAttachments();
         state.content = "Yanıt alınamadı. Modeli değiştirip tekrar dene.";
       }
 
@@ -808,6 +845,7 @@ export default function Home() {
       } else {
         batcher.cancel();
         const message = error instanceof Error ? error.message : "Bilinmeyen hata";
+        if(!state.content.trim())restoreAttachments();
         if(state.content.trim())setNotice("Bağlantı kesildi. Alınan yanıt korundu.");
         updateChat(targetChatId, (c) => ({
           ...c,
@@ -957,6 +995,7 @@ export default function Home() {
         visibleChats={visibleChats}
         activeId={activeId}
         onSelectChat={(id) => {
+          if(id!==activeId){attachmentEpochRef.current++;attachmentTargetRef.current={account:userId,chat:id};setFiles([]);setInput("");setEditingMessageId(null);}
           setActiveId(id);
           if (window.innerWidth <= 820) setMobileMenu(false);
         }}
@@ -990,6 +1029,7 @@ export default function Home() {
           });
           const remaining = chats.filter(c => !removedIds.current.has(c.id));
           const visible = visibleChats.find(c => !removedIds.current.has(c.id));
+          if(activeId===id){attachmentEpochRef.current++;attachmentTargetRef.current={account:userId,chat:""};setFiles([]);setInput("");setEditingMessageId(null);}
           if (activeId === id && !visible) {
             const fresh = newChat();
             fresh.projectId = projectFilter || undefined;
@@ -1128,7 +1168,7 @@ export default function Home() {
               const index=activeChat.messages.findIndex(m=>m.id===message.id);
               if(index<0)return;
               const fork:Chat={...newChat(activeChat.gemId),title:titleFrom("Dal: "+activeChat.title),projectId:activeChat.projectId,messages:activeChat.messages.slice(0,index+1).map(m=>({...m,id:uid()})),updatedAt:Date.now()};
-              markDirty(fork.id);setChats(prev=>[fork,...prev]);setActiveId(fork.id);setInput("");setFiles([]);setEditingMessageId(null);setArchiveView(false);setNotice("Sohbetin bağımsız bir dalı oluşturuldu.");
+              attachmentEpochRef.current++;attachmentTargetRef.current={account:userId,chat:fork.id};markDirty(fork.id);setChats(prev=>[fork,...prev]);setActiveId(fork.id);setInput("");setFiles([]);setEditingMessageId(null);setArchiveView(false);setNotice("Sohbetin bağımsız bir dalı oluşturuldu.");
             }}
             onFeedback={(message,vote)=>{
               if(!activeChat||busy)return;
@@ -1281,6 +1321,7 @@ export default function Home() {
               setNotice("Sohbetler silinemedi.");
               return;
             }
+            attachmentEpochRef.current++;attachmentTargetRef.current={account:userId,chat:""};
             setArchiveView(false); setProjectFilter(""); setSearch(""); setInput(""); setFiles([]); setEditingMessageId(null);
             const fresh = newChat();
             markDirty(fresh.id);
