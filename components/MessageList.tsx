@@ -2,8 +2,10 @@
 
 import {canContinue} from "../lib/chat/completion-state";
 
-import { RefObject, useState } from "react";
+import { RefObject, useLayoutEffect, useRef, useState } from "react";
+import {isAwayFromLatest} from "../lib/chat/scroll-position";
 import {
+  ArrowDown,
   BookOpen,
   Globe,
   ChevronDown,
@@ -85,6 +87,47 @@ export function MessageList({
   onFeedback,
   onOpenCanvas,
 }: MessageListProps) {
+  const scrollRef=useRef<HTMLDivElement>(null);
+  const contentRef=useRef<HTMLDivElement>(null);
+  const followsLatest=useRef(true);
+  const [showJump,setShowJump]=useState(false);
+  const chatId=activeChat?.id;
+  function jumpToLatest(){
+    const el=scrollRef.current;if(!el)return;
+    followsLatest.current=true;
+    el.scrollTop=el.scrollHeight;
+    // The button disappears after activation; keep keyboard focus in the conversation.
+    el.focus({preventScroll:true});
+    setShowJump(false);
+  }
+  function onConversationScroll(){
+    const el=scrollRef.current;if(!el)return;
+    const away=isAwayFromLatest(el);
+    followsLatest.current=!away;
+    setShowJump(away);
+  }
+  // New conversations start at their own latest message, not the old scroll offset.
+  useLayoutEffect(()=>{
+    const el=scrollRef.current,content=contentRef.current;
+    if(!el||!content)return;
+    followsLatest.current=true;
+    el.scrollTop=el.scrollHeight;
+    setShowJump(false);
+    // Keep streaming text, loaded images and composer/viewport resizing pinned only
+    // when the reader has not intentionally scrolled back.
+    if(typeof ResizeObserver==="undefined")return;
+    const observer=new ResizeObserver(()=>{
+      if(followsLatest.current)el.scrollTop=el.scrollHeight;
+      else if(!isAwayFromLatest(el)){followsLatest.current=true;el.scrollTop=el.scrollHeight;setShowJump(false);}
+    });
+    observer.observe(el);observer.observe(content);
+    return ()=>observer.disconnect();
+  },[chatId]);
+  // Fallback for browsers without ResizeObserver, and synchronous updates while pinned.
+  useLayoutEffect(()=>{
+    const el=scrollRef.current;
+    if(el&&followsLatest.current)el.scrollTop=el.scrollHeight;
+  });
   const visibleMessages =
     activeChat?.messages.filter(
       (m, i) => {
@@ -97,7 +140,8 @@ export function MessageList({
     ) || [];
 
   return (
-    <div className="conversation-scroll">
+    <div className="conversation-viewport">
+    <div className="conversation-scroll" ref={scrollRef} onScroll={onConversationScroll} tabIndex={-1} role="region" aria-label="Sohbet mesajları">
       {activeChat && visibleMessages.length === 0 && (
         <section className="welcome-panel">
           {activeGem ? (
@@ -175,7 +219,7 @@ export function MessageList({
         </section>
       )}
 
-      <div className="messages-area">
+      <div className="messages-area" ref={contentRef}>
         {visibleMessages.map((message, index, arr) => {
           const isLastAssistant = message.role === "assistant" && index === arr.length - 1;
           const isStreaming = streamingMessageId === message.id;
@@ -445,6 +489,10 @@ export function MessageList({
         )}
         <div ref={endRef} />
       </div>
+    </div>
+    {chatId&&showJump&&<button type="button" className="chat-jump-latest" aria-label="En yeni mesaja dön" title="En yeni mesaja dön" onClick={jumpToLatest}>
+      <ArrowDown size={20} aria-hidden="true"/>
+    </button>}
     </div>
   );
 }
