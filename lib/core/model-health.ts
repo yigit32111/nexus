@@ -17,6 +17,7 @@ export class ModelHealth {
   this.entries.delete(id);
   while(this.entries.size>=200){const k=this.entries.keys().next().value;if(k===undefined)break;this.entries.delete(k);}
   this.entries.set(id,{latency,failure,samples,updated:now,blockedUntil,failures});
+  return success?0:blockedUntil-now;
  }
  score(id:string,now=Date.now()){
   const s=this.entries.get(id);

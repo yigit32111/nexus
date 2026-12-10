@@ -3,7 +3,11 @@ import "server-only";
 import {modelHealth} from "./model-health";
 import {PlannerHealth} from "./planner-health";
 const plannerHealth=new PlannerHealth();
-export function notePlannerOutcome(id:string,outcome:{decision:unknown;reason?:string;latencyMs:number}){plannerHealth.observe(id,outcome);}
+import {autoHealth} from "./auto-health-store";
+export function notePlannerOutcome(id:string,outcome:{decision:unknown;reason?:string;latencyMs:number}){
+ const delay=plannerHealth.observe(id,outcome);
+ if(delay)return autoHealth.hold("planner:"+id,delay,"failure");
+}
 import {readCatalogResponse} from "./catalog-response";
 import {combinedHealthPenalty} from "./health-weight";
 import {refreshPersistentHealth,persistentHealthScore} from "./persistent-model-health";
@@ -12,26 +16,20 @@ import {answerOutputLimit,isolatedSocialOutputLimit,isFreeModel,chooseModel,esti
 import {OPENROUTER_BASE,FREE_DISCOVERY_URL,discoverFreeCatalog,validProviderBase,includeUnlabelledZeroPriceModels,type FreeCatalogModel} from "./free-catalog";
 import {premiumCatalog} from "../billing/premium";
 import {FEATURED_PRO_MODELS} from "./plans";
-// Known incident at rollout. A fresh process allows organic retries after 15 minutes.
-const unavailableUntil=new Map<string,number>([["google/gemma-4-26b-a4b-it:free",Date.now()+900000]]);
-let freePoolUntil=0;
-const unexpectedCostUntil=new Map<string,number>();
 export function noteUnexpectedFreeCost(id:string){
- const now=Date.now();
- for(const [k,v] of unexpectedCostUntil)if(v<=now)unexpectedCostUntil.delete(k);
- unexpectedCostUntil.set(id,now+3600000);
+ return autoHealth.hold("cost:"+id,3600000);
 }
-function costSafe(id:string){return (unexpectedCostUntil.get(id)||0)<=Date.now();}
+function costSafe(id:string){return !autoHealth.blocked("cost:"+id);}
 export function noteFreeRateLimit(id:string,seconds?:string,scope:"account"|"model"|"unknown"="unknown"){
- const now=Date.now();
  const delay=Math.min(3600000,Math.max(30000,Number(seconds||60)*1000||60000));
- for(const [k,v] of unavailableUntil)if(v<=now)unavailableUntil.delete(k);
  if(scope==="model"){
-  unavailableUntil.set(id,Math.max(unavailableUntil.get(id)??0,now+delay));
-  modelHealth.observe(id,false,0,now);
- }else freePoolUntil=Math.max(freePoolUntil,now+delay);
+  const backoff=modelHealth.observe(id,false,0);
+  return autoHealth.hold("model:"+id,Math.max(delay,backoff??0),"failure");
+ }
+ return autoHealth.hold("account",delay);
 }
-function availableFree(id:string){return (unavailableUntil.get(id)||0)<=Date.now()&&freePoolUntil<=Date.now();}
+function availableFree(id:string){return !autoHealth.blocked("account")&&!autoHealth.blocked("model:"+id);}
+function availablePlanner(id:string){return plannerHealth.available(id)&&!autoHealth.blocked("planner:"+id);}
 const newest=(a:FreeCatalogModel,b:FreeCatalogModel)=>(b.created||0)-(a.created||0)||a.id.localeCompare(b.id);
 const featured=new Set<string>(FEATURED_PRO_MODELS.map(m=>m.id));
 let catalog:{expires:number;models:FreeCatalogModel[];paid:FreeCatalogModel[]}|undefined;
@@ -66,14 +64,17 @@ export async function getPremiumCatalog(base:string,key:string){
 }
 export async function routeModel(args:{base:string;key:string;requested:string;defaultId:string;query:string;images:number;nativeVideo?:boolean;inputTokens:number;maxCompletionTokens:number;budget?:number;web:boolean;freeOnly?:boolean;exclude?:string;purpose?:"answer"|"planner";preferModelCapacity?:boolean;accountBudgetApproved?:boolean;isolatedSocial?:boolean;onTiming?:(stage:"catalog"|"health",ms:number)=>void}){
  if(args.web||args.nativeVideo&&args.freeOnly!==true)throw new Error("CORE_PAID_DISABLED");
- if(args.requested==="auto"&&freePoolUntil>Date.now())throw new Error("CORE_COOLDOWN");
+ if(args.requested==="auto"){
+  await autoHealth.refresh();
+  if(autoHealth.blocked("account"))throw new Error("CORE_COOLDOWN");
+ }
  async function timed<T>(stage:"catalog"|"health",work:()=>Promise<T>){const started=Date.now();try{return await work();}finally{args.onTiming?.(stage,Date.now()-started);}}
  const [free]=await Promise.all([timed("catalog",()=>getFreeCatalog(args.base,args.key)).catch(()=>{throw new Error("CORE_CATALOG");}),args.requested==="auto"?timed("health",()=>waitForAdvisoryRefresh(refreshPersistentHealth,250)):Promise.resolve()]);
  const catalog=args.freeOnly===false && args.requested!=="auto" ? [...free,...await getPremiumCatalog(args.base,args.key)] : free;
- const candidates=catalog.filter(m=>(!args.nativeVideo||m.nativeVideo===true&&m.prompt===0&&m.completion===0&&m.request===0&&m.image===0)&&m.id!==args.exclude&&(args.freeOnly===false||costSafe(m.id))&&(args.requested!=="auto"||(availableFree(m.id)&&modelHealth.available(m.id))));
- const eligible=args.purpose==="planner"?candidates.filter(m=>plannerHealth.available(m.id)):candidates;
+ const candidates=catalog.filter(m=>(!args.nativeVideo||m.nativeVideo===true&&m.prompt===0&&m.completion===0&&m.request===0&&m.image===0)&&m.id!==args.exclude&&((args.freeOnly===false&&args.requested!=="auto")||costSafe(m.id))&&(args.requested!=="auto"||(availableFree(m.id)&&modelHealth.available(m.id))));
+ const eligible=args.purpose==="planner"?candidates.filter(m=>availablePlanner(m.id)):candidates;
  const model=chooseModel(eligible,args.requested,args.defaultId,args.query,args.images,args.inputTokens,id=>args.purpose==="planner"?plannerHealth.score(id):combinedHealthPenalty(modelHealth.score(id),persistentHealthScore(id)),args.purpose);
- if(!model)throw new Error(args.requested==="auto"&&hasBlockedEligibleFreeModel(free,args,id=>!availableFree(id)||!modelHealth.available(id)||!costSafe(id)||args.purpose==="planner"&&!plannerHealth.available(id))?"CORE_COOLDOWN":"CORE_MODEL");
+ if(!model)throw new Error(args.requested==="auto"&&hasBlockedEligibleFreeModel(free,args,id=>!availableFree(id)||!modelHealth.available(id)||!costSafe(id)||args.purpose==="planner"&&!availablePlanner(id))?"CORE_COOLDOWN":"CORE_MODEL");
  const socialLimit=isolatedSocialOutputLimit(model,args.maxCompletionTokens,args.isolatedSocial===true&&args.purpose!=="planner");
  const {maxCompletionTokens,limitReason}=answerOutputLimit(model,args.inputTokens,socialLimit,args.budget,args.images,socialLimit===args.maxCompletionTokens&&args.purpose!=="planner"&&args.preferModelCapacity===true,args.accountBudgetApproved===true);
  const reserve=estimateReservation(model,args.inputTokens,args.images,false,maxCompletionTokens);
