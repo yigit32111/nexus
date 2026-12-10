@@ -10,6 +10,7 @@ import {hydrateAccountPrefs,normalizeAccountStatus,normalizeAccountModels,prefer
 import {imageErrorMessage} from "../lib/providers/image-errors";
 import {imageCreationPrompt} from "../lib/chat/tool-intent";
 import {canRestoreAttachmentDraft,needsAttachmentReupload} from "../lib/chat/attachment-draft";
+import {isImageCandidate,prepareLocalImage} from "../lib/chat/local-image-input";
 import {chatImageSize} from "../lib/chat/image-prompt";
 import {isClipFile,extractClipSheet} from "../lib/chat/clip-frames";
 import {nativeClipCandidate,MAX_NATIVE_CLIP_BYTES} from "../lib/core/clip-input";
@@ -599,6 +600,17 @@ export default function Home() {
             added.push({name:file.name.replace(/[\u0000-\u001f\u007f]/g,"").slice(0,180),type:nativeType,size:file.size,dataUrl:await fileToDataUrl(normalized)});
           }else added.push(sampled);
         }catch{errorNotice="Video okunamadı. 60 saniye ve 50 MB altında, tarayıcının desteklediği bir MP4 veya WebM dene.";}
+        continue;
+      }
+      if(isImageCandidate(file)){
+        try{
+          const prepared=await prepareLocalImage(file);
+          if(!stillCurrent())return;
+          added.push({name:prepared.name,type:prepared.type,size:prepared.size,dataUrl:await fileToDataUrl(prepared)});
+        }catch(error){
+          const code=error instanceof Error?error.message:"";
+          errorNotice=code==="image_size"?"Görsel boyutu sınırı aşıldı. JPEG, PNG veya WebP olarak 5 MB altında bir dosya seç.":code==="image_dimensions"?"Görsel çözünürlüğü çok büyük. Daha küçük bir kopyasını seç.":"Görsel bu tarayıcıda okunamadı. HEIC/HEIF ise Fotoğraflar uygulamasından JPEG veya PNG olarak dışa aktar ya da ekran görüntüsünü ekle.";
+        }
         continue;
       }
       // Browsers can report CSV as text/plain, an Excel MIME type or no MIME.

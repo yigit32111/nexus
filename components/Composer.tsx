@@ -164,7 +164,7 @@ export function Composer({
               ref={fileRef}
               type="file"
               multiple
-              accept=".pdf,.txt,.csv,.docx,.xlsx,.pptx,text/csv,image/png,image/jpeg,image/webp,.mp4,.webm,video/mp4,video/webm"
+              accept=".pdf,.txt,.csv,.docx,.xlsx,.pptx,text/csv,image/png,image/jpeg,image/webp,.heic,.heif,image/heic,image/heif,.mp4,.webm,video/mp4,video/webm"
               hidden
               onChange={(e) => onFilesSelected(e.target.files)}
             />
