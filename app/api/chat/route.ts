@@ -304,10 +304,15 @@ export async function POST(req: NextRequest) {
     let memory =
       !cloudSelected && !greeting && !projectId && memoryMode === "on" && typeof body.memory === "string" ? relevantMemory(body.memory,latestUserQuery) : "";
     if(allowCloudRecall({selected:cloudSelected,off:memoryMode==="off",greeting,project:Boolean(projectId),gem:Boolean(gemId||gemInstruction),attachments:attachments.length>0,research:Boolean(research||linkRequest),live:isLiveVoice,comparison:body.comparison===true})&&user.is_anonymous!==true&&memoryAccessAllowed(process.env,user.id,isCoreOwnerId(user.id))&&matchesMemoryAccount(user.id,preferences.cloudMemoryAccountId)&&!req.signal.aborted){
+      const deadline=AbortSignal.timeout(3000);
+      let outcome="no_match";
       try{
-        const {data,error}=await createAdminClient().from("nexus_memory_snapshots").select("revision,records").eq("user_id",user.id).abortSignal(AbortSignal.any([req.signal,AbortSignal.timeout(3000)])).maybeSingle();
-        if(!error&&data)memory=recallCloudMemory(data,latestUserQuery,contextBudget(intelligence.thinking).referenceBytes);
-      }catch{/* Cloud memory unavailable: do not resurrect old client or history records. */}
+        const {data,error}=await createAdminClient().from("nexus_memory_snapshots").select("revision,records").eq("user_id",user.id).abortSignal(AbortSignal.any([req.signal,deadline])).maybeSingle();
+        if(error)outcome="read_error";
+        else if(data)memory=recallCloudMemory(data,latestUserQuery,contextBudget(intelligence.thinking).referenceBytes);
+        if(memory)outcome="matched";
+      }catch{outcome="read_error";}
+      if(!req.signal.aborted)console.info("NEXUS MEMORY RECALL",{outcome:deadline.aborted?"timeout":outcome});
     }
     // Separate paid memory opt-in. No document, project, Gem, web or live-voice context is transmitted.
     if(!cloudSelected&&!greeting&&!projectId&&!gemId&&!preferences.gemInstruction&&!attachments.length&&!research&&!linkRequest&&!isLiveVoice&&body.comparison!==true&&preferences.memoryMode==="hybrid"&&preferences.openaiMemory===true&&isCoreOwnerId(user.id)&&process.env.NEXUS_MEMORY_ENABLED==="true"&&process.env.NEXUS_OPENAI_SPECIAL_ENABLED==="true"&&process.env.OPENAI_API_KEY?.trim()&&typeof body.memory==="string"&&body.memory.trim()&&latestUserQuery.length<=400&&!req.signal.aborted){
