@@ -50,7 +50,7 @@ import {definitionIntent,equivalentPayload} from "../../../lib/core/cache-equiva
 import {nativeResearch} from "../../../lib/core/native-research";
 import {observeModelHealth} from "../../../lib/core/persistent-model-health";
 import {isLocalAnswerRefinement,isContextualContinuation} from "../../../lib/core/answer-refinement";
-import {contextualRoutingHint} from "../../../lib/core/plans";
+import {contextualRoutingHint,routingTask} from "../../../lib/core/plans";
 import {isolateGreeting,isolateCheckIn,skipGreetingPlanner,GREETING_INSTRUCTION,CHECK_IN_INSTRUCTION} from "../../../lib/core/greeting-context";
 import {automaticIntelligence,shouldCompressEvidence} from "../../../lib/core/automatic-intelligence";
 import {requestModelDecision,applyModelDecision,plannerInstruction,semanticPlannerInstruction,parseModelDecision,type PlannerFailure} from "../../../lib/core/model-intelligence";
@@ -212,7 +212,12 @@ export async function POST(req: NextRequest) {
         plannerFailure="quota";
         if(!req.signal.aborted&&await timed("plannerQuota",()=>ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0))){
           plannerModel=route.model.id;
-          const result=await requestModelDecision({query:latestUserQuery,key,route,signal:req.signal,profile:fallback.thinking,semanticTools});
+          // A local task category gives the existing classifier context without disclosing earlier text.
+          const priorUser=!scope.specialContext && !scope.live && !scope.comparison && lastUserIndex>0
+            ? messages.slice(Math.max(0,lastUserIndex-8),lastUserIndex).findLast(turn=>turn.role==="user") : undefined;
+          const previousTask=typeof priorUser?.content==="string"?routingTask(priorUser.content.slice(0,2000),0):undefined;
+          const priorTask=previousTask==="code"||previousTask==="reasoning"?previousTask:undefined;
+          const result=await requestModelDecision({query:latestUserQuery,priorTask,key,route,signal:req.signal,profile:fallback.thinking,semanticTools});
           plannerMs=result.latencyMs;
           plannerFailure=result.reason;
           if(!req.signal.aborted)notePlannerOutcome(route.model.id,result);
