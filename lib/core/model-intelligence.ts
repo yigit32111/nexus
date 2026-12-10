@@ -35,7 +35,7 @@ export type PlannerRoute={model:{id:string;supported:string[]};maxPrice:{prompt:
 export function plannerTimeBudget(profile:unknown):number{
  return profile==="fast"?2500:profile==="deep"?8000:4500;
 }
-export async function requestModelDecision(args:{query:string;key:string;route:PlannerRoute;signal:AbortSignal;profile?:"fast"|"balanced"|"deep";semanticTools?:boolean;fetcher?:typeof fetch}){
+export async function requestModelDecision(args:{query:string;priorTask?:"code"|"reasoning";key:string;route:PlannerRoute;signal:AbortSignal;profile?:"fast"|"balanced"|"deep";semanticTools?:boolean;fetcher?:typeof fetch}){
  if(args.signal.aborted||!args.query.trim()||args.query.length>6000||Object.values(args.route.maxPrice).some(v=>v!==0))return {decision:null,status:0,usage:undefined as any,latencyMs:0,reason:"ineligible" as PlannerFailure};
  const start=Date.now();
  const fetcher=args.fetcher??fetch;
@@ -48,7 +48,7 @@ export async function requestModelDecision(args:{query:string;key:string;route:P
    provider:{max_price:args.route.maxPrice,allow_fallbacks:false},usage:{include:true},
    ...(args.route.model.supported.includes("response_format")?{response_format:{type:"json_object"}}:{}),
    ...(args.route.model.supported.includes("temperature")?{temperature:0}:{}),
-   messages:[{role:"system",content:args.semanticTools?semanticPlannerInstruction:plannerInstruction},{role:"user",content:JSON.stringify({request:args.query})}]
+   messages:[{role:"system",content:args.semanticTools?semanticPlannerInstruction:plannerInstruction},{role:"user",content:JSON.stringify({request:args.query,...(args.priorTask?{priorUserTask:args.priorTask}:{})})}]
   })}),signal,budget+1000);
   if(signal.aborted){void r.body?.cancel().catch(()=>{});signal.throwIfAborted();}
   if(!r.ok){void r.body?.cancel().catch(()=>{});return {decision:null,status:r.status,usage:undefined as any,latencyMs:Date.now()-start,reason:(r.status===429?"rate_limit":"provider_error") as PlannerFailure};}
