@@ -13,9 +13,15 @@ export function isFreeModel(m: CatalogModel) {
     (m.cachedInputCeiling === undefined || m.cachedInputCeiling === 0);
 }
 
+/** Shared input eligibility for routing and error classification. */
+export function matchesRoutingInput(m:CatalogModel,images:number,inputTokens:number,purpose:"answer"|"planner"="answer",nativeVideo=false){
+ return Number.isSafeInteger(inputTokens)&&inputTokens>=0&&Number.isSafeInteger(images)&&images>=0&&Number.isSafeInteger(m.context)&&m.context>=inputTokens+(purpose==="planner"?640:4096)&&(!images||m.vision)&&(!nativeVideo||m.nativeVideo===true);
+}
+export function hasBlockedEligibleFreeModel(models:readonly CatalogModel[],args:{images:number;inputTokens:number;purpose?:"answer"|"planner";nativeVideo?:boolean;exclude?:string},blocked:(id:string)=>boolean){
+ return models.some(m=>m.id!==args.exclude&&isFreeModel(m)&&matchesRoutingInput(m,args.images,args.inputTokens,args.purpose,args.nativeVideo)&&blocked(m.id));
+}
 export function chooseModel(models:CatalogModel[],requested:string,defaultId:string,query:string,images:number,inputTokens:number,healthScore:(id:string)=>number=()=>0,purpose:"answer"|"planner"="answer") {
-  if(!Number.isSafeInteger(inputTokens)||inputTokens<0||!Number.isSafeInteger(images)||images<0)return undefined;
-  const eligible=models.filter(m=>Number.isSafeInteger(m.context)&&m.context>=inputTokens+(purpose==="planner"?640:4096)&&(!images||m.vision));
+  const eligible=models.filter(m=>matchesRoutingInput(m,images,inputTokens,purpose));
   if(requested!=="auto"){
     const exact=eligible.find(m=>m.id===(requested||defaultId));
     if(exact) return exact;
