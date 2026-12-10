@@ -75,6 +75,12 @@ export async function routeModel(args:{base:string;key:string;requested:string;d
  const reserve=estimateReservation(model,args.inputTokens,args.images,false,maxCompletionTokens);
  const cap=args.budget===undefined?MAX_CHAT_REQUEST_MICROUSD:capChatRequestBudget(args.budget,args.accountBudgetApproved===true);
  if(!maxCompletionTokens||!Number.isSafeInteger(reserve)||reserve<0||reserve>cap)throw new Error("CORE_BUDGET");
- return {model,maxCompletionTokens,limitReason,reserve,maxPrice:{prompt:model.prompt*1e6,completion:model.completion*1e6,request:0,image:0}};
+ const maxPrice={prompt:model.prompt*1e6,completion:model.completion*1e6,request:0,image:0};
+ // Every caller, including the planner, receives only a verified zero-cost Auto route.
+ if((args.requested==="auto"||args.freeOnly!==false) &&
+    (reserve!==0||model.prompt!==0||model.completion!==0||model.request!==0||model.image!==0)){
+  throw new Error("CORE_MODEL");
+ }
+ return {model,maxCompletionTokens,limitReason,reserve,maxPrice};
 }
 
