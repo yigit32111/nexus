@@ -487,9 +487,6 @@ export default function Home() {
     };
   }, [userId, loading, busy, supabase]);
 
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [activeChat?.messages.length, busy, streamingMessageId]);
 
   const markDirty = useCallback((id: string) => {
     dirtyChatIdsRef.current.add(id);
