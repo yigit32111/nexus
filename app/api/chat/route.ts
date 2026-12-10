@@ -268,7 +268,7 @@ export async function POST(req: NextRequest) {
     const gemId = typeof preferences.gemId === "string" ? preferences.gemId.trim() : "";
     let ragContext = "";
     let knowledge:KnowledgeMetrics|undefined;
-    let ragSources: { fileName: string; snippet: string }[] = [];
+    let ragSources: { docId?:string; fileName: string; snippet: string }[] = [];
     const cloudSelected=preferences.cloudMemory===true;
     const recallEnabled=!cloudSelected&&!greeting&&preferences.memoryMode==="hybrid"&&preferences.historyRecall===true;
     const {docResult,projectResult,historyResult}=await loadChatContext(supabase,{
@@ -290,8 +290,9 @@ export async function POST(req: NextRequest) {
         if(preferences.semanticEmbeddings!==true){noteLexical(knowledge,ranked,elapsed(localStart));knowledge.totalMs=elapsed(localStart);knowledge.reason="consent_off";}
 
         ragSources = ranked.map((r) => ({
+          docId: r.docId,
           fileName: r.fileName,
-          snippet: r.content.slice(0, 140) + "…",
+          snippet: r.content.length>600?r.content.slice(0,600)+"…":r.content,
         }));
 
         if(ranked.length)ragContext = "\n\nGEM BİLGİ BANKASI (REFERANS DOKÜMANLAR):"+referenceData("gem",ranked.map((r,idx)=>({number:idx+1,fileName:r.fileName,content:r.content})));
@@ -692,12 +693,9 @@ export async function POST(req: NextRequest) {
           emit(encoder.encode(`data: ${JSON.stringify({type:"response_model",model:effectiveModel})}\n\n`));
           if(webSources.length) emit(encoder.encode(`data: ${JSON.stringify({type:"web_sources",sources:webSources})}\n\n`));
           if (ragSources.length > 0) {
-            const uniqueSources = Array.from(
-              new Map(ragSources.map((s) => [s.fileName, s])).values()
-            );
             emit(
               encoder.encode(
-                `data: ${JSON.stringify({ type: "sources", sources: uniqueSources })}\n\n`
+                `data: ${JSON.stringify({ type: "sources", sources: ragSources })}\n\n`
               )
             );
           }

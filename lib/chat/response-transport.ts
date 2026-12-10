@@ -10,7 +10,7 @@ type Observers={onUpdate:()=>void;onNotice:(text:string)=>void;onUsage:(model:st
 const object=(value:unknown):value is Record<string,unknown>=>Boolean(value&&typeof value==="object"&&!Array.isArray(value));
 const modelId=(v:unknown)=>typeof v==="string"&&v.length<=180&&/^[a-zA-Z0-9._/-]+(?::[a-zA-Z0-9._-]+)?$/.test(v)?v:undefined;
 function ragSources(value:unknown):RagSource[]{
- return Array.isArray(value)?value.slice(0,6).flatMap(x=>object(x)&&typeof x.fileName==="string"&&typeof x.snippet==="string"?[{fileName:x.fileName.slice(0,240),snippet:x.snippet.slice(0,2000)}]:[]):[];
+ return Array.isArray(value)?value.slice(0,6).flatMap(x=>object(x)&&typeof x.fileName==="string"&&typeof x.snippet==="string"?[{...(typeof x.docId==="string"&&x.docId.length<=64?{docId:x.docId}:{}),fileName:x.fileName.slice(0,240),snippet:x.snippet.slice(0,2000)}]:[]):[];
 }
 function notice(value:unknown,observer:Observers){if(typeof value==="string")observer.onNotice(value.slice(0,300));}
 function usage(value:unknown,state:ChatResponseState,observer:Observers){
