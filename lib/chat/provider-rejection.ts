@@ -34,7 +34,7 @@ export async function providerRejection(response:Response,options:RejectionOptio
  const headers:Record<string,string>={"Cache-Control":"no-store"};
  if(response.status===429){
   const {wait,scope}=options.rateLimit??await inspectProviderRateLimit(response);
-  if(!options.paid&&!options.alreadyNoted)options.noteRateLimit(options.model,wait,scope);
+  if(!options.paid&&!options.alreadyNoted)await options.noteRateLimit(options.model,wait,scope);
   const detail=scope==="account"?"OpenRouter hesabının ortak kullanım kotasına ulaşıldı.":scope==="model"?"Seçili model sağlayıcısı geçici olarak yoğun.":"AI sağlayıcısının kullanım sınırına ulaşıldı; sınırın kapsamı doğrulanamadı.";
   if(wait)headers["Retry-After"]=wait;
   return {body:{error:detail+(wait?" "+wait+" saniye sonra tekrar dene.":" Daha sonra tekrar dene.")+(!options.paid?" Auto ücretli modele geçmez.":"")},status:429,headers};

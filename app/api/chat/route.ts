@@ -215,10 +215,10 @@ export async function POST(req: NextRequest) {
           const result=await requestModelDecision({query:latestUserQuery,key,route,signal:req.signal,profile:fallback.thinking,semanticTools});
           plannerMs=result.latencyMs;
           plannerFailure=result.reason;
-          if(!req.signal.aborted)notePlannerOutcome(route.model.id,result);
+          if(!req.signal.aborted)await notePlannerOutcome(route.model.id,result);
           const cost=reportedCost(result.usage);
-          if(cost!==undefined&&cost>0)noteUnexpectedFreeCost(route.model.id);
-          if(result.status===429)noteFreeRateLimit(route.model.id,result.rateLimit?.wait,result.rateLimit?.scope);
+          if(cost!==undefined&&cost>0)await noteUnexpectedFreeCost(route.model.id);
+          if(result.status===429)await noteFreeRateLimit(route.model.id,result.rateLimit?.wait,result.rateLimit?.scope);
           const plannerUsage=result.usage;
           if(plannerUsage)await timed("plannerLog",()=>writeUsageLog({user_id:user.id,model:route.model.id,provider:"OPENROUTER",feature:"planner",prompt_tokens:Number.isSafeInteger(plannerUsage.prompt_tokens)&&plannerUsage.prompt_tokens>=0?plannerUsage.prompt_tokens:estimateTokens(latestUserQuery+(semanticTools?semanticPlannerInstruction:plannerInstruction)),completion_tokens:Number.isSafeInteger(plannerUsage.completion_tokens)&&plannerUsage.completion_tokens>=0?plannerUsage.completion_tokens:384,cost_microusd:cost}));
           if(result.decision&&!req.signal.aborted){
@@ -424,10 +424,10 @@ export async function POST(req: NextRequest) {
     }
     let researchPasses=0,sourceCacheHit=false,compressedChars=0;
     const searchMode=linkRequest?"manual":research?(intelligence.forceWeb?"manual":"auto"):undefined;
-    function checkUnexpectedCost(usage:unknown){
+    async function checkUnexpectedCost(usage:unknown){
       const cost=reportedCost(usage);
       const freeAnomaly=unexpectedFreeCost(paidChoice,cost);
-      if(freeAnomaly){noteUnexpectedFreeCost(effectiveModel);console.error("NEXUS FREE MODEL COST ANOMALY",effectiveModel);}
+      if(freeAnomaly){await noteUnexpectedFreeCost(effectiveModel);console.error("NEXUS FREE MODEL COST ANOMALY",effectiveModel);}
       const capAnomaly=paidChoice&&cost!==undefined&&paidBudget!==undefined&&cost>paidBudget;
       if(capAnomaly)console.error("NEXUS CHAT REQUEST COST CAP OVERRUN");
       return freeAnomaly||capAnomaly;
@@ -649,7 +649,7 @@ export async function POST(req: NextRequest) {
     // different eligible zero-priced model with a fresh quota reservation.
     if(response?.status===429&&!paidChoice&&automatic&&!comparison&&!req.signal.aborted){
       rateLimit=await inspectProviderRateLimit(response,req.signal);
-      noteFreeRateLimit(first.model.id,rateLimit.wait,rateLimit.scope);
+      await noteFreeRateLimit(first.model.id,rateLimit.wait,rateLimit.scope);
       rateLimitNoted=true;
       console.info("NEXUS AUTO RATE LIMIT",{scope:rateLimit.scope,model:first.model.id});
     }
@@ -722,7 +722,7 @@ export async function POST(req: NextRequest) {
             const {fullReply,providerUsage,finishReason,receivedDone}=providerState;
             stageMs.providerBody=Math.max(0,Date.now()-providerStarted);
             const settlement=paidChoice?await settle(reportedCost(providerUsage)):undefined;
-            const costAnomaly=checkUnexpectedCost(providerUsage);
+            const costAnomaly=await checkUnexpectedCost(providerUsage);
             const outcome=classifyChatCompletion({finishReason,streamed:true,receivedDone,clientCancelled,requestAborted:req.signal.aborted,costAnomaly,reportedCost:reportedCost(providerUsage),reply:fullReply,expectedModel:first.model.id,actualModel:effectiveModel,outputLimit:effectiveRoute.maxCompletionTokens,outputLimitReason:effectiveRoute.limitReason,paid:paidChoice});
             const observedLatency=firstTokenMs===undefined?stageMs.providerBody:Math.max(0,requestStarted+firstTokenMs-providerStarted);
             if(outcome.cacheable&&responseCacheKey)privateResponseCache.put(responseCacheKey,fullReply);
@@ -770,7 +770,7 @@ export async function POST(req: NextRequest) {
 
     const payload = await response.json().catch(() => ({}));
     stageMs.providerBody=Math.max(0,Date.now()-providerStarted);
-    const costAnomaly=checkUnexpectedCost(payload?.usage);
+    const costAnomaly=await checkUnexpectedCost(payload?.usage);
     const choice = payload?.choices?.[0];
     const reply = typeof choice?.message?.content==="string"?choice.message.content.trim():"";
     const outcome=classifyChatCompletion({finishReason:choice?.finish_reason,providerError:Boolean(payload?.error),streamed:false,requestAborted:req.signal.aborted,costAnomaly,reportedCost:reportedCost(payload?.usage),reply,expectedModel:first.model.id,actualModel:effectiveModel,outputLimit:effectiveRoute.maxCompletionTokens,outputLimitReason:effectiveRoute.limitReason,paid:paidChoice});

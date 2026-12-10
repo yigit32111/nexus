@@ -11,13 +11,14 @@ export class PlannerHealth {
   const reason=outcome.reason;
   // Client cancellation, price/quota gating and account-wide rate limits are not model failures.
   if(!outcome.decision&&!["timeout","network","provider_error","invalid_response","invalid_decision","incomplete","model_mismatch"].includes(reason??""))return;
-  this.health.observe(id,Boolean(outcome.decision),outcome.latencyMs,now);
+  const backoff=this.health.observe(id,Boolean(outcome.decision),outcome.latencyMs,now);
   for(const [key,until] of this.cooldown)if(until<=now)this.cooldown.delete(key);
   if(!outcome.decision){
    const duration=reason==="timeout"||reason==="invalid_response"||reason==="invalid_decision"||reason==="incomplete"||reason==="model_mismatch"?60000:15000;
    this.cooldown.delete(id);
    while(this.cooldown.size>=200){const key=this.cooldown.keys().next().value;if(key===undefined)break;this.cooldown.delete(key);}
    this.cooldown.set(id,now+duration);
+   return Math.max(duration,backoff??0);
   }
   // In-flight successful requests do not clear a newer cooldown.
  }

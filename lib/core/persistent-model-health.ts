@@ -2,6 +2,7 @@ import "server-only";
 import {persistedHealthPenalty} from "./health-weight";
 import {createAdminClient} from "../../utils/supabase/admin";
 import {modelHealth} from "./model-health";
+import {autoHealth} from "./auto-health-store";
 import {sharedHealthSnapshot,sanitizeHealthRows} from "./shared-model-health";
 type Row={model_id:string;latency_ms:number;failure_rate:number;samples:number;updated_at:string};
 let snapshot=new Map<string,Row>(),loaded=0;
@@ -28,10 +29,12 @@ export function persistentHealthScore(id:string,now=Date.now()){
  return persistedHealthPenalty(snapshot.get(id),now);
 }
 export async function observeModelHealth(id:string,success:boolean,ms:number){
- modelHealth.observe(id,success,ms);
+ const delay=modelHealth.observe(id,success,ms);
+ const hold=delay?autoHealth.hold("model:"+id,delay,"failure"):undefined;
  if(!Number.isFinite(ms)||ms<0)return;
  try{
   const {error}=await createAdminClient().rpc("nexus_record_model_health",{p_model:id,p_success:success,p_latency:Math.min(120000,Math.round(ms))}).abortSignal(AbortSignal.timeout(1800));
   if(error)console.error("NEXUS MODEL TELEMETRY",error.code);
  }catch{/* telemetry never blocks a response indefinitely */}
+ await hold;
 }

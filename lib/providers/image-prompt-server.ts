@@ -16,8 +16,8 @@ export async function enhanceOwnerImagePrompt(request:ImageRequest,userId:string
   if(signal.aborted)return request;
   const result=await rewriteVisualPrompt(request.prompt,route,key,signal);
   const cost=reportedCost(result.usage);
-  if(cost!==undefined&&cost>0)noteUnexpectedFreeCost(route.model.id);
-  if(result.status===429)noteFreeRateLimit(route.model.id);
+  if(cost!==undefined&&cost>0)await noteUnexpectedFreeCost(route.model.id);
+  if(result.status===429)await noteFreeRateLimit(route.model.id,result.rateLimit?.wait,result.rateLimit?.scope);
   if(result.usage)await writeUsageLog({user_id:userId,provider:"OPENROUTER",model:route.model.id,feature:"planner",prompt_tokens:Number.isSafeInteger(result.usage.prompt_tokens)&&result.usage.prompt_tokens>=0?result.usage.prompt_tokens:0,completion_tokens:Number.isSafeInteger(result.usage.completion_tokens)&&result.usage.completion_tokens>=0?result.usage.completion_tokens:0,cost_microusd:cost});
   return outer.aborted?request:{...request,prompt:result.prompt};
  }catch{return request;}
