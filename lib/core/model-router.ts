@@ -12,7 +12,8 @@ import {answerOutputLimit,isolatedSocialOutputLimit,isFreeModel,chooseModel,esti
 import {OPENROUTER_BASE,FREE_DISCOVERY_URL,discoverFreeCatalog,validProviderBase,includeUnlabelledZeroPriceModels,type FreeCatalogModel} from "./free-catalog";
 import {premiumCatalog} from "../billing/premium";
 import {FEATURED_PRO_MODELS} from "./plans";
-const unavailableUntil=new Map<string,number>();
+// Known incident at rollout. A fresh process allows organic retries after 15 minutes.
+const unavailableUntil=new Map<string,number>([["google/gemma-4-26b-a4b-it:free",Date.now()+900000]]);
 let freePoolUntil=0;
 const unexpectedCostUntil=new Map<string,number>();
 export function noteUnexpectedFreeCost(id:string){
@@ -25,10 +26,12 @@ export function noteFreeRateLimit(id:string,seconds?:string,scope:"account"|"mod
  const now=Date.now();
  const delay=Math.min(3600000,Math.max(30000,Number(seconds||60)*1000||60000));
  for(const [k,v] of unavailableUntil)if(v<=now)unavailableUntil.delete(k);
- unavailableUntil.set(id,now+delay);
- if(id.endsWith(":free")&&scope!=="model")freePoolUntil=Math.max(freePoolUntil,now+delay);
+ if(scope==="model"){
+  unavailableUntil.set(id,Math.max(unavailableUntil.get(id)??0,now+delay));
+  modelHealth.observe(id,false,0,now);
+ }else freePoolUntil=Math.max(freePoolUntil,now+delay);
 }
-function availableFree(id:string){return (unavailableUntil.get(id)||0)<=Date.now()&&(!id.endsWith(":free")||freePoolUntil<=Date.now());}
+function availableFree(id:string){return (unavailableUntil.get(id)||0)<=Date.now()&&freePoolUntil<=Date.now();}
 const newest=(a:FreeCatalogModel,b:FreeCatalogModel)=>(b.created||0)-(a.created||0)||a.id.localeCompare(b.id);
 const featured=new Set<string>(FEATURED_PRO_MODELS.map(m=>m.id));
 let catalog:{expires:number;models:FreeCatalogModel[];paid:FreeCatalogModel[]}|undefined;
@@ -63,6 +66,7 @@ export async function getPremiumCatalog(base:string,key:string){
 }
 export async function routeModel(args:{base:string;key:string;requested:string;defaultId:string;query:string;images:number;nativeVideo?:boolean;inputTokens:number;maxCompletionTokens:number;budget?:number;web:boolean;freeOnly?:boolean;exclude?:string;purpose?:"answer"|"planner";preferModelCapacity?:boolean;accountBudgetApproved?:boolean;isolatedSocial?:boolean;onTiming?:(stage:"catalog"|"health",ms:number)=>void}){
  if(args.web||args.nativeVideo&&args.freeOnly!==true)throw new Error("CORE_PAID_DISABLED");
+ if(args.requested==="auto"&&freePoolUntil>Date.now())throw new Error("CORE_COOLDOWN");
  async function timed<T>(stage:"catalog"|"health",work:()=>Promise<T>){const started=Date.now();try{return await work();}finally{args.onTiming?.(stage,Date.now()-started);}}
  const [free]=await Promise.all([timed("catalog",()=>getFreeCatalog(args.base,args.key)).catch(()=>{throw new Error("CORE_CATALOG");}),args.requested==="auto"?timed("health",()=>waitForAdvisoryRefresh(refreshPersistentHealth,250)):Promise.resolve()]);
  const catalog=args.freeOnly===false && args.requested!=="auto" ? [...free,...await getPremiumCatalog(args.base,args.key)] : free;

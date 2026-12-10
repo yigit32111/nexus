@@ -14,9 +14,20 @@ export async function inspectProviderRateLimit(response:Response,signal?:AbortSi
  try{scope=providerRateScope(JSON.parse(raw))}catch{}
  return {wait,scope};
 }
-export function canRetryAutoRejection(status:number,rateLimit:ProviderRateLimit|undefined,access:{paid:boolean;automatic:boolean;comparison:boolean;aborted:boolean}){
+/** These statuses also cover malformed user requests. Require endpoint or
+ * parameter evidence before attributing the rejection to the selected model. */
+export async function incompatibleEndpoint(response:Response,signal:AbortSignal){
+ if(![400,404,422].includes(response.status))return false;
+ const deadline=AbortSignal.any([signal,AbortSignal.timeout(1500)]);
+ const raw=await boundedText(new Response(response.body),32768,false,deadline).catch(()=>"");
+ try{
+  const message=JSON.parse(raw)?.error?.message;
+  return typeof message==="string"&&/no (?:available )?endpoints? (?:found|available)|(?:unsupported|unrecognized) (?:api )?parameter|(?:parameter|model) [^.\n]{0,100}(?:not supported|unsupported)|does not support (?:the )?(?:parameter|temperature|response_format|max_tokens|max_completion_tokens)/i.test(message);
+ }catch{return false;}
+}
+export function canRetryAutoRejection(status:number,rateLimit:ProviderRateLimit|undefined,access:{paid:boolean;automatic:boolean;comparison:boolean;aborted:boolean},incompatible=false){
  return !access.paid&&access.automatic&&!access.comparison&&!access.aborted&&
-  (canRetryFreeModel(status)||(status===429&&rateLimit?.scope==="model"));
+  (canRetryFreeModel(status)||incompatible||(status===429&&rateLimit?.scope==="model"));
 }
 /** Handles rejected upstream responses without forwarding provider error bodies. Billing remains with the caller. */
 export async function providerRejection(response:Response,options:RejectionOptions):Promise<{body:{error:string};status:number;headers:Record<string,string>}>{

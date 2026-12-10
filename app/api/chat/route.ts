@@ -4,7 +4,7 @@ import {recordImageDispatch} from "../../../lib/providers/image-dispatch-telemet
 import {generationLogFields,generationLoggingAllowed} from "../../../lib/chat/provider-generation-id";
 import {reserveCompletion} from "../../../lib/chat/reservation-policy";
 import {requestProviderCompletion, providerCompletionTimeout} from "../../../lib/chat/provider-request";
-import {providerRejection,inspectProviderRateLimit,canRetryAutoRejection,type ProviderRateLimit} from "../../../lib/chat/provider-rejection";
+import {providerRejection,inspectProviderRateLimit,canRetryAutoRejection,incompatibleEndpoint,type ProviderRateLimit} from "../../../lib/chat/provider-rejection";
 import {isContinuationPrompt} from "../../../lib/chat/completion-state";
 import {classifyChatCompletion} from "../../../lib/chat/completion-policy";
 import {loadChatContext} from "../../../lib/chat/context-loader";
@@ -223,7 +223,7 @@ export async function POST(req: NextRequest) {
           if(!req.signal.aborted)notePlannerOutcome(route.model.id,result);
           const cost=reportedCost(result.usage);
           if(cost!==undefined&&cost>0)noteUnexpectedFreeCost(route.model.id);
-          if(result.status===429)noteFreeRateLimit(route.model.id);
+          if(result.status===429)noteFreeRateLimit(route.model.id,result.rateLimit?.wait,result.rateLimit?.scope);
           const plannerUsage=result.usage;
           if(plannerUsage)await timed("plannerLog",()=>writeUsageLog({user_id:user.id,model:route.model.id,provider:"OPENROUTER",feature:"planner",prompt_tokens:Number.isSafeInteger(plannerUsage.prompt_tokens)&&plannerUsage.prompt_tokens>=0?plannerUsage.prompt_tokens:estimateTokens(latestUserQuery+(semanticTools?semanticPlannerInstruction:plannerInstruction)),completion_tokens:Number.isSafeInteger(plannerUsage.completion_tokens)&&plannerUsage.completion_tokens>=0?plannerUsage.completion_tokens:384,cost_microusd:cost}));
           if(result.decision&&!req.signal.aborted){
@@ -630,6 +630,10 @@ export async function POST(req: NextRequest) {
         base,key,referer:process.env.NEXT_PUBLIC_APP_URL||"https://nexus-ifn5.onrender.com",
         route,messages:[systemMessage,...messages],temperature,stream:wantStream,
         signal:paidChoice?AbortSignal.timeout(completionTimeout):AbortSignal.any([req.signal,AbortSignal.timeout(completionTimeout)]),
+      }).catch(error=>{
+        if(!automatic||paidChoice||req.signal.aborted)throw error;
+        if(error instanceof TypeError||error?.name==="TimeoutError")return new Response(null,{status:503});
+        throw error;
       });
       stageMs.providerHeaders=Math.max(0,Date.now()-providerStarted);
       return providerResponse;
@@ -660,9 +664,10 @@ export async function POST(req: NextRequest) {
       rateLimitNoted=true;
       console.info("NEXUS AUTO RATE LIMIT",{scope:rateLimit.scope,model:first.model.id});
     }
-    if(response&&!response.ok&&canRetryFreeModel(response.status)&&!req.signal.aborted)await observeModelHealth(first.model.id,false,Date.now()-attemptStarted);
+    let incompatible=Boolean(automatic&&!paidChoice&&response&&await incompatibleEndpoint(response,req.signal));
+    if(response&&!response.ok&&(canRetryFreeModel(response.status)||incompatible)&&!req.signal.aborted)await observeModelHealth(first.model.id,false,Date.now()-attemptStarted);
     // Retry only an eligible zero-priced Auto model, before any response is streamed.
-    if(!nativeClips.length&&response && !response.ok && canRetryAutoRejection(response.status,rateLimit,{paid:paidChoice,automatic,comparison,aborted:req.signal.aborted})){
+    if(!nativeClips.length&&response && !response.ok && canRetryAutoRejection(response.status,rateLimit,{paid:paidChoice,automatic,comparison,aborted:req.signal.aborted},incompatible)){
       const alternative=await timed("routing",()=>routeModel({...routing,exclude:first.model.id})).catch(()=>null);
       if(alternative&&alternative.model.id!==first.model.id&&alternative.reserve===0&&Object.values(alternative.maxPrice).every(v=>v===0)){
         const firstAttemptStarted=attemptStarted;
@@ -673,7 +678,8 @@ export async function POST(req: NextRequest) {
         attemptStarted=Date.now();
         const retry=await complete(alternative,true).catch(()=>null);
         if(!retry){effectiveModel=firstEffectiveModel;effectiveRoute=firstEffectiveRoute;attemptStarted=firstAttemptStarted;providerStarted=firstProviderStarted;stageMs.providerHeaders=firstProviderHeaders;}
-        if(retry&&!retry.ok&&canRetryFreeModel(retry.status)&&!req.signal.aborted)await observeModelHealth(alternative.model.id,false,Date.now()-attemptStarted);
+        if(retry)incompatible=await incompatibleEndpoint(retry,req.signal);
+        if(retry&&!retry.ok&&(canRetryFreeModel(retry.status)||incompatible)&&!req.signal.aborted)await observeModelHealth(alternative.model.id,false,Date.now()-attemptStarted);
         if(retry){void response.body?.cancel().catch(()=>{});response=retry;rateLimit=undefined;rateLimitNoted=false;}
         if(retry)console.info("NEXUS AUTO ALTERNATIVE",{model:alternative.model.id,status:retry.status});
       }
@@ -685,7 +691,7 @@ export async function POST(req: NextRequest) {
     if (!response.ok) {
       if(paidChoice)await settle(paidRejectionCost(response.status));
       const rejection=await providerRejection(response,{paid:paidChoice,model:effectiveModel,noteRateLimit:noteFreeRateLimit,rateLimit,alreadyNoted:rateLimitNoted});
-      const recoverable = autoRecovery && (response.status===429 || canRetryFreeModel(response.status));
+      const recoverable = autoRecovery && (response.status===429 || incompatible || canRetryFreeModel(response.status));
       return NextResponse.json({...rejection.body,code:recoverable?"auto_unavailable":undefined},{status:rejection.status,headers:rejection.headers});
     }
 
