@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {isLocalAnswerRefinement} from "../lib/core/answer-refinement.ts";
+import {isLocalAnswerRefinement,isContextualContinuation} from "../lib/core/answer-refinement.ts";
 import {integratedResearchRequest} from "../lib/core/integrated-web-search.ts";
 import {automaticIntelligence} from "../lib/core/automatic-intelligence.ts";
 const history=[{role:"user",content:"Fotosentez nedir?"},{role:"assistant",content:"Fotosentez ışık enerjisini kimyasal enerjiye dönüştürür."}];
@@ -21,4 +21,18 @@ test("real research follow-ups and privacy filters remain active",()=>{
   assert.equal(integratedResearchRequest([{role:"user",content:q}],true).query,"");
  }
  assert.equal(isLocalAnswerRefinement([{role:"user",content:"Daha detaylı anlat."}]),false);
+});
+
+test("bare continuations retain a real previous exchange, including Turkish and English",()=>{
+ for(const content of ["Devam","DEVAM ET!","Kaldığın yerden devam et.","Sıradaki adım","Continue","Go on","Next step"]){
+  assert.equal(isContextualContinuation([...history,{role:"user",content}]),true,content);
+ }
+});
+test("new tasks, explicit research, absent history and empty replies are not bare continuations",()=>{
+ for(const content of ["Araştırmaya devam et","Devam et ve webde ara","Devam et, yeni resim oluştur","Devam\nBaşka konu","Devam edebilir miyiz?"]){
+  assert.equal(isContextualContinuation([...history,{role:"user",content}]),false,content);
+ }
+ assert.equal(isContextualContinuation([{role:"user",content:"Devam"}]),false);
+ assert.equal(isContextualContinuation([{role:"assistant",content:"Intro"},{role:"user",content:"Devam"}]),false);
+ assert.equal(isContextualContinuation([history[0],{role:"assistant",content:" "},{role:"user",content:"Devam"}]),false);
 });
