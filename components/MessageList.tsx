@@ -96,6 +96,8 @@ export function MessageList({
     const el=scrollRef.current;if(!el)return;
     followsLatest.current=true;
     el.scrollTop=el.scrollHeight;
+    // The button disappears after activation; keep keyboard focus in the conversation.
+    el.focus({preventScroll:true});
     setShowJump(false);
   }
   function onConversationScroll(){
@@ -116,7 +118,7 @@ export function MessageList({
     if(typeof ResizeObserver==="undefined")return;
     const observer=new ResizeObserver(()=>{
       if(followsLatest.current)el.scrollTop=el.scrollHeight;
-      else if(!isAwayFromLatest(el)){followsLatest.current=true;setShowJump(false);}
+      else if(!isAwayFromLatest(el)){followsLatest.current=true;el.scrollTop=el.scrollHeight;setShowJump(false);}
     });
     observer.observe(el);observer.observe(content);
     return ()=>observer.disconnect();
@@ -139,7 +141,7 @@ export function MessageList({
 
   return (
     <div className="conversation-viewport">
-    <div className="conversation-scroll" ref={scrollRef} onScroll={onConversationScroll}>
+    <div className="conversation-scroll" ref={scrollRef} onScroll={onConversationScroll} tabIndex={-1} role="region" aria-label="Sohbet mesajları">
       {activeChat && visibleMessages.length === 0 && (
         <section className="welcome-panel">
           {activeGem ? (
