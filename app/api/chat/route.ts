@@ -49,7 +49,7 @@ import {newKnowledgeMetrics,noteLexical,elapsed,type KnowledgeMetrics} from "../
 import {definitionIntent,equivalentPayload} from "../../../lib/core/cache-equivalence";
 import {nativeResearch} from "../../../lib/core/native-research";
 import {observeModelHealth} from "../../../lib/core/persistent-model-health";
-import {isLocalAnswerRefinement} from "../../../lib/core/answer-refinement";
+import {isLocalAnswerRefinement,isContextualContinuation} from "../../../lib/core/answer-refinement";
 import {contextualRoutingHint} from "../../../lib/core/plans";
 import {isolateGreeting,isolateCheckIn,skipGreetingPlanner,GREETING_INSTRUCTION,CHECK_IN_INSTRUCTION} from "../../../lib/core/greeting-context";
 import {automaticIntelligence,shouldCompressEvidence} from "../../../lib/core/automatic-intelligence";
@@ -172,7 +172,8 @@ export async function POST(req: NextRequest) {
     });
     // The selected provider and normal quota path stay intact; only irrelevant context is removed.
     if(greeting){messages=[messages[lastUserIndex]];lastUserIndex=0;}
-    const refinement=isLocalAnswerRefinement(messages.slice(0,lastUserIndex+1));
+    const continuation=!attachments.length&&body.comparison!==true&&preferences.liveVoice!==true&&preferences.webSearch!==true&&lastUserIndex===messages.length-1&&isContextualContinuation(messages);
+    const refinement=continuation||isLocalAnswerRefinement(messages.slice(0,lastUserIndex+1));
     const routingHint=lastUserIndex===messages.length-1&&!greeting?contextualRoutingHint(messages,refinement):"";
     const scope={attachments:attachments.length>0,comparison:body.comparison===true,live:preferences.liveVoice===true,specialContext:Boolean(projectId||preferences.gemId||preferences.gemInstruction||preferences.systemPrompt||lastUserIndex!==messages.length-1),contextual:Boolean(projectId||preferences.gemId||preferences.gemInstruction||preferences.systemPrompt||lastUserIndex!==messages.length-1||messages.filter(m=>m.role==="user").length!==1||messages.some(m=>m.role==="assistant"))};
     const fallback=automaticIntelligence(latestUserQuery,{...preferences,intelligenceMode:"auto",multiStepResearch:false,compressWebContext:false,searchCache:false,responseCache:false},scope);
@@ -434,7 +435,7 @@ export async function POST(req: NextRequest) {
     const costWarning=paidChoice
       ?"Sağlayıcının bildirdiği gerçek maliyet bu istek için ayrılan bütçe tavanını aştı. Kullanım kaydı incelenmeli; otomatik tekrar yapılmadı."
       :"Ücretsiz model beklenmedik ücret bildirdi. Model geçici olarak devre dışı bırakıldı; sağlayıcı kullanım kaydı kontrol edilmeli.";
-    if(refinement)completionSystem+=isContinuationPrompt(latestUserQuery)?"\nÖnceki yanıtın bittiği yerden devam et; mevcut içeriği yeniden yazma. Eksik kodu veya açıklamayı tamamla.": "\nKullanıcı önceki asistan yanıtını düzenlemek istiyor. Önceki yanıtı ve asıl konuyu kullan; istenen biçimde yeniden anlat. Yeni web araştırması yapıldığını iddia etme.";
+    if(refinement)completionSystem+=(continuation||isContinuationPrompt(latestUserQuery))?"\nÖnceki yanıtın bittiği yerden devam et; mevcut içeriği yeniden yazma. Eksik kodu veya açıklamayı tamamla.": "\nKullanıcı önceki asistan yanıtını düzenlemek istiyor. Önceki yanıtı ve asıl konuyu kullan; istenen biçimde yeniden anlat. Yeni web araştırması yapıldığını iddia etme.";
     if(linkUrl){
       const researchStarted=Date.now();
       if(!(await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0))))return fail("Günlük araştırma kotası doldu.",429);
