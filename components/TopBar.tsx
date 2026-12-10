@@ -43,6 +43,8 @@ function ModelLogo({ id }: { id: string }) {
 }
 
 type TopBarProps = {
+  dropdownOpen: boolean;
+  setDropdownOpen: React.Dispatch<React.SetStateAction<boolean>>;
   chatTitle: string;
   search: string;
   onSearchChange: (value:string)=>void;
@@ -65,6 +67,7 @@ type TopBarProps = {
 };
 
 export function TopBar({
+  dropdownOpen,setDropdownOpen,
   chatTitle,
   search,onSearchChange,
   activeGem,
@@ -84,7 +87,6 @@ export function TopBar({
   onExportChat,
   onMenuToggle,
 }: TopBarProps) {
-  const [dropdownOpen, setDropdownOpen] = useState(false);
   const [filter, setFilter] = useState<ModelPickerFilter>("all");
   const [query, setQuery] = useState("");
   const [refreshing,setRefreshing]=useState(false);
@@ -107,7 +109,7 @@ export function TopBar({
       document.addEventListener("pointerdown", onClickOutside);
     }
     return () => document.removeEventListener("pointerdown", onClickOutside);
-  }, [dropdownOpen]);
+  }, [dropdownOpen,setDropdownOpen]);
 
   const currentModel = models.find((m) => m.id === selectedModelId);
   const displayModelName = selectedModelId==="auto"?"NEXUS Auto":currentModel?.name || selectedModelId || `${provider} Varsayılan`;
