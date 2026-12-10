@@ -559,7 +559,8 @@ export async function POST(req: NextRequest) {
       onTiming:(stage:"catalog"|"health",ms:number)=>addStage(stage,ms),
     };
     const first = await timed("routing",()=>routeModel(routing)).catch((error: unknown) =>
-      error instanceof Error && error.message === "CORE_BUDGET" ? "budget" : error instanceof Error && error.message==="CORE_COOLDOWN" ? "cooldown" : null);
+      error instanceof Error && error.message === "CORE_BUDGET" ? "budget" : error instanceof Error && error.message==="CORE_COOLDOWN" ? "cooldown" : error instanceof Error && error.message==="CORE_CATALOG" ? "catalog" : null);
+    if(first==="catalog")return fail("Model kataloğu şu anda alınamadı. Biraz sonra tekrar dene; ücretli modele otomatik geçilmez.",503);
     if(first==="cooldown")return fail("Ücretsiz model sağlayıcısı geçici olarak sınırlandırıldı. Biraz sonra tekrar dene; ücretli modele otomatik geçilmez.",429);
     if (first === "budget") return fail("Bu mesaj seçilen modelin kullanım bütçesini aşıyor. Daha kısa bir mesaj veya daha ekonomik bir model dene.", 429);
     if (!first&&nativeClips.length)return fail("Uygun ücretsiz video destekli model bulunamadı. Videoyu yeniden ekleyip kare analizini seç.",503);

@@ -1,4 +1,4 @@
-import test from "node:test";import assert from "node:assert/strict";import {chooseModel,estimateReservation,parsePrice,modelOutputLimit} from "../lib/core/model-policy.ts";
+import test from "node:test";import assert from "node:assert/strict";import {chooseModel,estimateReservation,parsePrice,modelOutputLimit,hasBlockedEligibleFreeModel} from "../lib/core/model-policy.ts";
 const mk=(id,extra={})=>({id,context:64000,vision:false,prompt:0,completion:0,request:0,image:0,supported:[],...extra});
 test("auto excludes paid and vision-incompatible models",()=>assert.equal(chooseModel([mk("paid",{vision:true,prompt:.001}),mk("text"),mk("vision",{vision:true})],"auto","","",1,100).id,"vision"));
 test("invalid manual selection rejected",()=>assert.equal(chooseModel([mk("text")],"bad","","",0,100),undefined));
@@ -125,4 +125,13 @@ test("planner observed latency and failure outweigh cosmetic metadata preference
  const alternate=mk("fixture/other:free",{supported:["response_format"]});
  assert.equal(chooseModel([preferred,alternate],"auto","","Kısa sınıflandırma ve JSON",0,2000,id=>id===preferred.id?-3:0,"planner").id,alternate.id);
  assert.equal(chooseModel([preferred,alternate],preferred.id,"","Merhaba",0,100,id=>-5).id,preferred.id);
+});
+
+test("cooldown classification ignores unrelated, paid, excluded and undersized models",()=>{
+ const models=[mk("text"),mk("small",{vision:true,context:4096}),mk("paid",{vision:true,prompt:.01}),mk("excluded",{vision:true})];
+ const args={images:1,inputTokens:8192,exclude:"excluded"};
+ assert.equal(hasBlockedEligibleFreeModel(models,args,()=>true),false);
+ assert.equal(hasBlockedEligibleFreeModel([...models,mk("vision",{vision:true})],args,id=>id==="vision"),true);
+ assert.equal(hasBlockedEligibleFreeModel([...models,mk("vision",{vision:true})],{...args,nativeVideo:true},()=>true),false);
+ assert.equal(hasBlockedEligibleFreeModel([mk("native",{nativeVideo:true})],{images:0,inputTokens:8192,nativeVideo:true},()=>true),true);
 });
