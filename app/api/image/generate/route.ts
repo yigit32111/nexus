@@ -54,10 +54,10 @@ export async function POST(req:Request){
     await writeUsageLog(imageUsageRow(user.id,provider.name,provider.name==="openrouter"?OPENROUTER_IMAGE_MODEL:IMAGE_MODEL,"image",result.costMicrousd,operationId));
     return result;
    },req.signal);
-   const {result,assetId}=persistence;
+   const {result,assetId,storage}=persistence;
    if(!result.ok)return reply(result.code??imageProviderError(result.status),result.status);
    recordImageDispatch("success",assetId?"persisted":"session_preview");
-   return new Response(Uint8Array.from(result.bytes),{headers:{...headers,"X-Nexus-Tool-Intent":"image","X-Nexus-Tool-Dispatch":"success","X-Nexus-Image-Dispatch-Reason":assetId?"persisted":"session_preview",...(assetId?{"X-Nexus-Image-Asset":assetId}:{}),"Content-Type":"image/jpeg","Content-Disposition":'inline; filename="nexus-image.jpg"'}});
+   return new Response(Uint8Array.from(result.bytes),{headers:{...headers,"X-Nexus-Image-Storage":storage,"X-Nexus-Tool-Intent":"image","X-Nexus-Tool-Dispatch":"success","X-Nexus-Image-Dispatch-Reason":assetId?"persisted":"session_preview",...(assetId?{"X-Nexus-Image-Asset":assetId}:{}),"Content-Type":"image/jpeg","Content-Disposition":'inline; filename="nexus-image.jpg"'}});
   });
  }catch(error){if(error instanceof WorkCapacityError)return reply("busy",503);const failure=imageException(error,req.signal.aborted);return reply(failure.code,failure.status);}
 }
