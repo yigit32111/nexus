@@ -928,7 +928,12 @@ export default function Home() {
       while(next.length>6){const old=next.shift();if(old)URL.revokeObjectURL(old.url);}
       imagePreviewsRef.current=next;setImagePreviews(next);
       const assetId=imageAssetId(response.headers.get("X-Nexus-Image-Asset"));
-      finish(assetId?"Görsel oluşturuldu ve kaydedildi.":"Görsel oluşturuldu. Bu oturumda görüntülenebilir; saklamak için indir.",assetId);
+      const storage=response.headers.get("X-Nexus-Image-Storage");
+      const previewNotice=storage==="unresolved"
+        ?"Görsel oluşturuldu. Kalıcı kayıt doğrulanamadı. Bu kopyayı indirebilirsin."
+        :storage==="unavailable"?"Görsel oluşturuldu. Kalıcı kayıt kullanılamıyor. Bu kopyayı indirebilirsin."
+        :"Görsel oluşturuldu. Bu oturumda görüntülenebilir; saklamak için indir.";
+      finish(assetId?"Görsel oluşturuldu ve kaydedildi.":previewNotice,assetId);
     }catch(error){
       if(!controller.signal.aborted)finish(imageErrorMessage(error instanceof Error&&error.message==="invalid_response"?"invalid_response":undefined,0));
     }finally{
