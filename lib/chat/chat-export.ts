@@ -1,10 +1,10 @@
 import type {Chat,Message,Prefs} from "../../types/nexus";
-import {withoutInlineWebCitations} from "../core/inline-web-citations.ts";
+import {withoutInlineWebCitations,resolveWebCitations} from "../core/inline-web-citations.ts";
 import {sanitizeWebSources} from "../core/web-source.ts";
 export function serializeChatMarkdown(messages:readonly Message[]):string{
  return messages.map(m=>{
   const sources=sanitizeWebSources(m.webSources);
-  const body=m.role==="assistant"?withoutInlineWebCitations(m.content,sources.length):m.content;
+  const body=m.role==="assistant"?resolveWebCitations(withoutInlineWebCitations(m.content,sources.length),sources):m.content;
   const bibliography=sources.length?"\n\n### Web kaynakları\n"+sources.map((s,i)=>`[${i+1}] ${s.title} — ${s.url}`).join("\n"):"";
   return `## ${m.role==="user"?"Sen":"NEXUS"}\n\n${body}${bibliography}`;
  }).join("\n\n---\n\n");
