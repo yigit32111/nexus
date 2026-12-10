@@ -316,9 +316,9 @@ export function MessageList({
                       <div className="rag-sources-bar">
                         <span>Kaynaklar:</span>
                         {message.ragSources.map((src, si) => (
-                          <span key={si} className="rag-source-pill" title={src.snippet}>
-                            <FileText size={11} /> {src.fileName}
-                          </span>
+                          <details key={si} className="rag-source-pill"><summary>
+                            <FileText size={11} /> {si+1}. {src.fileName}</summary>
+                            <p>{src.snippet}</p></details>
                         ))}
                       </div>
                     )}
