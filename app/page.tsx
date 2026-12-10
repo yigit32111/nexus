@@ -413,6 +413,8 @@ export default function Home() {
   useEffect(() => {
     if (!userId || loading || chats.length === 0 || busy) return;
     const timer = window.setTimeout(async () => {
+      const ownsWrites = () => canvasAccountRef.current === userId;
+      if (!ownsWrites()) return;
       const dirtyIds = dirtyChatIdsRef.current;
       if (!dirtyIds.size) return;
 
@@ -427,11 +429,13 @@ export default function Home() {
         let failed = false;
         let conflicted = false;
         for (const { snapshot, expected, values } of rows) {
+          if (!ownsWrites()) return;
           const { id } = values;
           if (removedIds.current.has(id) || chatWriteConflicts.current.has(id)) continue;
           const acknowledged = chatWriteVersions.current.get(id);
           const version = resolveChatWriteVersion(expected,acknowledged);
           const result = await writeCloudChat(supabase, values, version).catch(() => ({ status: "error" } as const));
+          if (!ownsWrites()) return;
           if (removedIds.current.has(id)) continue;
           if (result.status === "saved") {
             chatWriteVersions.current.set(id, { previous: expected, saved: result.version });
