@@ -344,12 +344,14 @@ export function MessageList({
                     {sourceRows.length > 0 && (
                       <details className="web-source-panel">
                         <summary><Globe size={13} aria-hidden="true" /><span>Web kaynakları ({sanitizeWebSources(message.webSources).length})</span><ChevronDown size={13} className="web-source-chevron" aria-hidden="true" /></summary>
+                        {citationAudit&&citationAudit.markers===0&&<small role="status">Kaynaklar getirildi. Yanıttaki iddialar için açık bir web atfı bulunamadı.</small>}
                         {citationAudit&&citationAudit.unresolved>0&&<small role="status">Bazı atıflar getirilen kaynaklarla eşleşmedi. İlgili iddiaları ayrıca kontrol edin.</small>}
                          {quantityAudit&&quantityAudit.unmatchedClaims>0&&<small role="status">Bazı yüzde veya para tutarları atıf yapılan alıntılarda aynen bulunamadı. Bu bir yanlış bilgi kararı değildir; birim dönüşümleri veya eksik alıntılar nedeniyle de olabilir.</small>}
                          <ol>{sourceRows.map((src,index)=>(
                           <li key={src.url}>
                             <a href={src.url} target="_blank" rel="noopener noreferrer">[{index+1}] {src.title}</a>
                             <small>{new URL(src.url).hostname}{src.publisherHost && src.publisherHost!==new URL(src.url).hostname ? " · "+src.publisherHost : ""}{src.publishedAt ? " · "+src.publishedAt : ""}{src.coverage ? " · "+src.coverage : ""}</small>
+                            {src.excerpt?<blockquote>{src.excerpt}</blockquote>:<small>Bu kaynak için alıntı bulunmuyor.</small>}
                           </li>
                         ))}</ol>
                         <button type="button" className="web-source-copy" onClick={()=>onCopyText(sanitizeWebSources(message.webSources).map((s,i)=>`[${i+1}] ${s.title}\n${s.url}`).join("\n\n"))}>Kaynakları kopyala</button>
