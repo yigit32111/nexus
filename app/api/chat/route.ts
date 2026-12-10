@@ -78,8 +78,8 @@ type SafeMessage = { role: "user" | "assistant"; content: string | any[] };
 const rateGate = new FixedWindowRateGate();
 
 
-function fail(message: string, status = 400) {
-  return NextResponse.json({ error: message }, { status });
+function fail(message: string, status = 400, code?: string) {
+  return NextResponse.json({ error: message, code }, { status });
 }
 
 export async function POST(req: NextRequest) {
@@ -559,13 +559,15 @@ export async function POST(req: NextRequest) {
       exclude: excludedModel,
       onTiming:(stage:"catalog"|"health",ms:number)=>addStage(stage,ms),
     };
+    const autoRecovery = model === "auto" && !comparison && !isLiveVoice && !nativeClips.length;
     const first = await timed("routing",()=>routeModel(routing)).catch((error: unknown) =>
-      error instanceof Error && error.message === "CORE_BUDGET" ? "budget" : error instanceof Error && error.message==="CORE_COOLDOWN" ? "cooldown" : error instanceof Error && error.message==="CORE_CATALOG" ? "catalog" : null);
-    if(first==="catalog")return fail("Model kataloğu şu anda alınamadı. Biraz sonra tekrar dene; ücretli modele otomatik geçilmez.",503);
-    if(first==="cooldown")return fail("Ücretsiz model sağlayıcısı geçici olarak sınırlandırıldı. Biraz sonra tekrar dene; ücretli modele otomatik geçilmez.",429);
+      error instanceof Error && error.message === "CORE_BUDGET" ? "budget" : error instanceof Error && error.message==="CORE_COOLDOWN" ? "cooldown" : error instanceof Error && error.message==="CORE_CATALOG" ? "catalog" : error instanceof Error && error.message==="CORE_MODEL" ? "no_model" : null);
+    if(first==="no_model" && autoRecovery)return fail("Uygun ücretsiz model bulunamadı.",503,"auto_unavailable");
+    if(first==="catalog")return fail("Model kataloğu şu anda alınamadı. Biraz sonra tekrar dene; ücretli modele otomatik geçilmez.",503,autoRecovery?"auto_unavailable":undefined);
+    if(first==="cooldown")return fail("Ücretsiz model sağlayıcısı geçici olarak sınırlandırıldı. Biraz sonra tekrar dene; ücretli modele otomatik geçilmez.",429,autoRecovery?"auto_unavailable":undefined);
     if (first === "budget") return fail("Bu mesaj seçilen modelin kullanım bütçesini aşıyor. Daha kısa bir mesaj veya daha ekonomik bir model dene.", 429);
-    if (!first&&nativeClips.length)return fail("Uygun ücretsiz video destekli model bulunamadı. Videoyu yeniden ekleyip kare analizini seç.",503);
-    if (!first) return fail(imageParts.length ? "Görseli işleyebilecek uygun model bulunamadı. Görsel destekli bir model veya Auto seç." : "Uygun model bulunamadı.", 503);
+    if ((!first||first==="no_model")&&nativeClips.length)return fail("Uygun ücretsiz video destekli model bulunamadı. Videoyu yeniden ekleyip kare analizini seç.",503);
+    if (!first||first==="no_model") return fail(imageParts.length ? "Görseli işleyebilecek uygun model bulunamadı. Görsel destekli bir model veya Auto seç." : "Uygun model bulunamadı.", 503);
     if (useCodeExecution) return fail("Kod çalıştırmak için çalışma alanındaki Code Lab'i aç.", 400);
 
     let providerStarted=0;
@@ -672,7 +674,8 @@ export async function POST(req: NextRequest) {
     if (!response.ok) {
       if(paidChoice)await settle(paidRejectionCost(response.status));
       const rejection=await providerRejection(response,{paid:paidChoice,model:effectiveModel,noteRateLimit:noteFreeRateLimit,rateLimit,alreadyNoted:rateLimitNoted});
-      return NextResponse.json(rejection.body,{status:rejection.status,headers:rejection.headers});
+      const recoverable = autoRecovery && (response.status===429 || canRetryFreeModel(response.status));
+      return NextResponse.json({...rejection.body,code:recoverable?"auto_unavailable":undefined},{status:rejection.status,headers:rejection.headers});
     }
 
     if (wantStream && response.body) {
