@@ -50,7 +50,8 @@ export function rankKnowledge(query:string,chunks:readonly Chunk[],limit=4){
   const nameBonus=q.filter(t=>name.has(t)).length*0.2;
   const best=windows(d.content).map((content,j)=>{
    if(!matchesKnowledgeIdentifier(identifiers,content))return {content,j,score:0};
-   const words=[...tokens(content),...knowledgeIdentifiers(content)];
+   // A single-window document already has its complete token list.
+   const words=content===d.content?d.tokens:[...tokens(content),...knowledgeIdentifiers(content)];
    const freq=new Map<string,number>();
    for(const t of words)freq.set(t,(freq.get(t)||0)+1);
    let score=0,coverage=0;
