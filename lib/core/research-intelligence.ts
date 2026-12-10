@@ -3,12 +3,13 @@ import {sanitizeWebSources,researchUrlKey} from "./web-source.ts";
 import {prepareWebSources} from "./integrated-web-search.ts";
 import {assessRequestedFacets,focusedFacetQuery,facetCoverageBonus} from "./research-facets.ts";
 import {generalSearchTerms,generalTermMatch} from "./chat-web-research.ts";
+import {evidenceSentences,boundedEvidencePrefix} from "./evidence-boundaries.ts";
 
 /** Extractive compression: no generated text or new claims; citation order is unchanged. */
 export function compressEvidence(rows:readonly SearchResult[],query:string,maxChars=3600):SearchResult[]{
  const valid=sanitizeWebSources(rows);
  if(!valid.length)return [];
- const terms=generalSearchTerms(query).map(t=>t.toLocaleLowerCase("tr-TR"));
+ const terms=[...new Set(generalSearchTerms(query).map(normalize))];
  const budget=Number.isFinite(maxChars)?Math.max(0,Math.min(6000,Math.floor(maxChars))):0;
  const per=Math.floor(budget/valid.length);
  const remainder=budget%valid.length;
@@ -16,10 +17,10 @@ export function compressEvidence(rows:readonly SearchResult[],query:string,maxCh
   const limit=per+Number(index<remainder);
   const text=row.excerpt??"";
   if(text.length<=limit)return row;
-  const sentences=text.match(/[^.!?\n]+(?:[.!?]+(?=\s|$)|$)/g)??[text];
+  const sentences=evidenceSentences(text);
   const chosen=sentences.map((s,i)=>{
-   const lower=s.toLocaleLowerCase("tr-TR");
-   return {s:s.trim(),i,score:terms.filter(t=>lower.includes(t)).length};
+   const lower=normalize(s);
+   return {s:s.trim(),i,score:terms.filter(t=>generalTermMatch(t,lower)).length};
   })
     .filter(x=>x.s.length>0).sort((a,b)=>b.score-a.score||a.i-b.i);
   let used=0;const selected:typeof chosen=[];
@@ -27,7 +28,7 @@ export function compressEvidence(rows:readonly SearchResult[],query:string,maxCh
    const length=item.s.length+(selected.length?3:0);
    if(used+length<=limit){selected.push(item);used+=length;}
   }
-  const excerpt=selected.length?selected.sort((a,b)=>a.i-b.i).map(s=>s.s).join(" … "):text.slice(0,limit);
+  const excerpt=selected.length?selected.sort((a,b)=>a.i-b.i).map(s=>s.s).join(" … "):boundedEvidencePrefix(text,limit);
   return {...row,excerpt};
  });
 }
