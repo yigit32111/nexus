@@ -34,12 +34,12 @@ const quotaScript=`
 local n=redis.call('GET',KEYS[1])
 if n then
  local c=tonumber(n)
- if not c or c<1 or c~=math.floor(c) or redis.call('TTL',KEYS[1])<0 then return -1 end
+ if not c or c<1 or c~=math.floor(c) or redis.call('TTL',KEYS[1])<0 or redis.call('TTL',KEYS[1])>172800 then return -1 end
  if c>=5 then return 0 end
 end
 if redis.call('EXISTS',KEYS[2])==1 then return 0 end
 if n then redis.call('INCR',KEYS[1]) else redis.call('SET',KEYS[1],'1','EX',172800) end
-redis.call('SET',KEYS[2],'1','EX',60)
+redis.call('SET',KEYS[2],'1','EX',180)
 return 1
 `;
 // Global owner-preview dispatch allowance; counts attempted jobs even if transport fails.
@@ -51,7 +51,8 @@ export async function reservePreview(env:Env,signal:AbortSignal,fetcher:typeof f
   const r=await fetcher(c.url,{method:"POST",headers:{Authorization:"Bearer "+c.token,"Content-Type":"application/json"},body:JSON.stringify(["EVAL",quotaScript,2,"nexus:4b-preview:day:"+day,"nexus:4b-preview:cooldown"]),redirect:"error",cache:"no-store",signal:deadline});
   if(!r.ok){void r.body?.cancel().catch(()=>{});return "unavailable";}
   const d=await jsonBounded(r,1024,deadline) as {result?:unknown};
-  return d?.result===1?"allowed":d?.result===0?"limited":"unavailable";
+  if(deadline.aborted||!d||typeof d!=="object"||Array.isArray(d)||Object.keys(d).length!==1)return "unavailable";
+  return d.result===1?"allowed":d.result===0?"limited":"unavailable";
  }catch{return "unavailable";}
 }
 export function parseWorkerResult(raw:unknown,mode:PreviewInput["mode"]){
@@ -71,11 +72,12 @@ export function parseWorkerResult(raw:unknown,mode:PreviewInput["mode"]){
 }
 export async function requestNexus4b(input:PreviewInput,env:Env,signal:AbortSignal,fetcher:typeof fetch=fetch){
  const config=previewConfig(env);
- if(!config||!parsePreviewInput(input)||signal.aborted)return null;
+ const validated=parsePreviewInput(input);
+ if(!config||!validated||signal.aborted)return null;
  const deadline=AbortSignal.any([signal,AbortSignal.timeout(45000)]);
  try{
-  const response=await fetcher("https://api.runpod.ai/v2/"+config.id+"/runsync",{method:"POST",headers:{Authorization:"Bearer "+config.key,"Content-Type":"application/json"},body:JSON.stringify({input:{...input,max_new_tokens:input.mode==="router"?48:128},policy:{executionTimeout:60000,ttl:120000}}),signal:deadline,cache:"no-store",redirect:"error"});
+  const response=await fetcher("https://api.runpod.ai/v2/"+config.id+"/runsync",{method:"POST",headers:{Authorization:"Bearer "+config.key,"Content-Type":"application/json"},body:JSON.stringify({input:{...validated,max_new_tokens:validated.mode==="router"?48:128},policy:{executionTimeout:60000,ttl:120000}}),signal:deadline,cache:"no-store",redirect:"error"});
   if(!response.ok){void response.body?.cancel().catch(()=>{});return null;}
-  return parseWorkerResult(await jsonBounded(response,65536,deadline),input.mode);
+  return parseWorkerResult(await jsonBounded(response,65536,deadline),validated.mode);
  }catch{return null;}
 }
