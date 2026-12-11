@@ -1,0 +1,49 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {parsePreviewInput,previewConfig,parseWorkerResult,reservePreview,requestNexus4b} from "../lib/providers/nexus-4b-preview.ts";
+const env={NEXUS_4B_PREVIEW_ENABLED:"true",NEXUS_4B_PREVIEW_BUDGET_APPROVED:"true",NEXUS_4B_ENDPOINT_ID:"test123",NEXUS_4B_API_KEY:"fixture",UPSTASH_REDIS_REST_URL:"https://fixture.upstash.io",UPSTASH_REDIS_REST_TOKEN:"fixture"};
+const signal=new AbortController().signal;
+const input={mode:"router",message:"test"};
+const output={status:"COMPLETED",output:{model:"NEXUS-4B-Beta2",route:"chat",valid_json:true,fallback:false,generation_seconds:1}};
+test("disabled by default and requires budget approval and fixed endpoint id",()=>{
+ assert.equal(previewConfig({}),null);
+ assert.equal(previewConfig({...env,NEXUS_4B_PREVIEW_BUDGET_APPROVED:"false"}),null);
+ assert.equal(previewConfig({...env,NEXUS_4B_ENDPOINT_ID:"https://bad.test"}),null);
+ assert.ok(previewConfig(env));
+});
+test("only explicit single text message accepted",()=>{
+ assert.deepEqual(parsePreviewInput(input),input);
+ for(const x of [null,[],{...input,extra:1},{mode:"router",message:" "},{mode:"chat",message:"x".repeat(1001)},{mode:"other",message:"x"}])assert.equal(parsePreviewInput(x),null);
+});
+test("strict result, no tool dispatch on fallback or model mismatch",()=>{
+ assert.deepEqual(parseWorkerResult(output,"router"),{model:"NEXUS-4B-Beta2",route:"chat",generationSeconds:1});
+ assert.equal(parseWorkerResult({...output,status:"IN_QUEUE"},"router"),null);
+ assert.equal(parseWorkerResult({...output,output:{...output.output,fallback:true}},"router"),null);
+ assert.equal(parseWorkerResult({...output,output:{...output.output,route:"other"}},"router"),null);
+ assert.equal(parseWorkerResult(output,"chat"),null);
+});
+test("no outbound inference when disabled, no retry on error",async()=>{
+ let calls=0;
+ const fetcher=async()=>{calls++;return new Response(null,{status:429});};
+ assert.equal(await requestNexus4b(input,{},signal,fetcher),null);
+ assert.equal(calls,0);
+ assert.equal(await requestNexus4b(input,env,signal,fetcher),null);
+ assert.equal(calls,1);
+});
+test("bounded authenticated request uses fixed host and router limit",async()=>{
+ const r=await requestNexus4b(input,env,signal,async(url,init)=>{
+  assert.equal(url,"https://api.runpod.ai/v2/test123/runsync");
+  assert.equal(init.redirect,"error");assert.equal(init.headers.Authorization,"Bearer fixture");
+  assert.equal(JSON.parse(init.body).input.max_new_tokens,48);
+  return Response.json(output);
+ });
+ assert.equal(r.route,"chat");
+});
+test("Redis reservation fails closed and does not retry",async()=>{
+ for(const [value,expected] of [[1,"allowed"],[0,"limited"],[-1,"unavailable"]]){
+  let calls=0;
+  const actual=await reservePreview(env,signal,async(url,init)=>{calls++;assert.equal(url,"https://fixture.upstash.io");assert.equal(JSON.parse(init.body)[0],"EVAL");return Response.json({result:value});});
+  assert.equal(actual,expected);assert.equal(calls,1);
+ }
+ assert.equal(await reservePreview(env,signal,async()=>{throw Error("offline");}),"unavailable");
+});
