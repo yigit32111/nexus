@@ -47,3 +47,39 @@ test("Redis reservation fails closed and does not retry",async()=>{
  }
  assert.equal(await reservePreview(env,signal,async()=>{throw Error("offline");}),"unavailable");
 });
+
+test("reject malformed Redis replies even if result is 1",async()=>{
+ for(const body of [{result:1,error:"bad"},[],null,{result:"1"}]){
+  assert.equal(await reservePreview(env,signal,async()=>Response.json(body)),"unavailable");
+ }
+});
+test("reserve uses a three-minute cooldown and daily cap",async()=>{
+ const result=await reservePreview(env,signal,async(_,init)=>{
+  const args=JSON.parse(init.body);
+  assert.match(args[1],/c>=5/);
+  assert.match(args[1],/'EX',180/);
+  assert.match(args[3],/^nexus:4b-preview:day:/);
+  return Response.json({result:1});
+ });
+ assert.equal(result,"allowed");
+});
+test("aborted and invalid inputs do not dispatch",async()=>{
+ let calls=0;
+ const fetcher=async()=>{calls++;return Response.json(output);};
+ assert.equal(await requestNexus4b(input,env,AbortSignal.abort(),fetcher),null);
+ assert.equal(await requestNexus4b({mode:"router",message:" "},env,signal,fetcher),null);
+ assert.equal(await reservePreview(env,AbortSignal.abort(),fetcher),"unavailable");
+ assert.equal(calls,0);
+});
+test("oversize and malformed worker payloads rejected",async()=>{
+ for(const body of ["not json","x".repeat(65537),JSON.stringify({...output,output:{...output.output,generation_seconds:-1}})]){
+  assert.equal(await requestNexus4b(input,env,signal,async()=>new Response(body)),null);
+ }
+});
+test("chat sends trimmed text and fixed limit",async()=>{
+ const answer=await requestNexus4b({mode:"chat",message:" test "},env,signal,async(_,init)=>{
+  assert.deepEqual(JSON.parse(init.body).input,{mode:"chat",message:"test",max_new_tokens:128});
+  return Response.json({status:"COMPLETED",output:{model:"NEXUS-4B-Beta1",answer:"ok",generation_seconds:0.5}});
+ });
+ assert.deepEqual(answer,{model:"NEXUS-4B-Beta1",answer:"ok",generationSeconds:0.5});
+});
