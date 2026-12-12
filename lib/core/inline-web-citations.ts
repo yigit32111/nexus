@@ -9,7 +9,7 @@ export function withoutInlineWebCitations(text:string,sourceCount:number):string
 
  return text.split(protectedParts).map((part,i)=>{
   if(i%2===1)return part;
-  return part.replace(/([ \t]+)((?:\[[1-9]\d?(?:[ \t]*,[ \t]*[1-9]\d?)*\][ \t]*)+)(?=[.,;:!?…\n]|$|[A-ZÇĞİÖŞÜ])/gu,(match,space:string,group:string)=>{
+  return part.replace(/([ \t]+)((?:\[[1-9]\d?(?:[ \t]*,[ \t]*[1-9]\d?)*\][ \t]*)+)(?=[.,;:!?…\n]|$|[A-ZÇĞİÖŞÜ])/gu,(match,_space:string,group:string)=>{
    const ids=group.match(/\d+/g)??[];
    if(!ids.length||ids.some(id=>Number(id)>sourceCount))return match;
    return /[ \t]$/.test(group)?" ":"";

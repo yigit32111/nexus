@@ -6,7 +6,7 @@ import { createClient } from "../../utils/supabase/client";
 import Link from "next/link";
 import { NexusLogo, NexusSplash, NexusWordmark } from "../../components/NexusBrand";
 import { safeInternalPath } from "../../lib/core/navigation";
-import { Sparkles, Mail, Lock, ArrowRight, Zap, Layers, HelpCircle } from "lucide-react";
+import { Mail, Lock, ArrowRight, Zap, Layers, HelpCircle } from "lucide-react";
 
 function getSiteUrl() {
   const configuredUrl = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, "");

@@ -6,6 +6,7 @@ export function fixtureEnvironment(source,platform){
  // The Linux CI image provides C.UTF-8. Preserve Unicode filename handling in
  // native browsers even though the parent environment is intentionally filtered.
  if(platform==="linux"){env.LANG="C.UTF-8";env.LC_ALL="C.UTF-8";}
+ if(source.NEXUS_UI_SCREENSHOTS==="1")env.NEXUS_UI_SCREENSHOTS="1";
  const commit=source.NEXUS_TEST_BUILD_COMMIT;
  if(commit&&/^[a-f0-9]{40}$/.test(commit)){env.RENDER_GIT_COMMIT=commit;env.EXPECTED_BUILD_COMMIT=commit;}
  return env;

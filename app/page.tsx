@@ -16,7 +16,6 @@ import {canContinue,CONTINUATION_PROMPT} from "../lib/chat/completion-state";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
-import { Sparkles } from "lucide-react";
 import {ChatProjectTools,ChatFileDropOverlay} from "../components/ChatWorkspaceTools";
 import { createClient } from "../utils/supabase/client";
 import {
@@ -1035,7 +1034,6 @@ export default function Home() {
           modelsError={modelsError}
           provider={provider}
           configured={configured}
-          isGroqProvider={isGroqProvider}
           chatsCount={chats.length}
           email={email}
           importRef={importRef}

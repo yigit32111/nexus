@@ -7,7 +7,6 @@ import {
   Brain,
   CheckCheck,
   CircleHelp,
-  Code2,
   Download,
   LogOut,
   ShieldCheck,
@@ -36,7 +35,6 @@ type SettingsModalProps = {
   modelsError: string;
   provider: string;
   configured: boolean;
-  isGroqProvider: boolean;
   chatsCount: number;
   email: string;
   importRef: RefObject<HTMLInputElement | null>;
@@ -60,7 +58,6 @@ export function SettingsModal({
   modelsError,
   provider,
   configured,
-  isGroqProvider,
   chatsCount,
   email,
   importRef,

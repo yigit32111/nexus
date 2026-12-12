@@ -14,3 +14,8 @@ test("non-Linux fixture does not impose a POSIX locale or trust invalid build id
  const env=fixtureEnvironment({NEXUS_TEST_BUILD_COMMIT:"main",LANG:"C",NODE_OPTIONS:"fixture"},"win32");
  for(const key of ["LANG","LC_ALL","RENDER_GIT_COMMIT","EXPECTED_BUILD_COMMIT","NODE_OPTIONS"])assert.equal(Object.hasOwn(env,key),false);
 });
+
+test("only the explicit screenshot flag reaches a fixture process",()=>{
+ assert.equal(fixtureEnvironment({NEXUS_UI_SCREENSHOTS:"1"},"win32").NEXUS_UI_SCREENSHOTS,"1");
+ assert.equal(fixtureEnvironment({NEXUS_UI_SCREENSHOTS:"ignored"},"win32").NEXUS_UI_SCREENSHOTS,undefined);
+});
