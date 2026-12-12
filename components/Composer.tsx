@@ -101,7 +101,7 @@ export function Composer({
       {notice && (
         <div className="notice-bar">
           <span>{notice}</span>
-          <button type="button" onClick={onClearNotice}>
+          <button type="button" aria-label="Bildirimi kapat" onClick={onClearNotice}>
             <X size={14} />
           </button>
         </div>
@@ -110,7 +110,7 @@ export function Composer({
       {editingMessageId && (
         <div className="edit-indicator">
           <Pencil size={13} /> Önceki mesaj düzenleniyor
-          <button type="button" onClick={onCancelEdit}>
+          <button type="button" aria-label="Düzenlemeyi iptal et" onClick={onCancelEdit}>
             <X size={13} />
           </button>
         </div>
@@ -125,7 +125,7 @@ export function Composer({
                 {f.name}
                 <small>{bytesLabel(f.size)}</small>
               </span>
-              <button type="button" onClick={() => onRemoveFile(i)}>
+              <button type="button" aria-label={f.name + " dosyasını kaldır"} onClick={() => onRemoveFile(i)}>
                 <X size={13} />
               </button>
             </div>
@@ -153,7 +153,7 @@ export function Composer({
             }
           }}
           aria-label="NEXUS mesaj alanı"
-          placeholder="NEXUS’a sor veya bir görsel oluşturmasını iste…"
+          placeholder={imageEnabled ? "Mesaj yaz veya görsel iste…" : "NEXUS’a mesaj yaz…"}
           rows={1}
           disabled={busy}
         />
@@ -192,6 +192,13 @@ export function Composer({
             >
               <Radio size={17} />
             </button>
+
+            <div className="composer-modes">
+              <button type="button" className="composer-tool-toggle" title="Derin düşünme" aria-pressed={deepThinking}
+                disabled={busy} onClick={onToggleDeepThinking}>
+                <Brain size={15} aria-hidden="true" /> Derin düşünme
+              </button>
+            </div>
 
             {isGroqProvider && (
               <button
@@ -242,12 +249,6 @@ export function Composer({
               </button>
             )}
           </div>
-        </div>
-        <div className="composer-modes">
-          <button type="button" className="composer-tool-toggle" aria-pressed={deepThinking}
-            disabled={busy} onClick={onToggleDeepThinking}>
-            <Brain size={15} aria-hidden="true" /> Derin düşünme
-          </button>
         </div>
       </div>
 

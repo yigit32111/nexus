@@ -1,0 +1,19 @@
+/* Standalone startup overlay, independent of auth and loading duration. */
+.nexus-startup-intro{border:0;padding:0;margin:0;inset:0;width:100%;max-width:none;height:100%;height:100dvh;max-height:none;position:fixed;background:#080808;color:#fff;overflow:hidden}
+.nexus-startup-intro[open]{display:grid;place-items:center}
+.nexus-startup-intro::backdrop{background:#080808}
+.nexus-startup-video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#080808;pointer-events:none}
+.nexus-startup-skip{position:absolute;right:max(16px,env(safe-area-inset-right));bottom:max(24px,env(safe-area-inset-bottom));padding:12px 20px;min-height:44px;background:#141414ed;border:1px solid #706942;color:#fff;border-radius:24px;cursor:pointer;font:600 14px system-ui,sans-serif}
+.nexus-startup-skip:focus-visible{outline:2px solid #ffd500;outline-offset:3px}
+@media(prefers-reduced-motion:reduce){.nexus-startup-video{visibility:hidden}}
+
+/* iOS standalone may defer or deny autoplay. Keep a visible, animated brand fallback. */
+.nexus-startup-intro:not([open]){display:none}
+.nexus-startup-fallback{position:absolute;inset:0;display:grid;place-items:center;overflow:hidden;pointer-events:none;background:#080808}
+.nexus-startup-intro[data-intro="playing"] .nexus-startup-fallback{opacity:0;transition:opacity .18s ease-out}
+.nexus-startup-fallback strong{position:relative;color:#fff;font:700 clamp(32px,9vw,72px)/1.2 system-ui,sans-serif;letter-spacing:.07em;animation:nexus-startup-reveal 650ms cubic-bezier(.2,.75,.25,1) both}
+.nexus-startup-fallback strong span{color:#ffd500}
+.nexus-startup-glow{position:absolute;width:min(75vw,480px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#ffd50040,transparent 68%);animation:nexus-startup-glow 1.4s ease-in-out both}
+@keyframes nexus-startup-reveal{from{opacity:.35;transform:translateY(8px)}to{opacity:1;transform:scale(1)}}
+@keyframes nexus-startup-glow{from{opacity:.3;transform:scale(.8)}to{opacity:.9;transform:scale(1.05)}}
+@media(prefers-reduced-motion:reduce){.nexus-startup-fallback strong,.nexus-startup-glow{animation:none}}

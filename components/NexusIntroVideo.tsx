@@ -5,6 +5,9 @@ import { useEffect, useRef } from "react";
 const INTRO_PATH = "/nexus-intro.mp4?v=3";
 const OPENING_ROUTES = new Set(["/", "/welcome", "/login", "/workspace"]);
 const PWA_RESUME_DELAY_MS = 1000;
+const FALLBACK_MS = 1450;
+const PLAY_TIMEOUT_MS = 1800;
+const MAX_INTRO_MS = 6500;
 
 export function NexusIntroVideo() {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -17,7 +20,7 @@ export function NexusIntroVideo() {
     if (!dialog || !video) return;
     const standalone = window.matchMedia("(display-mode: standalone)").matches ||
       (navigator as Navigator & { standalone?: boolean }).standalone === true;
-    if (!OPENING_ROUTES.has(window.location.pathname)) return;
+    const eligible = () => OPENING_ROUTES.has(window.location.pathname) && !document.querySelector('.nexus-app[data-motion="reduced"]');
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let active = false;
     let initialPending = true;
@@ -32,7 +35,11 @@ export function NexusIntroVideo() {
       attempt++;
       window.clearTimeout(startupTimer);
       window.clearTimeout(hardTimer);
-      video?.pause();
+      if (video?.hasAttribute("src")) {
+        video.pause();
+        video.removeAttribute("src");
+        video.load();
+      }
       if (dialog?.open) dialog.close();
     }
     finishRef.current = finish;
@@ -43,11 +50,11 @@ export function NexusIntroVideo() {
       window.clearTimeout(startupTimer);
       window.clearTimeout(hardTimer);
       video.pause();
-      hardTimer = window.setTimeout(finish, Math.max(250, 4000 - (performance.now() - lastStart)));
+      hardTimer = window.setTimeout(finish, Math.max(350, FALLBACK_MS - (performance.now() - lastStart)));
     }
 
     function start() {
-      if (!dialog || !video || active || motion.matches ||
+      if (!dialog || !video || active || motion.matches || !eligible() ||
           document.visibilityState !== "visible" || typeof dialog.showModal !== "function") return;
       initialPending = false;
       hiddenAt = null;
@@ -62,8 +69,8 @@ export function NexusIntroVideo() {
         video.playsInline = true;
         video.setAttribute("webkit-playsinline", "");
         video.src = INTRO_PATH;
-        startupTimer = window.setTimeout(fallback, 2500);
-        hardTimer = window.setTimeout(finish, 6500);
+        startupTimer = window.setTimeout(fallback, PLAY_TIMEOUT_MS);
+        hardTimer = window.setTimeout(finish, MAX_INTRO_MS);
         video.play().catch(() => { if (attempt === thisAttempt) fallback(); });
       } catch {
         if (dialog.open) fallback();
@@ -73,40 +80,46 @@ export function NexusIntroVideo() {
 
     const onPlaying = () => {
       if (!active || dialog.dataset.intro === "fallback") { video.pause(); return; }
+      if (dialog.dataset.intro === "playing") return;
       dialog.dataset.intro = "playing";
       window.clearTimeout(startupTimer);
     };
     const onEnded = () => { if (dialog.dataset.intro === "playing") finish(); };
     const onMotion = () => { if (motion.matches) finish(); };
     const onCancel = (event: Event) => { event.preventDefault(); finish(); };
-    const onVisibility = () => {
-      if (document.visibilityState !== "visible") {
-        if (hiddenAt === null) hiddenAt = performance.now();
-        if (active) finish();
-      } else if (initialPending || (standalone && hiddenAt !== null && performance.now() - hiddenAt >= PWA_RESUME_DELAY_MS)) {
-        start();
-      }
+    // Safari can emit both page and visibility events for a single return.
+    // Consume the background timestamp once, even for a very short switch.
+    const hide = () => {
+      hiddenAt ??= performance.now();
+      if (active) finish();
     };
-    const onPageHide = () => { hiddenAt = performance.now(); if (active) finish(); };
-    const onPageShow = (event: PageTransitionEvent) => {
-      if (initialPending || (standalone && event.persisted && performance.now() - lastStart >= PWA_RESUME_DELAY_MS)) start();
+    const resume = () => {
+      if (document.visibilityState !== "visible") return;
+      const shouldResume = standalone && hiddenAt !== null &&
+        performance.now() - hiddenAt >= PWA_RESUME_DELAY_MS;
+      hiddenAt = null;
+      if (initialPending || shouldResume) start();
+      initialPending = false;
     };
-
+    const onVisibility = () => document.visibilityState === "visible" ? resume() : hide();
+    const onPreference = () => { if (!eligible()) finish(); };
+    window.addEventListener("nexus:motion", onPreference);
     motion.addEventListener("change", onMotion);
     document.addEventListener("visibilitychange", onVisibility);
-    window.addEventListener("pagehide", onPageHide);
-    window.addEventListener("pageshow", onPageShow);
+    window.addEventListener("pagehide", hide);
+    window.addEventListener("pageshow", resume);
     dialog.addEventListener("cancel", onCancel);
     video.addEventListener("playing", onPlaying);
     video.addEventListener("ended", onEnded);
     video.addEventListener("error", fallback);
-    start();
+    resume();
     return () => {
       finish();
+      window.removeEventListener("nexus:motion", onPreference);
       motion.removeEventListener("change", onMotion);
       document.removeEventListener("visibilitychange", onVisibility);
-      window.removeEventListener("pagehide", onPageHide);
-      window.removeEventListener("pageshow", onPageShow);
+      window.removeEventListener("pagehide", hide);
+      window.removeEventListener("pageshow", resume);
       dialog.removeEventListener("cancel", onCancel);
       video.removeEventListener("playing", onPlaying);
       video.removeEventListener("ended", onEnded);
@@ -119,7 +132,7 @@ export function NexusIntroVideo() {
       <video ref={videoRef} muted playsInline autoPlay preload="none" aria-hidden="true" className="nexus-startup-video" />
       <div className="nexus-startup-fallback" aria-hidden="true">
         <span className="nexus-startup-glow" />
-        <strong>NEXUS <span>7.0</span></strong>
+        <strong>NEXUS<span>.</span></strong>
       </div>
       <button type="button" className="nexus-startup-skip" onClick={() => finishRef.current()}>Atla</button>
     </dialog>
