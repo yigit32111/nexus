@@ -2,7 +2,7 @@ import {fromPublisher,requestedPublishers} from "./research-grounding.ts";
 import {lookupText} from "./search-intent.ts";
 import {referenceData} from "./untrusted-reference.ts";
 import {isLocalAnswerRefinement,privacyIntentText} from "./answer-refinement.ts";
-import {chatResearchRequest,matchDetailFollowup,searchChatWeb,boundedText,filterMatchSourcesByYear,generalSearchTerms,generalTermMatch,type SearchResult,type ResearchTopic} from "./chat-web-research.ts";
+import {chatResearchRequest,matchDetailFollowup,searchChatWeb,boundedText,filterMatchSourcesByYear,generalSearchTerms,searchTermMatcher,type SearchResult,type ResearchTopic} from "./chat-web-research.ts";
 
 import {researchPublisherHost,safeResearchUrl,researchUrlKey,sanitizeWebSources} from "./web-source.ts";
 import {officialReleaseSearch} from "./official-release-search.ts";
@@ -43,13 +43,20 @@ export {safeResearchUrl} from "./web-source.ts";
 const trustedHosts=["reuters.com","apnews.com","aa.com.tr","bbc.com","bbc.co.uk","trthaber.com","who.int","un.org","europa.eu","uefa.com","fifa.com","tff.org","nasa.gov","tcmb.gov.tr","tuik.gov.tr","openai.com","anthropic.com","support.google.com","learn.microsoft.com","docs.python.org","developer.mozilla.org","github.com","nature.com","science.org","pubmed.ncbi.nlm.nih.gov","nvidia.com","amd.com","intel.com","samsung.com","qualcomm.com"];
 export function trustedResearchHost(host:string){return /\.(?:gov|edu|gov\.tr|edu\.tr|ac\.uk)$/i.test(host)||trustedHosts.some(h=>host===h||host.endsWith("."+h));}
 /** Relevance is a ranking signal, not an exclusion rule: translations may use other vocabulary. */
+function topicRanker(query:string,excludeIssuers=false){
+ const terms=[...new Set(generalSearchTerms(query).map(normalize))]
+  .filter(t=>t.length>=3&&(!excludeIssuers||!requestedPublishers(t+" kaynak").length))
+  .map(searchTermMatcher);
+ return (row:SearchResult)=>{
+  if(!terms.length)return 0;
+  const title=normalize(row.title),excerpt=normalize(row.excerpt||"");
+  const overlap=terms.reduce((sum,match)=>sum+(match(title)?3:match(excerpt)?2:0),0);
+  const titleOnly=!row.excerpt||row.excerpt.length<80||row.coverage==="Yayıncının RSS haber özeti";
+  return Math.round(24*overlap/(3*terms.length))-(titleOnly&&overlap===0?6:0);
+ };
+}
 export function sourceTopicScore(query:string,row:SearchResult){
- const terms=[...new Set(generalSearchTerms(query).map(normalize))].filter(t=>t.length>=3);
- if(!terms.length)return 0;
- const title=normalize(row.title),excerpt=normalize(row.excerpt||"");
- const overlap=terms.reduce((sum,t)=>sum+(generalTermMatch(t,title)?3:generalTermMatch(t,excerpt)?2:0),0);
- const titleOnly=!row.excerpt||row.excerpt.length<80||row.coverage==="Yayıncının RSS haber özeti";
- return Math.round(24*overlap/(3*terms.length))-(titleOnly&&overlap===0?6:0);
+ return topicRanker(query)(row);
 }
 export function prepareWebSources(rows:readonly SearchResult[],fresh:boolean,manual=false,query?:string,rankBonus?:ReadonlyMap<string,number>):SearchResult[]{
  const result:SearchResult[]=[];const seen=new Set<string>();const hostCount=new Map<string,number>();
@@ -62,9 +69,24 @@ export function prepareWebSources(rows:readonly SearchResult[],fresh:boolean,man
   return age>365*86400000?-3:Math.max(0,5-Math.floor(age/2592000000));
  };
  const preferred=query?requestedPublishers(query):[];
- const ordered=rows.map((row,i)=>({row,i,priority:(row.excerpt&&preferred.some(d=>fromPublisher(row,d))?32:0)+(manual&&row.coverage?.startsWith("Tavily ")?3:0)+(row.coverage?.startsWith("Resmî")?12:row.coverage?.startsWith("Tavily sayfa")?9:row.coverage?.startsWith("Brave sayfa")?7:row.coverage==="Yayıncının RSS haber özeti"?5:row.coverage==="Canlı sağlayıcı kataloğu"?6:0)+Number(trustedResearchHost(new URL(safeResearchUrl(row.url)||"https://invalid.invalid").hostname))*3+Number(Boolean(row.excerpt))+recency(row)+(query?sourceTopicScore(query,row):0)+(rankBonus?.get(researchUrlKey(row.url)??"")??0)})).sort((a,b)=>b.priority-a.priority||a.i-b.i);
- for(const {row} of ordered){
-  const url=safeResearchUrl(row.url);const key=researchUrlKey(url);if(!url||!key||seen.has(key))continue;
+ const rank=query?topicRanker(query,preferred.length>0):()=>0;
+ const ordered=rows.flatMap((row,i)=>{
+  const url=safeResearchUrl(row.url);
+  if(!url)return [];
+  const hostname=new URL(url).hostname;
+  const topic=rank(row);
+  // Preserve translated evidence, but prefer a direct topical match over a publisher name alone.
+  const direct=row.excerpt&&preferred.some(d=>hostname===d||hostname.endsWith("."+d));
+  const coverage=row.coverage;
+  const depth=coverage?.startsWith("Resmî")?12:coverage?.startsWith("Tavily sayfa")?9:
+   coverage?.startsWith("Brave sayfa")?7:coverage==="Yayıncının RSS haber özeti"?5:coverage==="Canlı sağlayıcı kataloğu"?6:0;
+  const priority=(direct?(topic>0?32:6):0)+(manual&&coverage?.startsWith("Tavily ")?3:0)
+   +depth+Number(trustedResearchHost(hostname))*3+Number(Boolean(row.excerpt))+recency(row)
+   +topic+(rankBonus?.get(researchUrlKey(url)??"")??0);
+  return [{row,i,url,priority}];
+ }).sort((a,b)=>b.priority-a.priority||a.i-b.i);
+ for(const {row,url} of ordered){
+  const key=researchUrlKey(url);if(!key||seen.has(key))continue;
   const host=researchPublisherHost(url,row.publisherHost);
   const hostKey=host.replace(/^www\./i,"");
   if((hostCount.get(hostKey)||0)>=(manual?3:2))continue;
@@ -107,9 +129,10 @@ export async function integratedSearch(request:IntegratedResearch,signal:AbortSi
  const feeds=broadNewsFeeds(request.query,window,deadline,fetcher);
  // Only stop waiting for secondary indexes when a primary provider covers
  // every requested origin with a substantial, topical excerpt.
+ const rankEvidence=preferred.length?topicRanker(request.query,true):null;
  const groups=await collectResearchGroups([official,general,products,base,additional,feeds],deadline,signal,
   preferred.length?(rows)=>preferred.every(domain=>rows.some(r=>
-   (r.excerpt?.length??0)>=180&&fromPublisher(r,domain)&&sourceTopicScore(request.query,r)>0&&
+   (r.excerpt?.length??0)>=180&&fromPublisher(r,domain)&&(rankEvidence?.(r)??0)>0&&
    (!request.fresh||!!providerPublicationDay(r.publishedAt)))):undefined);
  done.abort();
  const fusion=fuseResearchRanks(groups);

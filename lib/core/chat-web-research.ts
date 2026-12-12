@@ -62,11 +62,16 @@ export function generalSourceDomains(query:string){
  const terms=generalSearchTerms(query).map(normalize);
  return [...new Set([...requestedPublishers(query),...terms.flatMap(t=>entityDomains[t]||[])])];
 }
-export function generalTermMatch(token:string,text:string){
- token=normalize(token);text=normalize(text);
+const variants:Record<string,string[]>={gpu:["gpu","graphics card","graphics cards","geforce","radeon","rtx","ekran kart"],model:["model","gpt","claude","gemini"],modeli:["model","gpt","claude","gemini"],enflasyon:["enflasyon","inflation"],surum:["surum","version","release"],surumu:["surum","version","release"],astronomi:["astronomi","astronomy","astronomical"],kesif:["kesif","discovery","discoveries"],kesfi:["kesif","discovery","discoveries"],fiyat:["fiyat","price","pricing"],fiyati:["fiyat","price","pricing"],fiyatlari:["fiyat","price","pricing"],oran:["oran","rate"],orani:["oran","rate"],nufus:["nufus","population"],nufusu:["nufus","population"]};
+/** Compile a term once per query. The caller normalizes each title and snippet once. */
+export function searchTermMatcher(value:string){
+ const token=normalize(value);
  const stem=token.replace(/(?:lari|leri|inin|unun|inin|inin|ini|unu|nin|nun|in|un|i|u)$/u,"");
- const variants:Record<string,string[]>={gpu:["gpu","graphics card","graphics cards","geforce","radeon","rtx","ekran kart"],model:["model","gpt","claude","gemini"],modeli:["model","gpt","claude","gemini"],enflasyon:["enflasyon","inflation"],surum:["surum","version","release"],surumu:["surum","version","release"],astronomi:["astronomi","astronomy","astronomical"],kesif:["kesif","discovery","discoveries"],kesfi:["kesif","discovery","discoveries"],fiyat:["fiyat","price","pricing"],fiyati:["fiyat","price","pricing"],fiyatlari:["fiyat","price","pricing"],oran:["oran","rate"],orani:["oran","rate"],nufus:["nufus","population"],nufusu:["nufus","population"]};
- return text.includes(token)||(stem.length>=4&&text.includes(stem))||(variants[token]||[]).some(v=>text.includes(v));
+ const alternatives=Object.hasOwn(variants,token)?variants[token]:[];
+ return (normalized:string)=>normalized.includes(token)||(stem.length>=4&&normalized.includes(stem))||alternatives.some(v=>normalized.includes(v));
+}
+export function generalTermMatch(token:string,text:string){
+ return searchTermMatcher(token)(normalize(text));
 }
 function isFenerbahceLiverpoolMatch(text: string): boolean {
   return /\bfenerbahce\b/u.test(text) && /\bliverpool\b/u.test(text) &&

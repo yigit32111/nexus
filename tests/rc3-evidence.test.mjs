@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {reviewResearchAnswer} from "../lib/core/research-grounding.ts";
-import {prepareWebSources} from "../lib/core/integrated-web-search.ts";
+import {sourceTopicScore,prepareWebSources} from "../lib/core/integrated-web-search.ts";
 const q="NASA ve ESA için resmi kaynak göster";
 const rows=[
  {title:"DART",url:"https://science.nasa.gov/mission/dart",excerpt:"September 26, 2022. Distance 12 km."},
@@ -26,4 +26,14 @@ test("date scoring never rewards impossible future dates",()=>{
  const items=["2021-01-01","2039-12-12","2025-02-30",new Date().toISOString()].map((publishedAt,i)=>({title:"sample",url:"https://src"+i+".example.org/",excerpt:"story",publishedAt}));
  assert.equal(prepareWebSources(items,true)[0].url,items[3].url);
  assert.equal(prepareWebSources(items,false)[0].url,items[0].url);
+});
+
+test("authority alone cannot outrank topical evidence, and variant lookup is deterministic",()=>{
+ const offTopic={title:"NASA jobs",url:"https://www.nasa.gov/jobs/",excerpt:"NASA careers ".repeat(20)};
+ const topical={title:"DART Dimorphos",url:"https://example.org/dart",excerpt:"DART Dimorphos mission ".repeat(8)};
+ const question="NASA DART Dimorphos kaynak";
+ assert.equal(prepareWebSources([offTopic,topical],false,false,question)[0].url,topical.url);
+ assert.equal(prepareWebSources([offTopic,topical,rows[0]],false,false,question)[0].url,rows[0].url);
+ assert.ok(sourceTopicScore("enflasyon oranı",{...topical,title:"Inflation rate"})>0);
+ assert.ok(Number.isFinite(sourceTopicScore("constructor",topical)));
 });
