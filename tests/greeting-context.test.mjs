@@ -30,7 +30,7 @@ test("greeting route preserves model execution and suppresses only irrelevant co
 });
 test("empty cancelled assistant placeholders are hidden and not forwarded",()=>{
  const ui=readFileSync(new URL("../components/MessageList.tsx",import.meta.url),"utf8");
- const page=readFileSync(new URL("../app/page.tsx",import.meta.url),"utf8");
+ const page=readFileSync(new URL("../app/ChatWorkspace.tsx",import.meta.url),"utf8");
  assert.match(ui,/if\(m.id===streamingMessageId\)return true/);
  assert.match(ui,/cleanContent.replace/);
  assert.match(ui,/thinking && !simpleGreeting/);

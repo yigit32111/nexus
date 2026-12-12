@@ -54,7 +54,6 @@ export async function updateSession(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   if ((!user && pathname === "/") || pathname === "/welcome") return nonceDocument("/welcome");
-  if (pathname === "/") response.headers.set("Cache-Control","private, no-store");
   if (!["/welcome","/plans","/help"].includes(pathname)) response.headers.set("X-Robots-Tag","noindex, nofollow");
   const isPublicPage =
     pathname === "/login" ||

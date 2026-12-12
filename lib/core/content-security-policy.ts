@@ -26,10 +26,9 @@ export function landingSecurityHeaders(original:Headers,development:boolean){
  return {headers,policy};
 }
 
-// These routes already use request-time rendering. The main chat and workspace
-// retain their existing policy pending interactive preview compatibility tests.
+// Session middleware rewrites the anonymous root to the public landing first.
 export function isPrivateNonceDocument(pathname:string){
- return ["/admin","/admin/support","/admin/floorplan","/dashboard","/studio/images"].includes(pathname);
+ return ["/","/admin","/admin/support","/admin/floorplan","/dashboard","/studio/images"].includes(pathname);
 }
 
 /** The shared document renderer handles one path segment, including its not-found state. */

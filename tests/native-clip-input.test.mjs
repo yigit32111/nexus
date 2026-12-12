@@ -26,7 +26,7 @@ test("only bounded local video content passes transport validation",async()=>{
 });
 test("native transport is opt-in and zero-price gated",()=>{
  const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
- assert.match(read("app/page.tsx"),/useFileInput\(/);
+ assert.match(read("app/ChatWorkspace.tsx"),/useFileInput\(/);
  assert.match(read("lib/chat/use-file-input.ts"),/window.confirm\("Videonun tamamı/);
  assert.match(read("app/api/chat/route.ts"),/nativeClips.length&&paidChoice/);
  assert.match(read("lib/core/model-router.ts"),/nativeVideo&&args.freeOnly!==true/);

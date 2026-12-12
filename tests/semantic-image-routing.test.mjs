@@ -36,7 +36,7 @@ test("failed semantic planning has clarification-only fallback without a paid ca
 });
 test("only fresh typed user turns may hand off; existing image account and budget gates stay in place",()=>{
  const server=readFileSync(new URL("../app/api/chat/route.ts",import.meta.url),"utf8");
- const page=readFileSync(new URL("../app/page.tsx",import.meta.url),"utf8");
+ const page=readFileSync(new URL("../app/ChatWorkspace.tsx",import.meta.url),"utf8");
  assert.match(server,/body\.semanticImageRouting===true&&lastUserIndex===messages\.length-1&&!attachments\.length/);
  assert.match(server,/if\(semanticTools&&result\.decision\.tool==="image"\)/);
  assert.match(server,/if\(semanticTools&&plannerMode==="fallback"&&possibleIncompleteImageRequest/);

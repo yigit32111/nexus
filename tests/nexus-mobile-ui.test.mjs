@@ -10,7 +10,7 @@ test("mobile redesign is opt-in through viewport width and keeps desktop shell",
  assert.match(read("app/layout.tsx"),/import "\.\/nexus-mobile\.css"/);
 });
 test("mobile controls use the real existing application actions",()=>{
- const nav=read("components/NexusMobileNav.tsx"), page=read("app/page.tsx");
+ const nav=read("components/NexusMobileNav.tsx"), page=read("app/ChatWorkspace.tsx");
  for(const action of ["onHistory","onNew","onAccount"])assert.ok(nav.includes("onClick={"+action+"}"));
  assert.match(nav,/href="\/workspace"/);
  assert.match(nav,/disabled=\{busy\}/);

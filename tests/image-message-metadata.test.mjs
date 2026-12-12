@@ -13,7 +13,7 @@ test("persisted image metadata accepts opaque UUIDs, not external URLs",()=>{
  assert.match(read("lib/nexus-utils.ts"),/imageAssetId: m.role==="assistant"\?imageAssetId\(m.imageAssetId\):undefined/);
 });
 test("chat stores asset identifier separately from transient object URL",()=>{
- const page=read("app/page.tsx");
+ const page=read("app/ChatWorkspace.tsx");
  assert.match(page,/imageAssetId\(response.headers.get\("X-Nexus-Image-Asset"\)\)/);
  assert.match(page,/imageAssetId:assetId/);
  assert.match(page,/imageHistoryAccountId===userId&&m.role==="assistant"\?imageAssetUrl\(m.imageAssetId\)/);

@@ -23,8 +23,8 @@ test("existing CSP baseline and development-only eval remain explicit",()=>{
 });
 
 test("private nonce documents are explicitly scoped and exclude APIs and interactive workspace",()=>{
- for(const path of ["/admin","/admin/support","/admin/floorplan","/dashboard","/studio/images"])assert.equal(isPrivateNonceDocument(path),true,path);
- for(const path of ["/","/workspace","/admin-other","/api/admin","/api/admin/support","/share/test","/login","/studio/images-extra","/admin/unknown"])assert.equal(isPrivateNonceDocument(path),false,path);
+ for(const path of ["/","/admin","/admin/support","/admin/floorplan","/dashboard","/studio/images"])assert.equal(isPrivateNonceDocument(path),true,path);
+ for(const path of ["/workspace","/admin-other","/api/admin","/api/admin/support","/share/test","/login","/studio/images-extra","/admin/unknown"])assert.equal(isPrivateNonceDocument(path),false,path);
 });
 
 test("shared document CSP is scoped to the share page, including invalid identifier rendering",()=>{

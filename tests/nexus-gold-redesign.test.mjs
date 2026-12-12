@@ -9,7 +9,7 @@ test("shared gold identity is applied to public and authenticated surfaces",()=>
  for(const p of ["app/login/page.tsx","app/welcome/page.tsx","components/MessageList.tsx","components/TopBar.tsx","app/plans/page.tsx","app/help/page.tsx"])assert.match(read(p),/NexusWordmark/,p);
 });
 test("functional chat remains composed of existing controls and real starter actions",()=>{
- const home=read("app/page.tsx"),actions=read("components/NexusHomeActions.tsx");
+ const home=read("app/ChatWorkspace.tsx"),actions=read("components/NexusHomeActions.tsx");
  for(const component of ["TopBar","Composer","MessageList","CanvasPanel","LiveVoiceModal"])assert.ok(home.includes("<"+component));
  assert.match(home,/brandHome&&!canvasDoc&&<NexusHomeActions/);
  assert.match(read("components/Sidebar.tsx"),/isAdmin&&<Link href="\/admin"/);
