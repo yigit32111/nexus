@@ -9,10 +9,10 @@ import "./nexus-chat.css";
 import "./nexus-intro.css";
 
 export const metadata: Metadata = {
-  title: "NEXUS AI 7.0 RC.2",
+  title: "NEXUS AI 7.0 RC.3",
   description: "Your private AI workspace with Gems, Canvas and Real-Time Streaming",
-  applicationName: "NEXUS AI 7.0 RC.2",
-  appleWebApp: { capable: true, title: "NEXUS 7.0 RC.2", statusBarStyle: "black-translucent" },
+  applicationName: "NEXUS AI 7.0 RC.3",
+  appleWebApp: { capable: true, title: "NEXUS 7.0 RC.3", statusBarStyle: "black-translucent" },
   manifest: "/manifest.webmanifest",
   icons: { icon: [{url:"/icon.svg",type:"image/svg+xml"},{url:"/nexus-app-192-v2.png",sizes:"192x192",type:"image/png"}], apple:[{url:"/nexus-apple-180-v2.png",sizes:"180x180",type:"image/png"}] },
 };
