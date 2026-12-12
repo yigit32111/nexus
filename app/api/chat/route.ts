@@ -40,6 +40,7 @@ import {privateOwnerJoke} from "../../../lib/core/private-owner-joke";
 import { productIntent,productAnswer } from "../../../lib/core/product-knowledge";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "../../../utils/supabase/server";
+import {persistStreamEffects} from "../../../lib/chat/stream-finalization";
 import { writeUsageLog } from "../../../utils/supabase/admin";
 import {distributedDefinitionAllowed} from "../../../lib/core/distributed-cache-envelope";
 import {distributedResearchCache,sharedResearchAllowed} from "../../../lib/core/distributed-research-cache";
@@ -681,7 +682,13 @@ export async function POST(req: NextRequest) {
             const completionTokensEst = estimateTokens(fullReply);
             const notice=(costAnomaly?costWarning:undefined)||(settlement&&settlement!=="settled"?"Bu isteğin maliyet mutabakatı henüz doğrulanamadı; rezervasyon beklemede olabilir.":undefined)||outcome.notice;
             try {
-            if(webSources.length&&fullReply)emit(encoder.encode(`data: ${JSON.stringify({type:"content",text:reviewed(fullReply)})}\n\n`));
+            if(webSources.length&&fullReply){
+              const text=reviewed(fullReply);
+              // Provider content is buffered during review. Report the first
+              // content event separately from stageMs.providerFirstContent.
+              firstTokenMs=Date.now()-requestStarted;
+              emit(encoder.encode(`data: ${JSON.stringify({type:"content",text})}\n\n`));
+            }
             emit(encoder.encode(`data: ${JSON.stringify({type:"completion_status",status:outcome.status})}\n\n`));
             if(notice)emit(encoder.encode(`data: ${JSON.stringify({type:"completion_notice",text:notice})}\n\n`));
             emit(
@@ -698,9 +705,10 @@ export async function POST(req: NextRequest) {
             emit(encoder.encode("data: [DONE]\n\n"));
             } catch { /* client disconnected */ }
             // Emit final metrics before bounded telemetry I/O; still await persistence before closing.
-            if(outcome.cacheable&&!clientCancelled)await sharedCache?.put(fullReply);
-            if(outcome.recordHealth&&!clientCancelled)await observeModelHealth(effectiveModel,outcome.healthy,observedLatency);
-            try { await writeUsageLog({
+            await persistStreamEffects({
+              cache:async()=>{if(outcome.cacheable&&!clientCancelled)await sharedCache?.put(fullReply);},
+              health:async()=>{if(outcome.recordHealth&&!clientCancelled)await observeModelHealth(effectiveModel,outcome.healthy,observedLatency);},
+              usage:()=>writeUsageLog({
               id:requestId,
               user_id: user.id,
               model: effectiveModel,
@@ -710,7 +718,8 @@ export async function POST(req: NextRequest) {
               completion_tokens: Number.isSafeInteger(providerUsage?.completion_tokens)&&providerUsage.completion_tokens>=0?providerUsage.completion_tokens:completionTokensEst,
               cost_microusd:reportedCost(providerUsage),
               ...generationLogFields(providerState.generation.id,generationLoggingAllowed(process.env,isCoreOwnerId(user.id),user.is_anonymous===true)),
-            }); } catch {console.error("NEXUS STREAM USAGE LOG FAILED");}
+              })
+            });
             try { controller.close(); } catch { /* already closed */ }
           }
         },
