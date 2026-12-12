@@ -20,6 +20,7 @@ import {
 import { Gem, ModelInfo } from "../types/nexus";
 import { renderGemIcon } from "./Sidebar";
 import {NexusWordmark} from "./NexusBrand";
+import {Nexus4bPickerEntry} from "./Nexus4bPickerEntry";
 
 const brandFiles = new Map([
   ["anthropic", "claude-color.svg"], ["openai", "openai.svg"], ["google", "gemini-color.svg"],
@@ -55,6 +56,7 @@ type TopBarProps = {
   modelsError:string;
   onRefreshModels:()=>Promise<void>;
   hasPro: boolean;
+  previewAccountId?: string;
   favoriteModelIds: string[];
   onToggleFavorite: (id: string) => void;
   onSelectModel: (modelId: string) => void;
@@ -77,6 +79,7 @@ export function TopBar({
   modelsError,
   onRefreshModels,
   hasPro,
+  previewAccountId,
   favoriteModelIds,
   onToggleFavorite,
   onSelectModel,
@@ -215,6 +218,8 @@ export function TopBar({
                   <div className="model-option-text"><b>NEXUS Auto</b><small>Bağlama ve zorluğa göre bir ücretsiz model seçer</small></div>
                   {selectedModelId === "auto" && <Check size={14} />}
                 </button>
+
+                {previewAccountId && filter==="all" && (!query.trim() || "nexus-4b rc5".includes(query.trim().toLowerCase())) && <Nexus4bPickerEntry key={previewAccountId}/>}
 
                 {filteredModels.map((m) => {
                   const available = m.available !== false && (m.free || hasPro);
