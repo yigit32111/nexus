@@ -25,3 +25,7 @@ Thumbs.db
 /public/nexus-code-worker.js
 
 /test-results/
+
+# Generated startup video
+/public/nexus-intro.mp4
+/public/nexus-intro.mp4.tmp
