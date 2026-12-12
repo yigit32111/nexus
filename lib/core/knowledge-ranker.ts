@@ -21,14 +21,35 @@ export function rankKnowledge(query:string,chunks:readonly Chunk[],limit=4){
  const q=[...new Set([...identifiers,...tokens(query.slice(0,1024))])].slice(0,30);
  if(!q.length)return [];
  const seen=new Set<string>();
+ // Cache only within this request, bounded by the current authorized corpus.
+ const normalizedWindows=new Map<string,string[]>();
+ const stems=new Map<string,string>();
+ const tokenize=(value:string)=>{
+  const cached=normalizedWindows.get(value);if(cached)return cached;
+  const out:string[]=[];
+  for(const term of terms(value)){
+   if(stop.has(term))continue;
+   let base=stems.get(term);
+   if(base===undefined){base=stem(term);if(stems.size<2048)stems.set(term,base);}
+   if(base.length>=3)out.push(base);
+  }
+  // Only uncommon compatibility characters can introduce a hyphen or underscore.
+  if(/[-_]|[^\x00-\x7fçÇğĞıİöÖşŞüÜ]/u.test(value))out.push(...knowledgeIdentifiers(value));
+  if(value.length<=1500&&normalizedWindows.size<64)normalizedWindows.set(value,out);
+  return out;
+ };
  const docs=chunks.slice(0,120).flatMap(c=>{
   const content=c.content.slice(0,12000);
   const identity=JSON.stringify([c.id??c.fileName,content]);
   if(!content.trim()||seen.has(identity))return [];
   seen.add(identity);
-  return [{docId:c.id,fileName:c.fileName.slice(0,200),content,tokens:[...tokens(content),...knowledgeIdentifiers(content)]}];
+  return [{docId:c.id,fileName:c.fileName.slice(0,200),content,tokens:tokenize(content)}];
  });
- const documentTerms=docs.map(d=>new Set(d.tokens));
+ const documentTerms=docs.map(d=>{
+  const unique=new Set(d.tokens);
+  if(d.content.length>1500)d.tokens=[];
+  return unique;
+ });
  // These weights are invariant across every window of the same query.
  const weights=new Map(q.map(t=>{
   let df=0;
@@ -51,7 +72,7 @@ export function rankKnowledge(query:string,chunks:readonly Chunk[],limit=4){
   const best=windows(d.content).map((content,j)=>{
    if(!matchesKnowledgeIdentifier(identifiers,content))return {content,j,score:0};
    // A single-window document already has its complete token list.
-   const words=content===d.content?d.tokens:[...tokens(content),...knowledgeIdentifiers(content)];
+   const words=content===d.content?d.tokens:tokenize(content);
    const freq=new Map<string,number>();
    for(const t of words)freq.set(t,(freq.get(t)||0)+1);
    let score=0,coverage=0;
