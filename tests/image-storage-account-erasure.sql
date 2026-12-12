@@ -14,8 +14,9 @@ begin
  begin
   delete from auth.users where id=u;
   raise exception 'account with pending asset must not be deleted';
- exception when foreign_key_violation then null;
+ exception when foreign_key_violation or restrict_violation then null;
  end;
+ if not exists(select 1 from auth.users where id=u) then raise exception 'account removed despite pending asset'; end if;
  if not exists(select 1 from public.nexus_image_storage_assets where id=a and user_id=u) then raise exception 'reservation lost'; end if;
  if not public.nexus_image_storage_release_unused(u,a) then raise exception 'fixture release failed'; end if;
  delete from auth.users where id=u;
