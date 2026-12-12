@@ -1,3 +1,9 @@
+import {isFreeModel,type CatalogModel} from "../core/model-policy.ts";
+/** Last independent dispatch check also applies to retries and comparisons. */
+export function permitsDispatch(automatic:boolean,paidChoice:boolean,quote:{reserve:number;model:CatalogModel}){
+ if(paidChoice)return !automatic;
+ return quote.reserve===0&&isFreeModel(quote.model);
+}
 /** Pure reservation policy. Only use with a verified account and server-derived entitlement flags. */
 export type ReservationAccess={ownerChat:boolean;giftChoice:boolean;paidChoice:boolean;complimentary:boolean;freeSearchReserved:boolean;retry:boolean};
 export type ReservationMode="pre_reserved"|"owner"|"gift"|"wallet"|"complimentary"|"free";

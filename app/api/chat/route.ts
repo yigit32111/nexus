@@ -2,7 +2,7 @@ import {clipTimelineInstruction} from "../../../lib/core/clip-timeline";
 import {imageCreationPrompt,possibleIncompleteImageRequest,imageHandoffResponse} from "../../../lib/chat/tool-intent";
 import {recordImageDispatch} from "../../../lib/providers/image-dispatch-telemetry";
 import {generationLogFields,generationLoggingAllowed} from "../../../lib/chat/provider-generation-id";
-import {reserveCompletion} from "../../../lib/chat/reservation-policy";
+import {reserveCompletion,permitsDispatch} from "../../../lib/chat/reservation-policy";
 import {requestProviderCompletion, providerCompletionTimeout} from "../../../lib/chat/provider-request";
 import {providerRejection,inspectProviderRateLimit,canRetryAutoRejection,incompatibleEndpoint,type ProviderRateLimit} from "../../../lib/chat/provider-rejection";
 import {isContinuationPrompt} from "../../../lib/chat/completion-state";
@@ -551,6 +551,7 @@ export async function POST(req: NextRequest) {
     async function complete(route: Awaited<ReturnType<typeof routeModel>>,retry=false) {
       if(req.signal.aborted)throw new Error("CORE_CANCELLED_BEFORE_DISPATCH");
       // Independent last check: never reserve or dispatch a model request over the cap.
+      if(!permitsDispatch(automatic,paidChoice,route))return null;
       const requestCap=paidChoice?paidBudget:MAX_CHAT_REQUEST_MICROUSD;
       if(requestCap===undefined||!Number.isSafeInteger(route.reserve)||route.reserve<0||route.reserve>requestCap)return null;
       const reservationStarted=Date.now();
