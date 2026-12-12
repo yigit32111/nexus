@@ -10,10 +10,7 @@ import {hydrateAccountPrefs,normalizeAccountStatus,normalizeAccountModels,prefer
 import {imageErrorMessage} from "../lib/providers/image-errors";
 import {imageCreationPrompt} from "../lib/chat/tool-intent";
 import {canRestoreAttachmentDraft,needsAttachmentReupload} from "../lib/chat/attachment-draft";
-import {isImageCandidate,prepareLocalImage} from "../lib/chat/local-image-input";
 import {chatImageSize} from "../lib/chat/image-prompt";
-import {isClipFile,extractClipSheet} from "../lib/chat/clip-frames";
-import {nativeClipCandidate,MAX_NATIVE_CLIP_BYTES} from "../lib/core/clip-input";
 
 import {canContinue,CONTINUATION_PROMPT} from "../lib/chat/completion-state";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -36,13 +33,9 @@ import {
   UploadAttachment,
 } from "../types/nexus";
 import {
-  ALLOWED_TYPES,
-  MAX_FILES,
   buildEnhancedPrompt,
   detectMemoryCandidates,
-  fileToDataUrl,
   newChat,
-  safeMessageList,
   titleFrom,
   uid,
 } from "../lib/nexus-utils";
@@ -57,15 +50,11 @@ import { MessageList } from "../components/MessageList";
 import {createStreamBatcher} from "../lib/core/stream-batcher";
 import {AutoUnavailableError,newChatResponseState,consumeChatResponse} from "../lib/chat/response-transport";
 import {prepareOutgoingTurn,streamMessagePatch,wireChatMessages} from "../lib/chat/stream-message-state";
-import {readCloudChatHistory,writeCloudChat,type CloudChat} from "../lib/chat/cloud-history";
-import {readCloudChatChanges} from "../lib/chat/cloud-changes";
+import {watchAccount} from "../lib/chat/account-session";
+import {useChatHistory,storeChatDrafts} from "../lib/chat/use-chat-history";
+import {useFileInput} from "../lib/chat/use-file-input";
 import {deleteCloudChats} from "../lib/chat/cloud-delete";
-import {createHistoryRefreshGate,HISTORY_REFRESH_INTERVAL_MS} from "../lib/chat/history-refresh";
-import {planChatWrites,resolveChatWriteVersion,acknowledgeChatDraft,mergeRemoteChatRows,type ChatWriteAcknowledgement} from "../lib/chat/sync-state";
-import {chatStorageKey,draftStorageKey,readStoredChats,storeChatDrafts as persistChatDrafts,readCloudChat as decodeCloudChat} from "../lib/chat/browser-storage";
 import { Composer } from "../components/Composer";
-
-
 
 import { LiveVoiceModal } from "../components/LiveVoiceModal";
 import { NexusSplash } from "../components/NexusBrand";
@@ -76,14 +65,6 @@ const CanvasPanel=dynamic(()=>import("../components/CanvasPanel").then(m=>m.Canv
 const GemModal=dynamic(()=>import("../components/GemModal").then(m=>m.GemModal),{ssr:false});
 const SettingsModal=dynamic(()=>import("../components/SettingsModal").then(m=>m.SettingsModal),{ssr:false});
 
-const chatDecodeOptions={decode:safeMessageList,uid};
-const readCloudChat=(row:CloudChat,gemId?:string)=>decodeCloudChat(row,safeMessageList,gemId);
-function storeChatDrafts(accountId:string,drafts:ReadonlyMap<string,Chat>){
- try{return persistChatDrafts(window.sessionStorage,accountId,drafts);}catch{return false;}
-}
-function loadBrowserChats(storage:"localStorage"|"sessionStorage",key:string){
- try{return readStoredChats(window[storage],key,chatDecodeOptions);}catch{return [];}
-}
 
 export default function Home() {
   const router = useRouter();
@@ -94,10 +75,6 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [syncStatus, setSyncStatus] = useState("Bağlanıyor");
 
-  const [chats, setChats] = useState<Chat[]>([]);
-  const refreshSnapshot=useRef<Chat[]>([]);
-  useEffect(()=>{refreshSnapshot.current=chats;},[chats]);
-  const [activeId, setActiveId] = useState("");
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [streamingMessageId, setStreamingMessageId] = useState<string | null>(null);
@@ -140,7 +117,6 @@ export default function Home() {
   const [projectFilter, setProjectFilter] = useState("");
 
   const [files, setFiles] = useState<UploadAttachment[]>([]);
-  const attachmentReadRef=useRef(false);
   const attachmentTargetRef=useRef({account:"",chat:""});
   const attachmentEpochRef=useRef(0);
   const [isDragging, setIsDragging] = useState(false);
@@ -156,21 +132,15 @@ export default function Home() {
     open: false,
   });
 
-  const fileRef = useRef<HTMLInputElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const {isRecording,toggleDictate,cancelDictation}=useDictation({input,onInput:setInput,onNotice:setNotice,textareaRef});
-  const chatWrites = useRef(Promise.resolve());
-  const pendingCloudWrites = useRef(0);
-  const pendingChatDrafts = useRef(new Map<string, Chat>());
-  const [reconnectAttempt, setReconnectAttempt] = useState(0);
-  const historyIncomplete = useRef(false);
-  const chatWriteVersions = useRef(new Map<string, ChatWriteAcknowledgement>());
-  const chatWriteConflicts = useRef(new Set<string>());
-  const removedIds = useRef(new Set<string>());
-  const dirtyChatIdsRef = useRef<Set<string>>(new Set());
+  const {chats,setChats,activeId,setActiveId,markDirty,updateChat,patchMessages,restoreHistory,
+    removedIds,dirtyChatIdsRef,chatWrites,pendingChatDrafts}=useChatHistory({
+      supabase,userId,loading,busy,canvasAccountRef,setNotice,setSyncStatus
+    });
 
   const activeChat = chats.find((c) => c.id === activeId) || null;
   useEffect(()=>{
@@ -221,14 +191,8 @@ export default function Home() {
     el.style.height = `${Math.min(el.scrollHeight, 190)}px`;
   }, [input]);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    let verifiedAccountId: string | undefined;
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      if (signal.aborted || event === "INITIAL_SESSION") return;
-      if (event !== "SIGNED_OUT" && (!verifiedAccountId || session?.user.id === verifiedAccountId)) return;
-      controller.abort();
+  useEffect(()=>watchAccount(supabase,{
+    onReset(hasSession){
       abortRef.current?.abort();
       cancelDictation();
       setLoading(true);
@@ -247,71 +211,20 @@ export default function Home() {
       canvasAccountRef.current="";
       try{if(canvasAccount)writeCanvasDraft(window.sessionStorage,canvasAccount,null);}catch{/* storage unavailable */}
       setCanvasDoc(null);
-      window.location.replace(session ? "/" : "/login");
-    });
-    async function init() {
-      const { data, error } = await supabase.auth.getUser();
-      if (signal.aborted) return;
-      if (error || !data.user) {
-        router.replace("/login");
-        setLoading(false);
-        return;
-      }
-      const id = data.user.id;
-      verifiedAccountId = id;
+      window.location.replace(hasSession ? "/" : "/login");
+    },
+    onAnonymous(){router.replace("/login");setLoading(false);},
+    onFailure(){setLoading(false);},
+    onUser(user){
+      const id=user.id;
       canvasAccountRef.current=id;
       try{setCanvasDoc(readCanvasDraft(window.sessionStorage,id));}catch{/* storage unavailable */}
       setUserId(id);
-      setEmail(data.user.email || "");
+      setEmail(user.email || "");
       setSyncStatus("Bulut verileri yükleniyor");
-
-      const [cloudChatResult, projectResult, cloudPrefsResult, statusResponse, modelResponse] = await Promise.all([
-        readCloudChatHistory(supabase, id, signal),
-        supabase.from("nexus_projects").select("id,name").eq("user_id", id)
-          .order("created_at", { ascending: false }).limit(100).abortSignal(signal),
-        supabase.from("nexus_user_settings").select("prefs").eq("user_id", id)
-          .abortSignal(signal).maybeSingle(),
-        fetch("/api/status", { cache: "no-store", signal }).catch(() => null),
-        fetch("/api/models", { cache: "no-store", signal }).catch(() => null),
-      ]);
-      if (signal.aborted) return;
-
-      const stored = new Map(loadBrowserChats("localStorage",chatStorageKey(id)).map(chat => [chat.id, chat]));
-      const drafts = new Map(loadBrowserChats("sessionStorage",draftStorageKey(id)).map(chat => [chat.id, chat]));
-      for (const [draftId, draft] of drafts) {
-        const cached = stored.get(draftId);
-        if (cached?.localReason === "conflict" && !draft.localReason) drafts.set(draftId, cached);
-        else stored.set(draftId, draft);
-      }
-      const localChats: Chat[] = [...stored.values()].map(chat => {
-        if (chat.localReason !== "conflict") return chat;
-        const recovered: Chat = { ...chat, id: uid(), title: `Yerel kopya: ${chat.title}`, localReason: "recovered" };
-        if (drafts.delete(chat.id)) drafts.set(recovered.id, recovered);
-        return recovered;
-      });
-      pendingChatDrafts.current = drafts;
-
-      const localById = new Map(localChats.map(chat => [chat.id, chat]));
-      const loadedById = cloudChatResult.complete ? new Map(localChats.filter(chat => chat.localReason).map(chat => [chat.id, chat])) : localById;
-      for (const row of cloudChatResult.data) {
-        const local = localById.get(row.id);
-        const cloud = readCloudChat(row, local?.gemId);
-        if (cloudChatResult.complete || !local || cloud.updatedAt > local.updatedAt) {
-          loadedById.set(row.id, cloud);
-        }
-      }
-      for (const draft of drafts.values()) {
-        loadedById.set(draft.id, draft);
-        if (!draft.localReason) dirtyChatIdsRef.current.add(draft.id);
-      }
-      const loadedChats = [...loadedById.values()].sort((a, b) => b.updatedAt - a.updatedAt);
-      historyIncomplete.current = !cloudChatResult.complete;
-      if (historyIncomplete.current) setSyncStatus("Bulut geçmişi eksik, yeniden denenecek");
-      else setSyncStatus(loadedChats.length ? "Buluttan yüklendi" : "Hazır");
-      if (!loadedChats.some(c => !c.archived)) loadedChats.unshift(newChat());
-      setChats(loadedChats);
-      setActiveId(loadedChats.find(c => !c.archived)!.id);
-
+    },
+    async onReady(id,{cloudChatResult,projectResult,cloudPrefsResult,statusResponse,modelResponse},signal){
+      restoreHistory(id,cloudChatResult);
       let savedPrefs: any = {};
       try {
         savedPrefs = JSON.parse(localStorage.getItem(preferenceStorageKey(id)) || "{}");
@@ -355,43 +268,7 @@ export default function Home() {
       }
       setLoading(false);
     }
-
-    init().catch(() => {
-      if (!signal.aborted) setLoading(false);
-    });
-    return () => {
-      controller.abort();
-      subscription.unsubscribe();
-    };
-  }, [router, supabase, cancelDictation]);
-
-  useEffect(() => {
-    if (!userId || loading) return;
-    const drafts = pendingChatDrafts.current;
-    for (const chat of chats) {
-      if (removedIds.current.has(chat.id)) continue;
-      if ((dirtyChatIdsRef.current.has(chat.id) && !chat.localReason) || chat.localReason === "conflict") {
-        drafts.set(chat.id, chat);
-      }
-    }
-    const hasConflict = chats.some(chat => chat.localReason === "conflict");
-    try {
-      localStorage.setItem(chatStorageKey(userId), JSON.stringify(chats));
-      for (const [id, draft] of drafts) if (draft.localReason) drafts.delete(id);
-      if (hasConflict) setNotice("Sohbetin yerel kopyası korundu. Bulut sürümünü ayrı görmek için sayfayı yenile.");
-    } catch {
-      if (hasConflict) setNotice("Yerel kopya tarayıcıya kaydedilemedi. Sayfayı yenilemeden önce sohbeti dışa aktar.");
-    }
-    if (!storeChatDrafts(userId, drafts) && drafts.size && !hasConflict) {
-      setNotice("Taslak tarayıcıya kaydedilemedi. Sayfayı yenilemeden önce sohbeti dışa aktar.");
-    }
-  }, [chats, userId, loading]);
-
-  useEffect(() => {
-    const retry = () => setReconnectAttempt(previous => previous + 1);
-    window.addEventListener("online", retry);
-    return () => window.removeEventListener("online", retry);
-  }, []);
+  }),[router,supabase,cancelDictation,restoreHistory,setChats]);
 
   useEffect(() => {
     if (!userId || loading || !prefsLoaded) return;
@@ -418,105 +295,6 @@ export default function Home() {
     return () => {current=false;window.clearTimeout(timer);};
   }, [prefs, prefsLoaded, userId, loading, supabase]);
 
-  useEffect(() => {
-    if (!userId || loading || chats.length === 0 || busy) return;
-    const timer = window.setTimeout(async () => {
-      const ownsWrites = () => canvasAccountRef.current === userId;
-      if (!ownsWrites()) return;
-      const dirtyIds = dirtyChatIdsRef.current;
-      if (!dirtyIds.size) return;
-
-      const rows = planChatWrites(chats,dirtyIds,userId);
-
-      dirtyChatIdsRef.current.clear();
-      if (!rows.length) return;
-
-      pendingCloudWrites.current++;
-      chatWrites.current = chatWrites.current.then(async () => {
-        let saved = false;
-        let failed = false;
-        let conflicted = false;
-        for (const { snapshot, expected, values } of rows) {
-          if (!ownsWrites()) return;
-          const { id } = values;
-          if (removedIds.current.has(id) || chatWriteConflicts.current.has(id)) continue;
-          const acknowledged = chatWriteVersions.current.get(id);
-          const version = resolveChatWriteVersion(expected,acknowledged);
-          const result = await writeCloudChat(supabase, values, version).catch(() => ({ status: "error" } as const));
-          if (!ownsWrites()) return;
-          if (removedIds.current.has(id)) continue;
-          if (result.status === "saved") {
-            chatWriteVersions.current.set(id, { previous: expected, saved: result.version });
-            const drafts = pendingChatDrafts.current;
-            const pending = acknowledgeChatDraft(drafts.get(id),snapshot,result.version);
-            if(pending)drafts.set(id,pending);
-            else drafts.delete(id);
-            storeChatDrafts(userId, drafts);
-            setChats(current => current.map(chat => chat.id === id ? { ...chat, cloudVersion: result.version } : chat));
-            saved = true;
-          } else if (result.status === "conflict") {
-            chatWriteConflicts.current.add(id);
-            setChats(current => current.map(chat => chat.id === id ? { ...chat, localReason: "conflict" } : chat));
-            conflicted = true;
-          } else {
-            dirtyChatIdsRef.current.add(id);
-            failed = true;
-          }
-        }
-        if (conflicted) {
-          setSyncStatus("Bulut kaydıyla çakışma");
-        } else if (failed) setSyncStatus("Sohbet yerel olarak kaydedildi");
-        else if (saved) setSyncStatus("Tüm değişiklikler eşitlendi");
-      }).finally(() => { pendingCloudWrites.current--; });
-    }, 850);
-    return () => window.clearTimeout(timer);
-  }, [chats, userId, loading, busy, reconnectAttempt, supabase]);
-
-  useEffect(() => {
-    if (!userId || loading || busy) return;
-    const controller = new AbortController();
-    const refreshGate=createHistoryRefreshGate();
-
-    async function refreshChats() {
-      if(!refreshGate.begin(performance.now(),!controller.signal.aborted&&document.visibilityState==="visible"&&!pendingCloudWrites.current))return;
-      try {
-        let data: CloudChat[] | null;
-        if (historyIncomplete.current) {
-          const result = await readCloudChatHistory(supabase, userId, controller.signal);
-          if (!result.complete || controller.signal.aborted || pendingCloudWrites.current) return;
-          data = result.data;
-          historyIncomplete.current = false;
-          setSyncStatus("Buluttan yüklendi");
-        } else {
-          data=await readCloudChatChanges(supabase,userId,refreshSnapshot.current,controller.signal);
-          if(controller.signal.aborted||pendingCloudWrites.current)return;
-        }
-        if (!data) return;
-        const rows=data;
-        setChats(current=>mergeRemoteChatRows(current,rows,{
-          accountId:userId,removed:removedIds.current,dirty:dirtyChatIdsRef.current,conflicts:chatWriteConflicts.current,
-        },readCloudChat));
-      } finally {
-        refreshGate.finish();
-      }
-    }
-
-    const refresh = () => { void refreshChats().catch(() => {}); };
-    const interval = window.setInterval(refresh,HISTORY_REFRESH_INTERVAL_MS);
-    window.addEventListener("focus", refresh);
-    document.addEventListener("visibilitychange", refresh);
-    return () => {
-      controller.abort();
-      window.clearInterval(interval);
-      window.removeEventListener("focus", refresh);
-      document.removeEventListener("visibilitychange", refresh);
-    };
-  }, [userId, loading, busy, supabase]);
-
-
-  const markDirty = useCallback((id: string) => {
-    dirtyChatIdsRef.current.add(id);
-  }, []);
 
   const createChat = useCallback(
     (gemId?: string) => {
@@ -537,14 +315,6 @@ export default function Home() {
     [markDirty]
   );
 
-  function updateChat(id: string, updater: (chat: Chat) => Chat) {
-    markDirty(id);
-    setChats((prev) => prev.map((c) => (c.id === id ? updater(c) : c)));
-  }
-
-  function patchMessages(id: string, messages: Message[]) {
-    updateChat(id, (c) => ({ ...c, messages, updatedAt: Date.now() }));
-  }
 
   function addMemory(text: string, category: MemoryCategory, approved = true) {
     const candidate={id:uid(),text,category,createdAt:Date.now(),approved};
@@ -582,82 +352,8 @@ export default function Home() {
     });
   }
 
-  async function handleFiles(list: FileList | null) {
-    if (!list?.length || attachmentReadRef.current || !userId || !activeChat || busy) return;
-    const chosen = Array.from(list);
-    if (files.length + chosen.length > MAX_FILES) {
-      setNotice(`Bir mesajda en fazla ${MAX_FILES} dosya ekleyebilirsin.`);
-      return;
-    }
-    const added: UploadAttachment[] = [];
-    const target={account:userId,chat:activeChat.id,epoch:attachmentEpochRef.current};
-    const stillCurrent=()=>canRestoreAttachmentDraft(target,{...attachmentTargetRef.current,epoch:attachmentEpochRef.current},canvasAccountRef.current,removedIds.current.has(target.chat));
-    attachmentReadRef.current=true;
-    let errorNotice="";
-    try {
-    for (const file of chosen) {
-      if(!stillCurrent())return;
-      if(isClipFile(file)){
-        setNotice("Video kareleri cihazında hazırlanıyor; ses analiz edilmeyecek.");
-        try{
-          const sampled=await extractClipSheet(file);
-          if(!stillCurrent())return;
-          const nativeType=file.type==="video/mp4"||file.type==="video/webm"?file.type:/\.mp4$/i.test(file.name)?"video/mp4":"video/webm";
-          const native=chosen.length===1&&!files.length&&file.size<=MAX_NATIVE_CLIP_BYTES&&nativeClipCandidate(models,effectiveModelId)&&window.confirm("Videonun tamamı (ses içerebilir) OpenRouter ve seçilen ücretsiz modele gönderilecek. Tam video analizi istiyor musun? İptal edersen yalnızca dört örnek kare gönderilir.");
-          if(native){
-            const normalized=new File([file],file.name,{type:nativeType});
-            added.push({name:file.name.replace(/[\u0000-\u001f\u007f]/g,"").slice(0,180),type:nativeType,size:file.size,dataUrl:await fileToDataUrl(normalized)});
-          }else added.push(sampled);
-        }catch{errorNotice="Video okunamadı. 60 saniye ve 50 MB altında, tarayıcının desteklediği bir MP4 veya WebM dene.";}
-        continue;
-      }
-      if(isImageCandidate(file)){
-        try{
-          const prepared=await prepareLocalImage(file);
-          if(!stillCurrent())return;
-          added.push({name:prepared.name,type:prepared.type,size:prepared.size,dataUrl:await fileToDataUrl(prepared)});
-        }catch(error){
-          const code=error instanceof Error?error.message:"";
-          errorNotice=code==="image_size"?"Görsel boyutu sınırı aşıldı. JPEG, PNG veya WebP olarak 5 MB altında bir dosya seç.":code==="image_dimensions"?"Görsel çözünürlüğü çok büyük. Daha küçük bir kopyasını seç.":"Görsel bu tarayıcıda okunamadı. HEIC/HEIF ise Fotoğraflar uygulamasından JPEG veya PNG olarak dışa aktar ya da ekran görüntüsünü ekle.";
-        }
-        continue;
-      }
-      // Browsers can report CSV as text/plain, an Excel MIME type or no MIME.
-      const csv = /\.csv$/i.test(file.name) && ["", "text/plain", "text/csv", "application/vnd.ms-excel", "application/octet-stream"].includes(file.type);
-      const docx = /\.docx$/i.test(file.name) && ["", "application/octet-stream", "application/zip", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"].includes(file.type);
-      const xlsx = /\.xlsx$/i.test(file.name) && ["", "application/octet-stream", "application/zip", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"].includes(file.type);
-      const pptx = /\.pptx$/i.test(file.name) && ["", "application/octet-stream", "application/zip", "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation"].includes(file.type);
-      const type = csv ? "text/csv" : docx ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : xlsx ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : pptx ? "application/vnd.openxmlformats-officedocument.presentationml.presentation" : file.type;
-      if (!ALLOWED_TYPES.includes(type)) {
-        setNotice(`${file.name}: Bu dosya türü desteklenmiyor.`);
-        continue;
-      }
-      const image = type.startsWith("image/");
-      const limit = image ? 5 : type === "application/pdf" ? 8 : 2;
-      if (file.size > limit * 1024 * 1024) {
-        setNotice(`${file.name}: En fazla ${limit} MB olabilir.`);
-        continue;
-      }
-      try {
-        added.push({
-          name: file.name,
-          type,
-          size: file.size,
-          dataUrl: await fileToDataUrl(type === file.type ? file : new File([file], file.name, {type})),
-        });
-      } catch {
-        setNotice(`${file.name}: Dosya okunamadı.`);
-      }
-    }
-    if(stillCurrent()){
-      if(added.length)setFiles(prev=>[...prev,...added].slice(0,MAX_FILES));
-      if(errorNotice)setNotice(errorNotice);
-      else if(added.some(f=>f.type.startsWith("video/")))setNotice("Tam video hazır. Gönderdiğinde yalnızca uygun ücretsiz modele iletilir.");
-      else if(added.some(f=>f.name.endsWith(" [4 video karesi].jpg")))setNotice("4 video karesi hazır. Ses ve kareler arasındaki olaylar analiz edilmez.");
-      else if(added.length)setNotice("");
-    }
-    }finally{attachmentReadRef.current=false;if(fileRef.current)fileRef.current.value="";}
-  }
+  const {fileRef,handleFiles,attachmentReadRef}=useFileInput({userId,activeChat,busy,files,models,
+    effectiveModelId,attachmentTargetRef,attachmentEpochRef,canvasAccountRef,removedIds,setNotice,setFiles});
 
   function stopGeneration() {
     if (abortRef.current) {
