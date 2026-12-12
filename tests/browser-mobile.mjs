@@ -1,0 +1,169 @@
+import assert from "node:assert/strict";
+import { devices } from "playwright";
+
+const iphone = devices["iPhone 13"];
+
+// Exercise both standalone signals independently. This simulates lifecycle
+// notifications; Playwright does not install an app on an iOS home screen.
+export async function checkMobile(browser, base, { cookie, user, renderHome }) {
+  const engine = browser.browserType().name();
+  const context = await browser.newContext({ ...iphone, viewport: iphone.screen });
+  try {
+    await context.addCookies([cookie]);
+    await context.addInitScript(useAppleFlag => {
+      if (useAppleFlag) {
+        Object.defineProperty(navigator, "standalone", { value: true });
+      } else {
+        const media = window.matchMedia.bind(window);
+        window.matchMedia = query => query === "(display-mode: standalone)" ? media("all") : media(query);
+      }
+    }, engine === "webkit");
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    const dialog = page.locator(".nexus-startup-intro");
+    const skip = dialog.getByRole("button", { name: "Atla" });
+    const input = page.getByLabel("NEXUS mesaj alanı", { exact: true });
+    const menu = page.getByTitle("Menü", { exact: true });
+    const bounds = async selector => {
+      const box = await page.locator(selector).boundingBox();
+      const { width, height } = page.viewportSize();
+      assert.ok(box && box.x >= -1 && box.y >= -1 && box.x + box.width <= width + 1 &&
+        box.y + box.height <= height + 1, selector + " " + width + "x" + height + " " + JSON.stringify(box));
+    };
+    const snapshot = async name => {
+      if (!process.env.NEXUS_UI_SCREENSHOTS) return;
+      await page.evaluate(() => Promise.all([...document.images].filter(img => img.offsetWidth > 0).map(img => img.decode().catch(() => {}))));
+      await page.screenshot({ path: "test-results/" + engine + "-" + name + ".png", scale: "css", animations: "disabled" });
+    };
+    await page.route("https://fonts.googleapis.com/**", route => route.abort());
+    await page.route(base + "/", renderHome);
+    await page.route("https://example.supabase.co/**", route => route.fulfill({
+      headers: { "access-control-allow-origin": "*" },
+      json: route.request().url().includes("/auth/v1/user") ? user : [],
+    }));
+    await page.route(base + "/api/status", route => route.fulfill({ json: {
+      model: "auto", provider: "OPENROUTER", configured: true, accountId: user.id, plan: "free",
+    }}));
+    const models = [
+      { id: "google/gemini:free", name: "Gemini Flash", free: true, available: true, vision: true },
+      { id: "anthropic/claude", name: "Claude Haiku", free: false, available: false },
+      { id: "example/long:free", name: "Model" + "A".repeat(100), free: true, available: true },
+    ];
+    await page.route(base + "/api/models", route => route.fulfill({ json: { models, total: models.length } }));
+    const manifest = await (await context.request.get(base + "/manifest.webmanifest")).json();
+    assert.equal(manifest.display, "standalone");
+    assert.equal(manifest.start_url, "/");
+
+    await page.goto(base + manifest.start_url, { waitUntil: "domcontentloaded" });
+    await skip.waitFor();
+    await bounds(".nexus-startup-skip");
+    assert.ok(await dialog.locator("video").evaluate(el => el.muted && el.playsInline));
+    await page.waitForFunction(() => ["playing", "fallback"].includes(document.querySelector(".nexus-startup-intro").dataset.intro));
+    console.log("OK", engine, "standalone startup:", await dialog.getAttribute("data-intro"));
+    await skip.click();
+    await dialog.waitFor({ state: "hidden" });
+    await input.waitFor();
+    await snapshot("home");
+
+    // A failed media load must not strand users behind an empty dialog.
+    await page.route("**/nexus-intro.mp4*", route => route.abort());
+    // Cached WebKit media can play without a second network request.
+    await dialog.locator("video").evaluate(video => {
+      video.play = () => Promise.reject(new DOMException("Autoplay denied", "NotAllowedError"));
+    });
+    const hide = () => page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })));
+    const show = () => page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+    const background = async () => {
+      await hide();
+      const start = await page.evaluate(() => performance.now());
+      await page.waitForFunction(t => performance.now() - t > 1050, start, { polling: 100 });
+    };
+    await hide();
+    await show();
+    assert.equal(await dialog.isVisible(), false, "brief switch must not replay");
+    await background();
+    await show();
+    await page.locator('.nexus-startup-intro[open][data-intro="fallback"]').waitFor();
+    await dialog.waitFor({ state: "hidden" });
+    await show();
+    assert.equal(await dialog.isVisible(), false, "duplicate pageshow must not replay");
+    await background();
+    await show();
+    await skip.waitFor();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await dialog.waitFor({ state: "hidden" });
+    await page.reload();
+    await input.waitFor();
+    assert.equal(await dialog.isVisible(), false, "reduced motion must skip startup");
+    console.log("OK", engine, "skip, short/long return, denied autoplay, duplicate events and reduced motion");
+
+    for (const [width, height] of [[390, 844], [390, 664], [320, 568], [820, 740], [844, 390], [1280, 740]]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForFunction(([w, h]) => innerWidth === w && innerHeight === h &&
+        document.querySelector(".nexus-app").clientHeight === h, [width, height]);
+      for (const selector of [".welcome-panel", ".composer-box", ".composer-send", ".model-switcher-btn"]) await bounds(selector);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      if (width <= 820) {
+        await bounds(".nexus-mobile-nav");
+        assert.ok(await page.locator(".nexus-action-chips").evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+      }
+      if (width === 1280 || width === 844) await snapshot("home-" + width);
+    }
+    await page.setViewportSize(iphone.screen);
+    await page.waitForFunction(() => innerWidth === 390 && document.querySelector(".nexus-app").clientHeight === 844);
+    await page.locator(".model-switcher-btn").click();
+    await bounds("#nexus-model-picker");
+    await snapshot("models");
+    const search = page.getByLabel("Model ara", { exact: true });
+    await search.fill("aaaa");
+    await page.getByRole("button", { name: "Aramayı sıfırla" }).click();
+    assert.equal(await search.inputValue(), "");
+    await page.getByRole("button", { name: /ModelAAAA/ }).click();
+    await bounds(".model-switcher-btn");
+    await bounds('.topbar [title="Sohbeti dışa aktar"]');
+    await menu.click();
+    await page.locator(".sidebar.mobile-open").waitFor();
+    await page.getByRole("button", { name: /^Asistanlar/ }).click();
+    await page.locator(".gem-select").first().waitFor();
+    await snapshot("drawer");
+    await page.keyboard.press("Escape");
+    await page.locator(".sidebar.mobile-open").waitFor({ state: "detached" });
+    await menu.click();
+    await page.getByRole("button", { name: "Ayarlar", exact: true }).click();
+    await bounds(".settings-dialog");
+    assert.ok(await page.locator(".settings-nav").evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    await snapshot("settings");
+    for (const name of ["Hafıza", "Analitik", "Hesap ve veri", "Sistem", "Genel"]) {
+      await page.locator(".settings-nav").getByRole("button", { name, exact: true }).click();
+      assert.ok(await page.locator(".settings-content").evaluate(el => el.scrollWidth <= el.clientWidth + 1), name);
+    }
+    await page.getByRole("button", { name: "Açık", exact: true }).click();
+    await page.getByRole("button", { name: "Ayarları kapat" }).click();
+    await snapshot("light");
+    await input.fill("Taslak");
+    await input.focus();
+    await page.evaluate(() => {
+      Object.defineProperty(visualViewport, "height", { configurable: true, value: 440 });
+      visualViewport.dispatchEvent(new Event("resize"));
+    });
+    assert.ok(await page.locator(".nexus-app.mobile-keyboard").isVisible());
+    assert.equal(await page.locator(".nexus-mobile-nav").isVisible(), false);
+    await page.waitForFunction(() => document.querySelector(".nexus-app").clientHeight === 440);
+    const send = await page.locator(".composer-send").boundingBox();
+    await snapshot("keyboard");
+    assert.ok(send.y + send.height <= 441);
+    await page.evaluate(() => {
+      delete visualViewport.height;
+      visualViewport.dispatchEvent(new Event("resize"));
+    });
+    await menu.click();
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.locator(".workspace-split:not([inert])").waitFor();
+    assert.equal(await input.inputValue(), "Taslak");
+    assert.deepEqual(errors, []);
+    console.log("OK", engine, "iPhone 13, resize, keyboard, long model name, drawer and settings");
+  } finally {
+    await context.close();
+  }
+}

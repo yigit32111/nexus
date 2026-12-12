@@ -1,3 +1,4 @@
+import { checkMobile } from "./browser-mobile.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { chromium, webkit } from "playwright";
@@ -16,10 +17,14 @@ async function fulfillNonceDocument(route,source){
 const engine = process.env.SMOKE_BROWSER === "webkit" ? webkit : chromium;
 const browser = await engine.launch();
 try {
-  const context = await browser.newContext();
+  // Startup is covered separately. Reload-heavy draft tests need editable, non-inert controls.
+  const context = await browser.newContext({ reducedMotion: "reduce" });
   const user = { id: "00000000-0000-4000-8000-000000000001", aud: "authenticated", role: "authenticated" };
   const session = { access_token: "fixture-token", refresh_token: "fixture-refresh", expires_at: Math.floor(Date.now() / 1000) + 3600, user };
-  await context.addCookies([{ name: "sb-example-auth-token", value: "base64-" + Buffer.from(JSON.stringify(session)).toString("base64url"), url: base }]);
+  const cookie = { name: "sb-example-auth-token", value: "base64-" + Buffer.from(JSON.stringify(session)).toString("base64url"), url: base };
+  const home = await readFile(".next/server/app/index.html", "utf8");
+  await checkMobile(browser, base, { cookie, user, renderHome: route => fulfillNonceDocument(route, home) });
+  await context.addCookies([cookie]);
   const page = await context.newPage();
   // Render the production client bundle with a fake session. The HTTP smoke suite tests the real middleware separately.
   await page.route(base + "/workspace", route => fulfillNonceDocument(route,html));
@@ -142,7 +147,6 @@ try {
   assert.equal(await page.getByLabel("Sayısal kod",{exact:true}).inputValue(),"print(6*7)");
   console.log("OK separate JavaScript runtime, disabled host APIs, memory and time limits, bounded output and stop");
 
-  const home = await readFile(".next/server/app/index.html", "utf8");
   await page.route(base + "/", route => fulfillNonceDocument(route,home));
   const chats = ["visible", "archived"].map((id, index) => ({
     id, user_id:user.id, title:id, archived: Boolean(index), updated_at:new Date().toISOString(),
@@ -987,4 +991,3 @@ try {
 } finally {
   await browser.close();
 }
-

@@ -1,13 +1,12 @@
 "use client";
 
+import { ChatHistory } from "./ChatHistory";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { NexusLogo } from "./NexusBrand";
 import {WorkspaceToolMenu} from "./WorkspaceToolMenu";
 
 import {
-  Archive,
-  ArchiveRestore,
   Brain,
   Cloud,
   ChevronUp,
@@ -17,21 +16,18 @@ import {
   Code2,
   GraduationCap,
   HelpCircle,
-  Home,
+  ChevronDown,
   Layers,
   ShieldCheck,
   ArrowRight,
   LogOut,
-  MessageSquare,
   PanelLeftClose,
   Pencil,
   PenTool,
-  Pin,
   Plus,
   Search,
   Settings,
   Sparkles,
-  Trash2,
   X,
 } from "lucide-react";
 import { Chat, Gem } from "../types/nexus";
@@ -104,7 +100,29 @@ export function Sidebar({
   accountPlan,
   onLogout,
 }: SidebarProps) {
+  const drawer = useRef<HTMLElement>(null);
+  const [showGems, setShowGems] = useState(Boolean(activeGemId));
+  useEffect(() => {
+    if (!mobileMenu) return;
+    const previous = document.activeElement;
+    drawer.current?.querySelector<HTMLButtonElement>(".sidebar-close")?.focus();
+    return () => {
+      if (previous instanceof HTMLElement) previous.focus({ preventScroll: true });
+    };
+  }, [mobileMenu]);
+
   const [accountOpen, setAccountOpen] = useState(false);
+  useEffect(() => {
+    if (!mobileMenu || accountOpen) return;
+    // Touch buttons on WebKit do not always retain focus inside the drawer.
+    function escape(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
+      if (document.querySelector("dialog[open], [role=dialog][aria-modal=true]")) return;
+      onCloseMobile();
+    }
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [mobileMenu, accountOpen, onCloseMobile]);
   const accountRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -135,7 +153,8 @@ export function Sidebar({
           aria-label="Menüyü kapat"
         />
       )}
-      <aside className={`sidebar ${mobileMenu ? "mobile-open" : ""}`}>
+      <aside ref={drawer} aria-label="Sohbet menüsü"
+        className={`sidebar ${mobileMenu ? "mobile-open" : ""}`}>
         <div className="sidebar-brand">
           <div className="brand-symbol">
             <NexusLogo size={34} decorative />
@@ -148,152 +167,103 @@ export function Sidebar({
             type="button"
             className="icon-button sidebar-close"
             title="Paneli kapat"
-            onClick={() => { setAccountOpen(false); onCollapseSidebar(); }}
+            onClick={() => { setAccountOpen(false); if (mobileMenu) onCloseMobile(); else onCollapseSidebar(); }}
           >
             <PanelLeftClose size={17} />
           </button>
         </div>
 
         <button type="button" className="new-chat-button" onClick={() => onCreateChat()}>
-          <Home size={17} />
+          <Plus size={18} />
           Yeni sohbet <kbd>⌘ K</kbd>
         </button>
 
-        <Link href="/workspace" className="sidebar-workspace" onClick={() => {setAccountOpen(false); onCloseMobile();}}>
-          <PanelsTopLeft size={18} /> <span>Çalışma alanı</span>
-        </Link>
+        <div className="sidebar-scroll">
+          <Link href="/workspace" className="sidebar-workspace" onClick={() => {setAccountOpen(false); onCloseMobile();}}>
+            <PanelsTopLeft size={18} /> <span>Çalışma alanı</span>
+          </Link>
 
-        <Link href="/help" className="sidebar-workspace" onClick={() => {setAccountOpen(false); onCloseMobile();}}>
-          <HelpCircle size={18} /> <span>Yardım merkezi</span>
-        </Link>
+          <Link href="/help" className="sidebar-workspace" onClick={() => {setAccountOpen(false); onCloseMobile();}}>
+            <HelpCircle size={18} /> <span>Yardım merkezi</span>
+          </Link>
 
-        <WorkspaceToolMenu className="sidebar-workspace" onLaunch={onCloseMobile}><Layers size={18}/> <span>Araçlar ve oluştur</span></WorkspaceToolMenu>
-        {isAdmin&&<Link href="/admin" className="sidebar-workspace" onClick={onCloseMobile}><ShieldCheck size={18}/><span>Yönetici</span></Link>}
-        <button type="button" className="sidebar-workspace" onClick={()=>{onOpenSettings("general");onCloseMobile();}}><Settings size={18}/> Ayarlar</button>
-        <div className="sidebar-search">
-          <Search size={15} />
-          <input
-            ref={searchRef}
-            type="search"
-            aria-label="Sohbetlerde ara"
-            value={search}
-            onChange={(e) => onSearchChange(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape" && search && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                e.stopPropagation();
-                clearSearch();
-              }
-            }}
-            placeholder="Sohbetlerde ara…"
-          />
-          {search && (
-            <button type="button" className="sidebar-search-clear" aria-label="Aramayı temizle" title="Aramayı temizle" onClick={clearSearch}>
-              <X size={15} aria-hidden="true" />
+          <WorkspaceToolMenu className="sidebar-workspace" onLaunch={onCloseMobile}><Layers size={18}/> <span>Araçlar ve oluştur</span></WorkspaceToolMenu>
+          {isAdmin&&<Link href="/admin" className="sidebar-workspace" onClick={onCloseMobile}><ShieldCheck size={18}/><span>Yönetici</span></Link>}
+          <button type="button" className="sidebar-workspace" onClick={()=>{onOpenSettings("general");onCloseMobile();}}><Settings size={18}/> Ayarlar</button>
+          <div className="sidebar-search">
+            <Search size={15} />
+            <input
+              ref={searchRef}
+              type="search"
+              aria-label="Sohbetlerde ara"
+              value={search}
+              onChange={(e) => onSearchChange(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape" && search && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  clearSearch();
+                }
+              }}
+              placeholder="Sohbetlerde ara…"
+            />
+            {search && (
+              <button type="button" className="sidebar-search-clear" aria-label="Aramayı temizle" title="Aramayı temizle" onClick={clearSearch}>
+                <X size={15} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+
+          <div className="chat-list-heading">
+            <button type="button" className="gem-disclosure" aria-expanded={showGems}
+              aria-controls="nexus-gems" onClick={() => setShowGems(open => !open)}>
+              <ChevronDown size={14}/> Asistanlar ({gems.length})
             </button>
-          )}
-        </div>
-
-        {/* Gemini-inspired Gems (Custom AI Personas) */}
-        <div className="chat-list-heading">
-          <span>GEMS · ASİSTANLAR</span>
-          <button type="button" onClick={() => onOpenGemModal()} title="Yeni Gem oluştur">
-            <Plus size={13} /> Yeni
-          </button>
-        </div>
-        <div className="gem-list">
-          {gems.map((gem) => (
-            <div
-              key={gem.id}
-              className={`gem-item ${activeGemId === gem.id ? "active" : ""}`}
-            >
-              <button
-                type="button"
-                className="gem-select"
-                onClick={() => onCreateChat(gem.id)}
-                title={gem.description}
+            <button type="button" onClick={() => onOpenGemModal()} title="Yeni Gem oluştur">
+              <Plus size={13} /> Yeni
+            </button>
+          </div>
+          <div id="nexus-gems" className="gem-list" hidden={!showGems}>
+            {gems.map((gem) => (
+              <div
+                key={gem.id}
+                className={`gem-item ${activeGemId === gem.id ? "active" : ""}`}
               >
-                <span className="gem-badge">{renderGemIcon(gem.icon, 13)}</span>
-                <span>{gem.name}</span>
-              </button>
-              {!gem.builtIn && (
                 <button
                   type="button"
-                  className="gem-edit-btn"
-                  onClick={() => onOpenGemModal(gem)}
-                  title="Gem'i düzenle"
+                  className="gem-select"
+                  onClick={() => onCreateChat(gem.id)}
+                  title={gem.description}
                 >
-                  <Pencil size={12} />
+                  <span className="gem-badge">{renderGemIcon(gem.icon, 13)}</span>
+                  <span>{gem.name}</span>
                 </button>
-              )}
-            </div>
-          ))}
-        </div>
-
-        <div className="chat-list-heading">
-          <span>{archiveView ? "ARŞİV" : "SON SOHBETLER"}</span>
-          <button type="button" onClick={onToggleArchiveView}>
-            {archiveView ? <ArchiveRestore size={14} /> : <Archive size={14} />}{" "}
-            {archiveView ? "Sohbetler" : "Arşiv"}
-          </button>
-        </div>
-
-        {searching && <div className="sidebar-search-summary" role="status">{visibleChats.length} sohbet bulundu · {archiveView ? "Arşiv" : "Sohbetler"}</div>}
-        <div className="chat-list">
-          {visibleChats.map((chat) => (
-            <div
-              className={`chat-list-item ${chat.id === activeId ? "active" : ""}`}
-              key={chat.id}
-            >
-              <button
-                type="button"
-                className="chat-select"
-                aria-current={chat.id === activeId ? "true" : undefined}
-                onClick={() => onSelectChat(chat.id)}
-              >
-                <MessageSquare size={15} />
-                <span>{chat.title}</span>
-                {chat.pinned && <Pin size={12} className="pin-indicator" />}
-              </button>
-              <div className="chat-actions">
-                <button
-                  type="button"
-                  title="Yeniden adlandır"
-                  onClick={() => onRenameChat(chat)}
-                >
-                  <Pencil size={13} />
-                </button>
-                <button
-                  type="button"
-                  title={chat.pinned ? "Sabitlemeyi kaldır" : "Sabitle"}
-                  onClick={() => onToggleChatFlag(chat.id, "pinned")}
-                >
-                  <Pin size={13} />
-                </button>
-                <button
-                  type="button"
-                  title={chat.archived ? "Arşivden çıkar" : "Arşivle"}
-                  onClick={() => onToggleChatFlag(chat.id, "archived")}
-                >
-                  <Archive size={13} />
-                </button>
-                <button
-                  type="button"
-                  title="Sil"
-                  onClick={() => onDeleteChat(chat.id)}
-                >
-                  <Trash2 size={13} />
-                </button>
+                {!gem.builtIn && (
+                  <button
+                    type="button"
+                    className="gem-edit-btn"
+                    onClick={() => onOpenGemModal(gem)}
+                    title="Gem'i düzenle"
+                  >
+                    <Pencil size={12} />
+                  </button>
+                )}
               </div>
-            </div>
-          ))}
-          {!visibleChats.length && (
-            <div className="empty-history">
-              {searching ? "Eşleşen sohbet bulunamadı." : archiveView ? "Arşivlenmiş sohbet yok." : "Henüz sohbet yok."}
-            </div>
-          )}
-        </div>
+            ))}
+          </div>
 
+          <ChatHistory
+            searching={searching}
+            archiveView={archiveView}
+            onToggleArchiveView={onToggleArchiveView}
+            visibleChats={visibleChats}
+            activeId={activeId}
+            onSelectChat={onSelectChat}
+            onRenameChat={onRenameChat}
+            onToggleChatFlag={onToggleChatFlag}
+            onDeleteChat={onDeleteChat}
+          />
+        </div>
         <div className="sidebar-bottom">
           {accountPlan==="free"&&<section className="sidebar-pro"><NexusLogo size={34} decorative/><strong>NEXUS <span>Pro</span></strong><p>Seçili ücretli modellere erişim ve aylık kullanım hakkı.</p><Link href="/plans">Planları görüntüle <ArrowRight size={15}/></Link></section>}
           <div className="sync-line">

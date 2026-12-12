@@ -6,10 +6,8 @@ import { RefObject, useLayoutEffect, useRef, useState } from "react";
 import {isAwayFromLatest} from "../lib/chat/scroll-position";
 import {
   ArrowDown,
-  BookOpen,
   Globe,
   ChevronDown,
-  Code2,
   Copy,
   Download,
   FileText,
@@ -21,7 +19,6 @@ import {
   ThumbsUp,
   ThumbsDown,
   BarChart3,
-  ShieldCheck,
   Sparkles,
   Volume2,
 } from "lucide-react";
@@ -32,6 +29,7 @@ import { extractThinkingTags } from "../lib/nexus-utils";
 import {streamedTokenRate,stageTimingRows} from "../lib/core/response-metrics";
 import {sanitizeWebSources} from "../lib/core/web-source";
 import {downloadChatFile,serializeChatMarkdown} from "../lib/chat/chat-export";
+import { StarterPrompts } from "./StarterPrompts";
 import { RichText } from "./RichText";
 import {KnowledgeStats} from "./KnowledgeStats";
 import { ThinkingAccordion } from "./ThinkingAccordion";
@@ -163,60 +161,11 @@ export function MessageList({
             <>
               <div className="nexus-welcome-logo"><NexusWordmark hero size={140}/></div>
               <h1>Tek Platform. Sonsuz Olasılık.</h1>
-              <p>Merhaba! Bugün ne üzerinde çalışalım?</p>
+              <p>Bugün ne üzerinde çalışalım?</p>
             </>
           )}
 
-          <div className="prompt-grid">
-            <button
-              type="button"
-              onClick={() =>
-                onSelectStarterPrompt("Bugün çalışmam gereken konular için adım adım bir plan hazırla.")
-              }
-            >
-              <BookOpen size={17} />
-              <span>
-                <b>Çalışma planı</b>
-                <small>Konuları planla ve takip et</small>
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                onSelectStarterPrompt(
-                  "Bana interaktif bir Pomodoro zamanlayıcı React bileşeni yaz."
-                )
-              }
-            >
-              <Code2 size={17} />
-              <span>
-                <b>Canlı React uygulaması</b>
-                <small>Canvas 2.0 ile anında çalıştır</small>
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                onSelectStarterPrompt("Bir fikri geliştirmek istiyorum. Bana birkaç yaratıcı başlangıç öner.")
-              }
-            >
-              <Sparkles size={17} />
-              <span>
-                <b>Fikir geliştir</b>
-                <small>Yaratıcı seçenekleri keşfet</small>
-              </span>
-            </button>
-            <button type="button" onClick={onTriggerFileUpload}>
-              <FileText size={17} />
-              <span>
-                <b>Dosya incele</b>
-                <small>PDF, metin veya görsel analiz et</small>
-              </span>
-            </button>
-          </div>
-          <div className="welcome-foot">
-            <ShieldCheck size={14} /> Sohbetlerin ve hafızan hesabına özel saklanır.
-          </div>
+          <StarterPrompts onSelectStarterPrompt={onSelectStarterPrompt} onTriggerFileUpload={onTriggerFileUpload}/>
         </section>
       )}
 

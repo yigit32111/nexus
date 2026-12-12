@@ -104,6 +104,12 @@ export default function Home() {
 
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileMenu, setMobileMenu] = useState(false);
+  useEffect(() => {
+    const desktop = window.matchMedia("(min-width: 821px)");
+    const closeDrawer = () => { if (desktop.matches) setMobileMenu(false); };
+    desktop.addEventListener("change", closeDrawer);
+    return () => desktop.removeEventListener("change", closeDrawer);
+  }, []);
   const [search, setSearch] = useState("");
   const [archiveView, setArchiveView] = useState(false);
 
@@ -524,8 +530,7 @@ export default function Home() {
       setFiles([]);
       setEditingMessageId(null);
       setArchiveView(false);
-      if (window.innerWidth < 820) {
-        setSidebarOpen(false);
+      if (window.innerWidth <= 820) {
         setMobileMenu(false);
       }
     },
@@ -980,11 +985,17 @@ export default function Home() {
     void send();
   }
 
+  const appearance = normalizeAppearance(prefs.appearance);
+  useEffect(() => {
+    if (!loading && appearance.motion === "reduced") {
+      window.dispatchEvent(new Event("nexus:motion"));
+    }
+  }, [loading, appearance.motion]);
+
   if (loading || !userId) {
     return <NexusSplash />;
   }
 
-  const appearance=normalizeAppearance(prefs.appearance);
   const brandHome=Boolean(activeChat&&!activeGem&&!busy&&activeChat.messages.every(m=>m.id==="intro"));
   const verifiedAdmin=Boolean(userId&&adminAccountId===userId);
   const starter=(p:string)=>{setInput(p);textareaRef.current?.focus();};
@@ -1099,7 +1110,7 @@ export default function Home() {
         }}
       />
 
-      <div className="workspace-split">
+      <div className="workspace-split" inert={mobileMenu}>
         <section className={`main-area${brandHome&&!canvasDoc?" brand-home nexus-gold-atmosphere":""}`}>
           <TopBar
             dropdownOpen={modelPickerOpen} setDropdownOpen={setModelPickerOpen}
@@ -1377,4 +1388,3 @@ export default function Home() {
     </main>
   );
 }
-
