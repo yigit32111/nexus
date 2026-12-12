@@ -49,7 +49,7 @@ export function NexusMobileNav({historyOpen,busy,onHistory,onNew,onAccount}:Prop
  return <nav ref={ref} className="nexus-mobile-nav" aria-label="Mobil navigasyon">
   <button type="button" aria-expanded={historyOpen} onClick={onHistory}><History size={22}/><span>Sohbetler</span></button>
   <button type="button" className="mobile-new" disabled={busy} onClick={onNew}><span className="mobile-new-icon"><Plus size={22}/></span><span>Yeni sohbet</span></button>
-  <Link href="/workspace"><Layers size={22}/><span>Araçlar</span></Link>
+  <Link href="/workspace" prefetch={false}><Layers size={22}/><span>Araçlar</span></Link>
   <button type="button" onClick={onAccount}><UserRound size={22}/><span>Hesabım</span></button>
  </nav>;
 }

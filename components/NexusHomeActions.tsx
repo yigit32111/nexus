@@ -13,7 +13,7 @@ export function NexusHomeActions({onPrompt,onFile,imageEnabled=false,onGenerateI
   </div>
   <section className="nexus-start"><h2>NEXUS ile hemen başlayın</h2><div className="nexus-start-grid">
    <button type="button" className="nexus-start-card" onClick={()=>onPrompt("Bir fikri geliştirmek istiyorum. Bana yaratıcı başlangıç önerileri sun.")}><Zap size={23}/><span><b>Fikir geliştir</b><small>Yaratıcı seçenekleri keşfet</small></span><ArrowRight size={16}/></button>
-   <Link className="nexus-start-card" href="/workspace"><Layers size={23}/><span><b>Oluştur</b><small>Belgeler, kod ve çalışma araçları</small></span><ArrowRight size={16}/></Link>
+   <Link className="nexus-start-card" href="/workspace" prefetch={false}><Layers size={23}/><span><b>Oluştur</b><small>Belgeler, kod ve çalışma araçları</small></span><ArrowRight size={16}/></Link>
    <button type="button" className="nexus-start-card" onClick={()=>onPrompt("Bugün çalışmam gereken konular için adım adım plan hazırla.")}><BookOpen size={23}/><span><b>Çalışma planı</b><small>Öğren, planla ve takip et</small></span><ArrowRight size={16}/></button>
   </div></section>
  </div>
