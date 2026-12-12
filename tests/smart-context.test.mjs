@@ -39,7 +39,7 @@ test("route compacts before attachment insertion and token accounting, preferenc
  assert.ok(route.indexOf("const compact=compactHistory")<route.indexOf("if (extractedTexts.length)"));
  assert.ok(route.indexOf("const compact=compactHistory")<route.indexOf("const promptTokensEst"));
  assert.match(route,/freeOnly: !paidChoice/);
- assert.match(read("app/page.tsx"),/smartContext: prefs.smartContext !== false/);
+ assert.match(read("app/ChatWorkspace.tsx"),/smartContext: prefs.smartContext !== false/);
  assert.match(read("components/MemorySettings.tsx"),/checked=\{prefs.smartContext !== false\}/);
 });
 

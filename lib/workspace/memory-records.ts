@@ -48,3 +48,28 @@ export function editMemoryRecord(records:MemoryItem[],id:string,value:string):Me
  if(item.approved&&memoryConflicts(records,candidate).length)return records;
  return records.map(record=>record.id===id?candidate:record);
 }
+
+/** Derive a read-only view per snapshot. Conflicting single-value fields stay
+ * hidden until the user resolves them. Never drop stored records or grant consent. */
+export function recallCandidates(records:readonly MemoryItem[],now=Date.now()){
+ const fields=new Map<string,Set<string>>();
+ const unique=new Map<string,{item:MemoryItem;field?:string}>();
+ for(const item of records){
+  if(!item.approved)continue;
+  const value=key(item.text);
+  // Relative statements lose their meaning outside their original time window.
+  const age=now-item.createdAt;
+  if((age>86400000&&/\b(?:bugün|bugun|yarın|yarin|today|tomorrow)\b/u.test(value))||
+     (age>604800000&&/\b(?:bu hafta|this week)\b/u.test(value)))continue;
+  const profile=profileField(item);
+  if(profile){
+   const values=fields.get(profile.field)??new Set<string>();
+   values.add(profile.value);
+   fields.set(profile.field,values);
+  }
+  const id=profile?profile.field+"="+profile.value:item.category+":"+value;
+  const old=unique.get(id);
+  if(!old||old.item.createdAt<item.createdAt)unique.set(id,{item,field:profile?.field});
+ }
+ return [...unique.values()].filter(v=>!v.field||fields.get(v.field)?.size===1).map(v=>v.item);
+}

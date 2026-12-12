@@ -1,3 +1,4 @@
+import {extractRfcSection} from "./rfc-section.ts";
 import {Resolver} from "node:dns/promises";
 import {request} from "node:https";
 import {checkServerIdentity} from "node:tls";
@@ -166,12 +167,10 @@ export async function readPublicPage(raw:string,signal:AbortSignal,resolve:Resol
    if(Buffer.byteLength(response.raw)>MAX_BYTES)return null;
    if(section){
     if(response.html)return null;
-    const lines=response.raw.split(/\r?\n/u);
-    const start=lines.findIndex(line=>line.startsWith(section+". ")&&line.trim().length>section.length+1);
-    if(start<0)return null;
-    const end=lines.findIndex((line,i)=>i>start&&/^(?:\d+(?:\.\d+)*\. +|Appendix [A-Z]\.)/u.test(line));
-    const page=extractPageText(lines.slice(start,end<0?undefined:end).join("\n"),url.href,false,query);
-    return page?{...page,title:lines[start].slice(0,180),limited:true}:null;
+    const picked=extractRfcSection(response.raw,section);
+    if(!picked)return null;
+    const page=extractPageText(picked.body,url.href,false,query);
+    return page?{...page,title:picked.title,limited:true}:null;
    }
    return extractPageText(response.raw,url.href,response.html,query);
   }

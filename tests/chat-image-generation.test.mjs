@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 test("explicit chat image intent dispatches directly to the existing image endpoint",()=>{
- const page=read("app/page.tsx"),composer=read("components/Composer.tsx"),menu=read("components/WorkspaceToolMenu.tsx");
+ const page=read("app/ChatWorkspace.tsx"),composer=read("components/Composer.tsx"),menu=read("components/WorkspaceToolMenu.tsx");
  assert.doesNotMatch(composer,/onGenerateImage|onToggleWebSearch|<ChatResearch/);
  assert.match(page,/const imagePrompt=imageCreationPrompt\(rawContent\)/);
  assert.match(page,/await generateChatImage\(imagePrompt,rawContent\)/);
@@ -14,7 +14,7 @@ test("explicit chat image intent dispatches directly to the existing image endpo
  assert.match(menu,/e\.preventDefault\(\);onGenerateImage\(\)/);
 });
 test("chat preview stays in the session and requires the authorized account and explicit action",()=>{
- const page=read("app/page.tsx"),route=read("app/api/image/generate/route.ts");
+ const page=read("app/ChatWorkspace.tsx"),route=read("app/api/image/generate/route.ts");
  const fn=page.slice(page.indexOf("async function generateChatImage("),page.indexOf("const openMessageCanvas"));
  assert.match(fn,/imageStudioAccountId!==userId/);
  assert.match(fn,/abortRef\.current/);
@@ -29,7 +29,7 @@ test("chat preview stays in the session and requires the authorized account and 
 });
 
 test("a stale persistence account is refused before budget work or generation",()=>{
- const page=read("app/page.tsx"),route=read("app/api/image/generate/route.ts");
+ const page=read("app/ChatWorkspace.tsx"),route=read("app/api/image/generate/route.ts");
  assert.match(page,/"X-Nexus-Persist-Image":"true","X-Nexus-Image-Account":accountId/);
  const accountGuard=route.indexOf('if(persist&&!matchesImageAccount(user.id,req.headers.get("X-Nexus-Image-Account")))');
  assert.ok(accountGuard>=0&&accountGuard<route.indexOf("await reserveRequest("));
@@ -47,7 +47,7 @@ test("wrong chat endpoint blocks explicit image requests before planner, provide
  assert.ok(guard<route.indexOf("await reserveCompletion("));
  assert.match(route,/recordImageDispatch\("blocked","wrong_endpoint"\)/);
  assert.match(route,/Görsel oluşturulmadı|görsel oluşturulmadı/);
- const page=read("app/page.tsx");
+ const page=read("app/ChatWorkspace.tsx");
  const fn=page.slice(page.indexOf("async function generateChatImage("),page.indexOf("const changeCanvas="));
  assert.doesNotMatch(fn,/\/api\/chat|await send\(/);
  const image=read("app/api/image/generate/route.ts");

@@ -40,9 +40,12 @@ test("research quota precedes shared lookup and fresh research bypasses cache",(
  const quota=route.indexOf('reserveRequest(user.id,"chat",0)',start);
  const eligibility=route.indexOf("const useCache=intelligence.searchCache",quota);
  const shared=route.indexOf("const sharedEvidence=useCache",eligibility);
- const read=route.indexOf("await sharedEvidence?.get()",shared);
- const search=route.indexOf("await integratedSearch(research,req.signal)",read);
- assert.ok(start>=0&&start<quota&&quota<eligibility&&eligibility<shared&&shared<read&&read<search);
+ const call=route.indexOf("await gatherEvidence(",shared);
+ const gather=readFileSync(new URL("../lib/chat/research-orchestrator.ts",import.meta.url),"utf8");
+ assert.ok(call>shared);
+ const read=gather.indexOf("await sharedEvidence?.get()");
+ const search=gather.indexOf("await integratedSearch(research,signal)",read);
+ assert.ok(start>=0&&start<quota&&quota<eligibility&&eligibility<shared&&read>=0&&read<search);
  assert.match(route,/!research.fresh && !research.newsWindow/);
  assert.match(route,/preferences.searchCache===true&&preferences.webSearch===true&&memoryMode==="off"/);
  const base={NEXT_PUBLIC_SUPABASE_URL:"https://example.supabase.co",NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:"fixture"};

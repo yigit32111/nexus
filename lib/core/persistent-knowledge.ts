@@ -1,4 +1,5 @@
 import "server-only";
+import {hybridContext} from "./hybrid-context";
 import {createAdminClient} from "../../utils/supabase/admin";
 import {rankKnowledge} from "./knowledge-ranker";
 import {elapsed,noteLexical,noteSelected,type KnowledgeMetrics,type KnowledgeReason} from "./knowledge-metrics";
@@ -92,13 +93,7 @@ export async function persistentKnowledge(args:{userId:string;gemId:string;query
    return [{docId:d.id,fileName:d.fileName,content:d.context}];
   });
   metrics.vectorMatches=matches.length;
-  const fused=new Map<string,(typeof fallback)[number]>();
-  for(const list of [fallback,matches])list.forEach((d,i)=>{const id=JSON.stringify([d.docId??d.fileName,d.content]);fused.set(id,{...d,score:(fused.get(id)?.score||0)+1/(10+i)});});
-  const selected:typeof fallback=[];
-  for(const p of [...fused.values()].sort((a,b)=>b.score-a.score)){
-   if(selected.filter(x=>(x.docId??x.fileName)===(p.docId??p.fileName)).length>=2)continue;
-   selected.push(p);if(selected.length===4)break;
-  }
+   const selected=hybridContext(fallback,matches);
   noteSelected(metrics,selected,fallback,matches);
   metrics.totalMs=elapsed(started);
   return selected;

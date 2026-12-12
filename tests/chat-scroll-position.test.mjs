@@ -14,7 +14,7 @@ test("jump control is visible only when the reader is above the latest messages"
 });
 test("conversation handles its own scroll, exposes a conditional accessible button and drops unconditional page scrolling",()=>{
  const list=readFileSync(new URL("../components/MessageList.tsx",import.meta.url),"utf8");
- const page=readFileSync(new URL("../app/page.tsx",import.meta.url),"utf8");
+ const page=readFileSync(new URL("../app/ChatWorkspace.tsx",import.meta.url),"utf8");
  assert.match(list,/chatId&&showJump&&<button/);
  assert.match(list,/aria-label="En yeni mesaja dön"/);
  assert.match(list,/onClick=\{jumpToLatest\}/);

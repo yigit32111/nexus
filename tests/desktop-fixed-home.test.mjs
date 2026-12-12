@@ -9,7 +9,7 @@ test("desktop fixed home styles are scoped to desktop and empty chats",()=>{
  assert.ok(css.includes("width:min(960px,calc(100% - 42px))"));
  assert.ok(css.includes("max-height:480px"));
  assert.ok(css.includes(".brand-home:has(.attachment-tray,.notice-bar,.edit-indicator)"));
- const page=read("app/page.tsx");
+ const page=read("app/ChatWorkspace.tsx");
  assert.ok(!page.includes("NexusHomeRail"));
  assert.ok(!read("components/NexusHomeActions.tsx").includes("NexusHomeRail"));
  const sidebar=read("components/Sidebar.tsx");

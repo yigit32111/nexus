@@ -1,12 +1,12 @@
 "use client";
 
-import { Suspense, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { createClient } from "../../utils/supabase/client";
 import Link from "next/link";
 import { NexusLogo, NexusSplash, NexusWordmark } from "../../components/NexusBrand";
 import { safeInternalPath } from "../../lib/core/navigation";
-import { Sparkles, Mail, Lock, ArrowRight, Zap, Layers, HelpCircle } from "lucide-react";
+import { Mail, Lock, ArrowRight, Zap, Layers, HelpCircle } from "lucide-react";
 
 function getSiteUrl() {
   const configuredUrl = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, "");
@@ -16,23 +16,25 @@ function getSiteUrl() {
 }
 
 function LoginForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
-  const supabase = createClient();
+  const supabase = useMemo(() => createClient(), []);
 
   const rawNext = searchParams.get("next");
   const nextPath = safeInternalPath(rawNext);
   const callbackError = searchParams.get("auth") === "callback_error";
 
   const [mode, setMode] = useState<"login" | "register">("login");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const emailInput = useRef<HTMLInputElement>(null);
+  const passwordInput = useRef<HTMLInputElement>(null);
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(
     callbackError ? "Doğrulama bağlantısı geçersiz veya süresi dolmuş. Lütfen tekrar dene." : ""
   );
 
   async function handleReset() {
+    const email = emailInput.current?.value ?? "";
     if (!email.trim()) {
       setMessage("Şifre sıfırlama bağlantısı için e-posta adresini yaz.");
       return;
@@ -55,6 +57,10 @@ function LoginForm() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (!ready || busy) return;
+    // Read the actual controls, including any browser autofill before hydration.
+    const email = emailInput.current?.value ?? "";
+    const password = passwordInput.current?.value ?? "";
     setBusy(true);
     setMessage("");
 
@@ -67,8 +73,7 @@ function LoginForm() {
 
         if (error) throw error;
 
-        router.replace(nextPath);
-        router.refresh();
+        window.location.replace(nextPath);
       } else {
         if (password.length < 6) {
           throw new Error("Şifre en az 6 karakter olmalı.");
@@ -86,8 +91,7 @@ function LoginForm() {
         if (error) throw error;
 
         if (data.session) {
-          router.replace(nextPath);
-          router.refresh();
+          window.location.replace(nextPath);
         } else {
           setMessage("Kayıt başarılı! E-posta adresine gelen doğrulama bağlantısına tıkla.");
         }
@@ -101,7 +105,7 @@ function LoginForm() {
 
   return (
     <main className="auth-shell nexus-auth-redesign nexus-gold-atmosphere">
-      <div className="auth-showcase"><NexusWordmark hero size={150}/><h2>Tek bir yapay zekâ platformu.<span>Sonsuz olasılık.</span></h2><p>Yapay zekâyla düşün, araştır, öğren ve üret. NEXUS çalışma alanına katıl.</p><div className="auth-showcase-links"><a href="/welcome"><Zap size={20}/> NEXUS’u keşfet</a><Link href="/plans"><Layers size={20}/> Planlar</Link><Link href="/help"><HelpCircle size={20}/> Yardım merkezi</Link></div></div>
+      <div className="auth-showcase"><NexusWordmark hero size={150}/><h2>Tek bir yapay zekâ platformu.<span>Sonsuz olasılık.</span></h2><p>Yapay zekâyla düşün, araştır, öğren ve üret. NEXUS çalışma alanına katıl.</p><div className="auth-showcase-links"><a href="/welcome"><Zap size={20}/> NEXUS’u keşfet</a><Link prefetch={false} href="/plans"><Layers size={20}/> Planlar</Link><Link prefetch={false} href="/help"><HelpCircle size={20}/> Yardım merkezi</Link></div></div>
 
       <section className="auth-card">
         <div className="auth-brand">
@@ -133,8 +137,7 @@ function LoginForm() {
               type="email"
               autoComplete="email"
               placeholder="ornek@email.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              ref={emailInput}
               required
             />
           </div>
@@ -147,8 +150,7 @@ function LoginForm() {
               type="password"
               autoComplete={mode === "login" ? "current-password" : "new-password"}
               placeholder={mode === "login" ? "Şifrenizi girin" : "En az 6 karakter"}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              ref={passwordInput}
               minLength={6}
               required
             />
@@ -157,11 +159,11 @@ function LoginForm() {
           {message && <div className="auth-message" role="status">{message}</div>}
 
           {mode === "login" && (
-            <button type="button" className="auth-forgot" onClick={handleReset} disabled={busy}>
+            <button type="button" className="auth-forgot" onClick={handleReset} disabled={!ready || busy}>
               Şifremi unuttum
             </button>
           )}
-          <button type="submit" className="auth-submit" disabled={busy}>
+          <button type="submit" className="auth-submit" disabled={!ready || busy}>
             {busy ? "İŞLEM YAPILIYOR..." : mode === "login" ? "GİRİŞ YAP" : "HESAP OLUŞTUR"}
             <ArrowRight size={17} />
           </button>

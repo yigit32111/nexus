@@ -14,5 +14,5 @@ test("memory preview is explicit and account-keyed, never auto-imported",()=>{
  assert.match(preview,/editMemoryRecord\(snapshot.records,edit.id,edit.text\)/);
  assert.match(preview,/approveMemoryRecord\(snapshot.records,id\)/);
  assert.match(read("components/SettingsModal.tsx"),/<MemoryCloudPreview key=\{accountId\} accountId=\{accountId\}/);
- assert.match(read("app/page.tsx"),/<SettingsModal\s+accountId=\{userId\}/);
+ assert.match(read("app/ChatWorkspace.tsx"),/<SettingsModal\s+accountId=\{userId\}/);
 });

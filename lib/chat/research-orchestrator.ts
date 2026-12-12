@@ -1,0 +1,53 @@
+import "server-only";
+import type {automaticIntelligence} from "../core/automatic-intelligence";
+import {integratedSearch,type IntegratedResearch} from "../core/integrated-web-search";
+import {followupQuery,mergeEvidence,searchEvidenceCache} from "../core/research-intelligence";
+import type {distributedResearchCache} from "../core/distributed-research-cache";
+import { safeResearchUrl, type WebSource } from "../core/web-source";
+import { discoverUefaSquad } from "../core/uefa-squad";
+import {nativeResearch} from "../core/native-research";
+type SearchOptions={
+ research:IntegratedResearch;intelligence:ReturnType<typeof automaticIntelligence>;
+ signal:AbortSignal;userId:string;cacheKey:string;useCache:boolean;
+ sharedEvidence?:ReturnType<typeof distributedResearchCache>;
+ allowNative:boolean;reserve:()=>Promise<boolean>;
+};
+
+/** The caller has reserved the initial request and checked account/cache scope.
+ * Secondary passes only receive a public query and their own quota callback. */
+export async function gatherEvidence({research,intelligence,userId,signal,cacheKey,useCache,sharedEvidence,allowNative,reserve}:SearchOptions){
+  // Official squad lookup is independent and already behind the initial quota gate.
+  const rosterRead=research.topic==="squad"&&!signal.aborted
+   ?discoverUefaSquad(research.query,signal).catch(()=>null):null;
+  let researchPasses=0;
+  const cached=useCache?(searchEvidenceCache.get(userId,cacheKey)??await sharedEvidence?.get()):undefined;
+  const sourceCacheHit=Boolean(cached);
+  if(!cached)researchPasses++;
+  let webSources:WebSource[] = cached ?? await integratedSearch(research,signal);
+  if(!cached && intelligence.multiStep && (intelligence.enabled||research.manual) && intelligence.publicShort && !signal.aborted){
+    const next=research.newsWindow?null:followupQuery(research.query,webSources);
+    if(next && (webSources.length>0||!process.env.NEXUS_NATIVE_SEARCH_KEY||!process.env.NEXUS_NATIVE_SEARCH_MODEL) && await reserve()){
+      researchPasses++;
+      const second=await integratedSearch({...research,query:next},signal).catch(()=>[]);
+      webSources=mergeEvidence(webSources,second,research.query,research.fresh,research.manual===true);
+    }
+  }
+  if(useCache&&!cached&&!signal.aborted){
+    searchEvidenceCache.put(userId,cacheKey,webSources);
+    await sharedEvidence?.put(webSources);
+  }
+  if (rosterRead) {
+    const roster = await rosterRead;
+    if(roster) {
+      const url=safeResearchUrl(roster.match(/https:\/\/[^\s)]+/)?.[0]);
+      if(url) webSources=[{title:"UEFA resmî kadro kaydı",url,excerpt:roster.slice(0,1000),coverage:"UEFA kadro kaydı",publisherHost:new URL(url).hostname},...webSources.filter(s=>s.url!==url)].slice(0,6);
+    }
+  }
+  // Native fallback only for an already privacy-checked public query, never chat history or strict date windows.
+  if(!webSources.length&&intelligence.publicShort&&allowNative&&researchPasses<2&&!research.newsWindow&&!signal.aborted&&process.env.NEXUS_NATIVE_SEARCH_KEY&&process.env.NEXUS_NATIVE_SEARCH_MODEL
+    &&await reserve().catch(()=>false)){
+    researchPasses++;
+    webSources=await nativeResearch(research.query,signal);
+  }
+  return {webSources,sourceCacheHit,researchPasses};
+}

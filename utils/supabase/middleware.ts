@@ -4,7 +4,7 @@ import {landingSecurityHeaders,isPrivateNonceDocument,isSharedNonceDocument} fro
 
 export async function updateSession(request: NextRequest) {
   // These exact public routes and assets do not need a Supabase session.
-  if(["/robots.txt","/sitemap.xml","/api/mcp","/api/developer-mcp","/.well-known/oauth-protected-resource/api/developer-mcp","/.well-known/oauth-authorization-server","/nexus-code-worker.js","/nexus-intro.mp4"].includes(request.nextUrl.pathname))return NextResponse.next({request});
+  if(["/robots.txt","/sitemap.xml","/api/mcp","/api/developer-mcp","/.well-known/oauth-protected-resource/api/developer-mcp","/.well-known/oauth-authorization-server","/nexus-code-worker.js","/nexus-intro.mp4","/nexus-offline.js"].includes(request.nextUrl.pathname))return NextResponse.next({request});
   let response = NextResponse.next({ request });
   const pathname = request.nextUrl.pathname;
   const authDocument=pathname==="/login"||pathname==="/reset-password";
@@ -54,7 +54,6 @@ export async function updateSession(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   if ((!user && pathname === "/") || pathname === "/welcome") return nonceDocument("/welcome");
-  if (pathname === "/") response.headers.set("Cache-Control","private, no-store");
   if (!["/welcome","/plans","/help"].includes(pathname)) response.headers.set("X-Robots-Tag","noindex, nofollow");
   const isPublicPage =
     pathname === "/login" ||

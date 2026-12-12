@@ -1,10 +1,14 @@
-# NEXUS AI 7.0 RC.2
+# NEXUS AI 7.0 RC.3
 
-![Version](https://img.shields.io/badge/version-7.0.0--rc.1-6366f1) ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Supabase](https://img.shields.io/badge/database-Supabase-3ecf8e) ![OpenRouter](https://img.shields.io/badge/AI-OpenRouter-purple) [![Release CI](https://github.com/yigit32111/nexus/actions/workflows/alpha-ci.yml/badge.svg)](https://github.com/yigit32111/nexus/actions)
+![Version](https://img.shields.io/badge/version-7.0.0--rc.3-6366f1) ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Supabase](https://img.shields.io/badge/database-Supabase-3ecf8e) ![OpenRouter](https://img.shields.io/badge/AI-OpenRouter-purple) [![Release CI](https://github.com/yigit32111/nexus/actions/workflows/alpha-ci.yml/badge.svg)](https://github.com/yigit32111/nexus/actions)
 
 NEXUS, Türkçe sohbet, kaynaklı araştırma, kişisel hafıza, belge üretimi ve sesli konuşmayı aynı hesapta birleştiren AI çalışma alanıdır.
 
 **[NEXUS'u aç](https://nexus-ifn5.onrender.com/)** · [Değişiklikler ve testler](https://github.com/yigit32111/nexus/actions) · [Üyelik ve bütçe](docs/billing.md)
+
+## 7.0.0-rc.3 · Core Optimization
+
+Geliştirme adayı. Oturum, sohbet geçmişi ve araştırma akışı ayrıldı. Ücretsiz Auto için son fiyat denetimi, yerel Türkçe niyet çözümleme, kaynak karşılaştırma, hafıza ve belge sıralaması eklendi. Karşılaştırma için yerel olarak `node scripts/rc3-local-bench.mjs` çalıştırılabilir. Canlı sağlayıcı ölçümü içermez.
 
 ## 7.0.0-rc.2
 

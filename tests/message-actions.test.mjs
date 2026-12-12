@@ -16,6 +16,6 @@ test("message toolbar exports a single answer and does not offer text regenerati
  const list=readFileSync(new URL("../components/MessageList.tsx",import.meta.url),"utf8");
  assert.match(list,/serializeChatMarkdown\(\[\{\.\.\.message,content:rawContent,reasoning:undefined\}\]\)/);
  assert.match(list,/isLastAssistant && !message.imageUrl && !message.imageAssetId &&/);
- const page=readFileSync(new URL("../app/page.tsx",import.meta.url),"utf8");
+ const page=readFileSync(new URL("../app/ChatWorkspace.tsx",import.meta.url),"utf8");
  assert.match(page,/copyMessageText\(t,navigator.clipboard\).then\(copied=>setNotice\(copied\?/);
 });

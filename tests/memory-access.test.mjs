@@ -18,7 +18,7 @@ test("expected account cannot select a different user's snapshot",()=>{
 });
 test("routes derive scope from verified account and never from caller-supplied identifier",()=>{
  const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
- const memory=read("app/api/memory/route.ts"),http=read("lib/workspace/memory-http.ts"),chat=read("app/api/chat/route.ts"),page=read("app/page.tsx");
+ const memory=read("app/api/memory/route.ts"),http=read("lib/workspace/memory-http.ts"),chat=read("app/api/chat/route.ts"),page=read("app/ChatWorkspace.tsx");
  assert.match(http,/matchesMemoryAccount\(user.id,req.headers.get\("X-Nexus-Memory-Account"\)\)/);
  assert.equal((http.match(/await authorize\(req\)/g)||[]).length,2);
  assert.match(memory,/\.eq\("user_id",user.id\)/);

@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "../../utils/supabase/client";
-import { NexusLogo, NexusSplash } from "../../components/NexusBrand";
-import { Lock, Sparkles, ArrowRight } from "lucide-react";
+import { NexusLogo } from "../../components/NexusBrand";
+import { Lock, ArrowRight } from "lucide-react";
 
 export default function ResetPasswordPage() {
   const router = useRouter();

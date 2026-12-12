@@ -45,6 +45,7 @@ export function rankCloudMemory(records:readonly MemoryItem[],query:string,maxBy
  const termGroups=new Map<string,string[]>();
  for(const term of q){const key=concepts.get(term)??term;const group=termGroups.get(key)??[];group.push(term);termGroups.set(key,group);}
  if(!q.length&&!overview&&!requestedIds.length)return "";
+ const now=Date.now();
  const ranked=records.slice(0,100).filter(r=>r.approved).map((r,i)=>{
   const tokens=words(r.text),meanings=new Set(tokens.map(w=>concepts.get(w)).filter(Boolean));
   const recordIds=new Set(knowledgeIdentifiers(r.text));
@@ -61,6 +62,12 @@ export function rankCloudMemory(records:readonly MemoryItem[],query:string,maxBy
    else if(meanings.has(concept))score+=3;
   }
   if(overview&&(["Profil","Tercih","Hedef","Proje"].includes(r.category)||["name","age","sport","student","project","goal","preference"].some(c=>meanings.has(c))))score+=4;
+  // Break near ties in favor of recently confirmed, useful records.
+  // Recency alone cannot introduce an unrelated fact or displace an exact ID.
+  if(score>0&&r.createdAt<=now){
+   const ageDays=(now-r.createdAt)/86400000;
+   score+=0.35/(1+ageDays/60)+(r.category==="Tercih"||r.category==="Hedef"?0.08:0);
+  }
   return {r,score,i};
  }).filter(x=>x.score>0).sort((a,b)=>b.score-a.score||a.i-b.i);
  const budget=Number.isFinite(maxBytes)?Math.max(0,Math.min(2200,maxBytes)):0;

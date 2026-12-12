@@ -1,8 +1,8 @@
+import {directTextTask,foldIntent as norm} from "./local-intent.ts";
 import {lookupText,selfContainedRate} from "./search-intent.ts";
 import {standaloneGreeting,standaloneCheckIn} from "./greeting-context.ts";
 import {privacyIntentText} from "./answer-refinement.ts";
 /** Deterministic, no extra model call. Preferences remain authoritative for privacy. */
-const norm=(s:string)=>s.toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"");
 const privateTerms=/\b(?:benim|bana ait|bizim|adim|adresim|sifrem|hesabim|arkadasim|annem|babam|ailem|telefonum|api[ _-]?key|password|parola|iban|secret|tc kimlik|ev adresi)\b/u;
 const transform=/\b(?:cevir|tercume|translate|duzenle|yeniden yaz|rewrite|ozetle|summarize|dilbilgisi|gramer|hikaye yaz|siir yaz|senaryo yaz|kod yaz|kodla|debug|hata ayikla)\b/u;
 const external=/\b(?:arastir\w*|research|dogrula\w*|kaynaklari bul|kaynak goster|kaynakli|kaynaklarla|internette|webde|webden|online|resmi belgeler|resmi dokuman|dokumantasyon)\b/u;
@@ -34,6 +34,9 @@ export function automaticIntelligence(query:string,prefs:IntelligencePrefs,scope
   && /\b(?:nedir|ne kadar|kac|kim|hangi\w*|neler|ne oldu|ver|listele|haber\w*|fiyat\w*|durum\w*|skor\w*|model\w*|surum\w*|what|who|which|news|price|weather)\b|\?/u.test(q);
  const wantsResearch=enabled&&!localRate&&webAllowed&&publicShort&&(explicit||productComparison||freshQuestion)&&(!transform.test(q)||/\b(?:internette|webde|dogrula\w*)\b/u.test(q));
  // Conservative local fast path for unambiguously stable school-level questions.
+ const direct=enabled&&!scope.attachments&&!scope.contextual&&!scope.specialContext&&!privateInput&&!prefs.webSearch
+  &&prefs.thinkingMode!=="deep"&&!current.test(q)&&!explicit&&!/\b(?:web|arama|kaynak|gorsel|resim|haber|internetten)\b/u.test(q)
+  ?directTextTask(q):undefined;
  const basicEducation=enabled&&!scope.attachments&&!scope.contextual&&!scope.specialContext&&!privateInput&&prefs.thinkingMode!=="deep"&&/^(?:gunes sistemi|fotosentez|su dongusu|yer cekimi|pisagor teoremi|hucre|solar system|photosynthesis) (?:nedir|ne demek|ne anlama gelir|hakkinda bilgi ver|acikla|what is it)[?.! ]*$/u.test(q)
   && !explicit&&!current.test(q)&&!prefs.webSearch;
  // Exact, self-contained textbook questions and small two-operand arithmetic only.
@@ -61,7 +64,7 @@ export function automaticIntelligence(query:string,prefs:IntelligencePrefs,scope
   searchCache:webAllowed&&(prefs.searchCache===true||enabled),
   compress:prefs.compressWebContext===true||enabled,
   exactCache:prefs.responseCache===true||(enabled&&publicShort&&stableDefinition&&!current.test(q)&&!external.test(q)&&!transform.test(q)&&!deep),
-  publicShort,plannerAllowed:enabled&&!localRate&&!basicEducation&&!simpleDirect&&!stableQuick&&!smallTalk&&!directWeb&&!privateInput&&query.trim().length>0&&query.length<=6000,avoidAutomaticWeb:localRate||basicEducation||stableQuick||smallTalk||simpleDirect&&(standaloneGreeting(query)||standaloneCheckIn(query))||transform.test(q)&&!wantsResearch&&!/\b(?:internette|webde|dogrula\w*)\b/u.test(q)};
+  publicShort,plannerAllowed:enabled&&!direct&&!localRate&&!basicEducation&&!simpleDirect&&!stableQuick&&!smallTalk&&!directWeb&&!privateInput&&query.trim().length>0&&query.length<=6000,avoidAutomaticWeb:!!direct||localRate||basicEducation||stableQuick||smallTalk||simpleDirect&&(standaloneGreeting(query)||standaloneCheckIn(query))||transform.test(q)&&!wantsResearch&&!/\b(?:internette|webde|dogrula\w*)\b/u.test(q)};
 }
 export function shouldCompressEvidence(chars:number,count:number,automatic:boolean,explicit:boolean,deep:boolean){
  // Keep rich evidence for complex requests; compress large simple-answer contexts only.

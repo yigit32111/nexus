@@ -21,14 +21,13 @@ export function hasBlockedEligibleFreeModel(models:readonly CatalogModel[],args:
  return models.some(m=>m.id!==args.exclude&&isFreeModel(m)&&matchesRoutingInput(m,args.images,args.inputTokens,args.purpose,args.nativeVideo)&&blocked(m.id));
 }
 export function chooseModel(models:CatalogModel[],requested:string,defaultId:string,query:string,images:number,inputTokens:number,healthScore:(id:string)=>number=()=>0,purpose:"answer"|"planner"="answer") {
-  const eligible=models.filter(m=>matchesRoutingInput(m,images,inputTokens,purpose));
+  const accepts=(m:CatalogModel)=>matchesRoutingInput(m,images,inputTokens,purpose);
   if(requested!=="auto"){
-    const exact=eligible.find(m=>m.id===(requested||defaultId));
+    const exact=models.find(m=>m.id===(requested||defaultId)&&accepts(m)&&(requested||isFreeModel(m)));
     if(exact) return exact;
     if(requested) return undefined;
   }
-  const free=eligible.filter(isFreeModel);
-  if(!free.length)return undefined;
+  if(!models.length)return undefined;
   const task=routingTask(query,images,inputTokens);
   const preferred=modelPriorityForTask(task);
   const defaultModelId=defaultId?.trim();
@@ -54,7 +53,8 @@ export function chooseModel(models:CatalogModel[],requested:string,defaultId:str
   };
   // Only the winning model is needed; score each eligible free candidate once.
   let winner:CatalogModel|undefined,best=-Infinity;
-  for(const model of free){
+  for(const model of models){
+    if(!isFreeModel(model)||!accepts(model))continue;
     const value=score(model);
     if(!winner||value>best||(value===best&&model.id.localeCompare(winner.id)<0)){winner=model;best=value;}
   }
