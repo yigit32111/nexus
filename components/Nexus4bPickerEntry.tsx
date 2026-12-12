@@ -21,7 +21,7 @@ export function Nexus4bPickerEntry(){
  if(status==="checking"||status==="hidden")return null;
  return <Link href="/nexus-4b" prefetch={false} className="model-option">
   <span className="model-brand" aria-hidden="true">NX</span>
-  <div className="model-option-text"><b>NEXUS-4B RC5</b><small>{status==="enabled"?"Deneysel model testi · ayrı GPU sağlayıcısı":"Deneysel önizleme · GPU bağlantısı kapalı"}</small></div>
+  <div className="model-option-text"><b>NEXUS-4B RC5</b><small>{status==="enabled"?"Deneysel model testi · yapılandırılmış":"Deneysel önizleme · GPU bağlantısı kapalı"}</small></div>
   {status==="disabled"&&<Lock size={14} aria-hidden="true"/>}
  </Link>;
 }
