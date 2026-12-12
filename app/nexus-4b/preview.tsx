@@ -1,6 +1,6 @@
 "use client";
 import {useState} from "react";
-export default function Preview({enabled}:{enabled:boolean}){
+export default function Preview({enabled,local}:{enabled:boolean;local:boolean}){
  const [mode,setMode]=useState<"chat"|"router">("router");
  const [message,setMessage]=useState("");
  const [busy,setBusy]=useState(false);
@@ -17,8 +17,8 @@ export default function Preview({enabled}:{enabled:boolean}){
  }
  return <main className="mx-auto max-w-2xl space-y-5 p-6">
  <h1 className="text-2xl font-semibold">NEXUS-4B RC 5 · Deneysel önizleme</h1>
- <p>Yalnızca site sahibi. Bu ekran normal sohbetten bağımsızdır. Mesaj dış GPU sağlayıcısına gönderilir; kişisel veya gizli bilgi girme. Router yalnızca araç önerir, araç çalıştırmaz.</p>
- <p>{enabled?"Önizleme yapılandırılmış. Günde en fazla 5 gönderim; üç dakikalık aralık.":"Önizleme kapalı. Doğrulanmış GPU sunucusu ve yetkili bütçe yapılandırması gerekiyor."}</p>
+ <p>Yalnızca site sahibi. Bu ekran normal sohbetten bağımsızdır. {local?"Mesaj bu bilgisayardaki GPU’ya gönderilir.":"Mesaj dış GPU sağlayıcısına gönderilir."} Kişisel veya gizli bilgi girme. Router yalnızca araç önerir, araç çalıştırmaz.</p>
+ <p>{enabled?(local?"Yerel GPU yapılandırılmış. ":"GPU sağlayıcısı yapılandırılmış. ")+"Günde en fazla 5 gönderim; üç dakikalık aralık.":"Önizleme kapalı. Uygun GPU ve erişim yapılandırması gerekiyor."}</p>
  <label className="block">Mod <select value={mode} onChange={e=>setMode(e.target.value==="chat"?"chat":"router")} disabled={!enabled||busy} className="block rounded border p-2"><option value="router">Beta 2 · Router</option><option value="chat">Beta 1 · Sohbet</option></select></label>
  <label className="block">Test mesajı <textarea value={message} maxLength={1000} onChange={e=>setMessage(e.target.value)} disabled={!enabled||busy} className="block w-full rounded border p-3" rows={4}/></label>
  <button type="button" disabled={!enabled||busy||!message.trim()} onClick={submit} className="rounded bg-yellow-400 px-4 py-2 text-black disabled:opacity-50">{busy?"İşleniyor…":"Test isteği gönder"}</button>
