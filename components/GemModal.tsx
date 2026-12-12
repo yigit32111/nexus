@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FileText, FileUp, Sparkles, Trash2, X } from "lucide-react";
 import { Gem, GemDocMeta } from "../types/nexus";
-import { bytesLabel, fileToDataUrl, uid } from "../lib/nexus-utils";
+import { bytesLabel, uid } from "../lib/nexus-utils";
 import { renderGemIcon } from "./Sidebar";
 
 type GemModalProps = {
@@ -60,16 +60,19 @@ export function GemModal({ gem, accountId, semanticEmbeddings, onSave, onDelete,
 
     try {
       for (const file of Array.from(list).slice(0, 4)) {
-        const dataUrl = await fileToDataUrl(file);
+        if (!accountId) throw new Error("Oturum doğrulanamadı.");
+        if (file.size > 8 * 1024 * 1024) throw new Error("Dosya boyutu en fazla 8 MB olabilir.");
+        const type = /\.(md|txt)$/i.test(file.name) ? "text/plain" : file.type;
+        if (type !== "text/plain" && type !== "application/pdf") throw new Error("PDF, TXT veya Markdown dosyası seç.");
         const res = await fetch("/api/gems/docs", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            gemId,
-            fileName: file.name,
-            fileType: file.type || "text/plain",
-            dataUrl,
-          }),
+          headers: {
+            "Content-Type": type,
+            "X-Nexus-Knowledge-Account": accountId,
+            "X-Nexus-Gem": gemId,
+            "X-Nexus-Filename": encodeURIComponent(file.name),
+          },
+          body: file,
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Doküman yüklenemedi.");
@@ -87,15 +90,25 @@ export function GemModal({ gem, accountId, semanticEmbeddings, onSave, onDelete,
   }
 
   async function handleRemoveDoc(docId: string) {
-    setDocuments((prev) => prev.filter((d) => d.id !== docId));
-    await fetch(`/api/gems/docs?docId=${encodeURIComponent(docId)}`, {
-      method: "DELETE",
-    }).catch(() => {});
+    if (!accountId || uploading || indexing) return;
+    setUploading(true);
+    setDocError("");
+    try {
+      const response = await fetch(`/api/gems/docs?docId=${encodeURIComponent(docId)}`, {
+        method: "DELETE", headers: {"X-Nexus-Knowledge-Account": accountId},
+      });
+      if (!response.ok) throw new Error();
+      setDocuments(prev => prev.filter(d => d.id !== docId));
+    } catch {
+      setDocError("Belge silinemedi. Bağlantını kontrol edip tekrar dene.");
+    } finally {
+      setUploading(false);
+    }
   }
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!name.trim() || !instruction.trim()) return;
+    if (uploading || indexing || !name.trim() || !instruction.trim()) return;
     onSave({
       id: gemId,
       name: name.trim().slice(0, 48),
@@ -201,7 +214,7 @@ export function GemModal({ gem, accountId, semanticEmbeddings, onSave, onDelete,
                     </small>
                     <button
                       type="button"
-                      disabled={indexing}
+                      disabled={indexing || uploading}
                       onClick={() => void handleRemoveDoc(d.id)}
                       title="Dosyayı kaldır"
                     >

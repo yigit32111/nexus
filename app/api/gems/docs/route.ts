@@ -1,7 +1,7 @@
 import {WorkCapacityError} from "../../../../lib/core/work-gate";
 import {validDocumentId} from "../../../../lib/core/document-id";
 import { extractPdfText } from "../../../../lib/core/pdf-text";
-import {readJsonLimited} from "../../../../lib/core/request-guard";
+import {readGemUpload} from "../../../../lib/core/gem-upload";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "../../../../utils/supabase/server";
 import { chunkText, uid } from "../../../../lib/nexus-utils";
@@ -20,31 +20,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Yetkisiz erişim." }, { status: 401 });
     }
 
-    const parsedBody=await readJsonLimited(req,12582912);
-    if(!parsedBody.ok)return NextResponse.json({error:parsedBody.error},{status:parsedBody.status});
-    const body=parsedBody.value;
-    if (!body || typeof body.gemId !== "string" || typeof body.fileName !== "string") {
-      return NextResponse.json({ error: "Geçersiz dosya isteği." }, { status: 400 });
-    }
-
-    const gemId = body.gemId.trim().slice(0, 100);
-    const fileName = body.fileName.trim().slice(0, 180);
-    const fileType = String(body.fileType || "text/plain");
-    const dataUrl = String(body.dataUrl || "");
-
-    const match = dataUrl.match(/^data:([^;]+);base64,([A-Za-z0-9+/]+={0,2})$/);
-    if (!match || match[1]!==fileType || !["application/pdf","text/plain"].includes(fileType)) {
-      return NextResponse.json({ error: "Dosya içeriği okunamadı." }, { status: 400 });
-    }
-
-    const buffer = Buffer.from(match[2], "base64");
-    if (buffer.length > 8 * 1024 * 1024) {
-      return NextResponse.json({ error: "Dosya boyutu en fazla 8 MB olabilir." }, { status: 413 });
-    }
+    const upload = await readGemUpload(req, user.id);
+    if (!upload.ok) return NextResponse.json({error:upload.error},{status:upload.status});
+    const {gemId, fileName, fileType, buffer}=upload;
 
     let fullText = "";
     if (fileType === "application/pdf") {
-      if(buffer.subarray(0,5).toString()!=="%PDF-")return NextResponse.json({error:"Geçersiz PDF."},{status:400});
       try {
         fullText = await extractPdfText(buffer);
       } catch (error) {
@@ -99,6 +80,8 @@ export async function DELETE(req: NextRequest) {
     } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "Yetkisiz erişim." }, { status: 401 });
 
+    const expected=req.headers.get("X-Nexus-Knowledge-Account");
+    if(expected!==null && expected!==user.id)return NextResponse.json({error:"Hesap değişti."},{status:409});
     const { searchParams } = new URL(req.url);
     const docId = searchParams.get("docId");
     const gemId = searchParams.get("gemId");
