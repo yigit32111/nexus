@@ -83,3 +83,27 @@ test("chat sends trimmed text and fixed limit",async()=>{
  });
  assert.deepEqual(answer,{model:"NEXUS-4B-Beta1",answer:"ok",generationSeconds:0.5});
 });
+
+const localEnv={...env,NODE_ENV:"development",NEXUS_4B_LOCAL_DEV:"true",NEXUS_4B_LOCAL_API_KEY:"a".repeat(43),NEXUS_4B_PREVIEW_BUDGET_APPROVED:"false"};
+test("local transport is explicit, dev only, and fails closed in production",()=>{
+ assert.equal(previewConfig({...localEnv,NODE_ENV:"production"}),null);
+ assert.equal(previewConfig({...localEnv,NODE_ENV:undefined}),null);
+ assert.equal(previewConfig({...localEnv,NEXUS_4B_LOCAL_API_KEY:"bad"}),null);
+ assert.equal(previewConfig({...localEnv,NEXUS_4B_PREVIEW_ENABLED:"false"}),null);
+ assert.equal(previewConfig(localEnv).kind,"local");
+});
+test("local transport uses fixed loopback endpoint and raw worker output",async()=>{
+ const result=await requestNexus4b(input,localEnv,signal,async(url,init)=>{
+  assert.equal(url,"http://127.0.0.1:8765/v1/inference");
+  assert.equal(init.headers.Authorization,"Bearer "+"a".repeat(43));
+  assert.equal(init.redirect,"error");
+  assert.deepEqual(JSON.parse(init.body),{input:{...input,max_new_tokens:48}});
+  return Response.json(output.output);
+ });
+ assert.deepEqual(result,{model:"NEXUS-4B-Beta2",route:"chat",generationSeconds:1});
+});
+test("local flag in production never dispatches or falls back",async()=>{
+ let calls=0;
+ assert.equal(await requestNexus4b(input,{...localEnv,NODE_ENV:"production"},signal,async()=>{calls++;return Response.json(output);}),null);
+ assert.equal(calls,0);
+});
