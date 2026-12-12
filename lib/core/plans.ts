@@ -1,4 +1,4 @@
-import {spellingHint,foldIntent} from "./local-intent.ts";
+import {spellingHint,foldIntent,quantitativeProblem} from "./local-intent.ts";
 export const FEATURED_PRO_MODELS = [
   { id: "openai/gpt-6.2-astra", name: "GPT-6.2 Astra", description: "İleri analiz ve karmaşık görevler" },
   { id: "openai/gpt-6.2-sol", name: "GPT-6.2 Sol", description: "Kod, yazı ve günlük analiz" },
@@ -34,12 +34,15 @@ export function routingTask(query:string,images:number,inputTokens=0):"vision"|"
  const technical=/\b(?:sql|postgresql|mysql|sqlite|react|next\.js|node\.js|html|css|rust|golang|java|csharp|api|endpoint\w*|fonksiyon\w*|function\w*|unit test|regresyon test\w*)\b/u;
  const codeBlock=/```(?:python|javascript|typescript|js|ts|tsx|jsx|sql|rust|java|csharp|cpp|html|css|bash|json|go)(?:\s|$)/u.test(q);
  const errorTrace=/\b(?:typeerror|referenceerror|syntaxerror|traceback|stack trace|nullpointerexception)\b/u.test(q);
- if(/\b(?:kod\w*|code|python|typescript|javascript|debug|programla\w*|yazilim\w*|algoritma\w*)\b/u.test(q)||codeBlock||errorTrace||technical.test(q)&&implementation.test(q))return "code";
+ const referenceLookup=/\b(?:(?:http )?(?:durum kod\w*|status code)|(?:latest|stable|guncel|en son) (?:stable )?(?:python|javascript|typescript) (?:release|surum\w*|version))\b/u.test(q);
+ const programming=/\b(?:kod\w*|code|python|typescript|javascript|debug|programla\w*|yazilim\w*|algoritma\w*)\b/u.test(q);
+ if(codeBlock||errorTrace||technical.test(q)&&(implementation.test(q)||/\b(?:css|html) ile\b/u.test(q))
+  ||programming&&(!referenceLookup||implementation.test(q)))return "code";
  // Recognize short numeric problems and common reasoning requests without requiring the word "math".
  const equation=/^(?:\s*[\d.,()+*×÷/%−a-z -]+\s*=\s*[\d.,()+*×÷/%−a-z -]+)(?:\s*(?:x|y|z|[a-z])\s*(?:kac|nedir|\?))?[?.!\s]*$/u;
  const shortEquation=q.length<=120&&/\d/.test(q)&&/[=]/.test(q)&&equation.test(q);
  const arithmetic=/^\s*\d{1,12}(?:[.,]\d+)?\s*[+*×÷/%−-]\s*\d{1,12}(?:[.,]\d+)?(?:\s*[+*×÷/%−-]\s*\d{1,12}(?:[.,]\d+)?){0,4}\s*(?:=\s*\??|kac eder|kac|nedir|\?)?\s*[.!?]?$/u.test(q);
- if(shortEquation||arithmetic||/\b(?:matematik\w*|ispat\w*|denklem\w*|analiz\w*|reasoning|math|karsilastir\w*|mantik\w*|hesapla\w*|olasili[kg]\w*|turev\w*|integral\w*|geometri\w*|istatistik\w*|optimizasyon\w*|tradeoffs|prove|solve)\b/u.test(q))return "reasoning";
+ if(shortEquation||arithmetic||quantitativeProblem(q)||/\b(?:matematik\w*|ispat\w*|denklem\w*|analiz\w*|reasoning|math|karsilastir\w*|mantik\w*|hesapla\w*|olasili[kg]\w*|turev\w*|integral\w*|geometri\w*|istatistik\w*|optimizasyon\w*|tradeoffs|prove|solve)\b/u.test(q))return "reasoning";
  if(q.length<=400){
   const hint=spellingHint(q);
   if(hint)return hint;

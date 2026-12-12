@@ -19,6 +19,18 @@ export function spellingHint(folded:string){
  return undefined;
 }
 
+// Look for a quantity together with an operation or a relationship. Years,
+// version strings and incidental counts alone are weak routing signals.
+export function quantitativeProblem(q:string){
+ if(q.length>480||/\b(?:cevir|ozetle|(?:tarih\w*|isim\w*|metni) cikar|ara|arastir\w*|haber\w*|guncel|kaynak\w*|yilinda|siir|masal)\b/u.test(q))return false;
+ const quantities=q.match(/\b(?:\d+(?:[.,]\d+)?|iki|uc|dort|bes|alti|yedi|sekiz|dokuz|on|yuz)\b/gu)??[];
+ const operator=/\b(?:topla|cikar|bol|carp|artir|azalt|karesini|kupunu|yarisini|yuzde|ortalama\w*|toplam\w*|geriye|kalani|kalir|kaldi|dizi\w*nde|sirayla|sirada|kombinasyon\w*|permutasyon\w*)\b/u;
+ if(quantities.length&&/\b(?:kac (?:\w+ )?kalir|geriye kac|kalan\w* (?:esit |\w+ ){0,5}bol\w*)\b/u.test(q))return true;
+ if(quantities.length>=2&&(operator.test(q)||/\b(?:dakika|saat) sonra\b/u.test(q)))return true;
+ return quantities.length>=1&&/\b(?:kac (?:farkli |ayri )?(?:sirayla|sekilde|yolla)|yarisini|karesini|kupunu|ayni islemi)\b/u.test(q)
+  ||/\b(?:bunun|onun|sonucun) (?:yarisini|karesini|kupunu)\b/u.test(q);
+}
+
 export function directTextTask(q:string){
  if(q.length>600)return false;
  // Accept an explicit transformation and a delimited operand, not a follow-up.
