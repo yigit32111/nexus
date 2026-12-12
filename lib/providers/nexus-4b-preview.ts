@@ -11,10 +11,16 @@ export function parsePreviewInput(x:unknown):PreviewInput|null{
  return {mode:v.mode,message:v.message.trim()};
 }
 export function previewConfig(env:Env){
- if(env.NEXUS_4B_PREVIEW_ENABLED!=="true"||env.NEXUS_4B_PREVIEW_BUDGET_APPROVED!=="true")return null;
+ if(env.NEXUS_4B_PREVIEW_ENABLED!=="true"||!distributedRateConfig(env))return null;
+ if(env.NEXUS_4B_LOCAL_DEV==="true"){
+  const key=env.NEXUS_4B_LOCAL_API_KEY||"";
+  if(env.NODE_ENV!=="development"||!/^[a-zA-Z0-9_-]{43}$/.test(key))return null;
+  return {kind:"local" as const,key};
+ }
+ if(env.NEXUS_4B_PREVIEW_BUDGET_APPROVED!=="true")return null;
  const id=env.NEXUS_4B_ENDPOINT_ID||"",key=env.NEXUS_4B_API_KEY||"";
- if(!/^[a-zA-Z0-9_-]{1,80}$/.test(id)||!key||key.length>4096||/\s/.test(key)||!distributedRateConfig(env))return null;
- return {id,key};
+ if(!/^[a-zA-Z0-9_-]{1,80}$/.test(id)||!key||key.length>4096||/\s/.test(key))return null;
+ return {kind:"runpod" as const,id,key};
 }
 async function jsonBounded(r:Response,max:number,signal:AbortSignal):Promise<unknown>{
  if(!r.body)throw Error("empty");
@@ -76,8 +82,13 @@ export async function requestNexus4b(input:PreviewInput,env:Env,signal:AbortSign
  if(!config||!validated||signal.aborted)return null;
  const deadline=AbortSignal.any([signal,AbortSignal.timeout(45000)]);
  try{
-  const response=await fetcher("https://api.runpod.ai/v2/"+config.id+"/runsync",{method:"POST",headers:{Authorization:"Bearer "+config.key,"Content-Type":"application/json"},body:JSON.stringify({input:{...validated,max_new_tokens:validated.mode==="router"?48:128},policy:{executionTimeout:60000,ttl:120000}}),signal:deadline,cache:"no-store",redirect:"error"});
+  const job={input:{...validated,max_new_tokens:validated.mode==="router"?48:128}};
+  const local=config.kind==="local";
+  const url=config.kind==="local"?"http://127.0.0.1:8765/v1/inference":"https://api.runpod.ai/v2/"+config.id+"/runsync";
+  const body=local?job:{...job,policy:{executionTimeout:60000,ttl:120000}};
+  const response=await fetcher(url,{method:"POST",headers:{Authorization:"Bearer "+config.key,"Content-Type":"application/json"},body:JSON.stringify(body),signal:deadline,cache:"no-store",redirect:"error"});
   if(!response.ok){void response.body?.cancel().catch(()=>{});return null;}
-  return parseWorkerResult(await jsonBounded(response,65536,deadline),validated.mode);
+  const output=await jsonBounded(response,65536,deadline);
+  return parseWorkerResult(local?{status:"COMPLETED",output}:output,validated.mode);
  }catch{return null;}
 }
