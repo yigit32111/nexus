@@ -1,3 +1,4 @@
+import {indexEvidence,unsupportedClaim} from "./claim-evidence.ts";
 import {researchUrlKey,safeResearchUrl,sanitizeWebSources,type WebSource} from "./web-source.ts";
 import {auditCitedQuantities} from "./inline-web-citations.ts";
 
@@ -58,6 +59,7 @@ export function reviewResearchAnswer(text:string,sources:readonly WebSource[],qu
   return "İstenen resmî kaynaklardan bilgi doğrulanamadı ("+missing.join(", ")+"). Doğrudan belge bağlantısını paylaşabilirsin.";
  const keys=rows.map(r=>researchUrlKey(r.url));
  const cited=new Set<number>();
+ const index=indexEvidence(rows);
  let removed=false,uncovered=false;
  const reject=()=>{removed=true;return "(bağlantı doğrulanamadı)";};
  function destination(url:string){
@@ -79,7 +81,11 @@ export function reviewResearchAnswer(text:string,sources:readonly WebSource[],qu
    const ids=Array.from(group[0].matchAll(marker),m=>Number(m[1])-1);
    ids.forEach(id=>cited.add(id));
    const clause=prose.slice(Math.max(start,group.index-500),group.index).trim().replace(/[.!?]+$/u,"").split(/[\n;]|[.!?](?=\s)/u).at(-1)??"";
-   if(unsupported(clause,ids.map(id=>rows[id])))uncovered=true;
+   const local=ids.map(id=>rows[id]);
+   // Check named attributions against this clause's citations, not every link in the answer.
+   const origins=requestedPublishers(clause+" kaynak").filter(domain=>required.includes(domain));
+   if(origins.length===1&&!local.some(row=>fromPublisher(row,origins[0])))uncovered=true;
+   if(unsupported(clause,local)||unsupportedClaim(clause,ids,index))uncovered=true;
    start=group.index+group[0].length;
   }
   if(required.length&&unsupported(prose,rows.filter(row=>required.some(d=>fromPublisher(row,d)))))uncovered=true;
@@ -92,6 +98,6 @@ export function reviewResearchAnswer(text:string,sources:readonly WebSource[],qu
  const notes=[];
  if(uncited.length===required.length&&uncited.length)return "İstenen resmî atıf doğrulanamadı ("+uncited.join(", ")+"). Kaynaklar panelindeki belgeleri kontrol edebilirsin.";
  if(uncited.length)notes.push("Resmî atıf doğrulanamadı ("+uncited.join(", ")+").");
- if(mismatch)notes.push("Bazı sayısal bilgiler ilgili kaynak alıntılarında bulunamadı.");
+ if(mismatch)notes.push("Bazı tarihler veya sayısal bilgiler ilgili kaynak alıntılarında bulunamadı.");
  return [cleaned,...notes].join("\n\n");
 }

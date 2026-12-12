@@ -9,7 +9,7 @@ import {officialReleaseSearch} from "./official-release-search.ts";
 import {officialProductSearch} from "./official-product-search.ts";
 import {tavilySearch} from "./tavily-search.ts";
 import {broadNewsFeeds} from "./news-feeds.ts";
-import {newsWindow,researchWindow,filterDatedNews,dayKey,researchFreshnessHours} from "./news-freshness.ts";
+import {providerPublicationDay,newsWindow,researchWindow,filterDatedNews,dayKey,researchFreshnessHours} from "./news-freshness.ts";
 import {collectResearchGroups} from "./research-collection.ts";
 import {fuseResearchRanks} from "./research-fusion.ts";
 
@@ -53,7 +53,14 @@ export function sourceTopicScore(query:string,row:SearchResult){
 }
 export function prepareWebSources(rows:readonly SearchResult[],fresh:boolean,manual=false,query?:string,rankBonus?:ReadonlyMap<string,number>):SearchResult[]{
  const result:SearchResult[]=[];const seen=new Set<string>();const hostCount=new Map<string,number>();
- const recency=(row:SearchResult)=>{const age=Date.now()-Date.parse(row.publishedAt??"");return fresh&&Number.isFinite(age)&&age>=0?Math.max(0,4-Math.floor(age/2592000000)):0;};
+ const now=new Date();
+ const recency=(row:SearchResult)=>{
+  if(!fresh||!row.publishedAt)return 0;
+  const day=providerPublicationDay(row.publishedAt,now);
+  if(!day)return -4;
+  const age=Math.max(0,now.getTime()-Date.parse(day+"T00:00:00Z"));
+  return age>365*86400000?-3:Math.max(0,5-Math.floor(age/2592000000));
+ };
  const preferred=query?requestedPublishers(query):[];
  const ordered=rows.map((row,i)=>({row,i,priority:(row.excerpt&&preferred.some(d=>fromPublisher(row,d))?32:0)+(manual&&row.coverage?.startsWith("Tavily ")?3:0)+(row.coverage?.startsWith("Resmî")?12:row.coverage?.startsWith("Tavily sayfa")?9:row.coverage?.startsWith("Brave sayfa")?7:row.coverage==="Yayıncının RSS haber özeti"?5:row.coverage==="Canlı sağlayıcı kataloğu"?6:0)+Number(trustedResearchHost(new URL(safeResearchUrl(row.url)||"https://invalid.invalid").hostname))*3+Number(Boolean(row.excerpt))+recency(row)+(query?sourceTopicScore(query,row):0)+(rankBonus?.get(researchUrlKey(row.url)??"")??0)})).sort((a,b)=>b.priority-a.priority||a.i-b.i);
  for(const {row} of ordered){
@@ -102,7 +109,8 @@ export async function integratedSearch(request:IntegratedResearch,signal:AbortSi
  // every requested origin with a substantial, topical excerpt.
  const groups=await collectResearchGroups([official,general,products,base,additional,feeds],deadline,signal,
   preferred.length?(rows)=>preferred.every(domain=>rows.some(r=>
-   (r.excerpt?.length??0)>=180&&fromPublisher(r,domain)&&sourceTopicScore(request.query,r)>0)):undefined);
+   (r.excerpt?.length??0)>=180&&fromPublisher(r,domain)&&sourceTopicScore(request.query,r)>0&&
+   (!request.fresh||!!providerPublicationDay(r.publishedAt)))):undefined);
  done.abort();
  const fusion=fuseResearchRanks(groups);
  const found=fusion.rows;

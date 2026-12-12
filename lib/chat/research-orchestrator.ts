@@ -16,6 +16,9 @@ type SearchOptions={
 /** The caller has reserved the initial request and checked account/cache scope.
  * Secondary passes only receive a public query and their own quota callback. */
 export async function gatherEvidence({research,intelligence,userId,signal,cacheKey,useCache,sharedEvidence,allowNative,reserve}:SearchOptions){
+  // Official squad lookup is independent and already behind the initial quota gate.
+  const rosterRead=research.topic==="squad"&&!signal.aborted
+   ?discoverUefaSquad(research.query,signal).catch(()=>null):null;
   let researchPasses=0;
   const cached=useCache?(searchEvidenceCache.get(userId,cacheKey)??await sharedEvidence?.get()):undefined;
   const sourceCacheHit=Boolean(cached);
@@ -33,8 +36,8 @@ export async function gatherEvidence({research,intelligence,userId,signal,cacheK
     searchEvidenceCache.put(userId,cacheKey,webSources);
     await sharedEvidence?.put(webSources);
   }
-  if (research.topic === "squad") {
-    const roster = await discoverUefaSquad(research.query,signal).catch(()=>null);
+  if (rosterRead) {
+    const roster = await rosterRead;
     if(roster) {
       const url=safeResearchUrl(roster.match(/https:\/\/[^\s)]+/)?.[0]);
       if(url) webSources=[{title:"UEFA resmî kadro kaydı",url,excerpt:roster.slice(0,1000),coverage:"UEFA kadro kaydı",publisherHost:new URL(url).hostname},...webSources.filter(s=>s.url!==url)].slice(0,6);
