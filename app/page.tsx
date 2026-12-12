@@ -1126,6 +1126,7 @@ export default function Home() {
             }}
             modelsError={modelsError}
             hasPro={planStatus?.accountId === userId && planStatus?.plan === "pro"}
+            previewAccountId={verifiedAdmin ? userId || undefined : undefined}
             favoriteModelIds={Array.isArray(prefs.favoriteModelIds)?prefs.favoriteModelIds.filter(id=>typeof id==="string").slice(0,100):[]}
             onToggleFavorite={(id)=>setPrefs(p=>{const ids=Array.isArray(p.favoriteModelIds)?p.favoriteModelIds.filter(x=>typeof x==="string"):[];return {...p,favoriteModelIds:ids.includes(id)?ids.filter(x=>x!==id):[id,...ids].slice(0,100)}})}
             onSelectModel={(modelId) => setPrefs((p) => ({ ...p, model: modelId }))}
