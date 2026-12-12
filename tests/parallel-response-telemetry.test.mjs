@@ -15,7 +15,8 @@ test("non-streamed response awaits settlement and independent parallel telemetry
  assert.match(body,/outcome\.recordHealth\?timed/);
  assert.match(body,/cost_microusd:reportedCost\(payload\?\.usage\)/);
  assert.match(body,/settlement&&settlement!=="settled"/);
- assert.match(route,/const result=await settleKnownCost\(cost,/);
+ assert.match(route,/createCompletionLedger\(/);
+ assert.match(readFileSync(new URL("../lib/chat/completion-ledger.ts",import.meta.url),"utf8"),/const result=await settleKnownCost\(cost,/);
 });
 test("usage analytics and generation correlation are not inputs of the financial settlement",()=>{
  const core=readFileSync(new URL("../supabase/migrations/20261129000100_core_chat_reservations.sql",import.meta.url),"utf8");

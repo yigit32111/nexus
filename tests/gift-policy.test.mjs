@@ -18,8 +18,10 @@ test("gift actions stay owner-only; paid chat uses a dedicated reservation and s
  assert.match(route,/invalid_origin/);
  assert.match(route,/!giftEnabled\(\)/);
  const chat=read("app/api/chat/route.ts");
- assert.match(chat,/giftChoice\?"nexus_gift_pro_settle"/);
- assert.match(chat,/rpc\("nexus_gift_pro_reserve"/);
+ assert.match(chat,/createCompletionLedger\(/);
+ const ledger=read("lib/chat/completion-ledger.ts");
+ assert.match(ledger,/giftChoice\?"nexus_gift_pro_settle"/);
+ assert.match(ledger,/rpc\("nexus_gift_pro_reserve"/);
  const sql=read("supabase/setup/gift-pro-v1.sql");
  assert.doesNotMatch(sql,/insert into public.nexus_admin_model_access|update public.nexus_core_limits/i);
  assert.match(sql,/committed\+p_amount>g.allowance/);

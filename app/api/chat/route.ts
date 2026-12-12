@@ -19,7 +19,8 @@ import {newProviderStreamState,consumeProviderStream} from "../../../lib/chat/pr
 import {contextBudget} from "../../../lib/core/context-budget";
 import {prepareChatAttachments,MAX_ATTACHMENTS,MAX_TEXT_LENGTH,type Attachment} from "../../../lib/core/chat-attachments";
 import {resolveChatPreferences,buildChatSystem,compactCasualPromptAllowed,buildCompactCasualSystem,buildGreetingSystem} from "../../../lib/core/chat-system-prompt";
-import {settleKnownCost,paidRejectionCost,type SettlementResult} from "../../../lib/core/credit-settlement";
+import {paidRejectionCost} from "../../../lib/core/credit-settlement";
+import {createCompletionLedger} from "../../../lib/chat/completion-ledger";
 import {referenceData} from "../../../lib/core/untrusted-reference";
 import {readJsonLimited} from "../../../lib/core/request-guard";
 import {compactHistory} from "../../../lib/core/smart-context";
@@ -29,14 +30,14 @@ import { createPdfOcrExtractor } from "../../../lib/core/pdf-ocr";
 import { selectPdfContext } from "../../../lib/core/pdf-context";
 import {matchDetailFollowup} from "../../../lib/core/chat-web-research";
 import {reviewResearchAnswer,evidenceInstruction} from "../../../lib/core/research-grounding";
-import { integratedResearchRequest, integratedSearch, researchContext, MANUAL_WEB_INSTRUCTION, manualWebEvidence } from "../../../lib/core/integrated-web-search";
-import { safeResearchUrl, type WebSource } from "../../../lib/core/web-source";
+import { integratedResearchRequest, researchContext, MANUAL_WEB_INSTRUCTION, manualWebEvidence } from "../../../lib/core/integrated-web-search";
+import {gatherEvidence} from "../../../lib/chat/research-orchestrator";
+import type {WebSource} from "../../../lib/core/web-source";
 import { requestedPageLinks,publicPageUrl,readPublicPage,pageEvidence } from "../../../lib/core/public-link-reader";
 import {dataCountChartIntent,dataCountChartReply} from "../../../lib/core/data-count-chart";
 import { localChatResponse } from "../../../lib/core/local-chat-response";
 import {privateOwnerJoke} from "../../../lib/core/private-owner-joke";
 import { productIntent,productAnswer } from "../../../lib/core/product-knowledge";
-import { discoverUefaSquad } from "../../../lib/core/uefa-squad";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "../../../utils/supabase/server";
 import { writeUsageLog } from "../../../utils/supabase/admin";
@@ -48,15 +49,14 @@ import {rankKnowledge} from "../../../lib/core/knowledge-ranker";
 import {persistentKnowledge} from "../../../lib/core/persistent-knowledge";
 import {newKnowledgeMetrics,noteLexical,elapsed,type KnowledgeMetrics} from "../../../lib/core/knowledge-metrics";
 import {definitionIntent,equivalentPayload} from "../../../lib/core/cache-equivalence";
-import {nativeResearch} from "../../../lib/core/native-research";
 import {observeModelHealth} from "../../../lib/core/persistent-model-health";
 import {isLocalAnswerRefinement,isContextualContinuation} from "../../../lib/core/answer-refinement";
 import {contextualRoutingHint,routingTask} from "../../../lib/core/plans";
 import {isolateGreeting,isolateCheckIn,skipGreetingPlanner,GREETING_INSTRUCTION,CHECK_IN_INSTRUCTION} from "../../../lib/core/greeting-context";
 import {automaticIntelligence,shouldCompressEvidence} from "../../../lib/core/automatic-intelligence";
 import {requestModelDecision,applyModelDecision,plannerInstruction,semanticPlannerInstruction,parseModelDecision,type PlannerFailure} from "../../../lib/core/model-intelligence";
-import {compressEvidence,followupQuery,mergeEvidence,searchEvidenceCache} from "../../../lib/core/research-intelligence";
-import { responseMetrics, unexpectedFreeCost } from "../../../lib/core/response-metrics";
+import {compressEvidence} from "../../../lib/core/research-intelligence";
+import { responseMetrics } from "../../../lib/core/response-metrics";
 import { estimateTokens } from "../../../lib/nexus-utils";
 import { canRetryFreeModel, thinkingProfile, completionTokenLimit, prefersModelOutputCapacity, codeCompletionInstruction } from "../../../lib/core/chat-profiles";
 import { routeModel, getFreeCatalog, noteFreeRateLimit, noteUnexpectedFreeCost, notePlannerOutcome } from "../../../lib/core/model-router";
@@ -424,29 +424,11 @@ export async function POST(req: NextRequest) {
     addStage("billingAccess",Date.now()-billingAccessStarted);
     const wantStream = body.stream !== false && (!paidChoice || process.env.NEXUS_PAID_STREAMING_ENABLED === "true");
     const requestId = crypto.randomUUID();
-    async function settle(cost:unknown):Promise<SettlementResult>{
-      const settlementStarted=Date.now();
-      const result=await settleKnownCost(cost,async actual=>{
-        const {error}=await createAdminClient().rpc(giftChoice?"nexus_gift_pro_settle":complimentary?"nexus_core_chat_settle":"nexus_billing_settle_tracked",{p_request:requestId,p_actual:actual}).abortSignal(AbortSignal.timeout(2500));
-        return {error};
-      });
-      addStage("billingSettlement",Date.now()-settlementStarted);
-      if(result!=="settled")console.error("NEXUS PAID SETTLEMENT UNRESOLVED",requestId,result);
-      return result;
-    }
+    const {settle,checkUnexpectedCost,costWarning,reservations}=createCompletionLedger({
+      userId:user.id,requestId,paidChoice,giftChoice,complimentary,paidBudget,useExtra:body.useExtra===true,addStage
+    });
     let researchPasses=0,sourceCacheHit=false,compressedChars=0;
     const searchMode=linkRequest?"manual":research?(intelligence.forceWeb?"manual":"auto"):undefined;
-    async function checkUnexpectedCost(usage:unknown){
-      const cost=reportedCost(usage);
-      const freeAnomaly=unexpectedFreeCost(paidChoice,cost);
-      if(freeAnomaly){await noteUnexpectedFreeCost(effectiveModel);console.error("NEXUS FREE MODEL COST ANOMALY",effectiveModel);}
-      const capAnomaly=paidChoice&&cost!==undefined&&paidBudget!==undefined&&cost>paidBudget;
-      if(capAnomaly)console.error("NEXUS CHAT REQUEST COST CAP OVERRUN");
-      return freeAnomaly||capAnomaly;
-    }
-    const costWarning=paidChoice
-      ?"Sağlayıcının bildirdiği gerçek maliyet bu istek için ayrılan bütçe tavanını aştı. Kullanım kaydı incelenmeli; otomatik tekrar yapılmadı."
-      :"Ücretsiz model beklenmedik ücret bildirdi. Model geçici olarak devre dışı bırakıldı; sağlayıcı kullanım kaydı kontrol edilmeli.";
     if(refinement)completionSystem+=(continuation||isContinuationPrompt(latestUserQuery))?"\nÖnceki yanıtın bittiği yerden devam et; mevcut içeriği yeniden yazma. Eksik kodu veya açıklamayı tamamla.": "\nKullanıcı önceki asistan yanıtını düzenlemek istiyor. Önceki yanıtı ve asıl konuyu kullan; istenen biçimde yeniden anlat. Yeni web araştırması yapıldığını iddia etme.";
     if(linkUrl&&linkRequest){
       const researchStarted=Date.now();
@@ -470,35 +452,11 @@ export async function POST(req: NextRequest) {
       // Shared evidence requires a separate explicit opt-in, no private context,
       // and a narrow stable public definition request. Keep quota checks above.
       const sharedEvidence=useCache&&user.is_anonymous!==true&&preferences.searchCache===true&&preferences.webSearch===true&&memoryMode==="off"&&!scope.attachments&&!scope.specialContext&&!scope.comparison&&!scope.live&&!paidChoice&&sharedResearchAllowed(research,latestUserQuery,body.messages)?distributedResearchCache(process.env,user.id,cacheKey,req.signal):undefined;
-      const cached=useCache?(searchEvidenceCache.get(user.id,cacheKey)??await sharedEvidence?.get()):undefined;
-      sourceCacheHit=Boolean(cached);
-      if(!cached)researchPasses++;
-      webSources = cached ?? await integratedSearch(research,req.signal);
-      if(!cached && intelligence.multiStep && (intelligence.enabled||research.manual) && intelligence.publicShort && !req.signal.aborted){
-        const next=research.newsWindow?null:followupQuery(research.query,webSources);
-        if(next && (webSources.length>0||!process.env.NEXUS_NATIVE_SEARCH_KEY||!process.env.NEXUS_NATIVE_SEARCH_MODEL) && await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0))){
-          researchPasses++;
-          const second=await integratedSearch({...research,query:next},req.signal).catch(()=>[]);
-          webSources=mergeEvidence(webSources,second,research.query,research.fresh,research.manual===true);
-        }
-      }
-      if(useCache&&!cached&&!req.signal.aborted){
-        searchEvidenceCache.put(user.id,cacheKey,webSources);
-        await sharedEvidence?.put(webSources);
-      }
-      if (research.topic === "squad") {
-        const roster = await discoverUefaSquad(research.query,req.signal).catch(()=>null);
-        if(roster) {
-          const url=safeResearchUrl(roster.match(/https:\/\/[^\s)]+/)?.[0]);
-          if(url) webSources=[{title:"UEFA resmî kadro kaydı",url,excerpt:roster.slice(0,1000),coverage:"UEFA kadro kaydı",publisherHost:new URL(url).hostname},...webSources.filter(s=>s.url!==url)].slice(0,6);
-        }
-      }
-      // Native fallback only for an already privacy-checked public query, never chat history or strict date windows.
-      if(!webSources.length&&intelligence.publicShort&&!gemId&&!projectId&&!systemPrompt&&!gemInstruction&&researchPasses<2&&!research.newsWindow&&!req.signal.aborted&&process.env.NEXUS_NATIVE_SEARCH_KEY&&process.env.NEXUS_NATIVE_SEARCH_MODEL
-        &&await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0)).catch(()=>false)){
-        researchPasses++;
-        webSources=await nativeResearch(research.query,req.signal);
-      }
+      ({webSources,sourceCacheHit,researchPasses}=await gatherEvidence({
+        research,intelligence,userId:user.id,signal:req.signal,cacheKey,useCache,sharedEvidence,
+        allowNative:!gemId&&!projectId&&!systemPrompt&&!gemInstruction,
+        reserve:()=>ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0)
+      }));
       if (req.signal.aborted) return fail("Araştırma iptal edildi.",499);
       if(!webSources.length&&research.newsWindow) return localChatResponse("İstenen tarih aralığında yayın tarihi doğrulanabilen haber bulamadım. Eski haberleri güncel diye sunmayacağım. Daha geniş bir tarih aralığıyla tekrar deneyebilirsin.",body.stream!==false);
       if(!webSources.length) return localChatResponse("Web aramasında soruyu destekleyen kullanılabilir kaynak bulamadım. Güncel bilgiyi doğrulamadan kesin bir yanıt vermeyeceğim. Daha belirgin bir konu veya tarih ile tekrar dene.",body.stream!==false);
@@ -528,8 +486,10 @@ export async function POST(req: NextRequest) {
       messages[lastUserIndex].content = [{ type: "text", text: messages[lastUserIndex].content }, ...imageParts,...nativeClips];
     }
     const imageAllowance = imageParts.length * 8192 + nativeClips.length*32768;
+    const originalText=serializedText();
+    const originalBytes=Buffer.byteLength(originalText);
     const pdfContext = selectPdfContext(pdfs, latestUserQuery,
-      Buffer.byteLength(serializedText()) + imageAllowance, adminPro || wallet?.pro || gift.active ? "pro":"free");
+      originalBytes + imageAllowance, adminPro || wallet?.pro || gift.active ? "pro":"free");
     if (pdfContext.overBudget) {
       return fail("Sohbet geçmişi ve ekler giriş sınırını aşıyor. Daha kısa bir sohbet veya daha az ek kullan.", 413);
     }
@@ -552,7 +512,7 @@ export async function POST(req: NextRequest) {
         `Her PDF’nin ilk ${PDF_PAGE_LIMIT} sayfasına kadar bakıldı. ${count}${extraction} ${coverage}.${ocrNotice}`,
       ));
     }
-    const textOnly = serializedText();
+    const textOnly = pdfContext.appendix?serializedText():originalText;
     const promptTokensEst = estimateTokens(textOnly);
     const automatic = comparison || model === "auto";
     const routing = {
@@ -561,7 +521,7 @@ export async function POST(req: NextRequest) {
       query: latestUserQuery + routingHint + profile.routingHint,
       images: imageParts.length,
       nativeVideo:nativeClips.length>0,
-      inputTokens: Buffer.byteLength(textOnly) + imageAllowance,
+      inputTokens: (pdfContext.appendix?Buffer.byteLength(textOnly):originalBytes) + imageAllowance,
       maxCompletionTokens: completionTokenLimit(intelligence.thinking,preferences.style,webSources.length>0,latestUserQuery+routingHint,isLiveVoice),
       isolatedSocial:compactCasual&&greeting&&!webSources.length&&!routingHint,
       preferModelCapacity: paidChatUsesModelCapacity(paidChoice,isLiveVoice,subscriptionFunded,accountBudgetApproved)||prefersModelOutputCapacity(intelligence.thinking,preferences.style,latestUserQuery+routingHint,isLiveVoice),
@@ -594,29 +554,7 @@ export async function POST(req: NextRequest) {
       const requestCap=paidChoice?paidBudget:MAX_CHAT_REQUEST_MICROUSD;
       if(requestCap===undefined||!Number.isSafeInteger(route.reserve)||route.reserve<0||route.reserve>requestCap)return null;
       const reservationStarted=Date.now();
-      const reserved=await reserveCompletion({ownerChat,giftChoice,paidChoice,complimentary,freeSearchReserved,retry},{
-        owner:()=>reserveOwnerChat(user!.id,paidChoice?requestId:null,paidChoice?route.reserve:0),
-        gift:async()=>{
-          const {data,error}=await createAdminClient().rpc("nexus_gift_pro_reserve",{p_user:user!.id,p_request:requestId,p_amount:route.reserve});
-          if(error)throw error;
-          return data===true;
-        },
-        wallet:async()=>{
-          const {data,error}=await createAdminClient().rpc("nexus_billing_reserve_tracked",{
-            p_user:user!.id,p_request:requestId,p_model:route.model.id,p_amount:route.reserve,p_extra:body.useExtra===true,
-          });
-          if(error)throw error;
-          return Boolean(data);
-        },
-        complimentary:async()=>{
-          const {data,error}=await createAdminClient().rpc("nexus_core_chat_reserve",{
-            p_user:user!.id,p_request:requestId,p_amount:route.reserve,
-          });
-          if(error)throw error;
-          return data===true;
-        },
-        free:()=>reserveRequest(user!.id,"chat",0),
-      });
+      const reserved=await reserveCompletion({ownerChat,giftChoice,paidChoice,complimentary,freeSearchReserved,retry},reservations(route));
       addStage("completionReserve",Date.now()-reservationStarted);
       if(!reserved)return null;
       // The provider has not been called for this reservation. Only here is zero cost certain.
@@ -735,7 +673,7 @@ export async function POST(req: NextRequest) {
             const {fullReply,providerUsage,finishReason,receivedDone}=providerState;
             stageMs.providerBody=Math.max(0,Date.now()-providerStarted);
             const settlement=paidChoice?await settle(reportedCost(providerUsage)):undefined;
-            const costAnomaly=await checkUnexpectedCost(providerUsage);
+            const costAnomaly=await checkUnexpectedCost(providerUsage,effectiveModel);
             const outcome=classifyChatCompletion({finishReason,streamed:true,receivedDone,clientCancelled,requestAborted:req.signal.aborted,costAnomaly,reportedCost:reportedCost(providerUsage),reply:fullReply,expectedModel:first.model.id,actualModel:effectiveModel,outputLimit:effectiveRoute.maxCompletionTokens,outputLimitReason:effectiveRoute.limitReason,paid:paidChoice});
             const observedLatency=firstTokenMs===undefined?stageMs.providerBody:Math.max(0,requestStarted+firstTokenMs-providerStarted);
             if(outcome.cacheable&&responseCacheKey)privateResponseCache.put(responseCacheKey,fullReply);
@@ -784,7 +722,7 @@ export async function POST(req: NextRequest) {
 
     const payload = await response.json().catch(() => ({}));
     stageMs.providerBody=Math.max(0,Date.now()-providerStarted);
-    const costAnomaly=await checkUnexpectedCost(payload?.usage);
+    const costAnomaly=await checkUnexpectedCost(payload?.usage,effectiveModel);
     const choice = payload?.choices?.[0];
     const reply = typeof choice?.message?.content==="string"?choice.message.content.trim():"";
     const outcome=classifyChatCompletion({finishReason:choice?.finish_reason,providerError:Boolean(payload?.error),streamed:false,requestAborted:req.signal.aborted,costAnomaly,reportedCost:reportedCost(payload?.usage),reply,expectedModel:first.model.id,actualModel:effectiveModel,outputLimit:effectiveRoute.maxCompletionTokens,outputLimitReason:effectiveRoute.limitReason,paid:paidChoice});
@@ -829,4 +767,3 @@ export async function POST(req: NextRequest) {
     return fail("Beklenmeyen sunucu hatası oluştu.", 500);
   }
 }
-
