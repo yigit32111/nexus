@@ -82,6 +82,12 @@ export async function checkMobile(browser, base, { cookie, user, renderHome }) {
     await hide();
     await show();
     assert.equal(await dialog.isVisible(), false, "brief switch must not replay");
+    await input.focus();
+    await background();
+    await show();
+    assert.equal(await dialog.isVisible(), false, "resume must preserve the active editor");
+    assert.ok(await input.evaluate(el => document.activeElement === el));
+    await input.blur();
     await background();
     await show();
     await page.locator('.nexus-startup-intro[open][data-intro="fallback"]').waitFor();
@@ -147,16 +153,26 @@ export async function checkMobile(browser, base, { cookie, user, renderHome }) {
       Object.defineProperty(visualViewport, "height", { configurable: true, value: 440 });
       visualViewport.dispatchEvent(new Event("resize"));
     });
-    assert.ok(await page.locator(".nexus-app.mobile-keyboard").isVisible());
+    await page.locator(".nexus-app.mobile-keyboard").waitFor();
     assert.equal(await page.locator(".nexus-mobile-nav").isVisible(), false);
     await page.waitForFunction(() => document.querySelector(".nexus-app").clientHeight === 440);
     const send = await page.locator(".composer-send").boundingBox();
     await snapshot("keyboard");
     assert.ok(send.y + send.height <= 441);
     await page.evaluate(() => {
+      for (const value of [430,400,425]) {
+        Object.defineProperty(visualViewport, "height", { configurable: true, value });
+        visualViewport.dispatchEvent(new Event("scroll"));
+      }
+    });
+    await page.waitForFunction(() => document.querySelector(".nexus-app").clientHeight === 425);
+    await bounds(".composer-send");
+    await page.evaluate(() => {
       delete visualViewport.height;
       visualViewport.dispatchEvent(new Event("resize"));
     });
+    await page.locator(".nexus-app.mobile-keyboard").waitFor({ state: "detached" });
+    await page.locator(".nexus-mobile-nav").waitFor();
     await menu.click();
     await page.setViewportSize({ width: 1024, height: 768 });
     await page.locator(".workspace-split:not([inert])").waitFor();

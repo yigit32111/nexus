@@ -96,6 +96,7 @@ export default function Home() {
   >("general");
 
   const [prefs, setPrefs] = useState<Prefs>(DEFAULT_PREFS);
+  const initialPrefs = useRef<{account:string; value:Prefs} | null>(null);
   const [prefsLoaded, setPrefsLoaded] = useState(false);
   const [showSpendingChoice,setShowSpendingChoice]=useState(false);
   const [savedSpendingChoice,setSavedSpendingChoice]=useState<{accountId:string;choice:ChatSpendingPreference}|null>(null);
@@ -158,14 +159,16 @@ export default function Home() {
   );
 
   const visibleChats = useMemo(
-    () =>
-      chats
+    () => {
+      const needle=search.toLocaleLowerCase("tr-TR");
+      return chats
         .filter(
           (c) =>
             Boolean(c.archived) === archiveView && (!projectFilter || c.projectId === projectFilter) &&
-            c.title.toLocaleLowerCase("tr-TR").includes(search.toLocaleLowerCase("tr-TR"))
+            (!needle || c.title.toLocaleLowerCase("tr-TR").includes(needle))
         )
-        .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || b.updatedAt - a.updatedAt),
+        .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || b.updatedAt - a.updatedAt);
+    },
     [chats, archiveView, search, projectFilter]
   );
 
@@ -235,6 +238,8 @@ export default function Home() {
       if(!projectResult.error)setProjects(projectResult.data||[]);
 
       const hydrated=hydrateAccountPrefs(cloudPrefsResult.data?.prefs,savedPrefs);
+      // Keep a read-only mount from overwriting a newer remote edit or an unreadable row.
+      initialPrefs.current=cloudPrefsResult.data || cloudPrefsResult.error ? {account:id,value:hydrated} : null;
       setPrefs(hydrated);
       const savedChoice=normalizeChatSpendingPreference(cloudPrefsResult.data?.prefs?.chatSpendingPreference);
       setSavedSpendingChoice(savedChoice?{accountId:id,choice:savedChoice}:null);
@@ -277,6 +282,7 @@ export default function Home() {
     } catch {
       /* ignore */
     }
+    if(initialPrefs.current?.account===userId && initialPrefs.current.value===prefs)return;
     let current=true;
     const timer = window.setTimeout(async () => {
       const { error } = await supabase
@@ -643,15 +649,15 @@ export default function Home() {
     }
   }
 
-  const changeCanvas=(doc:CanvasDoc|null)=>{
+  const changeCanvas=useCallback((doc:CanvasDoc|null)=>{
     if(!userId||canvasAccountRef.current!==userId)return;
     setCanvasDoc(doc);
     let saved=false;
     try{saved=writeCanvasDraft(window.sessionStorage,userId,doc);}catch{/* storage unavailable */}
     if(!saved)setNotice("Canvas sekme kaydı güncellenemedi. Son düzenlemeleri kaybetmemek için dosyayı indir.");
-  };
-  const confirmCanvasReplacement=()=>!canvasDoc||(!canvasHasUnsavedChanges(canvasDoc)&&(canvasDoc.versions?.length??0)<=1)||window.confirm("Canvas düzenlemeleri ve oturum içi sürümleri kapanacak. Devam edilsin mi?");
-  const openMessageCanvas=(doc:CanvasDoc)=>{if(confirmCanvasReplacement())changeCanvas(initializeCanvasVersions(doc,uid()));};
+  },[userId]);
+  const confirmCanvasReplacement=useCallback(()=>!canvasDoc||(!canvasHasUnsavedChanges(canvasDoc)&&(canvasDoc.versions?.length??0)<=1)||window.confirm("Canvas düzenlemeleri ve oturum içi sürümleri kapanacak. Devam edilsin mi?"),[canvasDoc]);
+  const openMessageCanvas=useCallback((doc:CanvasDoc)=>{if(confirmCanvasReplacement())changeCanvas(initializeCanvasVersions(doc,uid()));},[confirmCanvasReplacement,changeCanvas]);
 
   function recoverTurn(manual:boolean) {
     if(busy || !activeChat || !recovery || recovery.assistantId!==activeChat.messages.at(-1)?.id)return;

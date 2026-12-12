@@ -11,22 +11,36 @@ export function NexusMobileNav({historyOpen,busy,onHistory,onNew,onAccount}:Prop
   const viewport=window.visualViewport;
   if(!root||!viewport)return;
   const media=window.matchMedia("(max-width: 820px)");
+  let frame=0;
+  let height=0;
   function update(){
+   if(!frame)frame=window.requestAnimationFrame(applyViewport);
+  }
+  function applyViewport(){
+   frame=0;
    if(!root||!viewport)return;
    const field=document.activeElement;
    const editing=field instanceof HTMLElement&&field.matches("textarea,input:not([type=checkbox]):not([type=radio]):not([type=file]),[contenteditable=true]");
    // Do not resize for pinch zoom. Only follow a keyboard-sized visual viewport change.
    const keyboard=media.matches&&editing&&Math.abs(viewport.scale-1)<0.02&&window.innerHeight-viewport.height>100;
-   root.classList.toggle("mobile-keyboard",keyboard);
-   if(keyboard)root.style.setProperty("--nexus-mobile-height",Math.floor(viewport.height)+"px");
+   const next=keyboard?Math.max(0,Math.floor(viewport.height)):0;
+   if(next===height)return;
+   height=next;
+   root.classList.toggle("mobile-keyboard",height>0);
+   if(height)root.style.setProperty("--nexus-mobile-height",height+"px");
    else root.style.removeProperty("--nexus-mobile-height");
   }
-  update();
+  applyViewport();
+  viewport.addEventListener("scroll",update);
+  window.addEventListener("pageshow",update);
   viewport.addEventListener("resize",update);
   window.addEventListener("resize",update);
   document.addEventListener("focusin",update);
   document.addEventListener("focusout",update);
   return ()=>{
+   if(frame)window.cancelAnimationFrame(frame);
+   viewport.removeEventListener("scroll",update);
+   window.removeEventListener("pageshow",update);
    viewport.removeEventListener("resize",update);window.removeEventListener("resize",update);
    document.removeEventListener("focusin",update);document.removeEventListener("focusout",update);
    root.classList.remove("mobile-keyboard");root.style.removeProperty("--nexus-mobile-height");

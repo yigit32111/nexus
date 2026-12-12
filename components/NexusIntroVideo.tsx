@@ -98,7 +98,9 @@ export function NexusIntroVideo() {
       const shouldResume = standalone && hiddenAt !== null &&
         performance.now() - hiddenAt >= PWA_RESUME_DELAY_MS;
       hiddenAt = null;
-      if (initialPending || shouldResume) start();
+      // Preserve focus and the soft keyboard when returning to an active editor.
+      const editing = document.activeElement?.matches('textarea, input, [contenteditable="true"], [role="textbox"]');
+      if (initialPending || (shouldResume && !editing && !document.querySelector("dialog[open]"))) start();
       initialPending = false;
     };
     const onVisibility = () => document.visibilityState === "visible" ? resume() : hide();
