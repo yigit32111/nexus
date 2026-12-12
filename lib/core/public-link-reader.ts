@@ -16,7 +16,7 @@ export function requestedPageLinks(text:string):string[]|null{
  if(!links.length)return null;
  const rest=normalize(text.replace(LINK," ").trim());
  if(/\b(?:acma\w*|okuma\w*|inceleme yapma\w*|analiz etme\w*|tiklama\w*|acmadan|okumadan|incelemeden|do not open|do not read|don't open|don't read|without opening|without reading)\b/u.test(rest))return null;
- return !rest||/^[\s()[\].,!;]+$/u.test(rest)||/\b(?:analiz|incele\w*|oku\w*|ozetle\w*|ac|acar misin|acikla\w*|kontrol et|degerlendir\w*|read|open|summarize|analyse|analyze|review|what is this)\b/u.test(rest)?links:null;
+ return !rest||/^[\s()[\].,!;]+$/u.test(rest)||/\b(?:analiz|incele\w*|oku\w*|ozetle\w*|ac|acip|acar misin|acikla\w*|kontrol et|degerlendir\w*|read|open|summarize|analyse|analyze|review|what is this)\b/u.test(rest)?links:null;
 }
 /** Deliberately narrow first release: public HTTPS DNS names, no credentials, query or fragment data. */
 export function publicPageUrl(raw:string):string|null{
@@ -133,7 +133,10 @@ export async function readPublicPage(raw:string,signal:AbortSignal,resolve:Resol
  active++;
  const deadline=AbortSignal.any([signal,AbortSignal.timeout(6500)]);
  try{
-  let url=new URL(value);
+  // Fragment identifiers are local selectors and never sent to the server.
+  // RFC Editor serves an equivalent plain text edition within the existing cap.
+  const section=raw.match(/^https:\/\/www\.rfc-editor\.org\/rfc\/rfc\d{1,6}\.html#section-(\d{1,3}(?:\.\d{1,3}){0,6})$/u)?.[1];
+  let url=new URL(section?value.replace(/\.html$/u,".txt"):value);
   const origin=url.origin;
   const ips=await resolve(url.hostname);
   if(deadline.aborted||!ips.length||ips.some(ip=>!publicIpv4(ip)))return null;
@@ -161,6 +164,15 @@ export async function readPublicPage(raw:string,signal:AbortSignal,resolve:Resol
     return page?{...page,title:"PDF · "+url.hostname,kind:"pdf",pageLimit:LINK_PDF_PAGE_LIMIT,limited:true}:null;
    }
    if(Buffer.byteLength(response.raw)>MAX_BYTES)return null;
+   if(section){
+    if(response.html)return null;
+    const lines=response.raw.split(/\r?\n/u);
+    const start=lines.findIndex(line=>line.startsWith(section+". ")&&line.trim().length>section.length+1);
+    if(start<0)return null;
+    const end=lines.findIndex((line,i)=>i>start&&/^(?:\d+(?:\.\d+)*\. +|Appendix [A-Z]\.)/u.test(line));
+    const page=extractPageText(lines.slice(start,end<0?undefined:end).join("\n"),url.href,false,query);
+    return page?{...page,title:lines[start].slice(0,180),limited:true}:null;
+   }
    return extractPageText(response.raw,url.href,response.html,query);
   }
   return null;

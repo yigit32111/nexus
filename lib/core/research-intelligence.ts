@@ -1,3 +1,4 @@
+import {requestedPublishers,missingPublishers} from "./research-grounding.ts";
 import type {SearchResult} from "./chat-web-research.ts";
 import {sanitizeWebSources,researchUrlKey} from "./web-source.ts";
 import {prepareWebSources} from "./integrated-web-search.ts";
@@ -88,6 +89,15 @@ export function assessEvidence(query:string,rows:readonly SearchResult[]){
  return {usable:usable.length,distinctHosts:hosts.size,distinctExcerpts:distinctExcerpts.size,independentExcerptGroups:independent.length,missing,facets,adequate:facets.missing.length===0&&distinctExcerpts.size>=3&&independent.length>=3&&independentHosts&&hosts.size>=2&&(terms.length===0||missing.length<=Math.floor(terms.length/3))};
 }
 export function followupQuery(query:string,rows:readonly SearchResult[]):string|null{
+ const publishers=requestedPublishers(query);
+ if(publishers.length){
+  const missing=missingPublishers(query,rows);
+  if(!missing.length)return null;
+  const scope=missing.map(d=>"site:"+d).join(" OR ");
+  const subject=query.replace(/^search the web for |^web['’]?de (?:araştır|ara)[. ]*/iu,"").split(/[?]|\.\s+(?:her |en fazla |cite |give )/iu)[0];
+  const next="("+scope+") "+subject.slice(0,247-scope.length).trim();
+  return next===query?null:next;
+ }
  const quality=assessEvidence(query,rows);
  if(quality.adequate)return null;
  const focusedFacet=focusedFacetQuery(query,quality.facets);

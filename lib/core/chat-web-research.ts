@@ -1,3 +1,4 @@
+import {requestedPublishers} from "./research-grounding.ts";
 type ChatTurn = { role: string; content: unknown };
 export type SearchResult = { title: string; url: string; excerpt?: string; publisherHost?: string; publishedAt?: string; coverage?: string };
 type IndexRow = { title?: unknown; url?: unknown; description?: unknown; snippets?: unknown; seendate?: unknown };
@@ -59,7 +60,7 @@ export function generalSearchTerms(query:string){
 const entityDomains:Record<string,string[]>={openai:["openai.com"],chatgpt:["openai.com"],anthropic:["anthropic.com","claude.com"],claude:["anthropic.com","claude.com"],gemini:["google.com","deepmind.google"],google:["google.com","deepmind.google"],tcmb:["tcmb.gov.tr"],tuik:["tuik.gov.tr"],microsoft:["microsoft.com"],apple:["apple.com"],python:["python.org"],nodejs:["nodejs.org"],github:["github.com"],nvidia:["nvidia.com"],geforce:["nvidia.com"],rtx:["nvidia.com"],amd:["amd.com"],radeon:["amd.com"],intel:["intel.com"],samsung:["samsung.com"],qualcomm:["qualcomm.com"]};
 export function generalSourceDomains(query:string){
  const terms=generalSearchTerms(query).map(normalize);
- return [...new Set(terms.flatMap(t=>entityDomains[t]||[]))];
+ return [...new Set([...requestedPublishers(query),...terms.flatMap(t=>entityDomains[t]||[])])];
 }
 export function generalTermMatch(token:string,text:string){
  token=normalize(token);text=normalize(text);

@@ -28,6 +28,7 @@ import { asksForDeveloper, DEVELOPER_CREDIT, developerCreditResponse } from "../
 import { createPdfOcrExtractor } from "../../../lib/core/pdf-ocr";
 import { selectPdfContext } from "../../../lib/core/pdf-context";
 import {matchDetailFollowup} from "../../../lib/core/chat-web-research";
+import {reviewResearchAnswer,evidenceInstruction} from "../../../lib/core/research-grounding";
 import { integratedResearchRequest, integratedSearch, researchContext, MANUAL_WEB_INSTRUCTION, manualWebEvidence } from "../../../lib/core/integrated-web-search";
 import { safeResearchUrl, type WebSource } from "../../../lib/core/web-source";
 import { requestedPageLinks,publicPageUrl,readPublicPage,pageEvidence } from "../../../lib/core/public-link-reader";
@@ -447,11 +448,11 @@ export async function POST(req: NextRequest) {
       ?"Sağlayıcının bildirdiği gerçek maliyet bu istek için ayrılan bütçe tavanını aştı. Kullanım kaydı incelenmeli; otomatik tekrar yapılmadı."
       :"Ücretsiz model beklenmedik ücret bildirdi. Model geçici olarak devre dışı bırakıldı; sağlayıcı kullanım kaydı kontrol edilmeli.";
     if(refinement)completionSystem+=(continuation||isContinuationPrompt(latestUserQuery))?"\nÖnceki yanıtın bittiği yerden devam et; mevcut içeriği yeniden yazma. Eksik kodu veya açıklamayı tamamla.": "\nKullanıcı önceki asistan yanıtını düzenlemek istiyor. Önceki yanıtı ve asıl konuyu kullan; istenen biçimde yeniden anlat. Yeni web araştırması yapıldığını iddia etme.";
-    if(linkUrl){
+    if(linkUrl&&linkRequest){
       const researchStarted=Date.now();
       if(!(await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0))))return fail("Günlük araştırma kotası doldu.",429);
       freeSearchReserved=!paidChoice;
-      const page=await readPublicPage(linkUrl,req.signal,undefined,undefined,process.env.NEXUS_LINK_PDF_ENABLED==="true"?extractPdfText:undefined,latestUserQuery);
+      const page=await readPublicPage(linkRequest[0],req.signal,undefined,undefined,process.env.NEXUS_LINK_PDF_ENABLED==="true"?extractPdfText:undefined,latestUserQuery);
       if(req.signal.aborted)return fail("Bağlantı okuma iptal edildi.",499);
       if(!page)return localChatResponse("Bağlantının okunabilir içeriğine erişemedim. Sayfa giriş, JavaScript, farklı bir dosya biçimi veya desteklenmeyen bir yönlendirme gerektiriyor olabilir. İçeriği buraya yapıştırabilirsin.",body.stream!==false);
       researchPasses=1;
@@ -464,7 +465,7 @@ export async function POST(req: NextRequest) {
       // Search uses existing authenticated quota; paid model usage is still separately reserved.
       if (!(await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0)))) return fail("Günlük araştırma kotası doldu.",429);
       freeSearchReserved = !paidChoice;
-      const cacheKey=JSON.stringify(["research-v7-ranking",research.query,research.topic,research.fresh,research.manual,research.newsWindow,intelligence.multiStep]);
+      const cacheKey=JSON.stringify(["research-v8-publishers",research.query,research.topic,research.fresh,research.manual,research.newsWindow,intelligence.multiStep]);
       const useCache=intelligence.searchCache && intelligence.publicShort && !research.fresh && !research.newsWindow;
       // Shared evidence requires a separate explicit opt-in, no private context,
       // and a narrow stable public definition request. Keep quota checks above.
@@ -512,6 +513,7 @@ export async function POST(req: NextRequest) {
         completionSystem += "\n"+MANUAL_WEB_INSTRUCTION;
         messages[lastUserIndex].content = String(messages[lastUserIndex].content)+manualWebEvidence(webSources);
       }else completionSystem += researchContext(webSources,new Date(),research.newsWindow);
+      completionSystem+=evidenceInstruction(latestUserQuery,webSources);
       addStage("evidence",Date.now()-evidenceStarted);
     }
     if(pdfs.length)completionSystem+="\nPDF referanslarında file ek sırasını, page fiziksel sayfa numarasını, block metin bloğunu belirtir. Belgeye dayalı önemli iddialarda [dosya N, s. M] biçiminde yalnızca sağlanan page değerini kullan; sayfa numarası olmayan bloklarda numara uydurma. method ocr olan alıntılar optik karakter tanıma sonucudur; hata içerebilir, kesin aktarım olarak sunma. Taranmış veya eksik sayfalarda metin okunamadığını belirt.";
@@ -695,6 +697,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({...rejection.body,code:recoverable?"auto_unavailable":undefined},{status:rejection.status,headers:rejection.headers});
     }
 
+    // Check the complete research text before exposing links across SSE chunk boundaries.
+    // Ordinary chat keeps token-level delivery. Usage and settlement use provider output.
+    const reviewed=(text:string)=>reviewResearchAnswer(text,webSources,latestUserQuery);
     if (wantStream && response.body) {
       const encoder = new TextEncoder();
 
@@ -723,7 +728,7 @@ export async function POST(req: NextRequest) {
               onReasoning:text=>{if(!greeting)emit(encoder.encode(`data: ${JSON.stringify({type:"reasoning",text})}\n\n`));},
               onContent:text=>{
                 if(firstTokenMs===undefined){firstTokenMs=Date.now()-requestStarted;stageMs.providerFirstContent=Math.max(0,Date.now()-providerStarted);}
-                emit(encoder.encode(`data: ${JSON.stringify({type:"content",text})}\n\n`));
+                if(!webSources.length)emit(encoder.encode(`data: ${JSON.stringify({type:"content",text})}\n\n`));
               }
             });
           } finally {
@@ -737,6 +742,7 @@ export async function POST(req: NextRequest) {
             const completionTokensEst = estimateTokens(fullReply);
             const notice=(costAnomaly?costWarning:undefined)||(settlement&&settlement!=="settled"?"Bu isteğin maliyet mutabakatı henüz doğrulanamadı; rezervasyon beklemede olabilir.":undefined)||outcome.notice;
             try {
+            if(webSources.length&&fullReply)emit(encoder.encode(`data: ${JSON.stringify({type:"content",text:reviewed(fullReply)})}\n\n`));
             emit(encoder.encode(`data: ${JSON.stringify({type:"completion_status",status:outcome.status})}\n\n`));
             if(notice)emit(encoder.encode(`data: ${JSON.stringify({type:"completion_notice",text:notice})}\n\n`));
             emit(
@@ -805,7 +811,7 @@ export async function POST(req: NextRequest) {
       })),
     ]);
     return NextResponse.json({
-      reply,
+      reply:reviewed(reply),
       completionStatus:outcome.status,
       completionNotice: (costAnomaly?costWarning:undefined)||(settlement&&settlement!=="settled"?"Bu isteğin maliyet mutabakatı henüz doğrulanamadı; rezervasyon beklemede olabilir.":undefined)||outcome.notice,
       reasoning: greeting?"":choice?.message?.reasoning || "",
