@@ -11,3 +11,9 @@ Tests: node --experimental-strip-types --test tests/nexus-4b-preview.test.mjs. T
 ## Model picker entry
 
 The All filter in the existing model picker can show a separate NEXUS-4B preview link. The client only checks status for a verified admin account while the picker is open; the server GET still requires the exact owner and existing owner chat entitlement. Unauthenticated, unauthorized, malformed and failed status responses hide the entry. A configured=false/disabled preview is labeled closed. The link does not change the selected model, OpenRouter catalog, favorites, normal chat routing or billing. No prefetch. This is not a selectable normal chat model. UI and full application build remain to be verified.
+
+## Local development GPU connection
+
+The owner preview supports an explicit local-only transport with NEXUS_4B_LOCAL_DEV=true, NEXUS_4B_PREVIEW_ENABLED=true and NEXUS_4B_LOCAL_API_KEY set to the ephemeral 43-character key printed by the worker's tests/local_http.py --serve command. It is available only with NODE_ENV=development, fixed to http://127.0.0.1:8765/v1/inference, and must run Next.js directly on the same host. Publish the Docker port only as -p 127.0.0.1:8765:8765. Keep the key in the local gitignored server environment, never NEXT_PUBLIC or Render. Use the local app origin for NEXT_PUBLIC_APP_URL; retain existing owner entitlement, Redis configuration, global quota and CSRF checks. No cloud budget approval required for this transport. Setting the local flag in production fails closed without falling back to RunPod. No public tunnel or remote access. Stop the worker with Ctrl+C when done.
+
+Developer reports the local Docker build, imports, RTX 3050 CUDA access (4 GiB total), local model smoke and local HTTP smoke succeeded. Detailed local GPU inference timings and memory peaks were not supplied. Local application integration and full build are not yet verified. This is not a production endpoint.
