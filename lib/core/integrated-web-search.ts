@@ -1,3 +1,4 @@
+import {primaryReferences} from "./primary-reference.ts";
 import {fromPublisher,requestedPublishers} from "./research-grounding.ts";
 import {lookupText} from "./search-intent.ts";
 import {referenceData} from "./untrusted-reference.ts";
@@ -124,16 +125,19 @@ export async function integratedSearch(request:IntegratedResearch,signal:AbortSi
    return [{title:row.title,url:row.url,excerpt:snippets.join(" ").slice(0,1000),coverage:"Brave sayfa alıntıları"}];
   }):[];
  })().catch(()=>[]):Promise.resolve([]);
+ const primary=!window&&request.topic==="general"&&!request.fresh?primaryReferences(request.query,deadline,fetcher):Promise.resolve([]);
  const official=officialReleaseSearch(request.query,deadline,fetcher);
  const products=officialProductSearch(request.query,deadline,fetcher);
  const feeds=broadNewsFeeds(request.query,window,deadline,fetcher);
  // Only stop waiting for secondary indexes when a primary provider covers
  // every requested origin with a substantial, topical excerpt.
  const rankEvidence=preferred.length?topicRanker(request.query,true):null;
- const groups=await collectResearchGroups([official,general,products,base,additional,feeds],deadline,signal,
-  preferred.length?(rows)=>preferred.every(domain=>rows.some(r=>
+ const groups=await collectResearchGroups([primary,official,general,products,base,additional,feeds],deadline,signal,
+  rows=>(rows.length===1&&rows[0].coverage==="Resmî RFC bölümü"&&!preferred.length&&
+   /(?:status code|durum kod)/iu.test(request.query)&&!/(?:\bcompare\b|karşılaştır|başka|birlikte|\band\b|diğer|mdn|python)/iu.test(request.query))||
+   (preferred.length>0&&preferred.every(domain=>rows.some(r=>
    (r.excerpt?.length??0)>=180&&fromPublisher(r,domain)&&(rankEvidence?.(r)??0)>0&&
-   (!request.fresh||!!providerPublicationDay(r.publishedAt)))):undefined);
+   (!request.fresh||!!providerPublicationDay(r.publishedAt))))));
  done.abort();
  const fusion=fuseResearchRanks(groups);
  const found=fusion.rows;

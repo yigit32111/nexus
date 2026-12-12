@@ -1,3 +1,4 @@
+import {conflictsWithRfcStatus} from "./rfc-section.ts";
 import {indexEvidence,unsupportedClaim} from "./claim-evidence.ts";
 import {researchUrlKey,safeResearchUrl,sanitizeWebSources,type WebSource} from "./web-source.ts";
 import {auditCitedQuantities} from "./inline-web-citations.ts";
@@ -60,6 +61,7 @@ export function reviewResearchAnswer(text:string,sources:readonly WebSource[],qu
  const keys=rows.map(r=>researchUrlKey(r.url));
  const cited=new Set<number>();
  const index=indexEvidence(rows);
+ const attributionGaps=new Set<string>();
  let removed=false,uncovered=false;
  const reject=()=>{removed=true;return "(bağlantı doğrulanamadı)";};
  function destination(url:string){
@@ -84,13 +86,16 @@ export function reviewResearchAnswer(text:string,sources:readonly WebSource[],qu
    const local=ids.map(id=>rows[id]);
    // Check named attributions against this clause's citations, not every link in the answer.
    const origins=requestedPublishers(clause+" kaynak").filter(domain=>required.includes(domain));
-   if(origins.length===1&&!local.some(row=>fromPublisher(row,origins[0])))uncovered=true;
+   for(const origin of origins)if(!local.some(row=>fromPublisher(row,origin)))attributionGaps.add(origin);
    if(unsupported(clause,local)||unsupportedClaim(clause,ids,index))uncovered=true;
    start=group.index+group[0].length;
   }
   if(required.length&&unsupported(prose,rows.filter(row=>required.some(d=>fromPublisher(row,d)))))uncovered=true;
   return prose;
  }).join("");
+ if(conflictsWithRfcStatus(query,cleaned,[...cited].map(i=>rows[i])))
+  return "HTTP durum kodu istenen RFC bölümünde doğrulanamadı. Bölüm başlığını RFC Editor üzerinden kontrol edebilirsin.";
+ if(attributionGaps.size)return "Resmî atıf doğrulanamadı ("+[...attributionGaps].join(", ")+"). Kaynaklar panelindeki belgeleri kontrol edebilirsin.";
  const mismatch=uncovered||auditCitedQuantities(cleaned,rows).unmatchedClaims>0;
  if(required.length&&(mismatch||removed))
   return "Yanıttaki bilgi veya bağlantı istenen resmî kaynaklarla doğrulanamadı. Kaynaklar panelinden belgeleri inceleyebilirsin.";
