@@ -10,6 +10,10 @@ export function imageCreationPrompt(raw:unknown):string|null{
  const q=text.toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"").trim();
  // No inference call or charge for examples, discussions, instructions, retrieval, edits or compound research.
  if(/["“”«»\x60]/u.test(q)||/\b(?:nasil|neden|nedir|ne demek|ornek|prompt|istem|komut|kod\w*|html|svg|ascii|python|javascript|typescript|oyun\w*|uygulama\w*|web sitesi|grafik\w*|denklem\w*|tablo\w*|dosya\w*|belge\w*|video\w*|animasyon\w*|arastir\w*|internette|webde|bul|goster|indir|incele|analiz\w*|duzenle|degistir|kaldir|cizme|uretme|olusturma|yapma|dont|don['’]t|do not|without|how to|explain|tutorial|example|find|search|edit|modify|code|tarif\w*|yem\w*|yaz|yazar misin|yazabilir misin|metin\w*|plan\w*|hikaye\w*|siir\w*|senaryo\w*|acikla|anlat|oner\w*|talimat\w*|rehber\w*|rapor\w*|sunum\w*|sarki\w*|text|story|recipe|instructions|report|write|explain|description|describe|heykel\w*|maket\w*|kostum\w*|kukla\w*|oyuncak\w*|3d model\w*|modelle\w*|gercek hayatta|fiziksel\w*)\b/u.test(q))return null;
+ // A single explicit Turkish command followed by a subject. A typo, a
+ // question or a mixed/negated instruction still requires clarification.
+ if(/^(?:gorsel|resim) (?:olustur|uret):\s*[\p{L}\d][\p{L}\d .,!\-]{2,300}$/u.test(q)
+   &&!/\b(?:ama|fakat|ancak|sadece|yalnizca|degil|hayir|vazgec\w*|iptal\w*|istem\w*|ornek\w*|dene\w*|test\w*|uretme\w*|olusturma\w*|yapma\w*|cizme\w*|ucret\w*|para\w*|onay\w*|olmasin|yok|yapmadan|olusturmadan|uretmeden|mi|mu)\b/u.test(q))return text;
  const visual=/\b(?:gorsel(?:i|ini)?|resim|resmi|resmini|fotograf(?:i|ini)?|illustrasyon(?:u)?|cizim(?:i)?|poster(?:i)?|afis(?:i)?|logo(?:su|sunu)?|wallpaper|image|picture|photo|illustration|drawing|artwork)\b/u;
  // Do not treat requests to train, breed, describe or count a real animal as images.
  if(/\b(?:cogalt\w*|yetistir\w*|egit\w*|evcillestir\w*|breeding|breed|train|count|sayisini|uretimini|uretimi)\b/u.test(q))return null;

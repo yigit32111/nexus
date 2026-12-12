@@ -23,7 +23,12 @@ export function directTextTask(q:string){
  if(q.length>600)return false;
  // Accept an explicit transformation and a delimited operand, not a follow-up.
  const sep=q.indexOf(":");
- if(sep>0&&sep<=60&&q.slice(sep+1).trim()){
+ if(sep>0&&sep<=90&&q.slice(sep+1).trim()){
+  const instruction=q.slice(0,sep).trim();
+  if(/^(?:yazim (?:hatalarini|yanlislarini)|imlayi) duzelt(?:,? (?:yalnizca|sadece) duzeltilmis (?:cumleyi|metni) (?:ver|yaz))?$/u.test(instruction))return "transform";
+  // Dispatch to the answer model without evaluating or executing the expression.
+  if(/^(?:su |bu )?python (?:ifadesinin|kodunun) ciktisini (?:tek satirda )?(?:yaz|ver)(?:,? aciklama yazma)?$/u.test(instruction)
+    &&/^print\([\w +*/%.,()\-]+\)$/u.test(q.slice(sep+1).trim()))return "code";
   const verb=q.slice(0,sep).replace(/^(?:lutfen |sunu |bu metni |kisaca )+/u,"").trim();
   if(near(verb,"ozetle")||near(verb,"kisalt"))return "transform";
   const translation=verb.match(/^(?:turkceye|ingilizceye|almancaya|fransizcaya) ([a-z]+)$/u);
