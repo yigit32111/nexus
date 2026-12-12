@@ -1,4 +1,5 @@
 "use client";
+import {usePreferenceSync} from "../lib/chat/use-preference-sync";
 import {addMemoryRecord} from "../lib/workspace/memory-records";
 import {imageAssetId,imageAssetUrl} from "../lib/providers/image-assets";
 import {initializeCanvasVersions,canvasHasUnsavedChanges} from "../lib/workspace/canvas-versions";
@@ -274,32 +275,7 @@ export default function ChatWorkspace() {
     }
   }),[router,supabase,cancelDictation,restoreHistory,setChats]);
 
-  useEffect(() => {
-    if (!userId || loading || !prefsLoaded) return;
-    try {
-      localStorage.setItem(preferenceStorageKey(userId), JSON.stringify(prefs));
-    } catch {
-      /* ignore */
-    }
-    if(initialPrefs.current?.account===userId && initialPrefs.current.value===prefs)return;
-    let current=true;
-    const timer = window.setTimeout(async () => {
-      const { error } = await supabase
-        .from("nexus_user_settings")
-        .upsert(
-          { user_id: userId, prefs, updated_at: new Date().toISOString() },
-          { onConflict: "user_id" }
-        );
-      if(!current)return;
-      if(!error){
-        const choice=normalizeChatSpendingPreference(prefs.chatSpendingPreference);
-        setSavedSpendingChoice(choice?{accountId:userId,choice}:null);
-      }
-      setSyncStatus(error ? "Hafıza yerel olarak kaydedildi" : "Hafıza ve ayarlar kaydedildi");
-    }, 650);
-    return () => {current=false;window.clearTimeout(timer);};
-  }, [prefs, prefsLoaded, userId, loading, supabase]);
-
+  usePreferenceSync({prefs, userId, loading, prefsLoaded, supabase, initialPrefs, setSavedSpendingChoice, setSyncStatus});
 
   const createChat = useCallback(
     (gemId?: string) => {
