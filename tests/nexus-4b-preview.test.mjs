@@ -107,3 +107,13 @@ test("local flag in production never dispatches or falls back",async()=>{
  assert.equal(await requestNexus4b(input,{...localEnv,NODE_ENV:"production"},signal,async()=>{calls++;return Response.json(output);}),null);
  assert.equal(calls,0);
 });
+
+test("local quota keys are separate from production",async()=>{
+ const result=await reservePreview(localEnv,signal,async(_,init)=>{
+  const args=JSON.parse(init.body);
+  assert.match(args[3],/^nexus:4b-preview:local:day:/);
+  assert.equal(args[4],"nexus:4b-preview:local:cooldown");
+  return Response.json({result:1});
+ });
+ assert.equal(result,"allowed");
+});
