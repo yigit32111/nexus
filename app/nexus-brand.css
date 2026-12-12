@@ -141,14 +141,11 @@
  .nexus-app .brand-home .composer-zone,.nexus-app .brand-home .nexus-home-actions{width:min(960px,calc(100% - 42px))}
 }
 
-/* Optional local Higgsfield startup animation; the original logo is the fallback. */
-.nexus-intro{position:relative;width:100%;display:grid;place-items:center;isolation:isolate}
-.nexus-intro-fallback{display:grid;place-items:center}
-.nexus-intro-video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;pointer-events:none;border-radius:16px;background:#080808}
-.nexus-intro-playing .nexus-intro-video{position:relative;aspect-ratio:16/9;height:auto;opacity:1}
-.nexus-intro-playing .nexus-intro-fallback{display:none}
-.nexus-splash:has(.nexus-intro-playing){background:#080808;color:#fff}
-.nexus-splash:has(.nexus-intro-playing) .loading-mark{width:min(620px,100%)}
-.nexus-splash:has(.nexus-intro-playing) .nexus-splash-word{color:#fff}
-.nexus-splash:has(.nexus-intro-playing) p,.nexus-splash:has(.nexus-intro-playing) .nexus-splash-version{color:#b8b8b8}
-@media(prefers-reduced-motion:reduce){.nexus-intro .nexus-intro-video{display:none}.nexus-intro .nexus-intro-fallback{display:grid}}
+/* Standalone startup overlay, independent of auth and loading duration. */
+.nexus-startup-intro{border:0;padding:0;margin:0;inset:0;width:100%;max-width:none;height:100%;max-height:none;position:fixed;background:#080808;color:#fff;overflow:hidden}
+.nexus-startup-intro[open]{display:grid;place-items:center}
+.nexus-startup-intro::backdrop{background:#080808}
+.nexus-startup-video{display:block;width:100%;height:100%;object-fit:contain;background:#080808;pointer-events:none}
+.nexus-startup-skip{position:absolute;right:max(16px,env(safe-area-inset-right));bottom:max(24px,env(safe-area-inset-bottom));padding:12px 20px;min-height:44px;background:#1a1a1a;border:1px solid #626262;color:#fff;border-radius:24px;cursor:pointer;font:inherit}
+.nexus-startup-skip:focus-visible{outline:2px solid #ffd500;outline-offset:3px}
+@media(prefers-reduced-motion:reduce){.nexus-startup-video{visibility:hidden}}
