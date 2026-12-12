@@ -7,5 +7,6 @@ export const dynamic="force-dynamic";
 export default async function Nexus4bPage(){
  const user=await getCoreAdmin().catch(()=>null);
  if(!user||!isCoreOwnerId(user.id)||!await hasOwnerChatAccess(user.id).catch(()=>false))notFound();
- return <Preview enabled={!!previewConfig(process.env)}/>;
+ const config=previewConfig(process.env);
+ return <Preview enabled={!!config} local={config?.kind==="local"}/>;
 }
