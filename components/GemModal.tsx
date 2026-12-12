@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FileText, FileUp, Sparkles, Trash2, X } from "lucide-react";
 import { Gem, GemDocMeta } from "../types/nexus";
 import { bytesLabel, uid } from "../lib/nexus-utils";
@@ -29,6 +29,19 @@ export function GemModal({ gem, accountId, semanticEmbeddings, onSave, onDelete,
   const [indexing, setIndexing] = useState(false);
   const [indexNotice, setIndexNotice] = useState("");
   const [indexController, setIndexController] = useState<AbortController | null>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    const previous = document.activeElement;
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    dialog.showModal();
+    nameRef.current?.focus({preventScroll:true});
+    return () => {
+      dialog.close();
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus({preventScroll:true});
+    };
+  }, []);
   const docInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => () => indexController?.abort(), [indexController]);
@@ -121,8 +134,11 @@ export function GemModal({ gem, accountId, semanticEmbeddings, onSave, onDelete,
   }
 
   return (
-    <div
-      className="modal-backdrop"
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="gem-heading"
+      className="modal-backdrop gem-backdrop"
+      onCancel={(event) => { event.preventDefault(); onClose(); }}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -131,21 +147,23 @@ export function GemModal({ gem, accountId, semanticEmbeddings, onSave, onDelete,
         <header className="settings-header">
           <div>
             <div className="settings-eyebrow">NEXUS GEMS · BİLGİ BANKASI</div>
-            <h2>{gem ? "Gem'i Düzenle" : "Yeni Gem Oluştur"}</h2>
+            <h2 id="gem-heading">{gem ? "Gem'i Düzenle" : "Yeni Gem Oluştur"}</h2>
             <p>Özel sistem talimatı ve kalıcı referans dosyaları (RAG) tanımla.</p>
           </div>
-          <button type="button" className="icon-button" onClick={onClose}>
+          <button type="button" className="icon-button" aria-label="Gem penceresini kapat" onClick={onClose}>
             <X size={18} />
           </button>
         </header>
 
         <form onSubmit={handleSubmit} className="gem-form">
-          <label className="setting-label">İkon ve Ad</label>
+          <label className="setting-label" htmlFor="gem-name">İkon ve Ad</label>
           <div className="gem-name-row">
             <div className="gem-icon-picker">
               {ICONS.map((ic) => (
                 <button
                   key={ic}
+                  aria-label={{sparkles:"Parıltı",code:"Kod",search:"Arama",pen:"Kalem",graduation:"Eğitim"}[ic]}
+                  aria-pressed={icon===ic}
                   type="button"
                   className={icon === ic ? "active" : ""}
                   onClick={() => setIcon(ic)}
@@ -155,6 +173,8 @@ export function GemModal({ gem, accountId, semanticEmbeddings, onSave, onDelete,
               ))}
             </div>
             <input
+              id="gem-name"
+              ref={nameRef}
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Örn: Hukuk Danışmanı, Proje Mimarı…"
@@ -162,16 +182,18 @@ export function GemModal({ gem, accountId, semanticEmbeddings, onSave, onDelete,
             />
           </div>
 
-          <label className="setting-label">Kısa Açıklama</label>
+          <label className="setting-label" htmlFor="gem-description">Kısa Açıklama</label>
           <input
+            id="gem-description"
             className="gem-input"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder="Bu asistan ne yapar?"
           />
 
-          <label className="setting-label">Sistem Talimatları (Persona)</label>
+          <label className="setting-label" htmlFor="gem-instruction">Sistem Talimatları (Persona)</label>
           <textarea
+            id="gem-instruction"
             className="memory-textarea"
             rows={4}
             value={instruction}
@@ -181,7 +203,7 @@ export function GemModal({ gem, accountId, semanticEmbeddings, onSave, onDelete,
           />
 
           {/* Knowledge Base RAG Files */}
-          <label className="setting-label">Bilgi Bankası Dosyaları (PDF / TXT / MD)</label>
+          <div className="setting-label">Bilgi Bankası Dosyaları (PDF / TXT / MD)</div>
           <div className="gem-kb-box">
             <input
               ref={docInputRef}
@@ -201,7 +223,7 @@ export function GemModal({ gem, accountId, semanticEmbeddings, onSave, onDelete,
               <span>{uploading ? "Parçalanıp indeksleniyor…" : "Referans Dosya Ekle"}</span>
             </button>
 
-            {docError && <p className="inline-warning" style={{ margin: "6px 0 0" }}>{docError}</p>}
+            {docError && <p role="alert" className="inline-warning" style={{ margin: "6px 0 0" }}>{docError}</p>}
 
             {documents.length > 0 && (
               <div className="gem-kb-list">
@@ -257,6 +279,6 @@ export function GemModal({ gem, accountId, semanticEmbeddings, onSave, onDelete,
           </footer>
         </form>
       </section>
-    </div>
+    </dialog>
   );
 }
