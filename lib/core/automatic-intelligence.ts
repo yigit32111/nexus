@@ -1,3 +1,4 @@
+import {lookupText,selfContainedRate} from "./search-intent.ts";
 import {standaloneGreeting,standaloneCheckIn} from "./greeting-context.ts";
 import {privacyIntentText} from "./answer-refinement.ts";
 /** Deterministic, no extra model call. Preferences remain authoritative for privacy. */
@@ -25,12 +26,13 @@ export function automaticIntelligence(query:string,prefs:IntelligencePrefs,scope
  const noWeb=/\b(?:arama yapma|arastirma yapma|internete girme|internete bakma|interneti kullanma|web kullanma|web aramasi yapma|internetsiz|interneti kullanmadan|internete bakmadan|internetten arastirmadan|web kullanmadan|do not search|don.t search|do not browse|no web|without browsing|without searching)\b/u.test(q);
  const webAllowed=prefs.webAccess!==false&&!noWeb;
  const privateInput=privateTerms.test(privacyIntentText(q))||/[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b\d{10,}\b|https?:\/\/|\n|[\x00-\x1f]/iu.test(query);
- const publicShort=!privateInput&&!scope.attachments&&query.trim().length>=3&&query.trim().length<=250;
- const explicit=external.test(q);
+ const publicShort=!privateInput&&!scope.attachments&&query.trim().length>=3&&lookupText(query.trim()).length<=250;
+ const localRate=enabled&&!scope.specialContext&&!scope.attachments&&!prefs.webSearch&&selfContainedRate(q);
+ const explicit=!localRate&&(external.test(q)||/\bsearch the web\b/u.test(q));
  const productComparison=comparisonIntent.test(q)&&changingProduct.test(q)&&knownPlatform.test(q);
  const freshQuestion=/\b(?:bugun(?:ku)?|dun(?:ku)?|bu hafta|son dakika|guncel\w*|en son|latest|current|today|yesterday|hava durumu|weather|canli skor|puan durumu|doviz kuru|exchange rate)\b/u.test(q)
   && /\b(?:nedir|ne kadar|kac|kim|hangi\w*|neler|ne oldu|ver|listele|haber\w*|fiyat\w*|durum\w*|skor\w*|model\w*|surum\w*|what|who|which|news|price|weather)\b|\?/u.test(q);
- const wantsResearch=enabled&&webAllowed&&publicShort&&(explicit||productComparison||freshQuestion)&&(!transform.test(q)||/\b(?:internette|webde|dogrula\w*)\b/u.test(q));
+ const wantsResearch=enabled&&!localRate&&webAllowed&&publicShort&&(explicit||productComparison||freshQuestion)&&(!transform.test(q)||/\b(?:internette|webde|dogrula\w*)\b/u.test(q));
  // Conservative local fast path for unambiguously stable school-level questions.
  const basicEducation=enabled&&!scope.attachments&&!scope.contextual&&!scope.specialContext&&!privateInput&&prefs.thinkingMode!=="deep"&&/^(?:gunes sistemi|fotosentez|su dongusu|yer cekimi|pisagor teoremi|hucre|solar system|photosynthesis) (?:nedir|ne demek|ne anlama gelir|hakkinda bilgi ver|acikla|what is it)[?.! ]*$/u.test(q)
   && !explicit&&!current.test(q)&&!prefs.webSearch;
@@ -48,7 +50,7 @@ export function automaticIntelligence(query:string,prefs:IntelligencePrefs,scope
  // Direct, explicit public lookup needs no second model to choose web access.
  // Broad research, source comparisons, transforms and private contexts retain normal planning.
  const directWeb=wantsResearch&&!scope.specialContext&&!scope.contextual&&!deep&&!transform.test(q)&&!comparisonIntent.test(q)&&prefs.thinkingMode!=="deep"&&
-  /\b(?:webde|webden|internette|internetten)\b/u.test(q)&&/\b(?:bul|ara|arastir|arastirma yap|dogrula|kontrol et)\b/u.test(q)&&q.split(/\s+/).length>=4;
+  (/\b(?:web['’]?de|webden|internette|internetten)\b/u.test(q)&&/\b(?:bul|ara|arastir|arastirma yap|dogrula|kontrol et)\b/u.test(q)||/^search the web for\b/u.test(q))&&q.split(/\s+/).length>=4;
 
  const thinking:"fast"|"balanced"|"deep"=prefs.thinkingMode==="deep"||prefs.thinkingMode==="fast"?prefs.thinkingMode:enabled&&deep?"deep":(stableQuick||smallTalk||directWeb||simpleDirect&&(standaloneGreeting(query)||standaloneCheckIn(query)))?"fast":"balanced";
  // No semantic cache, no fresh/creative/personal responses, no cross-account reuse.
@@ -59,7 +61,7 @@ export function automaticIntelligence(query:string,prefs:IntelligencePrefs,scope
   searchCache:webAllowed&&(prefs.searchCache===true||enabled),
   compress:prefs.compressWebContext===true||enabled,
   exactCache:prefs.responseCache===true||(enabled&&publicShort&&stableDefinition&&!current.test(q)&&!external.test(q)&&!transform.test(q)&&!deep),
-  publicShort,plannerAllowed:enabled&&!basicEducation&&!simpleDirect&&!stableQuick&&!smallTalk&&!directWeb&&!privateInput&&query.trim().length>0&&query.length<=6000,avoidAutomaticWeb:basicEducation||stableQuick||smallTalk||simpleDirect&&(standaloneGreeting(query)||standaloneCheckIn(query))||transform.test(q)&&!wantsResearch&&!/\b(?:internette|webde|dogrula\w*)\b/u.test(q)};
+  publicShort,plannerAllowed:enabled&&!localRate&&!basicEducation&&!simpleDirect&&!stableQuick&&!smallTalk&&!directWeb&&!privateInput&&query.trim().length>0&&query.length<=6000,avoidAutomaticWeb:localRate||basicEducation||stableQuick||smallTalk||simpleDirect&&(standaloneGreeting(query)||standaloneCheckIn(query))||transform.test(q)&&!wantsResearch&&!/\b(?:internette|webde|dogrula\w*)\b/u.test(q)};
 }
 export function shouldCompressEvidence(chars:number,count:number,automatic:boolean,explicit:boolean,deep:boolean){
  // Keep rich evidence for complex requests; compress large simple-answer contexts only.

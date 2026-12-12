@@ -1,3 +1,5 @@
+import {fromPublisher,requestedPublishers} from "./research-grounding.ts";
+import {lookupText} from "./search-intent.ts";
 import {referenceData} from "./untrusted-reference.ts";
 import {isLocalAnswerRefinement,privacyIntentText} from "./answer-refinement.ts";
 import {chatResearchRequest,matchDetailFollowup,searchChatWeb,boundedText,filterMatchSourcesByYear,generalSearchTerms,generalTermMatch,type SearchResult,type ResearchTopic} from "./chat-web-research.ts";
@@ -22,7 +24,7 @@ export function integratedResearchRequest(turns:readonly Turn[],forced=false):In
  if(isLocalAnswerRefinement(turns))return null;
  const last=turns.at(-1);
  if(last?.role!=="user"||typeof last.content!=="string")return null;
- const raw=last.content.trim(), norm=normalize(raw);
+ const raw=lookupText(last.content.trim()), norm=normalize(raw);
  const detail=matchDetailFollowup(turns);
  const old=chatResearchRequest(turns);
  const explicit=/\b(?:web|webde|internette|internetten|google|online)\b/u.test(norm)&&ask.test(norm);
@@ -52,7 +54,8 @@ export function sourceTopicScore(query:string,row:SearchResult){
 export function prepareWebSources(rows:readonly SearchResult[],fresh:boolean,manual=false,query?:string,rankBonus?:ReadonlyMap<string,number>):SearchResult[]{
  const result:SearchResult[]=[];const seen=new Set<string>();const hostCount=new Map<string,number>();
  const recency=(row:SearchResult)=>{const age=Date.now()-Date.parse(row.publishedAt??"");return fresh&&Number.isFinite(age)&&age>=0?Math.max(0,4-Math.floor(age/2592000000)):0;};
- const ordered=rows.map((row,i)=>({row,i,priority:(manual&&row.coverage?.startsWith("Tavily ")?3:0)+(row.coverage?.startsWith("Resmî")?12:row.coverage?.startsWith("Tavily sayfa")?9:row.coverage?.startsWith("Brave sayfa")?7:row.coverage==="Yayıncının RSS haber özeti"?5:row.coverage==="Canlı sağlayıcı kataloğu"?6:0)+Number(trustedResearchHost(new URL(safeResearchUrl(row.url)||"https://invalid.invalid").hostname))*3+Number(Boolean(row.excerpt))+recency(row)+(query?sourceTopicScore(query,row):0)+(rankBonus?.get(researchUrlKey(row.url)??"")??0)})).sort((a,b)=>b.priority-a.priority||a.i-b.i);
+ const preferred=query?requestedPublishers(query):[];
+ const ordered=rows.map((row,i)=>({row,i,priority:(row.excerpt&&preferred.some(d=>fromPublisher(row,d))?32:0)+(manual&&row.coverage?.startsWith("Tavily ")?3:0)+(row.coverage?.startsWith("Resmî")?12:row.coverage?.startsWith("Tavily sayfa")?9:row.coverage?.startsWith("Brave sayfa")?7:row.coverage==="Yayıncının RSS haber özeti"?5:row.coverage==="Canlı sağlayıcı kataloğu"?6:0)+Number(trustedResearchHost(new URL(safeResearchUrl(row.url)||"https://invalid.invalid").hostname))*3+Number(Boolean(row.excerpt))+recency(row)+(query?sourceTopicScore(query,row):0)+(rankBonus?.get(researchUrlKey(row.url)??"")??0)})).sort((a,b)=>b.priority-a.priority||a.i-b.i);
  for(const {row} of ordered){
   const url=safeResearchUrl(row.url);const key=researchUrlKey(url);if(!url||!key||seen.has(key))continue;
   const host=researchPublisherHost(url,row.publisherHost);
@@ -69,7 +72,9 @@ export function prepareWebSources(rows:readonly SearchResult[],fresh:boolean,man
 export async function integratedSearch(request:IntegratedResearch,signal:AbortSignal,fetcher=fetch,key=process.env.BRAVE_SEARCH_API_KEY?.trim(),tavilyKey=process.env.TAVILY_API_KEY?.trim(),tavilyEnabled=process.env.NEXUS_TAVILY_ENABLED==="true"){
  if(signal.aborted||!request.query||request.query.length>250||sensitive.test(request.query)||sensitive.test(normalize(request.query))||privateQuestion.test(privacyIntentText(normalize(request.query))))return [];
  const window=researchWindow(request);
- const deadline=AbortSignal.any([signal,AbortSignal.timeout(12500)]);
+ const preferred=!window&&request.topic==="general"?requestedPublishers(request.query):[];
+ const done=new AbortController();
+ const deadline=AbortSignal.any([signal,done.signal,AbortSignal.timeout(12500)]);
  const base=searchChatWeb(request.query,deadline,fetcher,window?"news":request.topic,true);
  const useTavily=Boolean(tavilyEnabled&&tavilyKey);
  const general=tavilySearch(request,deadline,fetcher,tavilyKey,tavilyEnabled).catch(()=>[]);
@@ -93,7 +98,12 @@ export async function integratedSearch(request:IntegratedResearch,signal:AbortSi
  const official=officialReleaseSearch(request.query,deadline,fetcher);
  const products=officialProductSearch(request.query,deadline,fetcher);
  const feeds=broadNewsFeeds(request.query,window,deadline,fetcher);
- const groups=await collectResearchGroups([official,general,products,base,additional,feeds],deadline,signal);
+ // Only stop waiting for secondary indexes when a primary provider covers
+ // every requested origin with a substantial, topical excerpt.
+ const groups=await collectResearchGroups([official,general,products,base,additional,feeds],deadline,signal,
+  preferred.length?(rows)=>preferred.every(domain=>rows.some(r=>
+   (r.excerpt?.length??0)>=180&&fromPublisher(r,domain)&&sourceTopicScore(request.query,r)>0)):undefined);
+ done.abort();
  const fusion=fuseResearchRanks(groups);
  const found=fusion.rows;
  if(signal.aborted)return [];

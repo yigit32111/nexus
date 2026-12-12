@@ -1,3 +1,4 @@
+import {requestedPublishers} from "./research-grounding.ts";
 import {boundedText,generalSearchTerms,generalSourceDomains,type SearchResult,type ResearchTopic} from "./chat-web-research.ts";
 import {safeResearchUrl} from "./web-source.ts";
 import {researchWindow,filterDatedNews,providerPublicationDay,newsSearchQuery,researchFreshnessHours} from "./news-freshness.ts";
@@ -14,6 +15,7 @@ function scoreText(text:string,terms:Set<string>){
 export function searchPlan(request:ResearchRequest,now=new Date()){
  const domains=generalSourceDomains(request.query);
  const window=researchWindow(request);
+ const official=!window&&request.topic==="general"?requestedPublishers(request.query):[];
  const freshness=researchFreshnessHours(request,now);
  return {
   query:window?newsSearchQuery(request.query,window,now):request.query.trim(),
@@ -23,7 +25,7 @@ export function searchPlan(request:ResearchRequest,now=new Date()){
   include_published_date:true,include_usage:true,safe_search:true,filter_by_language:false,
   ...(freshness!==undefined&&!request.manual?{max_age_hours:freshness}:{}),
   ...(window?{time_range:window,filter_by_published_date:true}:{}),
-  ...(domains.length&&!request.manual?{include_domains:domains,include_domains_mode:"prefer"}:{})
+  ...(official.length?{include_domains:official}:domains.length&&!request.manual?{include_domains:domains,include_domains_mode:"prefer"}:{})
  };
 }
 export function relevantPassages(raw:string,summary:string,query:string):string{
