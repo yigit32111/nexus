@@ -51,10 +51,11 @@ return 1
 // Global owner-preview dispatch allowance; counts attempted jobs even if transport fails.
 // This is a request cap, NOT a monetary guarantee. No free or paid ledger bypass in ordinary chat.
 export async function reservePreview(env:Env,signal:AbortSignal,fetcher:typeof fetch=fetch):Promise<"allowed"|"limited"|"unavailable">{
- const c=distributedRateConfig(env);if(!c||!previewConfig(env)||signal.aborted)return "unavailable";
+ const c=distributedRateConfig(env),config=previewConfig(env);if(!c||!config||signal.aborted)return "unavailable";
+ const prefix=config.kind==="local"?"nexus:4b-preview:local":"nexus:4b-preview";
  const day=new Date().toISOString().slice(0,10),deadline=AbortSignal.any([signal,AbortSignal.timeout(2000)]);
  try{
-  const r=await fetcher(c.url,{method:"POST",headers:{Authorization:"Bearer "+c.token,"Content-Type":"application/json"},body:JSON.stringify(["EVAL",quotaScript,2,"nexus:4b-preview:day:"+day,"nexus:4b-preview:cooldown"]),redirect:"error",cache:"no-store",signal:deadline});
+  const r=await fetcher(c.url,{method:"POST",headers:{Authorization:"Bearer "+c.token,"Content-Type":"application/json"},body:JSON.stringify(["EVAL",quotaScript,2,prefix+":day:"+day,prefix+":cooldown"]),redirect:"error",cache:"no-store",signal:deadline});
   if(!r.ok){void r.body?.cancel().catch(()=>{});return "unavailable";}
   const d=await jsonBounded(r,1024,deadline) as {result?:unknown};
   if(deadline.aborted||!d||typeof d!=="object"||Array.isArray(d)||Object.keys(d).length!==1)return "unavailable";
