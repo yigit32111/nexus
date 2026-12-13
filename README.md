@@ -61,7 +61,7 @@ Live benchmark failures show a sanitized phase, HTTP status and request count. E
 ## 6.2 — Developer Control Engine
 
 - MCP endpoint: `https://nexus-ifn5.onrender.com/api/mcp`. Stateless JSON-RPC tools for public, fixed synthetic diagnostics only. No arbitrary commands, model calls, accounts, database reads, or credentials. Disable with `NEXUS_MCP_ENABLED=false`.
-- Site owner: Admin Center → Developer Diagnostics (Gelistirici tanisi in the Turkish UI) runs a fixed 4-document/6-query real free embedding benchmark, with normally two quota reservations and two embedding calls, at most 12 after explicit batch rejection. No user documents, DB writes, raw vectors or API keys in results. Tests local ranking, not the database RPC.
+- Site owner: Admin Center → Developer Diagnostics runs a fixed 4-document/6-query real free embedding benchmark, with normally two quota reservations and two embedding calls, at most 12 after explicit batch rejection. No user documents, DB writes, raw vectors or API keys in results. Tests local ranking, not the database RPC.
 - Optional explicit publication: synthetic benchmark scores may be shared publicly for ten minutes through the read-only `get_latest_live_benchmark` tool. Reports are process-local and may disappear after a restart; no cross-replica guarantee. The owner may revoke publication.
 - Connect via ChatGPT web Plugins → Add custom MCP server, if supported by the account, use the HTTPS endpoint and No authentication for these public tools. This does not grant owner rights. Direct authenticated live calls require a separate OAuth integration and consent; not enabled in this release.
 
