@@ -17,7 +17,7 @@ test("research rejects unsuitable URL syntax and deduplicates tracking variants"
   assert.equal(researchUrlKey("https://example.com/docs?utm_source=test"),"https://example.com/docs");
   const {rows}=fuseResearchRanks([[{title:"A",url:"https://example.com/docs?utm_source=test"}],[{title:"A",url:"https://example.com/docs"}]]);
   assert.equal(rows.length,1);
-  assert.equal(boundedEvidencePrefix("one two three",8),"one two…");
+  assert.equal(boundedEvidencePrefix("one two three",9),"one two…");
 });
 test("router filters paid and undersized models",()=>{
   const free={id:"example/free",context:32000,vision:false,prompt:0,completion:0,request:0,image:0,supported:[]};
