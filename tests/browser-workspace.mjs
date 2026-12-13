@@ -58,7 +58,8 @@ try {
   assert.equal(await page.getByRole("button",{name:"Code Lab",exact:true}).getAttribute("aria-pressed"),"true");
   for(const width of [320,390,1280]){
     await page.setViewportSize({width,height:740});
-    assert.ok(await page.locator(".nx-workspace").evaluate(el=>el.scrollWidth<=el.clientWidth+2));
+    const size=await page.locator(".nx-workspace").evaluate(el=>({scroll:el.scrollWidth,width:el.clientWidth}));
+    assert.ok(size.scroll<=size.width+2,`workspace overflow at ${width}: ${JSON.stringify(size)}`);
   }
   await page.getByRole("button", { name: "Multi-AI" }).click();
   await page.getByLabel("Karşılaştırma sorusu").fill("Örnek konu");

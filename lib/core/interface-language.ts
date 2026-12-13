@@ -666,6 +666,7 @@ const english:Readonly<Record<string,string>>={
   "İşlem durduruldu.": "Operation stopped.",
   "En fazla 4 metin aşaması. Aşamaları ayrı ayrı çalıştırabilir veya kalan aşamaların tamamını tek onayla sıraya alabilirsin. Her aşama normal Auto kotasına tabidir; sağlayıcı hatalarında mevcut yeniden deneme kuralları geçerlidir. Harici eylem, web araması ve hafıza kapalıdır.": "Up to four text stages. Run stages separately or queue remaining stages with one approval. Each stage uses the normal Auto quota; existing retry rules apply to provider errors. External actions, web search and memory are disabled.",
   "Aşama": "Stage",
+  "talimatı": "instruction",
   "Aşama ekle": "Add stage",
   "Son aşamayı kaldır": "Remove last stage",
   "Tamamlandı": "Completed",
