@@ -16,7 +16,7 @@
 /* Motion-led landing: transform/opacity only for decorative animation. */
 .hero{position:relative;isolation:isolate;overflow:hidden;display:grid;place-items:center;min-height:clamp(430px,56vh,640px);padding:clamp(32px,5vw,72px) 12px}
 .hero::before,.hero::after{content:"";position:absolute;pointer-events:none;z-index:-1}
-.hero::before{inset:-30% -10%;background:radial-gradient(ellipse at 50% 43%,#ffd50019 0%,transparent 47%);animation:ambientDrift 10s ease-in-out 2 alternate}
+.hero::before{inset:-30% -10%;background:radial-gradient(ellipse at 50% 43%,#ffd50019 0%,transparent 47%);animation:ambientDrift 4s ease-in-out 1 both}
 .hero::after{inset:0;background:repeating-linear-gradient(90deg,transparent 0 63px,#ffffff06 64px 65px),repeating-linear-gradient(0deg,transparent 0 63px,#ffffff06 64px 65px);mask-image:radial-gradient(ellipse,#000 0%,transparent 72%)}
 .heroMark{display:flex;justify-content:center;animation:motionEnter .75s cubic-bezier(.2,.75,.25,1) both}
 .hero h1,.hero p,.hero .actions,.hero .trust{animation:motionEnter .7s cubic-bezier(.2,.75,.25,1) both}
