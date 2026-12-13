@@ -297,3 +297,7 @@ GitHub Actions runs unit tests, builds, dependency audits, anonymous production 
 ## Contributing and security
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for development and review guidelines and [SECURITY.md](SECURITY.md) for responsible vulnerability reporting. Original NEXUS code is licensed under the [MIT License](LICENSE). Third-party material retains its own terms; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Developer SDK (0.1.0 preview)
+
+The [NEXUS SDK](packages/README.md) provides three separately packable TypeScript/ESM libraries for local intelligence, research evidence processing and free-model routing. Build with `npm run build:sdk` and verify installed packages with `npm run test:sdk`. npm registry publication is not yet available.

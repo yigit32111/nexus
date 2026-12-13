@@ -1,0 +1,31 @@
+{
+  "name": "@nexus-ai/intelligence",
+  "version": "0.1.0",
+  "description": "Deterministic local intent and request planning for AI applications",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yigit32111/nexus.git",
+    "directory": "packages/intelligence"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/types/packages/intelligence/src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/types/packages/intelligence/src/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

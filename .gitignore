@@ -29,3 +29,7 @@ Thumbs.db
 # Generated startup video
 /public/nexus-intro.mp4
 /public/nexus-intro.mp4.tmp
+
+# Generated standalone SDK bundles and package archives
+/packages/*/dist/
+/packages/*/*.tgz

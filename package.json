@@ -14,7 +14,9 @@
     "floorplan": "node scripts/floorplan.mjs",
     "test:full:fixture": "node scripts/full-system-fixture.mjs",
     "test:full:stage": "node scripts/full-system-stage-launch.mjs",
-    "test:full:stage:provision": "node scripts/full-system-stage-provision.mjs"
+    "test:full:stage:provision": "node scripts/full-system-stage-provision.mjs",
+    "build:sdk": "node scripts/build-sdk.mjs",
+    "test:sdk": "npm run build:sdk && node scripts/test-sdk.mjs"
   },
   "dependencies": {
     "@jitl/quickjs-singlefile-browser-release-sync": "0.32.0",
