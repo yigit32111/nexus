@@ -174,6 +174,7 @@ export function Composer({
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
+              aria-label={t("Dosya ekle (belge, görsel, MP4/WebM — 4 kare, ses yok)")}
               title={t("Dosya ekle (belge, görsel, MP4/WebM — 4 kare, ses yok)")}
             >
               <Paperclip size={17} />
@@ -183,6 +184,7 @@ export function Composer({
               type="button"
               onClick={onToggleDictate}
               className={isRecording ? "recording" : ""}
+              aria-label={isRecording ? t("Kaydı durdur") : t("Sesle yaz")}
               title={isRecording ? t("Kaydı durdur") : t("Sesle yaz")}
             >
               <Mic size={17} />
@@ -191,6 +193,7 @@ export function Composer({
             <button
               type="button"
               onClick={onOpenLiveVoice}
+              aria-label={t("NEXUS Live — Tam ekran eller serbest sesli sohbet")}
               title={t("NEXUS Live — Tam ekran eller serbest sesli sohbet")}
             >
               <Radio size={17} />
@@ -236,7 +239,8 @@ export function Composer({
               <button
                 type="button"
                 onClick={onStop}
-                title={t("Durdur")}
+                aria-label={t("Durdur")}
+              title={t("Durdur")}
                 className="stop-button"
               >
                 <X size={17} />
@@ -246,7 +250,8 @@ export function Composer({
                 type="button"
                 onClick={onSubmit}
                 disabled={!input.trim() && !files.length}
-                title={t("Gönder")}
+                aria-label={t("Gönder")}
+              title={t("Gönder")}
               >
                 <Send size={17}/>
               </button>
