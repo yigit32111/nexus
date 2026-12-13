@@ -33,3 +33,5 @@ Thumbs.db
 # Generated standalone SDK bundles and package archives
 /packages/*/dist/
 /packages/*/*.tgz
+
+/sdk-artifacts/

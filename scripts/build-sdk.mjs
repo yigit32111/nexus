@@ -18,5 +18,5 @@ for(const name of ["intelligence","research","router"]){
   }
   const types=spawnSync(process.execPath,[tsc,"--declaration","--emitDeclarationOnly","--allowImportingTsExtensions","--module","ESNext","--moduleResolution","Bundler","--target","ES2022","--lib","ES2022,DOM,DOM.Iterable","--skipLibCheck","--strict","--rootDir",root,"--outDir",resolve(dist,"types"),entry],{cwd:root,stdio:"inherit"});
   if(types.error||types.status!==0)throw types.error??new Error("Declaration build failed: "+name);
-  console.log("Built @nexus-ai/"+name);
+  console.log("Built @nexus-ai1/"+name);
 }

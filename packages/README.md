@@ -4,9 +4,9 @@ Three independently installable ESM packages expose selected existing NEXUS core
 
 | Package | Scope |
 | --- | --- |
-| [@nexus-ai/intelligence](intelligence) | Local intent and request planning |
-| [@nexus-ai/research](research) | Source sanitation, canonicalization, rank fusion, excerpt boundaries |
-| [@nexus-ai/router](router) | Free catalog parsing, eligibility, model ranking |
+| [@nexus-ai1/intelligence](intelligence) | Local intent and request planning |
+| [@nexus-ai1/research](research) | Source sanitation, canonicalization, rank fusion, excerpt boundaries |
+| [@nexus-ai1/router](router) | Free catalog parsing, eligibility, model ranking |
 
 ## Build and test
 
@@ -20,7 +20,15 @@ npm run test:sdk
 
 The test script builds packages, packs each into an archive, installs them together into an isolated temporary consumer offline, and checks runtime imports and TypeScript declarations.
 
-## Install into your own project
+## Install from npm
+
+```sh
+npm install @nexus-ai1/intelligence@0.1.0 @nexus-ai1/research@0.1.0 @nexus-ai1/router@0.1.0
+```
+
+Registry pages: [Intelligence](https://www.npmjs.com/package/@nexus-ai1/intelligence), [Research](https://www.npmjs.com/package/@nexus-ai1/research), [Router](https://www.npmjs.com/package/@nexus-ai1/router). See the package READMEs for API examples.
+
+## Install from source
 
 From the NEXUS checkout after building:
 
@@ -29,6 +37,18 @@ cd packages/intelligence
 npm pack
 ```
 
-Then from your own project run `npm install /absolute/path/to/nexus/packages/intelligence/nexus-ai-intelligence-0.1.0.tgz`. Repeat for research and router if needed. Each package README includes an example.
+Then from your own project run `npm install /absolute/path/to/nexus/packages/intelligence/nexus-ai1-intelligence-0.1.0.tgz`. Repeat for research and router if needed. Each package README includes an example.
 
-Registry names are proposed and have not been reserved or published to npm. The initial SDK is a limited local API, not the full NEXUS research, inference or authorization service. No live provider or account safety guarantees are included. Original SDK code is MIT-licensed.
+The initial SDK is a limited local API, not the full NEXUS research, inference or authorization service. No live provider or account safety guarantees are included. Original SDK code is MIT-licensed.
+
+## Download verified build archives
+
+The [NEXUS SDK CI workflow](https://github.com/yigit32111/nexus/actions/workflows/sdk-ci.yml) tests the packages and uploads the three npm tarballs as a workflow artifact together with a file manifest and SHA-256 checksums. Select a successful run on main, then download the nexus-sdk-packages artifact (GitHub may require sign-in; artifacts expire after 30 days).
+
+Alternatively, run `npm run test:sdk` and `npm run pack:sdk` locally. Archives are generated in sdk-artifacts. Inspect the manifest and install a downloaded archive into a consumer project with `npm install /path/to/archive.tgz`.
+
+## npm registry publication status
+
+On December 13, 2026, the maintainer reported successful npm publish commands for all three version 0.1.0 packages and public access settings. The maintainer confirmed a registry download for Intelligence and version lookup for Router; a separate Research download has not yet been confirmed. SDK CI successfully builds and installs all three packed archives in an isolated consumer. Independent remote registry verification was unavailable in the review environment.
+
+Future releases must follow the official [npm publishing guide](https://docs.npmjs.com/creating-and-publishing-scoped-public-packages/) and [trusted publishing guide](https://docs.npmjs.com/trusted-publishers/). Never share account credentials or place them in this repository. No automatic registry publication is enabled.

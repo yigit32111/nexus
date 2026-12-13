@@ -2,10 +2,10 @@ name: NEXUS SDK CI
 on:
   pull_request:
     branches: [main]
-    paths: ['packages/**', 'scripts/build-sdk.mjs', 'scripts/test-sdk.mjs', 'lib/core/**', 'lib/chat/completion-state.ts', 'package*.json', '.github/workflows/sdk-ci.yml']
+    paths: ['packages/**', 'scripts/build-sdk.mjs', 'scripts/test-sdk.mjs', 'scripts/pack-sdk.mjs', 'lib/core/**', 'lib/chat/completion-state.ts', 'package*.json', '.github/workflows/sdk-ci.yml']
   push:
     branches: [main]
-    paths: ['packages/**', 'scripts/build-sdk.mjs', 'scripts/test-sdk.mjs', 'lib/core/**', 'lib/chat/completion-state.ts', 'package*.json', '.github/workflows/sdk-ci.yml']
+    paths: ['packages/**', 'scripts/build-sdk.mjs', 'scripts/test-sdk.mjs', 'scripts/pack-sdk.mjs', 'lib/core/**', 'lib/chat/completion-state.ts', 'package*.json', '.github/workflows/sdk-ci.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,3 +20,14 @@ jobs:
           node-version: '22'
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run test:sdk
+      - name: Pack SDK archives
+        run: npm run pack:sdk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nexus-sdk-packages
+          path: |
+            sdk-artifacts/*.tgz
+            sdk-artifacts/SHA256SUMS
+            sdk-artifacts/manifest.json
+          if-no-files-found: error
+          retention-days: 30
