@@ -36,7 +36,7 @@ export function TopBar({
  const {t}=useInterfaceLanguage();
   return (
     <header className="topbar">
-      <button type="button" className="icon-button" onClick={onMenuToggle} title={t("Menü")}>
+      <button type="button" className="icon-button" onClick={onMenuToggle} aria-label={t("Menü")} title={t("Menü")}>
         <Menu size={18} />
       </button>
 
@@ -61,7 +61,7 @@ export function TopBar({
           className={`icon-button ${canvasOpen ? "active-icon-btn" : ""}`}
           onClick={onToggleCanvas}
           aria-pressed={canvasOpen}
-          title={t("NEXUS Canvas çalışma alanı")}
+          aria-label={t("NEXUS Canvas çalışma alanı")} title={t("NEXUS Canvas çalışma alanı")}
         >
           <PanelRight size={17} />
         </button>
@@ -70,7 +70,7 @@ export function TopBar({
           type="button"
           className="icon-button"
           onClick={onToggleTheme}
-          title={t("Temayı değiştir")}
+          aria-label={t("Temayı değiştir")} title={t("Temayı değiştir")}
         >
           {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
         </button>
@@ -79,7 +79,7 @@ export function TopBar({
           type="button"
           className="icon-button"
           onClick={onExportChat}
-          title={t("Sohbeti dışa aktar")}
+          aria-label={t("Sohbeti dışa aktar")} title={t("Sohbeti dışa aktar")}
         >
           <Download size={17} />
         </button>
