@@ -586,7 +586,8 @@ try {
   await accountMenu.getByRole("button",{name:"Ayarlar",exact:true}).click();
   const settings = page.getByRole("dialog", {name:"Ayarlar"});
   await settings.getByRole("heading",{name:"Genel tercihler"}).waitFor();
-  assert.equal(await settings.locator(".settings-card").count(),5);
+  assert.equal(await settings.locator(".settings-card").count(),6);
+  await settings.getByRole("group",{name:"Arayüz dili"}).getByRole("button",{name:"English",exact:true}).waitFor();
   await page.setViewportSize({width:320,height:740});
   const settingsBounds=await settings.boundingBox();
   assert.ok(settingsBounds && settingsBounds.x>=0 && settingsBounds.x+settingsBounds.width<=320);
