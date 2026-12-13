@@ -6,7 +6,7 @@ Thank you for your interest in improving NEXUS, a multi-model AI workspace.
 
 Read the [installation guide](README.md#installation-and-setup) before making changes. Use Node.js 22 and `npm ci`. Work against a separate development database and your own provider configuration; never use production credentials or real user data.
 
-NEXUS currently tracks release candidates. The repository's visibility does not itself grant a software license; review the repository's licensing status before redistributing or submitting code.
+NEXUS currently tracks release candidates. Original NEXUS code is licensed under the [MIT License](LICENSE). Submit only contributions that you have the right to license; respect [third-party notices](THIRD_PARTY_NOTICES.md).
 
 ## Issues and pull requests
 
