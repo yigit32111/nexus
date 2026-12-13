@@ -1,30 +1,30 @@
-# NEXUS platform geliştirme programı
+# NEXUS platform development program
 
-Bu çalışma LLMGateway, LiteLLM, OpenRouter, LibreChat ve Open WebUI'nin belgelenmiş özelliklerinden esinlenir. Ürünlerin kapalı kaynak algoritmalarının birebir kopyası değildir.
+This work is inspired by documented features of LLMGateway, LiteLLM, OpenRouter, LibreChat and Open WebUI. It is not an exact copy of their closed-source algorithms.
 
-## Bu PR
-- Yanıt bazında gerçek veya tahmini giriş/çıkış tokenleri, sağlayıcının bildirdiği model maliyeti, önbellek ve reasoning tokenleri, sunucu gecikmesi ve ilk görünür akış parçası süresi; ücretli JSON ve SSE yanıtlarında ortak ölçüm.
-- Kullanıcının kendi sohbetinde yararlı/yararlı değil işaretleri; eğitim veya üçüncü tarafa iletim yok.
-- Yanıt üzerinden yeni bağımsız sohbet dalı; asıl sohbet ve proje kapsamı korunur.
-- Favori modeller ve favori filtresi; model erişim izinleri değişmez.
-- Web kaynaklarını kopyalama ve Markdown dışa aktarmada kaynakları koruma.
+## This PR
+- Actual or estimated input/output tokens per response, provider-reported model cost, cache and reasoning tokens, server latency and time to first visible stream chunk; shared metrics across paid JSON and SSE responses.
+- Helpful/not helpful feedback in the user's own chats; no training or third-party transfer.
+- A new independent conversation branch from a response; the original chat and project scope are preserved.
+- Favorite models and a favorites filter; model access permissions are unchanged.
+- Copy web sources and preserve them in Markdown exports.
 
-Metrikler fatura kaydı değildir; harici arama ücretini kapsamaz. Önbellek tokenleri ancak sağlayıcı bildirirse görünür; bu sürüm yeni bir yanıt önbelleği kurmaz. JSON yanıtlarında ilk token süresi ölçülemez. Mevcut krediler, erişim izinleri ve sunucu tarafı limitleri değiştirilmez.
+Metrics are not billing records and exclude external search fees. Cached tokens appear only when reported by the provider; this version does not introduce a new response cache. Time to first token cannot be measured for JSON responses. Existing credits, access permissions and server-side limits are unchanged.
 
-## Sonraki değerlendirme alanları
-| Alan | Mevcut durum ve gereksinim |
+## Areas for future evaluation
+| Area | Current state and requirements |
 |---|---|
-| Gateway API, sanal anahtarlar ve takım bütçeleri | Yeni güvenlik ve muhasebe modeli, anahtar rotasyonu, iptal, denetim ve izolasyon gerektirir. |
-| Hata toleransı ve otomatik model değişimi | Mevcut ücretsiz Auto ve cooldown korunur; ücretli fallback ayrı rezervasyon/settlement tasarımı gerektirir. |
-| Önbellek | Özel sohbetlerin yanıtları ortak önbelleğe konmamalı. Kullanıcı izolasyonu, TTL, silme ve sağlayıcı maliyeti doğrulanmalı. |
-| Native search ve çok aşamalı araştırma | Mevcut Tavily korunur. Ücretli araç çağrıları ayrıca kota ve maliyet hesabı gerektirir. |
-| Model/prompt preset ve sürümleme | Gems ve tercihlerin üzerine ayrı sürümleme eklenebilir. |
-| RAG ve kaynakları bilgi bankasına kaydetme | Erişim yetkileri, kaynak izinleri, boyut sınırları ve kaldırma politikası gerekir. |
-| MCP ve ajan entegrasyonları | Araç izinleri, dış veri aktarım onayı, ağ güvenliği ve eylem onayı gerekir. |
-| Görsel/ses/video üretimi | Ayrı sağlayıcı yetenekleri ve kredi maliyetleri gerekir. Mevcut sesli sohbet ile karıştırılmamalı. |
-| Analitik ve kalite değerlendirmesi | Yanıt ölçümleri bu PR'da; toplu karşılaştırma, başarı oranı, p95 gecikme ve kalite testleri ayrı iş. |
+| Gateway API, virtual keys and team budgets | Requires new security and accounting models, key rotation, revocation, auditing and isolation. |
+| Fault tolerance and automatic model switching | Existing free Auto and cooldown are preserved; paid fallback requires separate reservation/settlement design. |
+| Caching | Private chat responses must not be stored in a shared cache. User isolation, TTL, deletion and provider cost must be verified. |
+| Native search and multi-stage research | Existing Tavily is preserved. Paid tool calls require separate quota and cost accounting. |
+| Model/prompt presets and versioning | Separate versioning could be added on top of Gems and preferences. |
+| RAG and saving sources to a knowledge base | Requires access controls, source permissions, size limits and removal policy. |
+| MCP and agent integrations | Requires tool permissions, external data transfer consent, network security and action approval. |
+| Image/audio/video generation | Requires separate provider capabilities and credit costs. Must not be confused with existing voice chat. |
+| Analytics and quality evaluation | Response metrics are in this PR; aggregate comparisons, success rates, p95 latency and quality tests are separate work. |
 
-## Referanslar
+## References
 - https://docs.llmgateway.io/features/routing
 - https://docs.llmgateway.io/features/caching
 - https://docs.llmgateway.io/learn/usage-metrics
@@ -33,4 +33,3 @@ Metrikler fatura kaydı değildir; harici arama ücretini kapsamaz. Önbellek to
 - https://docs.openwebui.com/features/
 - https://www.librechat.ai/docs/features/message_actions
 - https://www.librechat.ai/docs/features/agents
-
