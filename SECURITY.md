@@ -1,0 +1,25 @@
+# Security policy
+
+## Supported versions
+
+NEXUS is currently in the 7.0 release-candidate series. Release candidates are not a guarantee of production security. Report issues against the current default branch and identify the affected commit or version.
+
+## Reporting a vulnerability
+
+Use GitHub's private vulnerability reporting feature on the repository's Security tab if it is available:
+
+https://github.com/yigit32111/nexus/security
+
+If private reporting is unavailable, request a private reporting channel from the maintainer without disclosing vulnerability details. Do not publish exploit details, credentials, or affected user data in an issue or pull request.
+
+Provide a concise description, affected version, impact, and safe reproduction steps using synthetic data. Redact secrets and personal information. Avoid testing against live users or production services without explicit authorization. There is no promised bounty or response-time commitment.
+
+## Deployment safeguards
+
+- Keep provider credentials and privileged database keys server-side. Never commit real environment files.
+- Use isolated development and staging environments.
+- Preserve authorization and row-level security, and verify account isolation.
+- Review migrations, dependency changes, and external-service costs before deployment.
+- Treat unverified test results and incomplete security scans as limitations, not guarantees.
+
+If a secret has been exposed, revoke or rotate it at the provider immediately, review its usage, and remove it from tracked files and history where appropriate. Removing a secret from the current branch alone does not invalidate it.
