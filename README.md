@@ -300,4 +300,16 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for development and review guidelines and
 
 ## Developer SDK (0.1.0 preview)
 
-The [NEXUS SDK](packages/README.md) provides three separately packable TypeScript/ESM libraries for local intelligence, research evidence processing and free-model routing. Build with `npm run build:sdk` and verify installed packages with `npm run test:sdk`. npm registry publication is not yet available.
+The [NEXUS SDK](packages/README.md) provides three separately packable TypeScript/ESM libraries for local intelligence, research evidence processing and free-model routing. The maintainer has published version 0.1.0 of the packages to npm under the public `@nexus-ai1` scope.
+
+| Package | npm |
+| --- | --- |
+| Intelligence | [@nexus-ai1/intelligence](https://www.npmjs.com/package/@nexus-ai1/intelligence) |
+| Research | [@nexus-ai1/research](https://www.npmjs.com/package/@nexus-ai1/research) |
+| Router | [@nexus-ai1/router](https://www.npmjs.com/package/@nexus-ai1/router) |
+
+```sh
+npm install @nexus-ai1/intelligence@0.1.0 @nexus-ai1/research@0.1.0 @nexus-ai1/router@0.1.0
+```
+
+Build from source with `npm run build:sdk` and verify packaged artifacts with `npm run test:sdk`. The SDK is a preview of local algorithms, not a complete hosted AI service. See the SDK guide for examples and verification status.
