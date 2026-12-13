@@ -41,7 +41,7 @@ export function WelcomeContent(){
   </div></section>
   <section className={s.showcase} aria-labelledby="showcase-title">
    <div className={s.showcaseIntro}>
-    <div className={s.eyebrow}><span/> NEXUS AI · 7.0 RC.3</div>
+    <div className={s.eyebrow}><span/> NEXUS AI · WORKSPACE</div>
     <h2 id="showcase-title">{current.title[lang]}</h2>
     <p>{current.description[lang]}</p>
     <div className={s.showcaseControls} role="group" aria-label={lang?"Product features":"Ürün özellikleri"}>{showcase.map(({icon:Icon,label},i)=><button key={label[0]} type="button" aria-pressed={selected===i} onClick={()=>setSelected(i)}><Icon size={18}/>{label[lang]}</button>)}</div>
