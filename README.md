@@ -154,18 +154,82 @@ flowchart TD
 
 Depending on request scope, the AI planner may be skipped or served from cache. Memory and document access is limited to authorized scope. The displayed model cost excludes external search fees.
 
-## Setup
+## Installation and setup
 
-Next.js 16, React, TypeScript, Supabase/PostgreSQL and OpenRouter. CI uses Node.js 22.
+NEXUS is a Next.js 16 / React / TypeScript web application backed by Supabase/PostgreSQL and OpenRouter. This repository is private; cloning requires GitHub access. Version 7.0.0-rc.3 is a release candidate, not a Stable release.
+
+### 1. Prerequisites
+
+- Git and Node.js 22 (the version used in CI), with npm.
+- Internet access for package installation and configured external services.
+- An isolated Supabase development project with the compatible NEXUS database schema and email/password authentication.
+- A server-side OpenRouter API key for AI chat.
+
+### 2. Clone and install
 
 ```sh
+git clone https://github.com/yigit32111/nexus.git
+cd nexus
 npm ci
+```
+
+### 3. Configure the environment
+
+Copy the tracked [.env.example](.env.example) file to `.env.local` in the repository root.
+
+Windows PowerShell:
+
+```powershell
+Copy-Item .env.example .env.local
+```
+
+macOS / Linux:
+
+```sh
+cp .env.example .env.local
+```
+
+Fill in the following values using your own development project and provider credentials. The example values are placeholders, not working credentials.
+
+```dotenv
+NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=YOUR_PUBLISHABLE_KEY
+SUPABASE_SECRET_KEY=YOUR_SERVER_ONLY_SECRET_KEY
+OPENROUTER_API_KEY=YOUR_OPENROUTER_API_KEY
+AI_BASE_URL=https://openrouter.ai/api/v1
+AI_MODEL=auto
+NEXT_PUBLIC_APP_URL=http://localhost:3000
+```
+
+Use the public Supabase publishable key for browser access. Keep the Supabase secret key, OpenRouter key and all other private credentials server-side. Never commit `.env.local`, expose secrets with a `NEXT_PUBLIC_` prefix or reuse production credentials in a development environment. Restart the development server after changing environment variables.
+
+### 4. Prepare Supabase
+
+- Use a separate development project; configure email/password authentication and set the site URL to `http://localhost:3000`. Allow the exact callback URL `http://localhost:3000/auth/callback` for authentication redirects.
+- Restore or establish the compatible NEXUS baseline schema before applying later [migrations](supabase/migrations). The earliest tracked migration alters an existing `public.nexus_chats` table, so the migration directory alone is not a verified empty-database bootstrap.
+- Review the migration history, dependencies and RLS policies before applying missing migrations. Do not blindly rerun SQL against an existing project. Test fixtures are not production setup scripts.
+- Use the [optional setup SQL scripts](supabase/setup) only for features you deliberately configure and test. Keep experimental storage, embeddings, distributed caching and paid features disabled until their prerequisites and safeguards are verified.
+
+A fully automated clean-database installation is not currently documented or verified. If the baseline schema is unavailable, contact the repository maintainer before proceeding with authenticated functionality.
+
+### 5. Start the development server
+
+```sh
 npm run dev
 ```
 
-Open http://localhost:3000 in your browser. Use `npm run build` and `npm run start` in production. Render manages server environment variables separately.
+Open [http://localhost:3000](http://localhost:3000). The predev script prepares generated assets automatically. With a compatible database, create or sign in to a test account and verify chat, account isolation and configured model availability. Auto uses verified free models and does not automatically switch to paid models.
 
-Supabase email/password authentication, basic chat/settings tables and RLS policies are required. Apply the [migration files](supabase/migrations) and [setup SQL scripts](supabase/setup) according to your existing database history; do not blindly rerun existing migrations.
+### 6. Production build and deployment
+
+```sh
+npm run build
+npm run start
+```
+
+For a Render Node web service, use the repository root, Node.js 22, build command `npm ci && npm run build` and start command `npm run start`. Configure the environment variables in the service dashboard before building. Set `NEXT_PUBLIC_APP_URL` to the actual HTTPS application origin and configure Supabase site and callback URLs for that same origin. Next.js public environment variables must be available at build time. Use separate production credentials, verify migrations in staging, and check application health and authentication before releasing. No Render Blueprint is included in this repository.
+
+### Environment variable reference
 
 | Environment variable | Purpose |
 | --- | --- |
@@ -181,7 +245,17 @@ Supabase email/password authentication, basic chat/settings tables and RLS polic
 | NEXUS_ADMIN_USER_ID / NEXUS_ADDITIONAL_ADMIN_USER_IDS | Administrator UUIDs |
 | NEXT_PUBLIC_APP_URL | Externally accessible application URL |
 
-Before enabling embeddings, set a provider-side budget limit for the separate key and verify the actual model, vector dimensions and price using synthetic data. User permission for GEM embedding processing is also required. [Vector schema](supabase/setup/gem-vectors-v3.sql).
+See [.env.example](.env.example) for the full optional feature configuration. Before enabling embeddings, set a provider-side budget limit for the separate key and verify the actual model, vector dimensions and price using synthetic data. User permission for GEM embedding processing is also required. [Vector schema](supabase/setup/gem-vectors-v3.sql).
+
+### Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| Supabase URL or API key required | Confirm `.env.local` is in the repository root, both public Supabase values are set, and the server has been restarted. |
+| Login or callback fails | Verify the project, email authentication configuration, application origin, redirect allowlist and database baseline. |
+| Missing table or permission error | Review the compatible baseline, migration history, grants and RLS; do not disable security policies as a workaround. |
+| Model unavailable or HTTP 429 | Check OpenRouter key validity, free-model catalog availability and provider rate limits. Respect cooldowns and do not bypass quotas. |
+| Build fails | Confirm Node.js 22, run `npm ci`, and inspect the build error and required public environment variables. |
 
 ## Security and usage limits
 
