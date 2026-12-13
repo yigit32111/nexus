@@ -16,3 +16,6 @@ export function InterfaceLanguageProvider({children}:{children:ReactNode}){
 }
 export function useInterfaceLanguage(){return useContext(LanguageContext);}
 export function LanguageSwitch(){const {language,t,setLanguage}=useInterfaceLanguage();return <div className="nexus-language-switch" role="group" aria-label={t("Arayüz dili")}><button type="button" lang="tr" aria-label="Türkçe" aria-pressed={language==="tr"} onClick={()=>setLanguage("tr")}>TR</button><button type="button" lang="en" aria-label="English" aria-pressed={language==="en"} onClick={()=>setLanguage("en")}>EN</button></div>;}
+
+/** Server components may render fixed, non-interactive interface copy. */
+export function InterfaceText({text}:{text:string}){const {t}=useInterfaceLanguage();return <>{t(text)}</>;}
