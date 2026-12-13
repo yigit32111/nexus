@@ -18,7 +18,7 @@ for(const mode of modes){
   console.log("OK nonce-protected landing hydration",mode.name);
   await page.getByRole("button",{name:"English",exact:true}).click();
   await page.getByRole("heading",{name:"One AI platform",exact:true}).waitFor();
-  assert.equal(await page.locator("html").getAttribute("lang"),"en");
+  await page.waitForFunction(()=>document.documentElement.lang==="en");
   await page.reload({waitUntil:"domcontentloaded"});
   await page.getByRole("heading",{name:"One AI platform",exact:true}).waitFor();
   await page.goto(base+"/login",{waitUntil:"domcontentloaded"});
