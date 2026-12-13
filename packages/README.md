@@ -20,7 +20,15 @@ npm run test:sdk
 
 The test script builds packages, packs each into an archive, installs them together into an isolated temporary consumer offline, and checks runtime imports and TypeScript declarations.
 
-## Install into your own project
+## Install from npm
+
+```sh
+npm install @nexus-ai1/intelligence@0.1.0 @nexus-ai1/research@0.1.0 @nexus-ai1/router@0.1.0
+```
+
+Registry pages: [Intelligence](https://www.npmjs.com/package/@nexus-ai1/intelligence), [Research](https://www.npmjs.com/package/@nexus-ai1/research), [Router](https://www.npmjs.com/package/@nexus-ai1/router). See the package READMEs for API examples.
+
+## Install from source
 
 From the NEXUS checkout after building:
 
@@ -31,7 +39,7 @@ npm pack
 
 Then from your own project run `npm install /absolute/path/to/nexus/packages/intelligence/nexus-ai1-intelligence-0.1.0.tgz`. Repeat for research and router if needed. Each package README includes an example.
 
-Registry names target the reported nexus-ai1 organization and have not yet been published to npm. The initial SDK is a limited local API, not the full NEXUS research, inference or authorization service. No live provider or account safety guarantees are included. Original SDK code is MIT-licensed.
+The initial SDK is a limited local API, not the full NEXUS research, inference or authorization service. No live provider or account safety guarantees are included. Original SDK code is MIT-licensed.
 
 ## Download verified build archives
 
@@ -41,4 +49,6 @@ Alternatively, run `npm run test:sdk` and `npm run pack:sdk` locally. Archives a
 
 ## npm registry publication status
 
-The maintainer reports that the npm organization nexus-ai1 has been created. The packages target @nexus-ai1; registry publication and namespace ownership have not been independently verified. Review the official [npm publishing guide](https://docs.npmjs.com/creating-and-publishing-scoped-public-packages/) and [trusted publishing guide](https://docs.npmjs.com/trusted-publishers/). An authorized maintainer should verify the final artifacts, complete required account security and approval steps, and confirm registry metadata before announcing availability. Never put credentials in this repository or share them in chat. No automatic registry publication is enabled.
+On December 13, 2026, the maintainer reported successful npm publish commands for all three version 0.1.0 packages and public access settings. The maintainer confirmed a registry download for Intelligence and version lookup for Router; a separate Research download has not yet been confirmed. SDK CI successfully builds and installs all three packed archives in an isolated consumer. Independent remote registry verification was unavailable in the review environment.
+
+Future releases must follow the official [npm publishing guide](https://docs.npmjs.com/creating-and-publishing-scoped-public-packages/) and [trusted publishing guide](https://docs.npmjs.com/trusted-publishers/). Never share account credentials or place them in this repository. No automatic registry publication is enabled.
