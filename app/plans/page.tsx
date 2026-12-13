@@ -75,7 +75,7 @@ export default async function PlansPage(){
   </section>
   <section className="plans-extra" aria-labelledby="extra-title">
     <div className="extra-icon"><Wallet size={24}/></div>
-    <div className="extra-copy"><p className="plans-kicker"><InterfaceText text="EK KULLANIM"/></p><h2 id="extra-title">{offers.extra.name}</h2><p>{dollars(offers.extra.allowance)} <InterfaceText text="USD model kullanım hakkı. Etkin üyelikte, yalnızca seçtiğinde kullanılır."/></p></div>
+    <div className="extra-copy"><p className="plans-kicker"><InterfaceText text="EK KULLANIM"/></p><h2 id="extra-title"><InterfaceText text={offers.extra.name}/></h2><p>{dollars(offers.extra.allowance)} <InterfaceText text="USD model kullanım hakkı. Etkin üyelikte, yalnızca seçtiğinde kullanılır."/></p></div>
     <div className="extra-action"><div className="plans-price">{offers.extra.price} <small>TL</small><span><InterfaceText text="tek sefer"/></span></div><BillingButton offer="extra" enabled={paymentsEnabled && Boolean(wallet?.pro)} label="Ek kredi"/></div>
   </section>
   <section className="plans-faq" aria-label="Üyelik hakkında">
