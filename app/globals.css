@@ -1925,3 +1925,26 @@ dialog.gem-backdrop::backdrop { background: transparent; }
 .sidebar-search-clear:hover { color: var(--text); background: var(--panel-3); }
 .sidebar-search-clear:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .sidebar-search-summary { color: var(--muted); font-size: 11px; padding: 0 9px 6px; }
+
+
+/* Chat motion polish: presentation only; existing layout and state remain intact. */
+.nexus-app{--ui-motion: cubic-bezier(.22,.8,.24,1);--ui-gold:#ffd500}
+.nexus-app .composer-box{border-radius:20px;box-shadow:0 0 0 3px color-mix(in srgb,var(--line) 35%,transparent),inset 0 1px 0 color-mix(in srgb,var(--text) 5%,transparent);transition:border-color 180ms var(--ui-motion),box-shadow 180ms var(--ui-motion)}
+.nexus-app .composer-box:focus-within{border-color:color-mix(in srgb,var(--ui-gold) 55%,var(--line));box-shadow:0 0 0 3px color-mix(in srgb,var(--ui-gold) 10%,transparent)}
+.nexus-app .message-content{font-size:clamp(14px,1.1vw,16px);line-height:1.75}
+.nexus-app .message-heading b{font-size:12px}
+.nexus-app .chat-select,.nexus-app .nav-button{font-size:12px}
+.nexus-app .sidebar-search input{font-size:12px}
+.nexus-app .new-chat-button{border-radius:12px;font-size:13px}
+.nexus-app .composer-box textarea{font-size:16px}
+.nexus-app .composer-send button:not(:disabled){background:var(--ui-gold);color:#111;border-radius:12px}
+.nexus-app :is(.icon-button,.subtle-icon,.new-chat-button,.nav-button,.composer-tools button,.composer-send button,.message-toolbar button,.prompt-grid button,.model-chip,.settings-nav button,.segmented button){transition:transform 180ms var(--ui-motion),background-color 180ms var(--ui-motion),color 180ms var(--ui-motion),border-color 180ms var(--ui-motion)}
+@media(hover:hover) and (pointer:fine){.nexus-app :is(.icon-button,.new-chat-button,.composer-send button,.prompt-grid button):not(:disabled):hover{transform:translateY(-1px)}}
+.nexus-app :is(.icon-button,.new-chat-button,.composer-send button,.prompt-grid button,.nav-button):not(:disabled):active{transform:scale(.97)}
+.nexus-app :is(button,input,textarea,select,a):focus-visible{outline:2px solid var(--accent-strong);outline-offset:3px}
+.nexus-app .settings-dialog{border-radius:20px}
+.nexus-app .settings-nav button{font-size:12px}
+.nexus-app .setting-label,.nexus-app .settings-description,.nexus-app .toggle-setting{font-size:13px}
+.nexus-app .message-row{animation-duration:220ms;animation-timing-function:var(--ui-motion)}
+@media(pointer:coarse){.nexus-app .message-toolbar,.nexus-app .chat-actions{opacity:1}.nexus-app .composer-tools button,.nexus-app .composer-send button{min-width:44px;min-height:44px}.nexus-app .message-toolbar button{min-height:36px}}
+@media(prefers-reduced-motion:reduce){.nexus-app :is(.message-row,.orb-core,.orb-ring){animation:none!important}.nexus-app :is(.icon-button,.subtle-icon,.new-chat-button,.nav-button,.composer-tools button,.composer-send button,.message-toolbar button,.prompt-grid button,.model-chip,.settings-nav button,.segmented button,.composer-box){transition:none!important;transform:none!important}}
