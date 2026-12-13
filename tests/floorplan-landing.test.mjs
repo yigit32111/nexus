@@ -2,11 +2,19 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
-test("public Floorplan adds a single preview without replacing existing landing sections",()=>{
+test("public welcome replaces Floorplan with a bilingual interactive motion showcase",()=>{
  const page=read("app/welcome/WelcomeContent.tsx");
- assert.equal(page.split("<FloorplanPreview/>").length,2);
+ const css=read("app/welcome/landing.module.css");
+ assert.doesNotMatch(page,/FloorplanPreview|id="floorplan"/);
+ assert.equal(page.split('aria-labelledby="showcase-title"').length,2);
  for(const name of ["nav","hero","contentGrid","bottom","footer"])assert.ok(page.includes("s."+name));
- assert.ok(page.indexOf("<FloorplanPreview/>")<page.indexOf("<section className={s.bottom}>"));
+ assert.ok(page.indexOf('aria-labelledby="showcase-title"')<page.indexOf('<div className={s.contentGrid}'));
+ assert.ok(page.includes('aria-pressed={selected===i}'));
+ assert.ok(page.includes('onClick={()=>setSelected(i)}'));
+ assert.ok(page.includes('language==="en"'));
+ assert.ok(page.includes("Temsili önizleme")&&page.includes("Concept preview"));
+ assert.ok(css.includes("@keyframes motionEnter")&&css.includes("@keyframes previewEnter"));
+ assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{[^}]*\.previewContent[^}]*animation:none/);
 });
 test("public Floorplan is an explicitly illustrative and interactive map, separate from private source metadata",()=>{
  const preview=read("components/FloorplanPreview.tsx");
