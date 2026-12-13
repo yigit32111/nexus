@@ -6,7 +6,7 @@ test("shared gold identity is applied to public and authenticated surfaces",()=>
  const svg=read("public/icon.svg");
  assert.match(svg,/#ffd500/);assert.match(svg,/#fff/);assert.match(svg,/#080808/);
  assert.match(read("app/layout.tsx"),/nexus-brand\.css/);
- for(const p of ["app/login/page.tsx","app/welcome/page.tsx","components/MessageList.tsx","components/TopBar.tsx","app/plans/page.tsx","app/help/page.tsx"])assert.match(read(p),/NexusWordmark/,p);
+ for(const p of ["app/login/page.tsx","app/welcome/WelcomeContent.tsx","components/MessageList.tsx","components/TopBar.tsx","app/plans/page.tsx","app/help/HelpContent.tsx"])assert.match(read(p),/NexusWordmark/,p);
 });
 test("functional chat remains composed of existing controls and real starter actions",()=>{
  const home=read("app/ChatWorkspace.tsx"),actions=read("components/NexusHomeActions.tsx");

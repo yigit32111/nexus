@@ -16,7 +16,7 @@ test("conversation handles its own scroll, exposes a conditional accessible butt
  const list=readFileSync(new URL("../components/MessageList.tsx",import.meta.url),"utf8");
  const page=readFileSync(new URL("../app/ChatWorkspace.tsx",import.meta.url),"utf8");
  assert.match(list,/chatId&&showJump&&<button/);
- assert.match(list,/aria-label="En yeni mesaja dön"/);
+ assert.match(list,/aria-label=\{t\("En yeni mesaja dön"\)\}/);
  assert.match(list,/onClick=\{jumpToLatest\}/);
  assert.match(list,/onScroll=\{onConversationScroll\}/);
  assert.match(list,/if\(followsLatest.current\)el.scrollTop=el.scrollHeight/);
@@ -25,6 +25,6 @@ test("conversation handles its own scroll, exposes a conditional accessible butt
 test("jump activation preserves focus and viewport changes restore the true bottom",()=>{
  const list=readFileSync(new URL("../components/MessageList.tsx",import.meta.url),"utf8");
  assert.match(list,/el\.focus\(\{preventScroll:true\}\)/);
- assert.match(list,/tabIndex=\{-1\} role="region" aria-label="Sohbet mesajları"/);
+ assert.match(list,/tabIndex=\{-1\} role="region" aria-label=\{t\("Sohbet mesajları"\)\}/);
  assert.match(list,/else if\(!isAwayFromLatest\(el\)\)\{followsLatest.current=true;el.scrollTop=el.scrollHeight;setShowJump\(false\);\}/);
 });
