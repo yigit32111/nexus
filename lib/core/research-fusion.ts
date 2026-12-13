@@ -1,4 +1,4 @@
-import type {SearchResult} from "./chat-web-research.ts";
+import type {WebSource as SearchResult} from "./web-source.ts";
 import {researchUrlKey,sanitizeWebSources} from "./web-source.ts";
 /** RRF (k=60), adapted to a small metasearch candidate pool.
  * Each provider list contributes at most once per canonical document.

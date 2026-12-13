@@ -1,0 +1,30 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {automaticIntelligence} from "@nexus-ai/intelligence";
+import {researchUrlKey,sanitizeWebSources,fuseResearchRanks,boundedEvidencePrefix} from "@nexus-ai/research";
+import {chooseFreeModel,isFreeModel,modelOutputLimit} from "@nexus-ai/router";
+
+test("local planning honors no-web preference",()=>{
+  const scope={attachments:false,comparison:false,live:false};
+  const plan=automaticIntelligence("Search the web for current news",{webAccess:false},scope);
+  assert.equal(plan.webAllowed,false);
+  assert.equal(plan.expandResearch,false);
+  assert.equal(plan.forceWeb,false);
+  assert.equal(automaticIntelligence("2 + 3?",{},scope).plannerAllowed,false);
+});
+test("research rejects unsuitable URL syntax and deduplicates tracking variants",()=>{
+  assert.deepEqual(sanitizeWebSources([{title:"Bad",url:"http://example.com"}]),[]);
+  assert.equal(researchUrlKey("https://example.com/docs?utm_source=test"),"https://example.com/docs");
+  const {rows}=fuseResearchRanks([[{title:"A",url:"https://example.com/docs?utm_source=test"}],[{title:"A",url:"https://example.com/docs"}]]);
+  assert.equal(rows.length,1);
+  assert.equal(boundedEvidencePrefix("one two three",8),"one two…");
+});
+test("router filters paid and undersized models",()=>{
+  const free={id:"example/free",context:32000,vision:false,prompt:0,completion:0,request:0,image:0,supported:[]};
+  const paid={...free,id:"example/paid",prompt:0.001};
+  assert.equal(isFreeModel(paid),false);
+  assert.equal(chooseFreeModel([paid,free],"hello",{inputTokens:100})?.id,free.id);
+  assert.equal(chooseFreeModel([paid],"hello",{inputTokens:100}),undefined);
+  assert.equal(chooseFreeModel([free],"hello",{inputTokens:32000}),undefined);
+  assert.equal(modelOutputLimit(free,100,800),800);
+});
