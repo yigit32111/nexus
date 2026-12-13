@@ -1,4 +1,5 @@
 "use client";
+import {useInterfaceLanguage} from "./InterfaceLanguage";
 
 import { useMemo, useState } from "react";
 import {
@@ -74,6 +75,7 @@ export function CanvasPanel({
   onNotify,
   cloudAccountId,
 }: CanvasPanelProps) {
+ const {t}=useInterfaceLanguage();
   const previewKind = canvasPreviewKind(doc.language, doc.content);
 
   const [tab, setTab] = useState<"edit" | "preview">("edit");
@@ -168,11 +170,11 @@ export function CanvasPanel({
           <input
             className="canvas-title-input"
             value={doc.title}
-            aria-label="Canvas dosya adı"
+            aria-label={t("Canvas dosya adı")}
             maxLength={512}
             onChange={(e) => onChange({ ...doc, title: e.target.value })}
           />
-          <span className="canvas-lang-badge">{doc.language || "metin"}</span>
+          <span className="canvas-lang-badge">{doc.language || t("metin")}</span>
         </div>
 
         <div className="canvas-actions">
@@ -184,7 +186,7 @@ export function CanvasPanel({
                 aria-pressed={tab==="edit"}
                 onClick={() => {setApprovedPreview(null);setTab("edit");}}
               >
-                Kod
+                {t("Kod")}
               </button>
               <button
                 type="button"
@@ -192,7 +194,7 @@ export function CanvasPanel({
                 aria-pressed={tab==="preview"}
                 onClick={() => {setApprovedPreview(null);setTab("preview");}}
               >
-                <Eye size={13} /> {previewKind === "static" ? "Önizleme" : "Canlı"}
+                <Eye size={13} /> {previewKind === "static" ? t("Önizleme") : t("Canlı")}
               </button>
             </div>
           )}
@@ -201,7 +203,7 @@ export function CanvasPanel({
             type="button"
             className="icon-button"
             onClick={handleSaveVersion}
-            title="Yeni sürüm kaydet"
+            title={t("Yeni sürüm kaydet")}
           >
             <History size={15} />
           </button>
@@ -211,20 +213,20 @@ export function CanvasPanel({
             className="icon-button"
             onClick={handleShare}
             disabled={sharing}
-            title="Herkese açık link oluştur ve kopyala"
+            title={t("Herkese açık link oluştur ve kopyala")}
           >
             <Share2 size={15} />
           </button>
 
-          <button type="button" className="icon-button" onClick={handleCopy} title="Kopyala">
+          <button type="button" className="icon-button" onClick={handleCopy} title={t("Kopyala")}>
             {copied ? <Check size={15} /> : <Copy size={15} />}
           </button>
 
-          <button type="button" className="icon-button" onClick={handleDownload} title="İndir">
+          <button type="button" className="icon-button" onClick={handleDownload} title={t("İndir")}>
             <Download size={15} />
           </button>
 
-          <button type="button" className="icon-button" onClick={onClose} title="Canvas'ı kapat">
+          <button type="button" className="icon-button" onClick={onClose} title={t("Canvas'ı kapat")}>
             <X size={16} />
           </button>
         </div>
@@ -234,7 +236,7 @@ export function CanvasPanel({
       {/* Version switcher bar */}
       {versions.length > 1 && (
         <div className="canvas-version-bar">
-          <span>Sürümler:</span>
+          <span>{t("Sürümler:")}</span>
           {versions.map((v, idx) => (
             <button
               key={v.id}
@@ -244,7 +246,7 @@ export function CanvasPanel({
               onClick={() => {
                 if(idx===activeIdx)return;
                 const dirty=canvasHasUnsavedChanges(doc);
-                if(dirty&&!window.confirm("Kaydedilmemiş düzenlemeler var. Bu değişiklikleri bırakıp başka sürüme geçilsin mi?"))return;
+                if(dirty&&!window.confirm(t("Kaydedilmemiş düzenlemeler var. Bu değişiklikleri bırakıp başka sürüme geçilsin mi?")))return;
                 onChange(switchCanvasVersion(doc,idx,dirty));
               }}
             >
@@ -256,12 +258,12 @@ export function CanvasPanel({
 
       <div className="canvas-body">
         {tab === "preview" && previewKind ? (
-          previewTooLarge?<p role="status">Önizleme için en fazla 100.000 karakter kullanılabilir.</p>:previewKind==="react"&&!interactiveApproved?<div className="canvas-preview-consent"><p>Canlı önizleme kod çalıştırır ve harici kitaplıkları yükler. Yalnızca güvendiğin kodu çalıştır; hassas bilgileri önizlemeye ekleme.</p><button type="button" onClick={()=>setApprovedPreview({language:doc.language,content:doc.content})}>Bu kodu çalıştır</button></div>:sandboxHtml===null?<p role="status">Önizleme oluşturulamadı.</p>:<iframe
+          previewTooLarge?<p role="status">{t("Önizleme için en fazla 100.000 karakter kullanılabilir.")}</p>:previewKind==="react"&&!interactiveApproved?<div className="canvas-preview-consent"><p>{t("Canlı önizleme kod çalıştırır ve harici kitaplıkları yükler. Yalnızca güvendiğin kodu çalıştır; hassas bilgileri önizlemeye ekleme.")}</p><button type="button" onClick={()=>setApprovedPreview({language:doc.language,content:doc.content})}>{t("Bu kodu çalıştır")}</button></div>:sandboxHtml===null?<p role="status">{t("Önizleme oluşturulamadı.")}</p>:<iframe
             className="canvas-preview-frame"
             sandbox={previewKind === "static" ? "" : "allow-scripts"}
             referrerPolicy="no-referrer"
             srcDoc={sandboxHtml}
-            title="Canvas önizlemesi"
+            title={t("Canvas önizlemesi")}
           />
         ) : (
           <textarea
@@ -269,7 +271,7 @@ export function CanvasPanel({
             value={doc.content}
             onChange={(e) => onChange({ ...doc, content: e.target.value })}
             spellCheck={false}
-            aria-label="Canvas düzenleyici"
+            aria-label={t("Canvas düzenleyici")}
           />
         )}
       </div>
@@ -284,9 +286,9 @@ export function CanvasPanel({
             )
           }
         >
-          <Sparkles size={14} /> NEXUS ile İyileştir
+          <Sparkles size={14} /> {t("NEXUS ile İyileştir")}
         </button>
-        <span>{canvasHasUnsavedChanges(doc)?"Kaydedilmemiş değişiklik · ":""}{doc.content.length} karakter · Sekme içi sürümler</span>
+        <span>{canvasHasUnsavedChanges(doc)?t("Kaydedilmemiş değişiklik · "):""}{doc.content.length} {t("karakter · Sekme içi sürümler")}</span>
       </footer>
     </aside>
   );

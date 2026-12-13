@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {contentSecurityPolicy,landingSecurityHeaders,isPrivateNonceDocument,isSharedNonceDocument} from "../lib/core/content-security-policy.ts";
+import {contentSecurityPolicy,landingSecurityHeaders,isPrivateNonceDocument,isSharedNonceDocument,nonceDocumentPrivacy} from "../lib/core/content-security-policy.ts";
 test("landing CSP uses a fresh random nonce and does not trust incoming policy",()=>{
  const input=new Headers({"x-nonce":"untrusted","content-security-policy":"script-src 'unsafe-inline'","cookie":"fixture"});
  const a=landingSecurityHeaders(input,false),b=landingSecurityHeaders(input,false);
@@ -30,4 +30,10 @@ test("private nonce documents are explicitly scoped and exclude APIs and interac
 test("shared document CSP is scoped to the share page, including invalid identifier rendering",()=>{
  for(const path of ["/share/"+"a".repeat(32),"/share/"+"b".repeat(14),"/share/not-a-share"])assert.equal(isSharedNonceDocument(path),true,path);
  for(const path of ["/share","/share/","/share/id/extra","/api/share","/shared/id","/workspace"])assert.equal(isSharedNonceDocument(path),false,path);
+});
+
+test("rendered public landing stays indexable while private and auth documents remain protected",()=>{
+ for(const target of ["/welcome","/plans","/help"])assert.deepEqual(nonceDocumentPrivacy(target),{noIndex:false,noReferrer:false},target);
+ for(const target of ["/","/login","/reset-password","/admin","/admin/support","/admin/floorplan","/dashboard","/studio/images"])assert.deepEqual(nonceDocumentPrivacy(target),{noIndex:true,noReferrer:false},target);
+ assert.deepEqual(nonceDocumentPrivacy("/share/not-a-share"),{noIndex:true,noReferrer:true});
 });

@@ -1,4 +1,6 @@
 "use client";
+import {useInterfaceLanguage,LanguageSwitch} from "./InterfaceLanguage";
+
 
 import { Download, Menu, Moon, PanelRight, Search, Sun } from "lucide-react";
 import type { Gem } from "../types/nexus";
@@ -31,9 +33,10 @@ export function TopBar({
   onMenuToggle,
   ...modelPicker
 }: TopBarProps) {
+ const {t}=useInterfaceLanguage();
   return (
     <header className="topbar">
-      <button type="button" className="icon-button" onClick={onMenuToggle} title="Menü">
+      <button type="button" className="icon-button" onClick={onMenuToggle} title={t("Menü")}>
         <Menu size={18} />
       </button>
 
@@ -48,16 +51,17 @@ export function TopBar({
         )}
       </div>
 
-      <label className="topbar-search"><Search size={15}/><input aria-label="Sohbetlerde ara (üst menü)" placeholder="NEXUS’ta ara..." value={search} onChange={e=>onSearchChange(e.target.value)}/></label>
+      <label className="topbar-search"><Search size={15}/><input aria-label={t("Sohbetlerde ara (üst menü)")} placeholder={t("NEXUS’ta ara...")} value={search} onChange={e=>onSearchChange(e.target.value)}/></label>
       <div className="topbar-right">
         <ModelPicker {...modelPicker}/>
+        <LanguageSwitch/>
 
         <button
           type="button"
           className={`icon-button ${canvasOpen ? "active-icon-btn" : ""}`}
           onClick={onToggleCanvas}
           aria-pressed={canvasOpen}
-          title="NEXUS Canvas çalışma alanı"
+          title={t("NEXUS Canvas çalışma alanı")}
         >
           <PanelRight size={17} />
         </button>
@@ -66,7 +70,7 @@ export function TopBar({
           type="button"
           className="icon-button"
           onClick={onToggleTheme}
-          title="Temayı değiştir"
+          title={t("Temayı değiştir")}
         >
           {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
         </button>
@@ -75,7 +79,7 @@ export function TopBar({
           type="button"
           className="icon-button"
           onClick={onExportChat}
-          title="Sohbeti dışa aktar"
+          title={t("Sohbeti dışa aktar")}
         >
           <Download size={17} />
         </button>

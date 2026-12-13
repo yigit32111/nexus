@@ -1,4 +1,5 @@
 "use client";
+import {useInterfaceLanguage} from "./InterfaceLanguage";
 
 import {canContinue} from "../lib/chat/completion-state";
 
@@ -86,6 +87,7 @@ export function MessageList({
   onFeedback,
   onOpenCanvas,
 }: MessageListProps) {
+ const {t}=useInterfaceLanguage();
   const scrollRef=useRef<HTMLDivElement>(null);
   const contentRef=useRef<HTMLDivElement>(null);
   const followsLatest=useRef(true);
@@ -140,7 +142,7 @@ export function MessageList({
 
   return (
     <div className="conversation-viewport">
-    <div className="conversation-scroll" ref={scrollRef} onScroll={onConversationScroll} tabIndex={-1} role="region" aria-label="Sohbet mesajları">
+    <div className="conversation-scroll" ref={scrollRef} onScroll={onConversationScroll} tabIndex={-1} role="region" aria-label={t("Sohbet mesajları")}>
       {activeChat && visibleMessages.length === 0 && (
         <section className="welcome-panel">
           {activeGem ? (
@@ -148,7 +150,7 @@ export function MessageList({
               <div className="active-gem-icon">{renderGemIcon(activeGem.icon, 22)}</div>
               <div>
                 <span className="gem-tag">
-                  AKTİF GEM ASİSTANI
+                  {t("AKTİF GEM ASİSTANI")}
                   {activeGem.documents?.length
                     ? ` · ${activeGem.documents.length} REFERANS DOSYA`
                     : ""}
@@ -160,8 +162,8 @@ export function MessageList({
           ) : (
             <>
               <div className="nexus-welcome-logo"><NexusWordmark hero size={140}/></div>
-              <h1>Tek Platform. Sonsuz Olasılık.</h1>
-              <p>Bugün ne üzerinde çalışalım?</p>
+              <h1>{t("Tek Platform. Sonsuz Olasılık.")}</h1>
+              <p>{t("Bugün ne üzerinde çalışalım?")}</p>
             </>
           )}
 
@@ -233,16 +235,16 @@ export function MessageList({
                       <button
                         type="button"
                         onClick={() => onCopyText(message.content)}
-                        title="Kopyala"
-                        aria-label="Kopyala"
+                        title={t("Kopyala")}
+                        aria-label={t("Kopyala")}
                       >
                         <Copy size={14} />
                       </button>
                       <button
                         type="button"
                         onClick={() => onEditMessage(message)}
-                        title="Düzenle"
-                        aria-label="Düzenle"
+                        title={t("Düzenle")}
+                        aria-label={t("Düzenle")}
                       >
                         <Pencil size={14} />
                       </button>
@@ -263,7 +265,7 @@ export function MessageList({
                     {/* RAG Citations from Gem Knowledge Base */}
                     {message.ragSources && message.ragSources.length > 0 && (
                       <div className="rag-sources-bar">
-                        <span>Kaynaklar:</span>
+                        <span>{t("Kaynaklar:")}</span>
                         {message.ragSources.map((src, si) => (
                           <details key={si} className="rag-source-pill"><summary>
                             <FileText size={11} /> {si+1}. {src.fileName}</summary>
@@ -281,7 +283,7 @@ export function MessageList({
 
                     {/* URL keys reset the failure state when a different preview is available. */}
                     {message.imageUrl && <GeneratedImageCard key={message.imageUrl} url={message.imageUrl} caption={cleanContent}/>}
-                    {!message.imageUrl && message.imageAssetId && <p role="status">Kaydedilmiş görsel şu anda görüntülenemiyor.</p>}
+                    {!message.imageUrl && message.imageAssetId && <p role="status">{t("Kaydedilmiş görsel şu anda görüntülenemiyor.")}</p>}
 
                     {!message.imageUrl && (
                       <div className="message-content">
@@ -292,26 +294,26 @@ export function MessageList({
 
                     {sourceRows.length > 0 && (
                       <details className="web-source-panel">
-                        <summary><Globe size={13} aria-hidden="true" /><span>Web kaynakları ({sanitizeWebSources(message.webSources).length})</span><ChevronDown size={13} className="web-source-chevron" aria-hidden="true" /></summary>
-                        {citationAudit&&citationAudit.markers===0&&<small role="status">Kaynaklar getirildi. Yanıttaki iddialar için açık bir web atfı bulunamadı.</small>}
-                        {citationAudit&&citationAudit.unresolved>0&&<small role="status">Bazı atıflar getirilen kaynaklarla eşleşmedi. İlgili iddiaları ayrıca kontrol edin.</small>}
-                         {quantityAudit&&quantityAudit.unmatchedClaims>0&&<small role="status">Bazı yüzde veya para tutarları atıf yapılan alıntılarda aynen bulunamadı. Bu bir yanlış bilgi kararı değildir; birim dönüşümleri veya eksik alıntılar nedeniyle de olabilir.</small>}
+                        <summary><Globe size={13} aria-hidden="true" /><span>{t("Web kaynakları")} ({sanitizeWebSources(message.webSources).length})</span><ChevronDown size={13} className="web-source-chevron" aria-hidden="true" /></summary>
+                        {citationAudit&&citationAudit.markers===0&&<small role="status">{t("Kaynaklar getirildi. Yanıttaki iddialar için açık bir web atfı bulunamadı.")}</small>}
+                        {citationAudit&&citationAudit.unresolved>0&&<small role="status">{t("Bazı atıflar getirilen kaynaklarla eşleşmedi. İlgili iddiaları ayrıca kontrol edin.")}</small>}
+                         {quantityAudit&&quantityAudit.unmatchedClaims>0&&<small role="status">{t("Bazı yüzde veya para tutarları atıf yapılan alıntılarda aynen bulunamadı. Bu bir yanlış bilgi kararı değildir; birim dönüşümleri veya eksik alıntılar nedeniyle de olabilir.")}</small>}
                          <ol>{sourceRows.map((src,index)=>(
                           <li key={src.url}>
                             <a href={src.url} target="_blank" rel="noopener noreferrer">[{index+1}] {src.title}</a>
                             <small>{new URL(src.url).hostname}{src.publisherHost && src.publisherHost!==new URL(src.url).hostname ? " · "+src.publisherHost : ""}{src.publishedAt ? " · "+src.publishedAt : ""}{src.coverage ? " · "+src.coverage : ""}</small>
-                            {src.excerpt?<blockquote>{src.excerpt}</blockquote>:<small>Bu kaynak için alıntı bulunmuyor.</small>}
+                            {src.excerpt?<blockquote>{src.excerpt}</blockquote>:<small>{t("Bu kaynak için alıntı bulunmuyor.")}</small>}
                           </li>
                         ))}</ol>
-                        <button type="button" className="web-source-copy" onClick={()=>onCopyText(sanitizeWebSources(message.webSources).map((s,i)=>`[${i+1}] ${s.title}\n${s.url}`).join("\n\n"))}>Kaynakları kopyala</button>
+                        <button type="button" className="web-source-copy" onClick={()=>onCopyText(sanitizeWebSources(message.webSources).map((s,i)=>`[${i+1}] ${s.title}\n${s.url}`).join("\n\n"))}>{t("Kaynakları kopyala")}</button>
                       </details>
                     )}
 
                     {!isStreaming && message.metrics && (
                       <details className="web-source-panel">
-                        <summary><BarChart3 size={13}/><span>Yanıt istatistikleri</span><ChevronDown size={13}/></summary>
+                        <summary><BarChart3 size={13}/><span>{t("Yanıt istatistikleri")}</span><ChevronDown size={13}/></summary>
                         <div style={{padding:"8px 12px",fontSize:12,lineHeight:1.8,overflowWrap:"anywhere"}}>
-                          {message.modelId && <div>Yanıt modeli: <span title="Sunucunun yönlendirdiği model">{message.modelId}</span></div>}
+                          {message.modelId && <div>{t("Yanıt modeli:")} <span title={t("Sunucunun yönlendirdiği model")}>{message.modelId}</span></div>}
                           {message.metrics.plannerFailure&&<div>Yedek karar nedeni: {({ineligible:"Uygun olmayan istek",timeout:"Zaman aşımı",aborted:"İptal",network:"Ağ hatası",rate_limit:"Sağlayıcı limiti",provider_error:"Sağlayıcı hatası",invalid_response:"Geçersiz yanıt",model_mismatch:"Model uyuşmazlığı",unexpected_cost:"Beklenmedik maliyet",incomplete:"Eksik çıktı",invalid_decision:"Geçersiz karar JSON",quota:"Kota",routing:"Model seçimi",routing_catalog:"Model kataloğu",routing_cooldown:"Model bekleme sınırı",routing_no_model:"Uygun planlayıcı model yok"} as Record<string,string>)[message.metrics.plannerFailure]||"Bilinmeyen hata"}</div>}
                           {message.metrics.plannerMode&&<div>Karar motoru: {message.metrics.plannerMode==="model"?"AI planlayıcı":message.metrics.plannerMode==="fallback"?"Yedek karar motoru":message.metrics.plannerMode==="cached"?"Önbellekteki AI kararı":"Doğrudan işlem"}{message.metrics.plannerModel?" · "+message.metrics.plannerModel:""}{message.metrics.plannerMs!==undefined&&message.metrics.plannerMs>0?" · "+message.metrics.plannerMs+" ms":""}</div>}
                           {message.metrics.thinkingMode&&<div>Yanıt profili: {message.metrics.thinkingMode==="deep"?"Derin analiz":message.metrics.thinkingMode==="fast"?"Hızlı":"Dengeli"}</div>}
@@ -348,18 +350,18 @@ export function MessageList({
                         </div>
                       </details>
                     )}
-                    {!isStreaming&&message.completionStatus&&message.completionStatus!=="complete"&&!message.imageUrl&&<div className="refine-pills" role="status"><span>{message.completionStatus==="length"?"Yanıt çıktı sınırında kesildi.":message.completionStatus==="stopped"?"Yanıt durduruldu.":message.completionStatus==="filtered"?"Yanıt sağlayıcı tarafından sınırlandırıldı.":"Yanıt tamamlanamadı."}</span>{isLastAssistant&&!busy&&canContinue(message.completionStatus,message.modelId,message.content)&&<button type="button" onClick={()=>onContinue(message)}>Aynı modelle devam et</button>}</div>}
+                    {!isStreaming&&message.completionStatus&&message.completionStatus!=="complete"&&!message.imageUrl&&<div className="refine-pills" role="status"><span>{message.completionStatus==="length"?t("Yanıt çıktı sınırında kesildi."):message.completionStatus==="stopped"?t("Yanıt durduruldu."):message.completionStatus==="filtered"?t("Yanıt sağlayıcı tarafından sınırlandırıldı."):t("Yanıt tamamlanamadı.")}</span>{isLastAssistant&&!busy&&canContinue(message.completionStatus,message.modelId,message.content)&&<button type="button" onClick={()=>onContinue(message)}>{t("Aynı modelle devam et")}</button>}</div>}
                     {!isStreaming && (cleanContent || message.imageUrl) && (
                       <>
                         <div className="message-toolbar">
                           <button type="button" disabled={!cleanContent.trim()} onClick={() => onCopyText(cleanContent)}>
-                            <Copy size={13} /> Kopyala
+                            <Copy size={13} /> {t("Kopyala")}
                           </button>
                           <button type="button" disabled={!cleanContent.trim()} onClick={() => onSpeakText(cleanContent)}>
-                            <Volume2 size={13} /> Sesli oku
+                            <Volume2 size={13} /> {t("Sesli oku")}
                           </button>
-                          {!message.imageUrl&&!message.imageAssetId&&cleanContent.trim()&&<button type="button" title="Yanıtı Markdown olarak indir" onClick={()=>downloadChatFile(serializeChatMarkdown([{...message,content:rawContent,reasoning:undefined}]),"text/markdown;charset=utf-8","nexus-yanit.md")}>
-                            <Download size={13}/> İndir
+                          {!message.imageUrl&&!message.imageAssetId&&cleanContent.trim()&&<button type="button" title={t("Yanıtı Markdown olarak indir")} onClick={()=>downloadChatFile(serializeChatMarkdown([{...message,content:rawContent,reasoning:undefined}]),"text/markdown;charset=utf-8","nexus-yanit.md")}>
+                            <Download size={13}/> {t("İndir")}
                           </button>}
                           {!message.imageUrl&&!message.imageAssetId&&cleanContent.trim() && (
                             <button
@@ -372,12 +374,12 @@ export function MessageList({
                                 })
                               }
                             >
-                              <PanelRightOpen size={13} /> Canvas'ta aç
+                              <PanelRightOpen size={13} /> {t("Canvas'ta aç")}
                             </button>
                           )}
-                          <button type="button" disabled={busy} onClick={()=>onForkMessage(message)}><GitBranch size={13}/> Yeni dal</button>
-                          <button type="button" title="Yararlı" aria-label="Yararlı" aria-pressed={message.feedback==="up"} disabled={busy} onClick={()=>onFeedback(message,"up")}><ThumbsUp size={13}/>{message.feedback==="up"?" Seçildi":""}</button>
-                          <button type="button" title="Yararlı değil" aria-label="Yararlı değil" aria-pressed={message.feedback==="down"} disabled={busy} onClick={()=>onFeedback(message,"down")}><ThumbsDown size={13}/>{message.feedback==="down"?" Seçildi":""}</button>
+                          <button type="button" disabled={busy} onClick={()=>onForkMessage(message)}><GitBranch size={13}/> {t("Yeni dal")}</button>
+                          <button type="button" title={t("Yararlı")} aria-label={t("Yararlı")} aria-pressed={message.feedback==="up"} disabled={busy} onClick={()=>onFeedback(message,"up")}><ThumbsUp size={13}/>{message.feedback==="up"?t(" Seçildi"):""}</button>
+                          <button type="button" title={t("Yararlı değil")} aria-label={t("Yararlı değil")} aria-pressed={message.feedback==="down"} disabled={busy} onClick={()=>onFeedback(message,"down")}><ThumbsDown size={13}/>{message.feedback==="down"?t(" Seçildi"):""}</button>
                           {isLastAssistant && !message.imageUrl && !message.imageAssetId && (
                             <button type="button" disabled={busy} onClick={onRegenerate}>
                               <RefreshCw size={13} /> Yeniden üret
@@ -445,7 +447,7 @@ export function MessageList({
         <div ref={endRef} />
       </div>
     </div>
-    {chatId&&showJump&&<button type="button" className="chat-jump-latest" aria-label="En yeni mesaja dön" title="En yeni mesaja dön" onClick={jumpToLatest}>
+    {chatId&&showJump&&<button type="button" className="chat-jump-latest" aria-label={t("En yeni mesaja dön")} title={t("En yeni mesaja dön")} onClick={jumpToLatest}>
       <ArrowDown size={20} aria-hidden="true"/>
     </button>}
     </div>

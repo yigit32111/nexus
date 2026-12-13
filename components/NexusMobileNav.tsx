@@ -1,10 +1,13 @@
 "use client";
+import {useInterfaceLanguage} from "./InterfaceLanguage";
+
 import Link from "next/link";
 import {useEffect,useRef} from "react";
 import {History,Layers,Plus,UserRound} from "lucide-react";
 
 type Props={historyOpen:boolean;busy:boolean;onHistory:()=>void;onNew:()=>void;onAccount:()=>void};
 export function NexusMobileNav({historyOpen,busy,onHistory,onNew,onAccount}:Props){
+ const {t}=useInterfaceLanguage();
  const ref=useRef<HTMLElement>(null);
  useEffect(()=>{
   const root=ref.current?.closest<HTMLElement>(".nexus-app");
@@ -46,10 +49,10 @@ export function NexusMobileNav({historyOpen,busy,onHistory,onNew,onAccount}:Prop
    root.classList.remove("mobile-keyboard");root.style.removeProperty("--nexus-mobile-height");
   };
  },[]);
- return <nav ref={ref} className="nexus-mobile-nav" aria-label="Mobil navigasyon">
-  <button type="button" aria-expanded={historyOpen} onClick={onHistory}><History size={22}/><span>Sohbetler</span></button>
-  <button type="button" className="mobile-new" disabled={busy} onClick={onNew}><span className="mobile-new-icon"><Plus size={22}/></span><span>Yeni sohbet</span></button>
-  <Link href="/workspace" prefetch={false}><Layers size={22}/><span>Araçlar</span></Link>
-  <button type="button" onClick={onAccount}><UserRound size={22}/><span>Hesabım</span></button>
+ return <nav ref={ref} className="nexus-mobile-nav" aria-label={t("Mobil navigasyon")}>
+  <button type="button" aria-expanded={historyOpen} onClick={onHistory}><History size={22}/><span>{t("Sohbetler")}</span></button>
+  <button type="button" className="mobile-new" disabled={busy} onClick={onNew}><span className="mobile-new-icon"><Plus size={22}/></span><span>{t("Yeni sohbet")}</span></button>
+  <Link href="/workspace" prefetch={false}><Layers size={22}/><span>{t("Araçlar")}</span></Link>
+  <button type="button" onClick={onAccount}><UserRound size={22}/><span>{t("Hesabım")}</span></button>
  </nav>;
 }

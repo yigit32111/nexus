@@ -9,6 +9,6 @@ test("Help Center is reachable from both sidebar and account menu",()=>{
  assert.match(s,/href="\/help" prefetch=\{false\} onClick=/);
 });
 test("Help Center provides a prominent link to actual support actions",()=>{
- assert.match(read("app/help/page.tsx"),/href="#support-tickets"/);
+ assert.match(read("app/help/HelpContent.tsx"),/href="#support-tickets"/);
  assert.match(read("components/SupportCenter.tsx"),/id="support-tickets"/);
 });

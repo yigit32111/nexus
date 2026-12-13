@@ -1,4 +1,5 @@
 "use client";
+import {useInterfaceLanguage} from "./InterfaceLanguage";
 
 import { useState, useRef, useEffect } from "react";
 
@@ -31,6 +32,7 @@ export function WorkspaceAssist({ mode, exportText }: {
   exportText: (text: string) => void;
 }) {
   const compare = mode === "compare";
+ const {t}=useInterfaceLanguage();
   const [input, setInput] = useState("");
   const [first, setFirst] = useState<Answer>();
   const [second, setSecond] = useState<Answer>();
@@ -77,9 +79,9 @@ export function WorkspaceAssist({ mode, exportText }: {
   }
 
   return <section className="nx-tool-card">
-    <h2>{compare ? "Multi-AI" : "Agent Mode · Yazı asistanı"}</h2>
-    <p>{compare ? "Aynı soruyu iki ayrı ücretsiz modelle yanıtla." : "Önce planı oluştur ve incele. Hazır olduğunda yazı taslağını oluştur."}</p>
-    <label>{compare ? "Karşılaştırma sorusu" : "Yazı konusu"}
+    <h2>{compare ? "Multi-AI" : t("Agent Mode · Yazı asistanı")}</h2>
+    <p>{compare ? t("Aynı soruyu iki ayrı ücretsiz modelle yanıtla.") : t("Önce planı oluştur ve incele. Hazır olduğunda yazı taslağını oluştur.")}</p>
+    <label>{compare ? t("Karşılaştırma sorusu") : t("Yazı konusu")}
       <textarea value={input} maxLength={2000} disabled={busy} onChange={event => {
         setInput(event.target.value);
         setFirst(undefined);
@@ -88,26 +90,26 @@ export function WorkspaceAssist({ mode, exportText }: {
         setError("");
       }} />
     </label>
-    <button disabled={busy || !input.trim()} onClick={() => void run(1)}>{compare ? "İlk modeli çalıştır" : "Plan oluştur"}</button>
-    {busy && <><p role="status">Yanıt bekleniyor…</p><button onClick={()=>active.current?.abort()}>Durdur</button></>}
-    {error && <p role="alert">{error}</p>}
+    <button disabled={busy || !input.trim()} onClick={() => void run(1)}>{compare ? t("İlk modeli çalıştır") : t("Plan oluştur")}</button>
+    {busy && <><p role="status">{t("Yanıt bekleniyor…")}</p><button onClick={()=>active.current?.abort()}>{t("Durdur")}</button></>}
+    {error && <p role="alert">{t(error)}</p>}
     {first && <article>
-      <h3>{compare ? first.model : "Yazı planı"}</h3>
+      <h3>{compare ? first.model : t("Yazı planı")}</h3>
       <p style={{ whiteSpace: "pre-wrap" }}>{first.reply}</p>
-      <button disabled={busy} onClick={() => void run(2)}>{compare ? "İkinci modeli çalıştır" : "Planı onayla ve taslağı yaz"}</button>
+      <button disabled={busy} onClick={() => void run(2)}>{compare ? t("İkinci modeli çalıştır") : t("Planı onayla ve taslağı yaz")}</button>
     </article>}
     {first && second && <article>
-      <h3>{compare ? second.model : "Yazı taslağı"}</h3>
+      <h3>{compare ? second.model : t("Yazı taslağı")}</h3>
       <p style={{ whiteSpace: "pre-wrap" }}>{second.reply}</p>
       <button disabled={busy} onClick={() => exportText(compare
         ? first.model + "\n" + first.reply + "\n\n" + second.model + "\n" + second.reply
-        : second.reply)}>Dosyaya aktar</button>
-      {compare && <button disabled={busy} onClick={() => void run(3)}>Karşılaştırmalı özet oluştur</button>}
+        : second.reply)}>{t("Dosyaya aktar")}</button>
+      {compare && <button disabled={busy} onClick={() => void run(3)}>{t("Karşılaştırmalı özet oluştur")}</button>}
     </article>}
     {synthesis && <article>
-      <h3>Karşılaştırmalı özet · {synthesis.model}</h3>
+      <h3>{t("Karşılaştırmalı özet")} · {synthesis.model}</h3>
       <p style={{ whiteSpace: "pre-wrap" }}>{synthesis.reply}</p>
-      <button disabled={busy} onClick={() => exportText(synthesis.reply)}>Özeti dosyaya aktar</button>
+      <button disabled={busy} onClick={() => exportText(synthesis.reply)}>{t("Özeti dosyaya aktar")}</button>
     </article>}
   </section>;
 }

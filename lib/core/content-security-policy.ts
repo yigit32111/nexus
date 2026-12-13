@@ -35,3 +35,10 @@ export function isPrivateNonceDocument(pathname:string){
 export function isSharedNonceDocument(pathname:string){
  return /^\/share\/[^/]+$/.test(pathname);
 }
+
+/** Classify the rendered document, not the original request path. The anonymous
+ * root is rewritten to /welcome; authenticated root remains private. */
+export function nonceDocumentPrivacy(target:string){
+ const shared=isSharedNonceDocument(target);
+ return {noIndex:target==="/login"||target==="/reset-password"||isPrivateNonceDocument(target)||shared,noReferrer:shared};
+}

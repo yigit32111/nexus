@@ -1,4 +1,6 @@
 "use client";
+import {useInterfaceLanguage} from "./InterfaceLanguage";
+
 import { GeneralSettings } from "./GeneralSettings";
 import { type RefObject, useEffect, useRef } from "react";
 import {
@@ -67,6 +69,7 @@ export function SettingsModal({
   onLogout,
   onAddMemory,
 }: SettingsModalProps) {
+ const {t}=useInterfaceLanguage();
   const dialog = useRef<HTMLElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -106,22 +109,22 @@ export function SettingsModal({
         <header className="settings-header">
           <div className="settings-title-group">
             <span className="settings-title-icon"><Settings2 size={24}/></span>
-            <div><span className="settings-eyebrow">NEXUS · KİŞİSEL ALAN</span><h2 id="settings-title">Ayarlar</h2><p>Deneyimini kendine göre özelleştir.</p></div>
+            <div><span className="settings-eyebrow">{t("NEXUS · KİŞİSEL ALAN")}</span><h2 id="settings-title">{t("Ayarlar")}</h2><p>{t("Deneyimini kendine göre özelleştir.")}</p></div>
           </div>
-          <button ref={closeButton} type="button" className="icon-button" aria-label="Ayarları kapat" onClick={onClose}>
+          <button ref={closeButton} type="button" className="icon-button" aria-label={t("Ayarları kapat")} onClick={onClose}>
             <X size={18} />
           </button>
         </header>
 
         <div className="settings-body">
-          <nav className="settings-nav" aria-label="Ayarlar bölümleri">
-            <div className="settings-nav-caption">TERCİHLER</div>
+          <nav className="settings-nav" aria-label={t("Ayarlar bölümleri")}>
+            <div className="settings-nav-caption">{t("TERCİHLER")}</div>
             {([
-              ["general", "Genel", "Görünüm ve AI tercihleri", SlidersHorizontal],
-              ["memory", "Hafıza", "Kişiselleştirme ve kayıtlar", Brain],
-              ["analytics", "Analitik", "Token ve model kullanımı", BarChart3],
-              ["account", "Hesap ve veri", "Üyelik, güvenlik ve yedek", ShieldCheck],
-              ["system", "Sistem", "Bağlantı ve altyapı", Activity],
+              ["general", t("Genel"), t("Görünüm ve AI tercihleri"), SlidersHorizontal],
+              ["memory", t("Hafıza"), t("Kişiselleştirme ve kayıtlar"), Brain],
+              ["analytics", t("Analitik"), t("Token ve model kullanımı"), BarChart3],
+              ["account", t("Hesap ve veri"), t("Üyelik, güvenlik ve yedek"), ShieldCheck],
+              ["system", t("Sistem"), t("Bağlantı ve altyapı"), Activity],
             ] as const).map(([id, name, description, Icon]) => (
               <button key={id} type="button" className={tab === id ? "selected" : ""} aria-label={name} aria-current={tab === id ? "true" : undefined} onClick={() => onChangeTab(id)}>
                 <span className="settings-nav-icon"><Icon size={19}/></span>
@@ -129,17 +132,17 @@ export function SettingsModal({
                 {id === "memory" && approvedMemory.length > 0 ? <span className="settings-nav-count">{approvedMemory.length}</span> : <ChevronRight size={15} className="settings-nav-arrow"/>}
               </button>
             ))}
-            {isAdmin && <><div className="settings-nav-caption settings-nav-admin">YÖNETİM</div>
-              <button type="button" onClick={() => window.location.assign("/admin")} aria-label="Yönetici Paneli">
-                <span className="settings-nav-icon"><ShieldCheck size={19}/></span><span className="settings-nav-copy"><b>Yönetici Paneli</b><small>Sistem yönetimi</small></span><ChevronRight size={15} className="settings-nav-arrow"/>
+            {isAdmin && <><div className="settings-nav-caption settings-nav-admin">{t("YÖNETİM")}</div>
+              <button type="button" onClick={() => window.location.assign("/admin")} aria-label={t("Yönetici Paneli")}>
+                <span className="settings-nav-icon"><ShieldCheck size={19}/></span><span className="settings-nav-copy"><b>{t("Yönetici Paneli")}</b><small>{t("Sistem yönetimi")}</small></span><ChevronRight size={15} className="settings-nav-arrow"/>
               </button>
             </>}
           </nav>
 
           <div className="settings-content" key={tab}>
             <div className="settings-page-heading">
-              <h3>{{general:"Genel tercihler",gems:"Asistanlar",memory:"Hafıza ve kişiselleştirme",analytics:"Kullanım analitiği",account:"Hesap ve veri",system:"Sistem durumu"}[tab]}</h3>
-              <p>{{general:"Görünümü, yanıt tarzını ve AI davranışını düzenle.",gems:"Asistanlarını yönet.",memory:"NEXUS’un hangi bilgileri hatırlayacağını kontrol et.",analytics:"Bu cihazda kayıtlı model ve token istatistiklerini incele.",account:"Üyeliğini, güvenliğini ve verilerini yönet.",system:"Sağlayıcı bağlantısı ve altyapı bilgilerini görüntüle."}[tab]}</p>
+              <h3>{{general:t("Genel tercihler"),gems:t("Asistanlar"),memory:t("Hafıza ve kişiselleştirme"),analytics:t("Kullanım analitiği"),account:t("Hesap ve veri"),system:t("Sistem durumu")}[tab]}</h3>
+              <p>{{general:t("Görünümü, yanıt tarzını ve AI davranışını düzenle."),gems:t("Asistanlarını yönet."),memory:t("NEXUS’un hangi bilgileri hatırlayacağını kontrol et."),analytics:t("Bu cihazda kayıtlı model ve token istatistiklerini incele."),account:t("Üyeliğini, güvenliğini ve verilerini yönet."),system:t("Sağlayıcı bağlantısı ve altyapı bilgilerini görüntüle.")}[tab]}</p>
             </div>
             {tab === "general" && <GeneralSettings prefs={prefs} onUpdatePrefs={onUpdatePrefs} />}
 
@@ -147,27 +150,27 @@ export function SettingsModal({
 
             {tab === "analytics" && (
               <>
-                <div className="settings-section-title">KULLANIM VE TOKEN ANALİTİĞİ</div>
+                <div className="settings-section-title">{t("KULLANIM VE TOKEN ANALİTİĞİ")}</div>
                 <p className="settings-description">
-                  Model bazlı mesaj ve tahmini token tüketimi özeti.
+                  {t("Model bazlı mesaj ve tahmini token tüketimi özeti.")}
                 </p>
 
                 <div className="memory-stats">
                   <div>
                     <b>{stats.totalMessages}</b>
-                    <span>Toplam Yanıt</span>
+                    <span>{t("Toplam Yanıt")}</span>
                   </div>
                   <div>
                     <b>{totalTokens.toLocaleString("tr-TR")}</b>
-                    <span>Tahmini Token</span>
+                    <span>{t("Tahmini Token")}</span>
                   </div>
                   <div>
                     <b>{stats.totalImages}</b>
-                    <span>Geçmişte üretilen görseller</span>
+                    <span>{t("Geçmişte üretilen görseller")}</span>
                   </div>
                 </div>
 
-                <label className="setting-label spaced">Model Bazlı Dağılım</label>
+                <label className="setting-label spaced">{t("Model Bazlı Dağılım")}</label>
                 <div className="analytics-model-list">
                   {modelEntries.length > 0 ? (
                     modelEntries.map(([modelName, info]) => {
@@ -188,7 +191,7 @@ export function SettingsModal({
                       );
                     })
                   ) : (
-                    <div className="empty-history">Henüz kullanım verisi kaydedilmedi.</div>
+                    <div className="empty-history">{t("Henüz kullanım verisi kaydedilmedi.")}</div>
                   )}
                 </div>
 
@@ -199,35 +202,35 @@ export function SettingsModal({
                     onUpdatePrefs((p) => ({ ...p, usageStats: EMPTY_USAGE_STATS }))
                   }
                 >
-                  <Trash2 size={13} /> Sayaçları sıfırla
+                  <Trash2 size={13} /> {t("Sayaçları sıfırla")}
                 </button>
               </>
             )}
 
             {tab === "account" && (
               <>
-                <div className="settings-section-title">HESAP GÜVENLİĞİ</div>
+                <div className="settings-section-title">{t("HESAP GÜVENLİĞİ")}</div>
                 <div className="account-card">
                   <div className="account-avatar">{email.charAt(0).toUpperCase() || "N"}</div>
                   <div>
                     <b>{email.split("@")[0]}</b>
                     <span>{email}</span>
                     <small>
-                      <ShieldCheck size={12} /> Supabase oturumu aktif
+                      <ShieldCheck size={12} /> {t("Supabase oturumu aktif")}
                     </small>
                   </div>
                 </div>
 
                 <div className="setting-divider" />
-                <div className="settings-section-title">ÜYELİK VE KREDİ</div>
-                <div className="system-info-row"><span>Hesap planı</span><b>{accountPlan === null ? "Doğrulanamadı" : accountPlan==="pro"?"Pro":"Free"}</b></div>
+                <div className="settings-section-title">{t("ÜYELİK VE KREDİ")}</div>
+                <div className="system-info-row"><span>{t("Hesap planı")}</span><b>{accountPlan === null ? t("Doğrulanamadı") : accountPlan==="pro"?"Pro":"Free"}</b></div>
                 <div className="account-actions">
-                  <button type="button" onClick={()=>window.location.assign("/plans")}> <ShieldCheck size={15}/> Üyelik ve kullanım</button>
+                  <button type="button" onClick={()=>window.location.assign("/plans")}> <ShieldCheck size={15}/> {t("Üyelik ve kullanım")}</button>
                   <button type="button" onClick={onExportAll}>
-                    <Download size={15} /> Tüm verilerimi yedekle (.json)
+                    <Download size={15} /> {t("Tüm verilerimi yedekle (.json)")}
                   </button>
                   <button type="button" onClick={() => importRef.current?.click()}>
-                    <Upload size={15} /> Yedek dosyasını içe aktar
+                    <Upload size={15} /> {t("Yedek dosyasını içe aktar")}
                   </button>
                   <input
                     hidden
@@ -237,10 +240,10 @@ export function SettingsModal({
                     onChange={(e) => onImportBackup(e.target.files?.[0])}
                   />
                   <button type="button" onClick={onClearAllChats}>
-                    <Trash2 size={15} /> Tüm sohbetleri sil
+                    <Trash2 size={15} /> {t("Tüm sohbetleri sil")}
                   </button>
                   <button type="button" className="logout-action" onClick={onLogout}>
-                    <LogOut size={15} /> Hesaptan çıkış yap
+                    <LogOut size={15} /> {t("Hesaptan çıkış yap")}
                   </button>
                 </div>
               </>
@@ -248,28 +251,28 @@ export function SettingsModal({
 
             {tab === "system" && (
               <>
-                <div className="settings-section-title">SİSTEM DURUMU</div>
+                <div className="settings-section-title">{t("SİSTEM DURUMU")}</div>
                 <div className="system-status-card">
                   <span className={`health-dot ${configured ? "" : "offline"}`} />
                   <div>
                     <b>
                       {configured
-                        ? "AI bağlantısı yapılandırılmış"
-                        : "AI bağlantısı yapılandırılmamış"}
+                        ? t("AI bağlantısı yapılandırılmış")
+                        : t("AI bağlantısı yapılandırılmamış")}
                     </b>
                     <small>
-                      {provider} · {prefs.model || "Sunucu varsayılanı"}
+                      {provider} · {prefs.model || t("Sunucu varsayılanı")}
                     </small>
                   </div>
                 </div>
 
                 {[
-                  ["Uygulama sürümü", "NEXUS AI 7.0 RC.3"],
-                  ["Hesap oturumu", "Aktif"],
-                  ["Hafıza kayıtları", String(prefs.memoryItems.length)],
-                  ["Özel Gem sayısı", String(prefs.gems.length)],
-                  ["Sohbet sayısı", String(chatsCount)],
-                  ["Model kataloğu", `${models.length} model`],
+                  [t("Uygulama sürümü"), "NEXUS AI 7.0 RC.3"],
+                  [t("Hesap oturumu"), t("Aktif")],
+                  [t("Hafıza kayıtları"), String(prefs.memoryItems.length)],
+                  [t("Özel Gem sayısı"), String(prefs.gems.length)],
+                  [t("Sohbet sayısı"), String(chatsCount)],
+                  [t("Model kataloğu"), `${models.length} model`],
                 ].map(([k, v]) => (
                   <div className="system-info-row" key={k}>
                     <span>{k}</span>
@@ -289,10 +292,10 @@ export function SettingsModal({
 
         <footer className="settings-footer">
           <span>
-            <CheckCheck size={14} /> Değişiklikler otomatik kaydedilir
+            <CheckCheck size={14} /> {t("Değişiklikler otomatik kaydedilir")}
           </span>
           <button type="button" className="done-button" onClick={onClose}>
-            Tamam
+            {t("Tamam")}
           </button>
         </footer>
       </section>

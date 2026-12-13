@@ -1,4 +1,6 @@
 "use client";
+import {useInterfaceLanguage} from "./InterfaceLanguage";
+
 
 import { ChatHistory } from "./ChatHistory";
 import Link from "next/link";
@@ -100,6 +102,7 @@ export function Sidebar({
   accountPlan,
   onLogout,
 }: SidebarProps) {
+ const {t}=useInterfaceLanguage();
   const drawer = useRef<HTMLElement>(null);
   const [showGems, setShowGems] = useState(Boolean(activeGemId));
   useEffect(() => {
@@ -150,10 +153,10 @@ export function Sidebar({
           type="button"
           className="mobile-scrim"
           onClick={() => { setAccountOpen(false); onCloseMobile(); }}
-          aria-label="Menüyü kapat"
+          aria-label={t("Menüyü kapat")}
         />
       )}
-      <aside ref={drawer} aria-label="Sohbet menüsü"
+      <aside ref={drawer} aria-label={t("Sohbet menüsü")}
         className={`sidebar ${mobileMenu ? "mobile-open" : ""}`}>
         <div className="sidebar-brand">
           <div className="brand-symbol">
@@ -166,7 +169,7 @@ export function Sidebar({
           <button
             type="button"
             className="icon-button sidebar-close"
-            title="Paneli kapat"
+            title={t("Paneli kapat")}
             onClick={() => { setAccountOpen(false); if (mobileMenu) onCloseMobile(); else onCollapseSidebar(); }}
           >
             <PanelLeftClose size={17} />
@@ -175,27 +178,27 @@ export function Sidebar({
 
         <button type="button" className="new-chat-button" onClick={() => onCreateChat()}>
           <Plus size={18} />
-          Yeni sohbet <kbd>⌘ K</kbd>
+          {t("Yeni sohbet")} <kbd>⌘ K</kbd>
         </button>
 
         <div className="sidebar-scroll">
           <Link href="/workspace" prefetch={false} className="sidebar-workspace" onClick={() => {setAccountOpen(false); onCloseMobile();}}>
-            <PanelsTopLeft size={18} /> <span>Çalışma alanı</span>
+            <PanelsTopLeft size={18} /> <span>{t("Çalışma alanı")}</span>
           </Link>
 
           <Link href="/help" prefetch={false} className="sidebar-workspace" onClick={() => {setAccountOpen(false); onCloseMobile();}}>
-            <HelpCircle size={18} /> <span>Yardım merkezi</span>
+            <HelpCircle size={18} /> <span>{t("Yardım merkezi")}</span>
           </Link>
 
-          <WorkspaceToolMenu className="sidebar-workspace" onLaunch={onCloseMobile}><Layers size={18}/> <span>Araçlar ve oluştur</span></WorkspaceToolMenu>
-          {isAdmin&&<Link href="/admin" className="sidebar-workspace" onClick={onCloseMobile}><ShieldCheck size={18}/><span>Yönetici</span></Link>}
-          <button type="button" className="sidebar-workspace" onClick={()=>{onOpenSettings("general");onCloseMobile();}}><Settings size={18}/> Ayarlar</button>
+          <WorkspaceToolMenu className="sidebar-workspace" onLaunch={onCloseMobile}><Layers size={18}/> <span>{t("Araçlar ve oluştur")}</span></WorkspaceToolMenu>
+          {isAdmin&&<Link href="/admin" className="sidebar-workspace" onClick={onCloseMobile}><ShieldCheck size={18}/><span>{t("Yönetici")}</span></Link>}
+          <button type="button" className="sidebar-workspace" onClick={()=>{onOpenSettings("general");onCloseMobile();}}><Settings size={18}/> {t("Ayarlar")}</button>
           <div className="sidebar-search">
             <Search size={15} />
             <input
               ref={searchRef}
               type="search"
-              aria-label="Sohbetlerde ara"
+              aria-label={t("Sohbetlerde ara")}
               value={search}
               onChange={(e) => onSearchChange(e.target.value)}
               onKeyDown={(e) => {
@@ -205,10 +208,10 @@ export function Sidebar({
                   clearSearch();
                 }
               }}
-              placeholder="Sohbetlerde ara…"
+              placeholder={t("Sohbetlerde ara…")}
             />
             {search && (
-              <button type="button" className="sidebar-search-clear" aria-label="Aramayı temizle" title="Aramayı temizle" onClick={clearSearch}>
+              <button type="button" className="sidebar-search-clear" aria-label={t("Aramayı temizle")} title={t("Aramayı temizle")} onClick={clearSearch}>
                 <X size={15} aria-hidden="true" />
               </button>
             )}
@@ -217,10 +220,10 @@ export function Sidebar({
           <div className="chat-list-heading">
             <button type="button" className="gem-disclosure" aria-expanded={showGems}
               aria-controls="nexus-gems" onClick={() => setShowGems(open => !open)}>
-              <ChevronDown size={14}/> Asistanlar ({gems.length})
+              <ChevronDown size={14}/> {t("Asistanlar")} ({gems.length})
             </button>
-            <button type="button" onClick={() => onOpenGemModal()} title="Yeni Gem oluştur">
-              <Plus size={13} /> Yeni
+            <button type="button" onClick={() => onOpenGemModal()} title={t("Yeni Gem oluştur")}>
+              <Plus size={13} /> {t("Yeni")}
             </button>
           </div>
           <div id="nexus-gems" className="gem-list" hidden={!showGems}>
@@ -243,7 +246,7 @@ export function Sidebar({
                     type="button"
                     className="gem-edit-btn"
                     onClick={() => onOpenGemModal(gem)}
-                    title="Gem'i düzenle"
+                    title={t("Gem'i düzenle")}
                   >
                     <Pencil size={12} />
                   </button>
@@ -265,12 +268,12 @@ export function Sidebar({
           />
         </div>
         <div className="sidebar-bottom">
-          {accountPlan==="free"&&<section className="sidebar-pro"><NexusLogo size={34} decorative/><strong>NEXUS <span>Pro</span></strong><p>Seçili ücretli modellere erişim ve aylık kullanım hakkı.</p><Link href="/plans">Planları görüntüle <ArrowRight size={15}/></Link></section>}
+          {accountPlan==="free"&&<section className="sidebar-pro"><NexusLogo size={34} decorative/><strong>NEXUS <span>Pro</span></strong><p>{t("Seçili ücretli modellere erişim ve aylık kullanım hakkı.")}</p><Link href="/plans">{t("Planları görüntüle")} <ArrowRight size={15}/></Link></section>}
           <div className="sync-line">
             <span
               className={`sync-dot ${syncStatus.toLowerCase().includes("hata") ? "warning" : ""}`}
             />
-            <span>{syncStatus}</span>
+            <span>{t(syncStatus)}</span>
             <Cloud size={13} />
           </div>
           <button
@@ -279,30 +282,30 @@ export function Sidebar({
             onClick={() => onOpenSettings("memory")}
           >
             <Brain size={16} />
-            Hafızam <span>{approvedMemoryCount}</span>
+            {t("Hafızam")} <span>{approvedMemoryCount}</span>
           </button>
           <div className="account-menu-wrap" ref={accountRef}>
             {accountOpen && (
-              <nav id="nexus-account-menu" className="account-popover" aria-label="Hesap seçenekleri">
+              <nav id="nexus-account-menu" className="account-popover" aria-label={t("Hesap seçenekleri")}>
                 <div className="account-popover-heading">
-                  <span>HESABIM</span>
-                  <strong>{email || "NEXUS Kullanıcısı"}</strong>
-                  <small>{accountPlan === "pro" ? "Pro üyelik" : accountPlan === "free" ? "Free üyelik" : "Üyelik doğrulanıyor"}</small>
+                  <span>{t("HESABIM")}</span>
+                  <strong>{email || t("NEXUS Kullanıcısı")}</strong>
+                  <small>{accountPlan === "pro" ? t("Pro üyelik") : accountPlan === "free" ? t("Free üyelik") : t("Üyelik doğrulanıyor")}</small>
                 </div>
                 <button type="button" onClick={() => {setAccountOpen(false); triggerRef.current?.focus(); onOpenSettings("general");}}>
-                  <Settings size={18} /> Ayarlar
+                  <Settings size={18} /> {t("Ayarlar")}
                 </button>
-                <Link href="/dashboard" onClick={() => setAccountOpen(false)}><LayoutDashboard size={18} /> Kontrol paneli</Link>
-                <Link href="/dashboard?section=credits" onClick={() => setAccountOpen(false)}><Wallet size={18} /> Krediler</Link>
-                <Link href="/help" prefetch={false} onClick={() => {setAccountOpen(false); onCloseMobile();}}><HelpCircle size={18} /> Yardım merkezi</Link>
+                <Link href="/dashboard" onClick={() => setAccountOpen(false)}><LayoutDashboard size={18} /> {t("Kontrol paneli")}</Link>
+                <Link href="/dashboard?section=credits" onClick={() => setAccountOpen(false)}><Wallet size={18} /> {t("Krediler")}</Link>
+                <Link href="/help" prefetch={false} onClick={() => {setAccountOpen(false); onCloseMobile();}}><HelpCircle size={18} /> {t("Yardım merkezi")}</Link>
                 <div className="account-popover-divider" />
-                <button type="button" className="account-signout" onClick={() => {setAccountOpen(false); onLogout();}}><LogOut size={18} /> Çıkış yap</button>
+                <button type="button" className="account-signout" onClick={() => {setAccountOpen(false); onLogout();}}><LogOut size={18} /> {t("Çıkış yap")}</button>
               </nav>
             )}
-            <button type="button" ref={triggerRef} className="user-panel account-trigger" aria-label="Hesap menüsü" aria-expanded={accountOpen} aria-controls={accountOpen ? "nexus-account-menu" : undefined} onClick={() => setAccountOpen(open => !open)}>
+            <button type="button" ref={triggerRef} className="user-panel account-trigger" aria-label={t("Hesap menüsü")} aria-expanded={accountOpen} aria-controls={accountOpen ? "nexus-account-menu" : undefined} onClick={() => setAccountOpen(open => !open)}>
               <span className="user-avatar">{email.charAt(0).toUpperCase() || "N"}</span>
               <span className="user-meta">
-                <b>{email.split("@")[0] || "NEXUS Kullanıcısı"}</b>
+                <b>{email.split("@")[0] || t("NEXUS Kullanıcısı")}</b>
                 <span>{email}</span>
               </span>
               <ChevronUp size={17} className={accountOpen ? "account-chevron open" : "account-chevron"} />

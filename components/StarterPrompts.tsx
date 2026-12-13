@@ -1,3 +1,4 @@
+import {useInterfaceLanguage} from "./InterfaceLanguage";
 import { BookOpen, Code2, Sparkles, FileText, ShieldCheck } from "lucide-react";
 
 type Props = {
@@ -6,6 +7,7 @@ type Props = {
 };
 
 export function StarterPrompts({ onSelectStarterPrompt, onTriggerFileUpload }: Props) {
+ const {t}=useInterfaceLanguage();
   return (
     <>
       <div className="prompt-grid">
@@ -17,22 +19,22 @@ export function StarterPrompts({ onSelectStarterPrompt, onTriggerFileUpload }: P
         >
           <BookOpen size={17} />
           <span>
-            <b>Çalışma planı</b>
-            <small>Konuları planla ve takip et</small>
+            <b>{t("Çalışma planı")}</b>
+            <small>{t("Konuları planla ve takip et")}</small>
           </span>
         </button>
         <button
           type="button"
           onClick={() =>
             onSelectStarterPrompt(
-              "Bana interaktif bir Pomodoro zamanlayıcı React bileşeni yaz."
+              t("Bana interaktif bir Pomodoro zamanlayıcı React bileşeni yaz.")
             )
           }
         >
           <Code2 size={17} />
           <span>
-            <b>Canlı React uygulaması</b>
-            <small>Canvas 2.0 ile anında çalıştır</small>
+            <b>{t("Canlı React uygulaması")}</b>
+            <small>{t("Canvas 2.0 ile anında çalıştır")}</small>
           </span>
         </button>
         <button
@@ -43,20 +45,20 @@ export function StarterPrompts({ onSelectStarterPrompt, onTriggerFileUpload }: P
         >
           <Sparkles size={17} />
           <span>
-            <b>Fikir geliştir</b>
-            <small>Yaratıcı seçenekleri keşfet</small>
+            <b>{t("Fikir geliştir")}</b>
+            <small>{t("Yaratıcı seçenekleri keşfet")}</small>
           </span>
         </button>
         <button type="button" onClick={onTriggerFileUpload}>
           <FileText size={17} />
           <span>
-            <b>Dosya incele</b>
-            <small>PDF, metin veya görsel analiz et</small>
+            <b>{t("Dosya incele")}</b>
+            <small>{t("PDF, metin veya görsel analiz et")}</small>
           </span>
         </button>
       </div>
       <div className="welcome-foot">
-        <ShieldCheck size={14} /> Sohbetlerin ve hafızan hesabına özel saklanır.
+        <ShieldCheck size={14} /> {t("Sohbetlerin ve hafızan hesabına özel saklanır.")}
       </div>
     </>
   );

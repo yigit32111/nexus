@@ -18,7 +18,7 @@ const engine = process.env.SMOKE_BROWSER === "webkit" ? webkit : chromium;
 const browser = await engine.launch();
 try {
   // Startup is covered separately. Reload-heavy draft tests need editable, non-inert controls.
-  const context = await browser.newContext({ reducedMotion: "reduce" });
+  const context = await browser.newContext({ reducedMotion: "reduce", serviceWorkers: "block" });
   const user = { id: "00000000-0000-4000-8000-000000000001", aud: "authenticated", role: "authenticated" };
   const session = { access_token: "fixture-token", refresh_token: "fixture-refresh", expires_at: Math.floor(Date.now() / 1000) + 3600, user };
   const cookie = { name: "sb-example-auth-token", value: "base64-" + Buffer.from(JSON.stringify(session)).toString("base64url"), url: base };
@@ -58,7 +58,8 @@ try {
   assert.equal(await page.getByRole("button",{name:"Code Lab",exact:true}).getAttribute("aria-pressed"),"true");
   for(const width of [320,390,1280]){
     await page.setViewportSize({width,height:740});
-    assert.ok(await page.locator(".nx-workspace").evaluate(el=>el.scrollWidth<=el.clientWidth+2));
+    const size=await page.locator(".nx-workspace").evaluate(el=>({scroll:el.scrollWidth,width:el.clientWidth}));
+    assert.ok(size.scroll<=size.width+2,`workspace overflow at ${width}: ${JSON.stringify(size)}`);
   }
   await page.getByRole("button", { name: "Multi-AI" }).click();
   await page.getByLabel("Karşılaştırma sorusu").fill("Örnek konu");
@@ -585,7 +586,8 @@ try {
   await accountMenu.getByRole("button",{name:"Ayarlar",exact:true}).click();
   const settings = page.getByRole("dialog", {name:"Ayarlar"});
   await settings.getByRole("heading",{name:"Genel tercihler"}).waitFor();
-  assert.equal(await settings.locator(".settings-card").count(),5);
+  assert.equal(await settings.locator(".settings-card").count(),6);
+  await settings.getByRole("group",{name:"Arayüz dili"}).getByRole("button",{name:"English",exact:true}).waitFor();
   await page.setViewportSize({width:320,height:740});
   const settingsBounds=await settings.boundingBox();
   assert.ok(settingsBounds && settingsBounds.x>=0 && settingsBounds.x+settingsBounds.width<=320);

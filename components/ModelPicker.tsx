@@ -1,4 +1,6 @@
 "use client";
+import {useInterfaceLanguage} from "./InterfaceLanguage";
+
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {filterModelCatalog,sortModelCatalog,type ModelPickerFilter} from "../lib/core/model-picker";
@@ -14,7 +16,6 @@ const brandFiles = new Map([
   // These two marks are the light-theme icons from particle.ai and recursive.com.
   ["particle-ai", "particle-ai.png"], ["recursive", "recursive.png"],
 ]);
-const modelPrice = new Intl.NumberFormat("tr-TR", {maximumFractionDigits: 4});
 
 function ModelLogo({ id }: { id: string }) {
   const publisher = id.split("/")[0];
@@ -53,6 +54,8 @@ export function ModelPicker({
   onToggleFavorite,
   onSelectModel,
 }: ModelPickerProps) {
+ const {t,language}=useInterfaceLanguage();
+ const priceFormat=new Intl.NumberFormat(language==="en"?"en-US":"tr-TR",{maximumFractionDigits:4});
   const [filter, setFilter] = useState<ModelPickerFilter>("all");
   const [query, setQuery] = useState("");
   const [refreshing,setRefreshing]=useState(false);
@@ -78,7 +81,7 @@ export function ModelPicker({
   }, [dropdownOpen,setDropdownOpen]);
 
   const currentModel = models.find((m) => m.id === selectedModelId);
-  const displayModelName = selectedModelId==="auto"?"NEXUS Auto":currentModel?.name || selectedModelId || `${provider} Varsayılan`;
+  const displayModelName = selectedModelId==="auto"?"NEXUS Auto":currentModel?.name || selectedModelId || `${provider} ${t("Varsayılan model")}`;
 
   const favorites = useMemo(()=>new Set(favoriteModelIds),[favoriteModelIds]);
   const catalog = useMemo(()=>sortModelCatalog(models,favoriteModelIds),[models,favoriteModelIds]);
@@ -102,8 +105,8 @@ export function ModelPicker({
         type="button"
         className="model-switcher-btn"
         onClick={() => setDropdownOpen((v) => !v)}
-        title="Model seç"
-        aria-label={`Model seç: ${displayModelName}`}
+        title={t("Model seç")}
+        aria-label={`${t("Model seç")}: ${displayModelName}`}
         aria-expanded={dropdownOpen}
         aria-controls={dropdownOpen ? "nexus-model-picker" : undefined}
       >
@@ -113,26 +116,26 @@ export function ModelPicker({
       </button>
 
       {dropdownOpen && (
-        <div className="model-popover" id="nexus-model-picker" role="region" aria-label="Model kataloğu">
+        <div className="model-popover" id="nexus-model-picker" role="region" aria-label={t("Model kataloğu")}>
           <div className="model-picker-header">
-            <strong>Model seç</strong>
-            <button type="button" className="icon-button" aria-label="Model listesini kapat" onClick={() => { setDropdownOpen(false); modelButtonRef.current?.focus(); }}><X size={18}/></button>
+            <strong>{t("Model seç")}</strong>
+            <button type="button" className="icon-button" aria-label={t("Model listesini kapat")} onClick={() => { setDropdownOpen(false); modelButtonRef.current?.focus(); }}><X size={18}/></button>
           </div>
           <div className="model-popover-search">
             <Search size={14} />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              aria-label="Model ara"
+              aria-label={t("Model ara")}
               maxLength={200}
-              placeholder="Model veya sağlayıcı ara…"
+              placeholder={t("Model veya sağlayıcı ara…")}
               autoFocus
             />
-            {query && <button type="button" className="icon-button" aria-label="Aramayı sıfırla" onClick={() => { setQuery(""); popRef.current?.querySelector("input")?.focus(); }}><X size={16}/></button>}
-            <button type="button" className="icon-button" disabled={refreshing} title="Kataloğu yenile" aria-label="Kataloğu yenile" onClick={async()=>{setRefreshing(true);try{await onRefreshModels()}finally{setRefreshing(false)}}}><RefreshCw size={15}/></button>
+            {query && <button type="button" className="icon-button" aria-label={t("Aramayı sıfırla")} onClick={() => { setQuery(""); popRef.current?.querySelector("input")?.focus(); }}><X size={16}/></button>}
+            <button type="button" className="icon-button" disabled={refreshing} title={t("Kataloğu yenile")} aria-label={t("Kataloğu yenile")} onClick={async()=>{setRefreshing(true);try{await onRefreshModels()}finally{setRefreshing(false)}}}><RefreshCw size={15}/></button>
           </div>
 
-          {currentModel && <button type="button" className="model-option model-favorite" aria-pressed={favorites.has(currentModel.id)} onClick={()=>onToggleFavorite(currentModel.id)}><Star size={15} fill={favorites.has(currentModel.id)?"currentColor":"none"}/><span>{favorites.has(currentModel.id)?"Seçili modeli favorilerden çıkar":"Seçili modeli favorile"}</span></button>}
+          {currentModel && <button type="button" className="model-option model-favorite" aria-pressed={favorites.has(currentModel.id)} onClick={()=>onToggleFavorite(currentModel.id)}><Star size={15} fill={favorites.has(currentModel.id)?"currentColor":"none"}/><span>{favorites.has(currentModel.id)?t("Seçili modeli favorilerden çıkar"):t("Seçili modeli favorile")}</span></button>}
           <div className="model-popover-filters">
             <button
               type="button"
@@ -140,7 +143,7 @@ export function ModelPicker({
               aria-pressed={filter === "all"}
               onClick={() => setFilter("all")}
             >
-              Tümü ({catalog.length})
+              {t("Tümü")} ({catalog.length})
             </button>
             <button
               type="button"
@@ -148,15 +151,15 @@ export function ModelPicker({
               aria-pressed={filter === "free"}
               onClick={() => setFilter("free")}
             >
-              Ücretsiz ({freeCount})
+              {t("Ücretsiz")} ({freeCount})
             </button>
             <button type="button" className={filter === "pro" ? "active" : ""} aria-pressed={filter === "pro"} onClick={() => setFilter("pro")}>
               Pro ({proCount})
             </button>
             <button type="button" className={filter === "vision" ? "active" : ""} aria-pressed={filter === "vision"} onClick={() => setFilter("vision")}>
-              Görsel
+              {t("Görsel")}
             </button>
-            <button type="button" className={filter==="favorites"?"active":""} aria-pressed={filter==="favorites"} onClick={()=>setFilter("favorites")}>Favoriler ({catalog.filter(m=>favorites.has(m.id)).length})</button>
+            <button type="button" className={filter==="favorites"?"active":""} aria-pressed={filter==="favorites"} onClick={()=>setFilter("favorites")}>{t("Favoriler")} ({catalog.filter(m=>favorites.has(m.id)).length})</button>
           </div>
 
           {modelsError && <div role="status" className="model-popover-empty">{modelsError}</div>}
@@ -164,7 +167,7 @@ export function ModelPicker({
             <div className="model-picker-count" role="status">{filteredModels.length} model</div>
             <button type="button" className={`model-option ${selectedModelId === "auto" ? "selected" : ""}`} aria-pressed={selectedModelId==="auto"} onClick={() => chooseModel("auto")}>
               <ModelLogo id="auto" />
-              <div className="model-option-text"><b>NEXUS Auto</b><small>Bağlama ve zorluğa göre bir ücretsiz model seçer</small></div>
+              <div className="model-option-text"><b>NEXUS Auto</b><small>{t("Bağlama ve zorluğa göre bir ücretsiz model seçer")}</small></div>
               {selectedModelId === "auto" && <Check size={14} />}
             </button>
 
@@ -186,14 +189,14 @@ export function ModelPicker({
                     {m.description && !m.contextLength
                       ? m.description
                       : m.contextLength ? `${Math.round(m.contextLength / 1000)}K bağlam` : m.id}
-                    {m.free ? " · Ücretsiz" : hasPro && !available ? " · Şu anda kapalı" : ""}
+                    {m.free ? t(" · Ücretsiz") : hasPro && !available ? t(" · Şu anda kapalı") : ""}
                   </small>
-                  {m.costPerMillion && <small>{modelPrice.format(m.costPerMillion.input)} $ giriş · {modelPrice.format(m.costPerMillion.output)} $ çıkış / 1M token</small>}
+                  {m.costPerMillion && <small>{priceFormat.format(m.costPerMillion.input)} $ giriş · {priceFormat.format(m.costPerMillion.output)} $ çıkış / 1M token</small>}
                 </div>
                 <div className="model-option-badges">
                   {!m.free && <span className="model-pro-label">{!available && <Lock size={11} />} Pro</span>}
                   {m.vision && (
-                    <span title="Görsel analizi destekler">
+                    <span title={t("Görsel analizi destekler")}>
                       <Eye size={13} />
                     </span>
                   )}
@@ -204,7 +207,7 @@ export function ModelPicker({
             })}
 
             {filteredModels.length === 0 && (
-              <div className="model-popover-empty">Eşleşen model bulunamadı.</div>
+              <div className="model-popover-empty">{t("Eşleşen model bulunamadı.")}</div>
             )}
           </div>
         </div>

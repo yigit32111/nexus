@@ -12,7 +12,7 @@ test("dashboard uses neutral surfaces and gold chart, navigation and filter acce
  assert.doesNotMatch(css,/#(?:709cff|6e9aff|25344f|2c3b58|85a9ff|10141c|12151d|090b10)\b/i);
 });
 test("home has no right rail while management and help remain accessible",()=>{
- const home=read("app/ChatWorkspace.tsx"),actions=read("components/NexusHomeActions.tsx"),sidebar=read("components/Sidebar.tsx"),settings=read("components/SettingsModal.tsx"),help=read("app/help/page.tsx");
+ const home=read("app/ChatWorkspace.tsx"),actions=read("components/NexusHomeActions.tsx"),sidebar=read("components/Sidebar.tsx"),settings=read("components/SettingsModal.tsx"),help=read("app/help/HelpContent.tsx");
  assert.doesNotMatch(home,/NexusHomeRail/);
  assert.doesNotMatch(actions,/NexusHomeRail|nexus-rail/);
  assert.match(sidebar,/isAdmin&&<Link href="\/admin"/);

@@ -2,11 +2,31 @@
 
 ![Version](https://img.shields.io/badge/version-7.0.0--rc.3-6366f1) ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Supabase](https://img.shields.io/badge/database-Supabase-3ecf8e) ![OpenRouter](https://img.shields.io/badge/AI-OpenRouter-purple) [![Release CI](https://github.com/yigit32111/nexus/actions/workflows/alpha-ci.yml/badge.svg)](https://github.com/yigit32111/nexus/actions)
 
-NEXUS is an AI workspace that combines Turkish-language chat, source-backed research, personal memory, document generation and voice conversations in one account.
+NEXUS is an AI workspace that combines Turkish and English interface options, chat, source-backed research, personal memory, document generation and voice conversations in one account.
 
 **[Open NEXUS](https://nexus-ifn5.onrender.com/)** · [Changes and tests](https://github.com/yigit32111/nexus/actions) · [Subscriptions and budget](docs/billing.md)
 
+## Open-source NEXUS SDK
+
+Use the standalone TypeScript algorithms in your own AI projects. The three preview packages are MIT-licensed and have no runtime dependencies or API-key requirement.
+
+| npm package | Registry version | Weekly downloads | Purpose |
+| --- | --- | --- | --- |
+| [Intelligence](https://www.npmjs.com/package/@nexus-ai1/intelligence) | ![npm version](https://img.shields.io/npm/v/@nexus-ai1/intelligence) | ![npm weekly downloads](https://img.shields.io/npm/dw/@nexus-ai1/intelligence) | Local request planning |
+| [Research](https://www.npmjs.com/package/@nexus-ai1/research) | ![npm version](https://img.shields.io/npm/v/@nexus-ai1/research) | ![npm weekly downloads](https://img.shields.io/npm/dw/@nexus-ai1/research) | Evidence processing and deduplication |
+| [Router](https://www.npmjs.com/package/@nexus-ai1/router) | ![npm version](https://img.shields.io/npm/v/@nexus-ai1/router) | ![npm weekly downloads](https://img.shields.io/npm/dw/@nexus-ai1/router) | Preliminary free-model selection |
+
+```sh
+npm install @nexus-ai1/intelligence@0.1.0 @nexus-ai1/research@0.1.0 @nexus-ai1/router@0.1.0
+```
+
+**[Run the quickstart](packages/examples/README.md)** · [SDK reference](packages/README.md) · [SDK CI](https://github.com/yigit32111/nexus/actions/workflows/sdk-ci.yml)
+
+Download badges reflect registry-reported downloads, not unique developers or production adoption. These packages do not perform model inference or live research.
+
 ## 7.0.0-rc.3 · Core Optimization
+
+The bilingual interface offers TR/EN switches on the landing page, login and chat toolbar. Preferences are browser-local; model-generated content is not automatically translated. Some advanced and administrative screens remain Turkish. See [language support](docs/INTERFACE-LANGUAGE.md).
 
 Development candidate. Session management, chat history and research workflows have been separated. Final price verification for free Auto, local Turkish intent recognition, source comparison, and memory and document ranking have been added. Run `node scripts/rc3-local-bench.mjs` locally for comparison. It does not measure live providers.
 

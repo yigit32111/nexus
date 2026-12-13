@@ -1,4 +1,6 @@
 "use client";
+import {useInterfaceLanguage,LanguageSwitch} from "../../components/InterfaceLanguage";
+
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -7,6 +9,7 @@ import { NexusLogo } from "../../components/NexusBrand";
 import { Lock, ArrowRight } from "lucide-react";
 
 export default function ResetPasswordPage() {
+ const {t}=useInterfaceLanguage();
   const router = useRouter();
   const supabase = createClient();
   const [password, setPassword] = useState("");
@@ -59,7 +62,7 @@ export default function ResetPasswordPage() {
   return (
     <main className="auth-shell">
       <div className="auth-grid" />
-      <section className="auth-card">
+      <section className="auth-card"><LanguageSwitch/>
         <div className="auth-brand">
           <div className="auth-orb">
             <NexusLogo size={72} />
@@ -67,15 +70,15 @@ export default function ResetPasswordPage() {
           <h1>
             NEXUS<span>AI</span>
           </h1>
-          <p>Düşün, öğren, üret.</p>
+          <p>{t("Düşün, öğren, üret.")}</p>
         </div>
         <div className="auth-heading">
-          <div className="auth-kicker">HESAP GÜVENLİĞİ</div>
-          <h2>Yeni şifreni belirle.</h2>
-          <p>Hesabın için yeni bir şifre oluştur.</p>
+          <div className="auth-kicker">{t("HESAP GÜVENLİĞİ")}</div>
+          <h2>{t("Yeni şifreni belirle.")}</h2>
+          <p>{t("Hesabın için yeni bir şifre oluştur.")}</p>
         </div>
         <form onSubmit={submit} className="auth-form">
-          <label htmlFor="reset-password">YENİ ŞİFRE</label>
+          <label htmlFor="reset-password">{t("YENİ ŞİFRE")}</label>
           <div className="auth-input">
             <Lock size={17} />
             <input
@@ -83,13 +86,13 @@ export default function ResetPasswordPage() {
               type="password"
               minLength={8}
               autoComplete="new-password"
-              placeholder="En az 8 karakter"
+              placeholder={t("En az 8 karakter")}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
             />
           </div>
-          <label htmlFor="reset-confirm">YENİ ŞİFRE TEKRAR</label>
+          <label htmlFor="reset-confirm">{t("YENİ ŞİFRE TEKRAR")}</label>
           <div className="auth-input">
             <Lock size={17} />
             <input
@@ -97,25 +100,25 @@ export default function ResetPasswordPage() {
               type="password"
               minLength={8}
               autoComplete="new-password"
-              placeholder="Şifreni tekrar yaz"
+              placeholder={t("Şifreni tekrar yaz")}
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}
               required
             />
           </div>
-          {message && <div className="auth-message" role="status">{message}</div>}
+          {message && <div className="auth-message" role="status">{t(message)}</div>}
           <button type="submit" className="auth-submit" disabled={busy || hasSession !== true}>
-            {busy ? "GÜNCELLENİYOR…" : "ŞİFREYİ GÜNCELLE"}
+            {busy ? t("GÜNCELLENİYOR…") : t("ŞİFREYİ GÜNCELLE")}
             <ArrowRight size={17} />
           </button>
         </form>
         <div className="auth-switch">
           <button type="button" onClick={() => router.replace("/login")}>
-            Giriş ekranına dön
+            {t("Giriş ekranına dön")}
           </button>
         </div>
         <div className="auth-footer">
-          <span /> Güvenli oturum açma
+          <span /> {t("Güvenli oturum açma")}
         </div>
       </section>
     </main>

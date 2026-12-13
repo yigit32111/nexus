@@ -8,6 +8,10 @@ Three independently installable ESM packages expose selected existing NEXUS core
 | [@nexus-ai1/research](research) | Source sanitation, canonicalization, rank fusion, excerpt boundaries |
 | [@nexus-ai1/router](router) | Free catalog parsing, eligibility, model ranking |
 
+## Developer quickstart
+
+[Run the combined offline example](examples/README.md). It is also executed by SDK CI using locally packed archives; this does not inflate public registry download metrics.
+
 ## Build and test
 
 From the repository root with Node.js 22:
