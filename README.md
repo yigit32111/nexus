@@ -293,3 +293,7 @@ GitHub Actions runs unit tests, builds, dependency audits, anonymous production 
 - **5.1.2 and subsequent interim updates** — Auto, Memory 4.0, Smart Context, credit engine, research, workspace and model analytics.
 
 [GitHub](https://github.com/yigit32111/nexus) · [Deployment](https://nexus-ifn5.onrender.com/) · [Billing infrastructure](docs/billing.md)
+
+## Contributing and security
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development and review guidelines and [SECURITY.md](SECURITY.md) for responsible vulnerability reporting. Repository visibility alone does not grant an open-source license.
