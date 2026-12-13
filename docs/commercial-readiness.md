@@ -1,17 +1,18 @@
-# NEXUS 7.0 Commercial Edition — hazırlık aşaması 1
-Bu güncelleme yalnızca satışa hazırlık görünümü ve yardım rehberidir; sürüm numarası değişmez, gerçek satış etkinleştirilmez.
+# NEXUS 7.0 Commercial Edition — Preparation phase 1
 
-## Hazırlık paneli
-Admin Center > Satışa hazırlık > Hazırlığı kontrol et. Yalnız ana yönetici oturumu erişebilir. Sunucu yapılandırması, test/canlı ortam eşleşmesi, ücretli katalog, kota ve bekleyen maliyetler ayrı kontrollerdir. Başarısız okuma sıfır kabul edilmez. Katalog sayısı sağlayıcıdan gerçek yanıt alındığını ispatlamaz. Paneldeki ödeme akışı bilgisi mevcut uygulama yapılandırmasına dayanır, sağlayıcı mağaza onayını ispatlamaz.
+This update is only a commercial readiness view and help guide; the version number does not change and real sales are not enabled.
 
-## Yardım merkezi
-`/help` giriş yapmadan okunabilen SSS'dir. Paket bilgileri merkezi teklif tanımlarından gelir. Canlı müşteri destek kanalı, talep formu veya hukuki metin değildir.
+## Readiness panel
+Admin Center > Commercial readiness > Check readiness. Only the primary administrator session can access it. Server configuration, test/live environment matching, paid catalog, quotas and pending costs are separate checks. Failed reads are not treated as zero. Catalog counts do not prove that a real provider response was received. Payment flow information in the panel is based on current application configuration and does not prove provider store approval.
 
-## Yayın öncesi ayrı doğrulama
-- Sorumlu yetişkin işletme yetkilisi: ödeme sağlayıcısı uygunluğu, işletme ve vergi süreçleri, doğrulanmış iletişim kanalı, geçerli bilgilendirme ve sözleşmeler.
-- Ayrı test ortamı: başlangıç faturası, yenileme, iptal, tam/kısmi iade, yinelenen ve sıra dışı webhook, başarısız ödeme ve sağlayıcı mutabakatı.
-- Gerçek model kullanımı: kota ve maliyet doğrulaması, gecikme ölçümleri, bekleyen maliyet işlemleri, güvenli hata mesajları.
-- Müşteri deneyimi: mobil ödeme öncesi bilgilendirme, erişilebilirlik, destek ve veri talepleri süreçleri.
-- Kapasite ve operasyon: yük testi, maliyet gözlemi, olay müdahalesi, geri alma planı.
+## Help center
+`/help` is a FAQ accessible without signing in. Plan information comes from centralized offer definitions. It is not a live customer support channel, request form or legal document.
 
-Bu aşamada ödeme düğmeleri, fiyatlar, krediler, mevcut abonelikler, sağlayıcı kimlik bilgileri ve veritabanı şeması değiştirilmez. İnceleme listesi satışa hazır olunduğu anlamına gelmez.
+## Separate pre-release verification
+- Responsible adult business representative: payment provider eligibility, business and tax processes, verified contact channel, applicable disclosures and agreements.
+- Separate test environment: initial invoice, renewal, cancellation, full/partial refund, duplicate and out-of-order webhooks, failed payments and provider reconciliation.
+- Real model usage: quota and cost verification, latency measurements, pending cost processing and safe error messages.
+- Customer experience: pre-payment mobile disclosures, accessibility, support and data request processes.
+- Capacity and operations: load testing, cost monitoring, incident response and rollback plan.
+
+Payment buttons, prices, credits, existing subscriptions, provider credentials and database schema are unchanged in this phase. The checklist does not establish commercial readiness.
