@@ -16,7 +16,6 @@ const brandFiles = new Map([
   // These two marks are the light-theme icons from particle.ai and recursive.com.
   ["particle-ai", "particle-ai.png"], ["recursive", "recursive.png"],
 ]);
-const modelPrice = new Intl.NumberFormat("tr-TR", {maximumFractionDigits: 4});
 
 function ModelLogo({ id }: { id: string }) {
   const publisher = id.split("/")[0];
@@ -55,7 +54,8 @@ export function ModelPicker({
   onToggleFavorite,
   onSelectModel,
 }: ModelPickerProps) {
- const {t}=useInterfaceLanguage();
+ const {t,language}=useInterfaceLanguage();
+ const priceFormat=new Intl.NumberFormat(language==="en"?"en-US":"tr-TR",{maximumFractionDigits:4});
   const [filter, setFilter] = useState<ModelPickerFilter>("all");
   const [query, setQuery] = useState("");
   const [refreshing,setRefreshing]=useState(false);
@@ -81,7 +81,7 @@ export function ModelPicker({
   }, [dropdownOpen,setDropdownOpen]);
 
   const currentModel = models.find((m) => m.id === selectedModelId);
-  const displayModelName = selectedModelId==="auto"?"NEXUS Auto":currentModel?.name || selectedModelId || `${provider} Varsayılan`;
+  const displayModelName = selectedModelId==="auto"?"NEXUS Auto":currentModel?.name || selectedModelId || `${provider} ${t("Varsayılan model")}`;
 
   const favorites = useMemo(()=>new Set(favoriteModelIds),[favoriteModelIds]);
   const catalog = useMemo(()=>sortModelCatalog(models,favoriteModelIds),[models,favoriteModelIds]);
@@ -191,7 +191,7 @@ export function ModelPicker({
                       : m.contextLength ? `${Math.round(m.contextLength / 1000)}K bağlam` : m.id}
                     {m.free ? t(" · Ücretsiz") : hasPro && !available ? t(" · Şu anda kapalı") : ""}
                   </small>
-                  {m.costPerMillion && <small>{modelPrice.format(m.costPerMillion.input)} $ giriş · {modelPrice.format(m.costPerMillion.output)} $ çıkış / 1M token</small>}
+                  {m.costPerMillion && <small>{priceFormat.format(m.costPerMillion.input)} $ giriş · {priceFormat.format(m.costPerMillion.output)} $ çıkış / 1M token</small>}
                 </div>
                 <div className="model-option-badges">
                   {!m.free && <span className="model-pro-label">{!available && <Lock size={11} />} Pro</span>}
