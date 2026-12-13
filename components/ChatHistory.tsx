@@ -1,3 +1,4 @@
+import {useInterfaceLanguage} from "./InterfaceLanguage";
 import { Archive, ArchiveRestore, MessageSquare, Pencil, Pin, Trash2 } from "lucide-react";
 import type { Chat } from "../types/nexus";
 
@@ -17,17 +18,18 @@ export function ChatHistory({
   searching, archiveView, onToggleArchiveView, visibleChats, activeId,
   onSelectChat, onRenameChat, onToggleChatFlag, onDeleteChat,
 }: HistoryProps) {
+ const {t}=useInterfaceLanguage();
   return (
     <>
       <div className="chat-list-heading">
-        <span>{archiveView ? "ARŞİV" : "SON SOHBETLER"}</span>
+        <span>{archiveView ? t("ARŞİV") : t("SON SOHBETLER")}</span>
         <button type="button" onClick={onToggleArchiveView}>
           {archiveView ? <ArchiveRestore size={14} /> : <Archive size={14} />}{" "}
-          {archiveView ? "Sohbetler" : "Arşiv"}
+          {archiveView ? t("Sohbetler") : t("Arşiv")}
         </button>
       </div>
 
-      {searching && <div className="sidebar-search-summary" role="status">{visibleChats.length} sohbet bulundu · {archiveView ? "Arşiv" : "Sohbetler"}</div>}
+      {searching && <div className="sidebar-search-summary" role="status">{visibleChats.length} {t("sohbet bulundu ·")} {archiveView ? t("Arşiv") : t("Sohbetler")}</div>}
       <div className="chat-list">
         {visibleChats.map((chat) => (
           <div
@@ -47,28 +49,28 @@ export function ChatHistory({
             <div className="chat-actions">
               <button
                 type="button"
-                title="Yeniden adlandır"
+                title={t("Yeniden adlandır")}
                 onClick={() => onRenameChat(chat)}
               >
                 <Pencil size={13} />
               </button>
               <button
                 type="button"
-                title={chat.pinned ? "Sabitlemeyi kaldır" : "Sabitle"}
+                title={chat.pinned ? t("Sabitlemeyi kaldır") : t("Sabitle")}
                 onClick={() => onToggleChatFlag(chat.id, "pinned")}
               >
                 <Pin size={13} />
               </button>
               <button
                 type="button"
-                title={chat.archived ? "Arşivden çıkar" : "Arşivle"}
+                title={chat.archived ? t("Arşivden çıkar") : t("Arşivle")}
                 onClick={() => onToggleChatFlag(chat.id, "archived")}
               >
                 <Archive size={13} />
               </button>
               <button
                 type="button"
-                title="Sil"
+                title={t("Sil")}
                 onClick={() => onDeleteChat(chat.id)}
               >
                 <Trash2 size={13} />
@@ -78,7 +80,7 @@ export function ChatHistory({
         ))}
         {!visibleChats.length && (
           <div className="empty-history">
-            {searching ? "Eşleşen sohbet bulunamadı." : archiveView ? "Arşivlenmiş sohbet yok." : "Henüz sohbet yok."}
+            {searching ? t("Eşleşen sohbet bulunamadı.") : archiveView ? t("Arşivlenmiş sohbet yok.") : t("Henüz sohbet yok.")}
           </div>
         )}
       </div>

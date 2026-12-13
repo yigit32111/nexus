@@ -1,4 +1,6 @@
 "use client";
+import {useInterfaceLanguage} from "./InterfaceLanguage";
+
 
 import { RefObject } from "react";
 import {
@@ -78,6 +80,7 @@ export function Composer({
   modelLabel,
   extraCredit,
 }: ComposerProps) {
+ const {t}=useInterfaceLanguage();
   function handlePaste(e: React.ClipboardEvent<HTMLTextAreaElement>) {
     const items = e.clipboardData?.items;
     if (!items) return;
@@ -101,7 +104,7 @@ export function Composer({
       {notice && (
         <div className="notice-bar">
           <span>{notice}</span>
-          <button type="button" aria-label="Bildirimi kapat" onClick={onClearNotice}>
+          <button type="button" aria-label={t("Bildirimi kapat")} onClick={onClearNotice}>
             <X size={14} />
           </button>
         </div>
@@ -109,8 +112,8 @@ export function Composer({
 
       {editingMessageId && (
         <div className="edit-indicator">
-          <Pencil size={13} /> Önceki mesaj düzenleniyor
-          <button type="button" aria-label="Düzenlemeyi iptal et" onClick={onCancelEdit}>
+          <Pencil size={13} /> {t("Önceki mesaj düzenleniyor")}
+          <button type="button" aria-label={t("Düzenlemeyi iptal et")} onClick={onCancelEdit}>
             <X size={13} />
           </button>
         </div>
@@ -125,7 +128,7 @@ export function Composer({
                 {f.name}
                 <small>{bytesLabel(f.size)}</small>
               </span>
-              <button type="button" aria-label={f.name + " dosyasını kaldır"} onClick={() => onRemoveFile(i)}>
+              <button type="button" aria-label={f.name + t(" dosyasını kaldır")} onClick={() => onRemoveFile(i)}>
                 <X size={13} />
               </button>
             </div>
@@ -137,10 +140,10 @@ export function Composer({
         {extraCredit && (
           <label className="composer-extra-credit">
             <input type="checkbox" checked={extraCredit.checked} disabled={busy} onChange={e=>extraCredit.onChange(e.target.checked)} />
-            <span>Aylık hakkım yetmezse satın aldığım ek krediyi kullan</span>
+            <span>{t("Aylık hakkım yetmezse satın aldığım ek krediyi kullan")}</span>
           </label>
         )}
-        {!busy&&!files.length&&!editingMessageId&&imageCreationPrompt(input)&&<div className="edit-indicator" role="status"><ImageIcon size={15}/> {imageEnabled?<>Görsel oluşturulacak · Uygunsa hesabına özel sohbet geçmişine kaydedilir · {imageReservation?`${imageReservation} bütçe rezervi`:"OpenRouter kredisi kullanılır"}</>:"Bu hesapta görsel oluşturma erişimi etkin değil."}</div>}
+        {!busy&&!files.length&&!editingMessageId&&imageCreationPrompt(input)&&<div className="edit-indicator" role="status"><ImageIcon size={15}/> {imageEnabled?<>{t("Görsel oluşturulacak · Uygunsa hesabına özel sohbet geçmişine kaydedilir ·")} {imageReservation?`${imageReservation} bütçe rezervi`:t("OpenRouter kredisi kullanılır")}</>:t("Bu hesapta görsel oluşturma erişimi etkin değil.")}</div>}
         <textarea
           ref={textareaRef}
           value={input}
@@ -152,8 +155,8 @@ export function Composer({
               onSubmit();
             }
           }}
-          aria-label="NEXUS mesaj alanı"
-          placeholder={imageEnabled ? "Mesaj yaz veya görsel iste…" : "NEXUS’a mesaj yaz…"}
+          aria-label={t("NEXUS mesaj alanı")}
+          placeholder={imageEnabled ? t("Mesaj yaz veya görsel iste…") : t("NEXUS’a mesaj yaz…")}
           rows={1}
           disabled={busy}
         />
@@ -171,7 +174,7 @@ export function Composer({
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
-              title="Dosya ekle (belge, görsel, MP4/WebM — 4 kare, ses yok)"
+              title={t("Dosya ekle (belge, görsel, MP4/WebM — 4 kare, ses yok)")}
             >
               <Paperclip size={17} />
             </button>
@@ -180,7 +183,7 @@ export function Composer({
               type="button"
               onClick={onToggleDictate}
               className={isRecording ? "recording" : ""}
-              title={isRecording ? "Kaydı durdur" : "Sesle yaz"}
+              title={isRecording ? t("Kaydı durdur") : t("Sesle yaz")}
             >
               <Mic size={17} />
             </button>
@@ -188,15 +191,15 @@ export function Composer({
             <button
               type="button"
               onClick={onOpenLiveVoice}
-              title="NEXUS Live — Tam ekran eller serbest sesli sohbet"
+              title={t("NEXUS Live — Tam ekran eller serbest sesli sohbet")}
             >
               <Radio size={17} />
             </button>
 
             <div className="composer-modes">
-              <button type="button" className="composer-tool-toggle" title="Derin düşünme" aria-pressed={deepThinking}
+              <button type="button" className="composer-tool-toggle" title={t("Derin düşünme")} aria-pressed={deepThinking}
                 disabled={busy} onClick={onToggleDeepThinking}>
-                <Brain size={15} aria-hidden="true" /> Derin düşünme
+                <Brain size={15} aria-hidden="true" /> {t("Derin düşünme")}
               </button>
             </div>
 
@@ -205,10 +208,10 @@ export function Composer({
                 type="button"
                 className={`composer-tool-toggle ${codeExecution ? "active" : ""}`}
                 onClick={onToggleCodeExecution}
-                title="Groq kod çalıştırmayı aç/kapat"
+                title={t("Groq kod çalıştırmayı aç/kapat")}
               >
                 <Code2 size={15} />
-                <span>Kod</span>
+                <span>{t("Kod")}</span>
               </button>
             )}
 
@@ -217,23 +220,23 @@ export function Composer({
                 type="button"
                 className="composer-tool-toggle"
                 onClick={onEnhancePrompt}
-                title="İstemi daha detaylı ve etkili hale getir"
+                title={t("İstemi daha detaylı ve etkili hale getir")}
               >
                 <Wand2 size={14} />
-                <span>Geliştir</span>
+                <span>{t("Geliştir")}</span>
               </button>
             )}
 
-            <span className="composer-model">{modelLabel || "Varsayılan model"}</span>
+            <span className="composer-model">{modelLabel || t("Varsayılan model")}</span>
           </div>
 
           <div className="composer-send">
-            <span>Enter ile gönder · Shift+Enter yeni satır</span>
+            <span>{t("Enter ile gönder · Shift+Enter yeni satır")}</span>
             {busy ? (
               <button
                 type="button"
                 onClick={onStop}
-                title="Durdur"
+                title={t("Durdur")}
                 className="stop-button"
               >
                 <X size={17} />
@@ -243,7 +246,7 @@ export function Composer({
                 type="button"
                 onClick={onSubmit}
                 disabled={!input.trim() && !files.length}
-                title="Gönder"
+                title={t("Gönder")}
               >
                 <Send size={17}/>
               </button>
@@ -254,9 +257,9 @@ export function Composer({
 
       <div className="composer-disclaimer">
         <span>
-          <LockKeyhole size={12} /> Hesabına özel çalışma alanı
+          <LockKeyhole size={12} /> {t("Hesabına özel çalışma alanı")}
         </span>
-        <span>Yanıtlar yapay zekâ tarafından oluşturulur; önemli bilgileri doğrula.</span>
+        <span>{t("Yanıtlar yapay zekâ tarafından oluşturulur; önemli bilgileri doğrula.")}</span>
       </div>
     </div>
   );

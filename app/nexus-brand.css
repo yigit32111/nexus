@@ -137,3 +137,10 @@
 @media(min-width:821px){
  .nexus-app .brand-home .composer-zone,.nexus-app .brand-home .nexus-home-actions{width:min(960px,calc(100% - 42px))}
 }
+
+/* Localized controls, independent of account settings. */
+.nexus-language-switch{display:inline-flex;align-items:center;flex:0 0 auto;gap:3px;padding:3px;border:1px solid rgba(128,128,128,.35);border-radius:10px;max-width:100%;align-self:center}
+.nexus-language-switch button{font:inherit;font-size:12px;font-weight:700;line-height:1.2;min-width:34px;min-height:30px;padding:6px 8px;border:0;border-radius:7px;background:transparent;color:inherit;cursor:pointer}
+.nexus-language-switch button[aria-pressed=true]{background:#ffd500;color:#151515}
+.nexus-language-switch button:focus-visible{outline:2px solid #b59a00;outline-offset:2px}
+.nexus-language-setting{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px}

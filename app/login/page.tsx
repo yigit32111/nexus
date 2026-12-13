@@ -1,4 +1,6 @@
 "use client";
+import {useInterfaceLanguage,LanguageSwitch} from "../../components/InterfaceLanguage";
+
 
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -16,6 +18,7 @@ function getSiteUrl() {
 }
 
 function LoginForm() {
+ const {t}=useInterfaceLanguage();
   const searchParams = useSearchParams();
   const supabase = useMemo(() => createClient(), []);
 
@@ -105,9 +108,9 @@ function LoginForm() {
 
   return (
     <main className="auth-shell nexus-auth-redesign nexus-gold-atmosphere">
-      <div className="auth-showcase"><NexusWordmark hero size={150}/><h2>Tek bir yapay zekâ platformu.<span>Sonsuz olasılık.</span></h2><p>Yapay zekâyla düşün, araştır, öğren ve üret. NEXUS çalışma alanına katıl.</p><div className="auth-showcase-links"><a href="/welcome"><Zap size={20}/> NEXUS’u keşfet</a><Link prefetch={false} href="/plans"><Layers size={20}/> Planlar</Link><Link prefetch={false} href="/help"><HelpCircle size={20}/> Yardım merkezi</Link></div></div>
+      <div className="auth-showcase"><NexusWordmark hero size={150}/><h2>{t("Tek bir yapay zekâ platformu.")}<span>{t("Sonsuz olasılık.")}</span></h2><p>{t("Yapay zekâyla düşün, araştır, öğren ve üret. NEXUS çalışma alanına katıl.")}</p><div className="auth-showcase-links"><a href="/welcome"><Zap size={20}/> {t("NEXUS’u keşfet")}</a><Link prefetch={false} href="/plans"><Layers size={20}/> {t("Planlar")}</Link><Link prefetch={false} href="/help"><HelpCircle size={20}/> {t("Yardım merkezi")}</Link></div></div>
 
-      <section className="auth-card">
+      <section className="auth-card"><LanguageSwitch/>
         <div className="auth-brand">
           <div className="auth-orb">
             <NexusLogo size={72} />
@@ -115,62 +118,62 @@ function LoginForm() {
           <h1>
             NEXUS<span>AI</span>
           </h1>
-          <p>Düşün, öğren, üret.</p>
+          <p>{t("Düşün, öğren, üret.")}</p>
         </div>
 
         <div className="auth-heading">
-          <div className="auth-kicker">Kişisel çalışma alanın</div>
-          <h2>{mode === "login" ? "Tekrar hoş geldin." : "Yeni bir başlangıç."}</h2>
+          <div className="auth-kicker">{t("Kişisel çalışma alanın")}</div>
+          <h2>{mode === "login" ? t("Tekrar hoş geldin.") : t("Yeni bir başlangıç.")}</h2>
           <p>
             {mode === "login"
-              ? "Fikirlerine kaldığın yerden devam etmek için giriş yap."
-              : "Sorularını, notlarını ve projelerini tek bir yerde topla."}
+              ? t("Fikirlerine kaldığın yerden devam etmek için giriş yap.")
+              : t("Sorularını, notlarını ve projelerini tek bir yerde topla.")}
           </p>
         </div>
 
         <form onSubmit={handleSubmit} className="auth-form">
-          <label htmlFor="auth-email">E-POSTA ADRESİ</label>
+          <label htmlFor="auth-email">{t("E-POSTA ADRESİ")}</label>
           <div className="auth-input">
             <Mail size={17} />
             <input
               id="auth-email"
               type="email"
               autoComplete="email"
-              placeholder="ornek@email.com"
+              placeholder={t("ornek@email.com")}
               ref={emailInput}
               required
             />
           </div>
 
-          <label htmlFor="auth-password">ŞİFRE</label>
+          <label htmlFor="auth-password">{t("ŞİFRE")}</label>
           <div className="auth-input">
             <Lock size={17} />
             <input
               id="auth-password"
               type="password"
               autoComplete={mode === "login" ? "current-password" : "new-password"}
-              placeholder={mode === "login" ? "Şifrenizi girin" : "En az 6 karakter"}
+              placeholder={mode === "login" ? t("Şifrenizi girin") : t("En az 6 karakter")}
               ref={passwordInput}
               minLength={6}
               required
             />
           </div>
 
-          {message && <div className="auth-message" role="status">{message}</div>}
+          {message && <div className="auth-message" role="status">{t(message)}</div>}
 
           {mode === "login" && (
             <button type="button" className="auth-forgot" onClick={handleReset} disabled={!ready || busy}>
-              Şifremi unuttum
+              {t("Şifremi unuttum")}
             </button>
           )}
           <button type="submit" className="auth-submit" disabled={!ready || busy}>
-            {busy ? "İŞLEM YAPILIYOR..." : mode === "login" ? "GİRİŞ YAP" : "HESAP OLUŞTUR"}
+            {busy ? t("İŞLEM YAPILIYOR...") : mode === "login" ? t("GİRİŞ YAP") : t("HESAP OLUŞTUR")}
             <ArrowRight size={17} />
           </button>
         </form>
 
         <div className="auth-switch">
-          {mode === "login" ? "Henüz hesabın yok mu?" : "Zaten hesabın var mı?"}
+          {mode === "login" ? t("Henüz hesabın yok mu?") : t("Zaten hesabın var mı?")}
           <button
             type="button"
             onClick={() => {
@@ -178,14 +181,14 @@ function LoginForm() {
               setMessage("");
             }}
           >
-            {mode === "login" ? "Kayıt ol" : "Giriş yap"}
+            {mode === "login" ? t("Kayıt ol") : t("Giriş yap")}
           </button>
         </div>
 
         <div className="auth-footer">
-          <span /> Güvenli oturum açma
+          <span /> {t("Güvenli oturum açma")}
         </div>
-        <a className="auth-home-link" href="/welcome">Tanıtım sitesine dön</a>
+        <a className="auth-home-link" href="/welcome">{t("Tanıtım sitesine dön")}</a>
       </section>
     </main>
   );

@@ -1,3 +1,4 @@
+import {InterfaceLanguageProvider} from "../components/InterfaceLanguage";
 import {OfflineNavigation} from "../components/OfflineNavigation";
 import {NexusIntroVideo} from "../components/NexusIntroVideo";
 import {Presence} from "../components/Presence";
@@ -28,7 +29,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="tr">
-      <body><OfflineNavigation/><Presence/>{children}<NexusIntroVideo/></body>
+      <body><InterfaceLanguageProvider><OfflineNavigation/><Presence/>{children}<NexusIntroVideo/></InterfaceLanguageProvider></body>
     </html>
   );
 }
