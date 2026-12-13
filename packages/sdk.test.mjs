@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {automaticIntelligence} from "@nexus-ai/intelligence";
-import {researchUrlKey,sanitizeWebSources,fuseResearchRanks,boundedEvidencePrefix} from "@nexus-ai/research";
-import {chooseFreeModel,isFreeModel,modelOutputLimit} from "@nexus-ai/router";
+import {automaticIntelligence} from "@nexus-ai1/intelligence";
+import {researchUrlKey,sanitizeWebSources,fuseResearchRanks,boundedEvidencePrefix} from "@nexus-ai1/research";
+import {chooseFreeModel,isFreeModel,modelOutputLimit} from "@nexus-ai1/router";
 
 test("local planning honors no-web preference",()=>{
   const scope={attachments:false,comparison:false,live:false};

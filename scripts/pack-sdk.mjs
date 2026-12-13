@@ -5,7 +5,7 @@ import {createHash} from "node:crypto";
 import {fileURLToPath} from "node:url";
 
 const root=fileURLToPath(new URL("../",import.meta.url));
-const dest=resolve(root,".sdk-artifacts");
+const dest=resolve(root,"sdk-artifacts");
 const npm=process.env.npm_execpath;
 if(!npm)throw new Error("Run via npm run pack:sdk");
 await rm(dest,{recursive:true,force:true});
@@ -14,7 +14,7 @@ const manifest=[];
 for(const name of ["intelligence","research","router"]){
   const dir=resolve(root,"packages",name);
   const meta=JSON.parse(await readFile(resolve(dir,"package.json"),"utf8"));
-  if(meta.name!=="@nexus-ai/"+name)throw new Error("Unexpected package name");
+  if(meta.name!=="@nexus-ai1/"+name)throw new Error("Unexpected package name");
   const packed=spawnSync(process.execPath,[npm,"pack","--json","--ignore-scripts","--pack-destination",dest],{cwd:dir,encoding:"utf8"});
   if(packed.error||packed.status!==0)throw packed.error??new Error("npm pack failed: "+name);
   const [result]=JSON.parse(packed.stdout);

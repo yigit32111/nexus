@@ -1,6 +1,6 @@
-import {automaticIntelligence,type IntelligencePrefs} from "@nexus-ai/intelligence";
-import {fuseResearchRanks,type WebSource} from "@nexus-ai/research";
-import {chooseFreeModel,type CatalogModel} from "@nexus-ai/router";
+import {automaticIntelligence,type IntelligencePrefs} from "@nexus-ai1/intelligence";
+import {fuseResearchRanks,type WebSource} from "@nexus-ai1/research";
+import {chooseFreeModel,type CatalogModel} from "@nexus-ai1/router";
 const prefs: IntelligencePrefs = {webAccess:false};
 const plan = automaticIntelligence("hello",prefs,{attachments:false,comparison:false,live:false});
 const sources: WebSource[] = [{title:"Example",url:"https://example.com"}];

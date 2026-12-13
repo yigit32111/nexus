@@ -13,7 +13,7 @@ try{
   const archives=[];
   for(const name of ["intelligence","research","router"]){
     run([npm,"pack","--ignore-scripts","--pack-destination",consumer],resolve(root,"packages",name));
-    archives.push(resolve(consumer,"nexus-ai-"+name+"-0.1.0.tgz"));
+    archives.push(resolve(consumer,"nexus-ai1-"+name+"-0.1.0.tgz"));
   }
   await writeFile(resolve(consumer,"package.json"),JSON.stringify({name:"nexus-sdk-consumer",private:true,type:"module"}));
   run([npm,"install","--offline","--ignore-scripts","--no-audit","--no-fund",...archives],consumer);

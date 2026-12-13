@@ -34,4 +34,4 @@ Thumbs.db
 /packages/*/dist/
 /packages/*/*.tgz
 
-/.sdk-artifacts/
+/sdk-artifacts/
