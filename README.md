@@ -296,4 +296,4 @@ GitHub Actions runs unit tests, builds, dependency audits, anonymous production 
 
 ## Contributing and security
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for development and review guidelines and [SECURITY.md](SECURITY.md) for responsible vulnerability reporting. Repository visibility alone does not grant an open-source license.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development and review guidelines and [SECURITY.md](SECURITY.md) for responsible vulnerability reporting. Original NEXUS code is licensed under the [MIT License](LICENSE). Third-party material retains its own terms; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
