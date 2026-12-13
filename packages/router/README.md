@@ -12,4 +12,4 @@ console.log(model?.id);
 
 Catalog pricing is not a guarantee of actual provider cost. The caller must validate current pricing, provider responses, quotas, authorization and budget. No paid fallback or account-level enforcement is included.
 
-Build and install from the [SDK guide](../../packages/README.md). Package names target the nexus-ai1 organization; no npm registry publication is claimed.
+Install the published preview with `npm install @nexus-ai1/router@0.1.0`. See the [SDK guide](https://github.com/yigit32111/nexus/tree/main/packages) and [combined quickstart](https://github.com/yigit32111/nexus/tree/main/packages/examples) for source builds, examples and publication verification status.

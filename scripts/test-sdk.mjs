@@ -19,6 +19,8 @@ try{
   run([npm,"install","--offline","--ignore-scripts","--no-audit","--no-fund",...archives],consumer);
   await copyFile(resolve(root,"packages/sdk.test.mjs"),resolve(consumer,"sdk.test.mjs"));
   await copyFile(resolve(root,"packages/sdk-consumer.ts.txt"),resolve(consumer,"consumer.ts"));
+  await copyFile(resolve(root,"packages/examples/quickstart.mjs"),resolve(consumer,"quickstart.mjs"));
   run(["--test","sdk.test.mjs"],consumer);
+  run(["quickstart.mjs"],consumer);
   run([resolve(root,"node_modules/typescript/bin/tsc"),"--strict","--noEmit","--target","ES2022","--module","NodeNext","--moduleResolution","NodeNext","--lib","ES2022,DOM,DOM.Iterable","consumer.ts"],consumer);
 }finally{await rm(consumer,{recursive:true,force:true});}
