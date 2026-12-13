@@ -58,3 +58,5 @@
 @media(max-width:820px){.hero{min-height:0;padding:46px 5px 32px}.showcase{grid-template-columns:1fr;gap:24px;padding:24px}.previewContent{min-height:220px}}
 @media(max-width:500px){.showcase{padding:16px;border-radius:17px}.showcaseIntro h2{font-size:30px}.showcaseControls button{padding:9px;font-size:12px}.previewTop{padding:11px}.previewPrompt{max-width:100%;font-size:12px}.previewTop>span{font-size:9px}.previewContent{padding:15px}.hero{padding:35px 5px 24px}}
 @media(prefers-reduced-motion:reduce){.hero::before,.heroMark,.hero h1,.hero p,.hero .actions,.hero .trust,.previewContent,.previewLines i{animation:none}.primary,.secondary,.navCta,.feature,.showcaseControls button,.showcaseLink{transition:none}.primary:hover,.secondary:hover,.navCta:hover,.feature:hover,.showcaseLink:hover{transform:none}}
+
+.features{min-width:0}
