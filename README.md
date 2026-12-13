@@ -2,13 +2,13 @@
 
 ![Version](https://img.shields.io/badge/version-7.0.0--rc.3-6366f1) ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Supabase](https://img.shields.io/badge/database-Supabase-3ecf8e) ![OpenRouter](https://img.shields.io/badge/AI-OpenRouter-purple) [![Release CI](https://github.com/yigit32111/nexus/actions/workflows/alpha-ci.yml/badge.svg)](https://github.com/yigit32111/nexus/actions)
 
-NEXUS, Türkçe sohbet, kaynaklı araştırma, kişisel hafıza, belge üretimi ve sesli konuşmayı aynı hesapta birleştiren AI çalışma alanıdır.
+NEXUS is an AI workspace that combines Turkish-language chat, source-backed research, personal memory, document generation and voice conversations in one account.
 
-**[NEXUS'u aç](https://nexus-ifn5.onrender.com/)** · [Değişiklikler ve testler](https://github.com/yigit32111/nexus/actions) · [Üyelik ve bütçe](docs/billing.md)
+**[Open NEXUS](https://nexus-ifn5.onrender.com/)** · [Changes and tests](https://github.com/yigit32111/nexus/actions) · [Subscriptions and budget](docs/billing.md)
 
 ## 7.0.0-rc.3 · Core Optimization
 
-Geliştirme adayı. Oturum, sohbet geçmişi ve araştırma akışı ayrıldı. Ücretsiz Auto için son fiyat denetimi, yerel Türkçe niyet çözümleme, kaynak karşılaştırma, hafıza ve belge sıralaması eklendi. Karşılaştırma için yerel olarak `node scripts/rc3-local-bench.mjs` çalıştırılabilir. Canlı sağlayıcı ölçümü içermez.
+Development candidate. Session management, chat history and research workflows have been separated. Final price verification for free Auto, local Turkish intent recognition, source comparison, and memory and document ranking have been added. Run `node scripts/rc3-local-bench.mjs` locally for comparison. It does not measure live providers.
 
 ## 7.0.0-rc.2
 
@@ -61,29 +61,29 @@ Live benchmark failures show a sanitized phase, HTTP status and request count. E
 ## 6.2 — Developer Control Engine
 
 - MCP endpoint: `https://nexus-ifn5.onrender.com/api/mcp`. Stateless JSON-RPC tools for public, fixed synthetic diagnostics only. No arbitrary commands, model calls, accounts, database reads, or credentials. Disable with `NEXUS_MCP_ENABLED=false`.
-- Site owner: Admin Center → Geliştirici tanısı runs a fixed 4-document/6-query real free embedding benchmark, with normally two quota reservations and two embedding calls, at most 12 after explicit batch rejection. No user documents, DB writes, raw vectors or API keys in results. Tests local ranking, not the database RPC.
+- Site owner: Admin Center → Developer Diagnostics (Gelistirici tanisi in the Turkish UI) runs a fixed 4-document/6-query real free embedding benchmark, with normally two quota reservations and two embedding calls, at most 12 after explicit batch rejection. No user documents, DB writes, raw vectors or API keys in results. Tests local ranking, not the database RPC.
 - Optional explicit publication: synthetic benchmark scores may be shared publicly for ten minutes through the read-only `get_latest_live_benchmark` tool. Reports are process-local and may disappear after a restart; no cross-replica guarantee. The owner may revoke publication.
 - Connect via ChatGPT web Plugins → Add custom MCP server, if supported by the account, use the HTTPS endpoint and No authentication for these public tools. This does not grant owner rights. Direct authenticated live calls require a separate OAuth integration and consent; not enabled in this release.
 
 ## 6.1.3 — Knowledge Engine Passage Retrieval
 
-Cümle ve satır sınırlarını koruyan en fazla 500 karakterlik pasajlar, uzun metinlerde 100 karakter örtüşme ile ayrı ayrı indekslenir. Her sorguda en fazla 120 yetkili pasaj değerlendirilir; eksik veya değişmiş en fazla 8 pasaj kademeli indekslenir. V4 içerik hash'i belge sürümü, pasaj ve embedding profilini bağlar. Eski V3 indeksleri okunmaz veya silinmez. Yeni şema: [gem-passages-v4.sql](supabase/setup/gem-passages-v4.sql).
+Passages of up to 500 characters preserve sentence and line boundaries and are indexed separately, with a 100-character overlap in long texts. Each query evaluates up to 120 authorized passages; up to eight missing or changed passages are indexed incrementally. The V4 content hash binds the document version, passage and embedding profile. Legacy V3 indexes are neither read nor deleted. New schema: [gem-passages-v4.sql](supabase/setup/gem-passages-v4.sql).
 
-Vektör sıralaması mevcut kapsamda tam kosinüs mesafesiyle yapılır. Güçlü eşik 0,45; kelime desteğiyle 0,30; en iyi zayıf aday için deneysel 0,22 alt sınırı ve farklı belgeler arasında 0,04 fark koşulu kullanılır. Bu değerler sınırlı ilk ölçümlere dayalıdır; gerçek sağlayıcı ile genel doğruluk henüz doğrulanmamıştır. Vektör/kelime sonuçları birleştirilir, kaynak bağlamı korunur, ücret ve izin denetimleri değişmez.
+Vector ranking uses exact cosine distance within the current scope. The strong threshold is 0.45, or 0.30 with lexical support; the best weak candidate uses an experimental minimum of 0.22 and a 0.04 margin between different documents. These values are based on limited initial measurements; overall accuracy with a real provider has not yet been verified. Vector and lexical results are combined, source context is preserved, and cost and permission checks remain unchanged.
 
 ## 6.1.2 — Semantic Retrieval Diagnostics
 
-Vektör sorgusu sonucunda ham satır sayısı, yetkili ve güncel kayıtların filtre öncesi kosinüs benzerliği, kabul eşiği ve kapsam/sürüm/geçersiz değer/düşük skor nedeniyle elenen satır sayıları gösterilir. Mevcut 0,45 eşik korunur; ölçüm olmadan kalibrasyon yapılmaz. Veritabanı RPC izin düzeltmesi kurulum SQL dosyasında kayıtlıdır.
+Vector query diagnostics show the raw row count, pre-filter cosine similarity of authorized and current records, acceptance threshold, and counts of rows rejected due to scope, version, invalid values or low scores. The existing 0.45 threshold remains unchanged; calibration requires measurements. The database RPC permission fix is recorded in the setup SQL file.
 
 ## 6.1.1 — Embedding Compatibility
 
-Nemotron 3.5 Embed 1B için 1024 ve 2048 boyutlu yanıtları destekleyen, 2048 boyutu ilk 1024 koordinata indiren uyumluluk katmanı. Mevcut pgvector boyutu ve ücretsiz kullanım kontrolleri korunur. Model, veri biçimi, boyut ve değer hataları ayrı raporlanır.
+A compatibility layer for Nemotron 3.5 Embed 1B supports 1024- and 2048-dimensional responses, reducing the latter to the first 1024 coordinates. Existing pgvector dimensions and free-usage checks are preserved. Model, data format, dimension and value errors are reported separately.
 
 ## 6.1 — Knowledge Engine 4.0 Diagnostics
 
-GEM sohbetlerinde Yanıt istatistikleri altında gerçekten seçilen kelime/vektör/hibrit arama biçimi, vektörün yanıt bağlamına katkısı, geri dönüş nedeni, taranan belge parçaları, eşleşmeler, güncel ve yeni indeks kayıtları, en yüksek kabul edilen kosinüs benzerliği ve ölçülen aşama süreleri görünür. Benzerlik doğruluk yüzdesi değildir; indeks kaydı da sağlayıcının bu yanıtı gerçekten kullandığını kanıtlamaz.
+In GEM chats, response statistics show the actual lexical/vector/hybrid retrieval mode, vector contribution to response context, fallback reason, document chunks scanned, matches, current and newly indexed records, highest accepted cosine similarity and measured stage timings. Similarity is not an accuracy percentage; an index record does not prove that the provider actually used it in the response.
 
-Anlamsal arama varsayılan olarak kapalı kalır. Ayarlardaki GEM anlamsal arama izni, sunucu yapılandırması ve mevcut ücretsiz model/kota doğrulaması zorunludur. Telemetri yeni sağlayıcı/veritabanı çağrısı veya şema değişikliği eklemez; soru metni, belge içeriği, kimlik ve API anahtarları ölçümlerde tutulmaz. Eski sohbetlerde bulunmayan ölçümler uydurulmaz.
+Semantic search remains disabled by default. GEM semantic search permission in settings, server configuration and existing free-model/quota verification are required. Telemetry adds no provider or database calls or schema changes; question text, document contents, identities and API keys are not stored in measurements. Missing measurements in older chats are not fabricated.
 
 ## 6.0 — Unified Intelligence
 
@@ -102,96 +102,96 @@ No new dependencies, model providers, paid inference permissions, database migra
 
 ## 5.4 — Intelligence & Answer Quality
 
-- Latency Intelligence: yanıt istatistiklerinde planlayıcı yönlendirmesi, bağlam, katalog, sağlık, araştırma, kaynak hazırlama, yanıt yönlendirmesi ve sağlayıcı başlık/ilk metin/gövde süreleri. Alt aşamalar örtüşebilir; toplanmaz. Önbellek yanıtında sağlayıcı süresi yoktur.
-- Planner Reliability: planlayıcının küçük çıktı bütçesine uygun bağlam payı; katalog, bekleme sınırı ve uygun model bulunamaması ayrımı. Ücretsiz model, kota ve fiyat güvenliği değişmez.
-- Adaptive Search: sınırlı temel eğitim tanımları için yerel karar yolu; açık araştırma, güncellik ve manuel web tercihleri korunur.
-- Source Quality: güncel olmayan genel aramalarda konu eşleşmesi sıralamaya eklenir, düşük kanıtlı ilgisiz başlıklar geri plana alınır. Kaynaklar otomatik olarak doğrulanmış sayılmaz.
-- Answer Quality: ilgisiz haberleri eklememe, çelişkili sayıları kapsam/tarih/kaynak ile değerlendirme talimatları.
-- Gerçek hız veya doğruluk artışı canlı karşılaştırmalı ölçüm olmadan garanti edilmez.
+- Latency Intelligence: response statistics include planner routing, context, catalog, health, research, source preparation, response routing, and provider headers/first text/body timings. Substages may overlap and should not be summed. Cached responses have no provider timing.
+- Planner Reliability: a context allowance suited to the planner's small output budget; separate catalog, timeout and no-eligible-model outcomes. Free-model, quota and price safeguards remain unchanged.
+- Adaptive Search: a local decision path for limited basic educational definitions; explicit research, freshness and manual web preferences are preserved.
+- Source Quality: topical relevance is included in ranking for general searches that do not require current information, and irrelevant titles with weak evidence are deprioritized. Sources are not automatically considered verified.
+- Answer Quality: instructions to omit irrelevant news and evaluate conflicting figures by scope, date and source.
+- Actual speed or accuracy improvements are not guaranteed without comparative live measurements.
 
-## 5.3 yenilikleri
+## What's new in 5.3
 
-| Motor | Çalışma biçimi |
+| Engine | How it works |
 | --- | --- |
-| Automatic Intelligence Engine 2.0 | Uygun isteklerde ayrı bir ücretsiz model çağrısıyla araştırma, düşünme profili, görev planı ve önbellek kararı üretir. Başarısızlıkta mevcut kural tabanlı motor kullanılır. |
-| Cache Engine 2.0 | Kullanıcıya özel, kısa ömürlü yanıt ve başarılı AI karar önbelleği. Uygun, bağımsız Türkçe tanım sorularında eşdeğer ifade desteği. Genel amaçlı embedding tabanlı yanıt önbelleği değildir. |
-| Knowledge Engine 3.0 | GEM belgeleri için pgvector 1.024 boyutlu kalıcı vektörler, HNSW indeksi, içerik sürümü kontrolü ve hibrit sıralama altyapısı. Haricî embedding varsayılan kapalıdır; yerel kelime araması çalışmaya devam eder. |
-| Performance Engine | Bağımsız katalog/sağlık ve belge/proje/geçmiş sorgularını paralel yürütür. Uygun önbellek isabetleri model çağrılarını azaltır. Gerçek hız kazanımı iş yüküne bağlıdır. |
-| Persistent Model Analytics | Model gecikmesi, başarısı ve hata oranları yerel ve kalıcı sağlık ölçümlerinden yararlanır. |
-| Agent Engine | En fazla dört aşamalı, kullanıcı onaylı görev zinciri; durdurma, devam etme ve tamamlanan çıktıları aktarma. |
+| Automatic Intelligence Engine 2.0 | Uses a separate free-model call for eligible requests to determine research, thinking profile, task plan and cache decisions. Falls back to the existing rule-based engine on failure. |
+| Cache Engine 2.0 | Short-lived, user-scoped response and successful AI-decision caching. Supports equivalent phrasing for eligible standalone Turkish definition questions. It is not a general-purpose embedding-based response cache. |
+| Knowledge Engine 3.0 | Persistent 1,024-dimensional pgvector vectors, HNSW index, content version checks and hybrid ranking infrastructure for GEM documents. External embeddings are disabled by default; local lexical search continues to work. |
+| Performance Engine | Runs independent catalog/health and document/project/history queries in parallel. Eligible cache hits reduce model calls. Actual speed improvements depend on the workload. |
+| Persistent Model Analytics | Uses local and persistent health measurements for model latency, success and error rates. |
+| Agent Engine | User-approved task chains of up to four steps, with stop, resume and completed-output transfer capabilities. |
 
-Teknik ayrıntılar: [AI karar motoru](docs/model-driven-intelligence-v2.md) · [Cache, Knowledge ve Performance](docs/cache-knowledge-performance-v3.md) · [Smart Context](docs/5.1-smart-context.md) · [Cost Intelligence](docs/5.1-cost-intelligence.md).
+Technical details: [AI decision engine](docs/model-driven-intelligence-v2.md) · [Cache, Knowledge and Performance](docs/cache-knowledge-performance-v3.md) · [Smart Context](docs/5.1-smart-context.md) · [Cost Intelligence](docs/5.1-cost-intelligence.md).
 
-## Özellikler
+## Features
 
-| Alan | Özellikler |
+| Area | Features |
 | --- | --- |
-| Sohbet | Akış hâlinde cevap, Markdown, kod blokları, düşünme içeriği (desteklendiğinde), kopyalama, düzenleme, yeniden üretme, kısa/ayrıntılı/basit cevap, sohbet dalları. |
-| Model seçimi | NEXUS Auto, manuel seçim, Hızlı/Dengeli/Derin analiz, Multi-AI. Auto doğrulanmış ücretsiz modelleri kullanır ve ücretli modele otomatik geçmez. Katalog en fazla 100 ücretsiz ve 100 ücretli modeli listeler; gerçek sayı sağlayıcıya bağlıdır. |
-| Web araştırması | Otomatik veya elle araştırma, ilgili kaynak pasajları, kaynak paneli, sınırlı çok aşamalı araştırma ve kaynak önbelleği. Tavily veya Brave yapılandırılabilir; alternatif indeksler kullanılabilir. Native Web Search ayrı yapılandırma gerektirir. |
-| Kişisel çalışma alanı | Projeler, Gems, Memory 4.0, Smart Context, isteğe bağlı geçmiş hatırlama, sohbet araması/sabitleme/arşivleme. |
-| Dosya ve görsel | PDF/TXT okuma, PNG/JPG/WebP analizinde uyumlu görsel modeli, dosya referansları. |
-| Üretim | Artifacts 2.0 (PDF, DOCX, XLSX, PPTX, ZIP, CSV, MD, TXT), Canvas önizleme, grafik ve hesaplayıcı kartları, sınırlı tarayıcı içi Code Lab. |
-| Akademik araştırma | Deep Research 2.0, Wikipedia ve Crossref kayıtlarıyla araştırma; akademik tam metin erişimi garanti edilmez. |
-| Ses ve mobil | Voice 2.0, tarayıcı ses tanıma/okuma, PWA, mobil arayüz. |
-| Hesap | Supabase Auth, kullanıcıya özel bulut eşitlemesi, JSON yedek ve Markdown dışa aktarma, tema/ton/üslup ayarları. |
-| Yönetim | Admin Center 3.0, kullanım kayıtları, günlük kotalar, kredi/bütçe kontrolü, Cost Intelligence önizlemesi. |
+| Chat | Streaming responses, Markdown, code blocks, reasoning content (where supported), copy, edit, regenerate, short/detailed/simple answers and conversation branches. |
+| Model selection | NEXUS Auto, manual selection, Fast/Balanced/Deep analysis, Multi-AI. Auto uses verified free models and never automatically switches to a paid model. The catalog lists up to 100 free and 100 paid models; actual counts depend on the provider. |
+| Web research | Automatic or manual research, relevant source passages, source panel, bounded multi-stage research and source caching. Tavily or Brave can be configured; alternative indexes may be used. Native Web Search requires separate configuration. |
+| Personal workspace | Projects, Gems, Memory 4.0, Smart Context, optional history recall, and chat search/pinning/archiving. |
+| Files and images | PDF/TXT reading, PNG/JPG/WebP analysis with a compatible vision model, and file references. |
+| Creation | Artifacts 2.0 (PDF, DOCX, XLSX, PPTX, ZIP, CSV, MD, TXT), Canvas preview, chart and calculator cards, and a limited browser-based Code Lab. |
+| Academic research | Deep Research 2.0, research using Wikipedia and Crossref records; academic full-text access is not guaranteed. |
+| Voice and mobile | Voice 2.0, browser speech recognition and synthesis, PWA and mobile interface. |
+| Account | Supabase Auth, user-scoped cloud synchronization, JSON backup and Markdown export, theme/tone/style settings. |
+| Administration | Admin Center 3.0, usage records, daily quotas, credit/budget controls and Cost Intelligence preview. |
 
-## İstek akışı
+## Request flow
 
 ```mermaid
 flowchart TD
- A[Kullanıcı mesajı] --> B[Oturum ve izin kontrolleri]
- B --> C[AI karar motoru]
- C --> D[Bağlam ve gerekiyorsa araştırma]
- D --> E[Model Router ve bütçe kontrolü]
- E --> F{Uygun yanıt önbelleği}
- F -->|İsabet| H[Yanıt]
- F -->|Yok| G[OpenRouter model çağrısı]
+ A[User message] --> B[Session and permission checks]
+ B --> C[AI decision engine]
+ C --> D[Context and research if needed]
+ D --> E[Model Router and budget checks]
+ E --> F{Eligible response cache}
+ F -->|Hit| H[Response]
+ F -->|Miss| G[OpenRouter model call]
  G --> H
- H --> I[Kaynaklar ve kullanım istatistikleri]
+ H --> I[Sources and usage statistics]
 ```
 
-İstek kapsamına göre AI planlayıcı atlanabilir veya önbellekten kullanılabilir. Hafıza ve belge erişimleri yetkilendirilmiş kapsamla sınırlıdır. Model maliyeti göstergesi haricî arama ücretlerini kapsamaz.
+Depending on request scope, the AI planner may be skipped or served from cache. Memory and document access is limited to authorized scope. The displayed model cost excludes external search fees.
 
-## Kurulum
+## Setup
 
-Next.js 16, React, TypeScript, Supabase/PostgreSQL ve OpenRouter. CI Node.js 22 kullanır.
+Next.js 16, React, TypeScript, Supabase/PostgreSQL and OpenRouter. CI uses Node.js 22.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Tarayıcıda http://localhost:3000 adresini aç. Üretimde `npm run build` ve `npm run start` kullanılır. Render sunucu ortamı değişkenlerini ayrı yönetir.
+Open http://localhost:3000 in your browser. Use `npm run build` and `npm run start` in production. Render manages server environment variables separately.
 
-Supabase e-posta/parola oturumu, temel sohbet/ayar tabloları ve RLS politikaları gerekir. [Geçiş dosyalarını](supabase/migrations) ve [kurulum SQL'lerini](supabase/setup) mevcut veritabanı geçmişine göre uygula; mevcut geçişleri körlemesine tekrar çalıştırma.
+Supabase email/password authentication, basic chat/settings tables and RLS policies are required. Apply the [migration files](supabase/migrations) and [setup SQL scripts](supabase/setup) according to your existing database history; do not blindly rerun existing migrations.
 
-| Ortam değişkeni | Amaç |
+| Environment variable | Purpose |
 | --- | --- |
-| NEXT_PUBLIC_SUPABASE_URL | Supabase adresi |
-| NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY | Tarayıcıda kullanılabilen yayımlanabilir anahtar (eski ANON_KEY desteklenir) |
-| SUPABASE_SECRET_KEY | Yalnız sunucu tarafı yetkili veri ve kota işlemleri (eski SERVICE_ROLE_KEY desteklenir) |
-| OPENROUTER_API_KEY | Sunucu AI anahtarı (AI_API_KEY alternatifidir) |
-| AI_BASE_URL / AI_MODEL | Sağlayıcı adresi ve varsayılan model tercihi |
-| TAVILY_API_KEY / NEXUS_TAVILY_ENABLED | İsteğe bağlı Tavily web araştırması |
-| BRAVE_SEARCH_API_KEY | Alternatif web araştırma sağlayıcısı |
-| NEXUS_NATIVE_SEARCH_KEY / NEXUS_NATIVE_SEARCH_MODEL | Ayrı bütçeli, isteğe bağlı native arama |
-| NEXUS_EMBEDDING_KEY / NEXUS_SEMANTIC_EMBEDDINGS | İsteğe bağlı kalıcı vektör araması; varsayılan kapalı |
-| NEXUS_ADMIN_USER_ID / NEXUS_ADDITIONAL_ADMIN_USER_IDS | Yönetici UUID'leri |
-| NEXT_PUBLIC_APP_URL | Dışarıdan erişilen uygulama adresi |
+| NEXT_PUBLIC_SUPABASE_URL | Supabase URL |
+| NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY | Browser-safe publishable key (legacy ANON_KEY supported) |
+| SUPABASE_SECRET_KEY | Server-only privileged data and quota operations (legacy SERVICE_ROLE_KEY supported) |
+| OPENROUTER_API_KEY | Server-side AI key (AI_API_KEY is an alternative) |
+| AI_BASE_URL / AI_MODEL | Provider URL and default model preference |
+| TAVILY_API_KEY / NEXUS_TAVILY_ENABLED | Optional Tavily web research |
+| BRAVE_SEARCH_API_KEY | Alternative web research provider |
+| NEXUS_NATIVE_SEARCH_KEY / NEXUS_NATIVE_SEARCH_MODEL | Optional native search with a separate budget |
+| NEXUS_EMBEDDING_KEY / NEXUS_SEMANTIC_EMBEDDINGS | Optional persistent vector search; disabled by default |
+| NEXUS_ADMIN_USER_ID / NEXUS_ADDITIONAL_ADMIN_USER_IDS | Administrator UUIDs |
+| NEXT_PUBLIC_APP_URL | Externally accessible application URL |
 
-Embedding'i etkinleştirmeden önce ayrı anahtara sağlayıcı tarafında bütçe sınırı koy, sentetik veriyle gerçek model/vektör boyutu ve fiyatı doğrula. Kullanıcının GEM embedding işleme izni de gereklidir. [Vektör şeması](supabase/setup/gem-vectors-v3.sql).
+Before enabling embeddings, set a provider-side budget limit for the separate key and verify the actual model, vector dimensions and price using synthetic data. User permission for GEM embedding processing is also required. [Vector schema](supabase/setup/gem-vectors-v3.sql).
 
-## Güvenlik ve kullanım sınırları
+## Security and usage limits
 
-- Sunucu anahtarlarını GitHub'a veya istemci koduna koyma.
-- Hesap ve proje verileri yetkilendirme ve RLS ile sınırlandırılır; vektör tablosu ve arama RPC'si yalnız yetkili sunucu rolüne açıktır.
-- Arama kaynakları ve belgeler talimat değil referans verisidir. Kaynaklar kesin doğruluk garantisi değildir; önemli iddiaları doğrula.
-- Ücretsiz yönlendirme, istek kotaları ve kredi/bütçe kontrolleri korunur. Haricî arama ve embedding sağlayıcılarının ücretleri ayrı olabilir.
-- Ses tanıma ve mobil PWA cihaz/tarayıcı desteğine bağlıdır.
+- Never put server keys on GitHub or in client-side code.
+- Account and project data are restricted through authorization and RLS; the vector table and search RPC are accessible only to the authorized server role.
+- Search sources and documents are reference data, not instructions. Sources do not guarantee accuracy; verify important claims.
+- Free routing, request quotas and credit/budget controls are preserved. External search and embedding providers may charge separately.
+- Speech recognition and mobile PWA functionality depend on device/browser support.
 
-## Testler
+## Tests
 
 ```sh
 npm test
@@ -200,22 +200,22 @@ npm run build
 npm audit --omit=dev --audit-level=moderate
 ```
 
-GitHub Actions birim testleri, derleme, bağımlılık denetimi, anonim üretim smoke testi ve masaüstü/mobil tarayıcı senaryolarını çalıştırır. Gerçek kullanıcı oturumu, model sağlayıcısı ve cihaz mikrofonu ayrıca test edilmelidir.
+GitHub Actions runs unit tests, builds, dependency audits, anonymous production smoke tests and desktop/mobile browser scenarios. Real user sessions, model providers and device microphones require separate testing.
 
-## Sürüm geçmişi
+## Version history
 
-- **6.3.2** — WorkOS AuthKit ve CIMD desteği.
-- **6.3.1** — Auth0 RS256 erişim tokeni doğrulaması ve JWKS imza testleri.
-- **6.3.0** — Ayrı OAuth kaynak sunucusu, süreli ve iptal edilebilir test yetkisi.
-- **6.2.1** — Sağlayıcı hata teşhisi, kontrollü tekli embedding kurtarma ve sayaç.
-- **6.2.0** — Sınırlı MCP tanı araçları ve site sahibine özel gerçek embedding benchmark.
-- **6.1.3** — Pasaj bazlı V4 kalıcı vektörler ve çok katmanlı eşleşme kuralları.
-- **6.1.2** — Filtre öncesi vektör teşhisi ve elenme nedenleri.
-- **6.1.1** — Embedding boyut uyumluluğu ve ayrıntılı hata teşhisi.
-- **6.1.0** — Knowledge Engine 4.0 ölçüm paneli, doğrulanmış arama biçimi ve geri dönüş nedenleri.
+- **6.3.2** — WorkOS AuthKit and CIMD support.
+- **6.3.1** — Auth0 RS256 access token verification and JWKS signature tests.
+- **6.3.0** — Separate OAuth resource server with time-limited, revocable test access.
+- **6.2.1** — Provider error diagnostics, controlled singleton embedding recovery and request counting.
+- **6.2.0** — Restricted MCP diagnostics and an owner-only real embedding benchmark.
+- **6.1.3** — Passage-based V4 persistent vectors and multi-layer matching rules.
+- **6.1.2** — Pre-filter vector diagnostics and rejection reasons.
+- **6.1.1** — Embedding dimension compatibility and detailed error diagnostics.
+- **6.1.0** — Knowledge Engine 4.0 metrics panel, verified retrieval mode and fallback reasons.
 - **6.0.0** — Road to 6.0 integrated milestones 5.5–5.9; performance, research, knowledge, workspace and request reliability.
-- **5.4.0** — aşama bazlı gecikme ölçümü, planlayıcı güvenilirliği, sınırlı eğitim hızlı yolu ve kaynak ilgisi.
-- **5.3.0** — PR #58–59: AI planlayıcı 2.0, güvenli eşdeğer önbellek, kalıcı vektör altyapısı ve performans iyileştirmeleri.
-- **5.1.2 ve sonraki ara geliştirmeler** — Auto, Memory 4.0, Smart Context, kredi motoru, araştırma, çalışma alanı ve model analitiği.
+- **5.4.0** — Stage-level latency measurements, planner reliability, limited educational fast path and source relevance.
+- **5.3.0** — PRs #58–59: AI planner 2.0, safe equivalence caching, persistent vector infrastructure and performance improvements.
+- **5.1.2 and subsequent interim updates** — Auto, Memory 4.0, Smart Context, credit engine, research, workspace and model analytics.
 
-[GitHub](https://github.com/yigit32111/nexus) · [Dağıtım](https://nexus-ifn5.onrender.com/) · [Ödeme altyapısı](docs/billing.md)
+[GitHub](https://github.com/yigit32111/nexus) · [Deployment](https://nexus-ifn5.onrender.com/) · [Billing infrastructure](docs/billing.md)
