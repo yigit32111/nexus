@@ -7,7 +7,7 @@ const iphone = devices["iPhone 13"];
 // notifications; Playwright does not install an app on an iOS home screen.
 export async function checkMobile(browser, base, { cookie, user, renderHome }) {
   const engine = browser.browserType().name();
-  const context = await browser.newContext({ ...iphone, viewport: iphone.screen });
+  const context = await browser.newContext({ ...iphone, viewport: iphone.screen, serviceWorkers: "block" });
   try {
     await context.addCookies([cookie]);
     await context.addInitScript(useAppleFlag => {
@@ -63,6 +63,10 @@ export async function checkMobile(browser, base, { cookie, user, renderHome }) {
     console.log("OK", engine, "standalone startup:", await dialog.getAttribute("data-intro"));
     await skip.click();
     await dialog.waitFor({ state: "hidden" });
+    await input.waitFor();
+    await page.locator(".topbar").getByRole("button",{name:"English",exact:true}).click();
+    await page.getByRole("textbox",{name:"NEXUS message field",exact:true}).waitFor();
+    await page.locator(".topbar").getByRole("button",{name:"Türkçe",exact:true}).click();
     await input.waitFor();
     await snapshot("home");
 

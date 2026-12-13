@@ -1,5 +1,5 @@
 "use client";
-import {useInterfaceLanguage} from "./InterfaceLanguage";
+import {useInterfaceLanguage,LanguageSwitch} from "./InterfaceLanguage";
 
 
 import { Download, Menu, Moon, PanelRight, Search, Sun } from "lucide-react";
@@ -54,6 +54,7 @@ export function TopBar({
       <label className="topbar-search"><Search size={15}/><input aria-label={t("Sohbetlerde ara (üst menü)")} placeholder={t("NEXUS’ta ara...")} value={search} onChange={e=>onSearchChange(e.target.value)}/></label>
       <div className="topbar-right">
         <ModelPicker {...modelPicker}/>
+        <LanguageSwitch/>
 
         <button
           type="button"

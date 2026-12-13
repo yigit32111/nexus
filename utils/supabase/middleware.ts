@@ -1,6 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import {landingSecurityHeaders,isPrivateNonceDocument,isSharedNonceDocument} from "../../lib/core/content-security-policy";
+import {landingSecurityHeaders,isPrivateNonceDocument,isSharedNonceDocument,nonceDocumentPrivacy} from "../../lib/core/content-security-policy";
 
 export async function updateSession(request: NextRequest) {
   // These exact public routes and assets do not need a Supabase session.
@@ -20,8 +20,9 @@ export async function updateSession(request: NextRequest) {
     response.cookies.getAll().forEach(cookie=>landing.cookies.set(cookie));
     landing.headers.set("Content-Security-Policy",policy);
     landing.headers.set("Cache-Control","private, no-store");
-    if(authDocument||privateDocument||sharedDocument)landing.headers.set("X-Robots-Tag","noindex, nofollow");
-    if(sharedDocument)landing.headers.set("Referrer-Policy","no-referrer");
+    const privacy=nonceDocumentPrivacy(target);
+    if(privacy.noIndex)landing.headers.set("X-Robots-Tag","noindex, nofollow");
+    if(privacy.noReferrer)landing.headers.set("Referrer-Policy","no-referrer");
     return landing;
   }
 

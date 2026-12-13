@@ -1,4 +1,5 @@
 "use client";
+import {useInterfaceLanguage} from "./InterfaceLanguage";
 
 import { useEffect, useRef, useState } from "react";
 import { runMiniCode } from "../lib/workspace/intelligence";
@@ -25,6 +26,7 @@ function downloadText(text: string, filename: string) {
 }
 
 export function CodeLab({ active, exportText }: { active: boolean; exportText: (text: string) => void }) {
+ const {t}=useInterfaceLanguage();
   const [language, setLanguage] = useState<keyof typeof examples>("numeric");
   const [drafts, setDrafts] = useState(examples);
   const [result, setResult] = useState<{ text: string; error: boolean; truncated?: boolean } | null>(null);
@@ -102,30 +104,30 @@ export function CodeLab({ active, exportText }: { active: boolean; exportText: (
   return <section className="nx-tool-card nx-code-lab" hidden={!active}>
     <h2 className="nx-no-print">Code Lab</h2>
     <p className="nx-no-print">{language === "javascript"
-      ? "JavaScript tarayıcıda ayrı bir ortamda çalışır. Çıktı için console.log() kullan."
-      : "Tarayıcıda sayısal kod yaz. Değişkenler, print() ve range() döngüleri desteklenir."}</p>
-    <label className="nx-no-print" htmlFor="code-lab-language">Çalıştırma ortamı</label>
+      ? t("JavaScript tarayıcıda ayrı bir ortamda çalışır. Çıktı için console.log() kullan.")
+      : t("Tarayıcıda sayısal kod yaz. Değişkenler, print() ve range() döngüleri desteklenir.")}</p>
+    <label className="nx-no-print" htmlFor="code-lab-language">{t("Çalıştırma ortamı")}</label>
     <select className="nx-no-print" id="code-lab-language" disabled={drafting || running} value={language} onChange={event => {
       setLanguage(event.target.value === "javascript" ? "javascript" : "numeric");
       setResult(null);
       setDraftStatus("");
     }}>
-      <option value="numeric">Sayısal kod</option>
+      <option value="numeric">{t("Sayısal kod")}</option>
       <option value="javascript">JavaScript</option>
     </select>
     <details className="nx-no-print">
-      <summary>Yapay zekâya kod yazdır</summary>
+      <summary>{t("Yapay zekâya kod yazdır")}</summary>
       <form onSubmit={(event) => { event.preventDefault(); void draftCode(); }}>
-        <label htmlFor="workspace-code-prompt">Yazılacak kodu tarif et</label>
+        <label htmlFor="workspace-code-prompt">{t("Yazılacak kodu tarif et")}</label>
         <input id="workspace-code-prompt" value={prompt} maxLength={600} disabled={drafting || running}
           onChange={(event) => setPrompt(event.target.value)} />
-        <button type="submit" disabled={drafting || running || prompt.trim().length < 3}>Kod taslağı yaz</button>
+        <button type="submit" disabled={drafting || running || prompt.trim().length < 3}>{t("Kod taslağı yaz")}</button>
       </form>
-      <p role="status">{draftStatus}</p>
+      <p role="status">{t(draftStatus)}</p>
     </details>
     <div className="nx-code-grid nx-no-print">
       <div>
-        <label htmlFor="workspace-code">{language === "javascript" ? "JavaScript kodu" : "Sayısal kod"}</label>
+        <label htmlFor="workspace-code">{language === "javascript" ? t("JavaScript kodu") : t("Sayısal kod")}</label>
         <textarea id="workspace-code" spellCheck={false} autoCapitalize="off" autoComplete="off"
           value={code} onChange={(event) => updateCode(event.target.value)} maxLength={CODE_LAB_MAX_SOURCE} disabled={drafting || running}
           onKeyDown={(event) => {
@@ -135,20 +137,20 @@ export function CodeLab({ active, exportText }: { active: boolean; exportText: (
             }
           }} />
         <div className="nx-tool-row">
-          {running ? <button type="button" onClick={() => currentRun.current?.abort()}>Durdur</button> :
-            <button type="button" disabled={drafting || !code.trim()} onClick={() => void run()}>Çalıştır</button>}
-          <button type="button" disabled={drafting || running} onClick={() => updateCode(examples[language])}>Örnek kod</button>
-          <button type="button" disabled={!code.trim()} onClick={() => downloadText(code, language === "javascript" ? "nexus-kod.js" : "nexus-kod.txt")}>Kodu indir</button>
+          {running ? <button type="button" onClick={() => currentRun.current?.abort()}>{t("Durdur")}</button> :
+            <button type="button" disabled={drafting || !code.trim()} onClick={() => void run()}>{t("Çalıştır")}</button>}
+          <button type="button" disabled={drafting || running} onClick={() => updateCode(examples[language])}>{t("Örnek kod")}</button>
+          <button type="button" disabled={!code.trim()} onClick={() => downloadText(code, language === "javascript" ? "nexus-kod.js" : "nexus-kod.txt")}>{t("Kodu indir")}</button>
         </div>
       </div>
       <div>
-        <h3>Kod çıktısı</h3>
-        <pre aria-live="polite">{running ? "Kod çalışıyor…" : result ? (result.error ? `Hata: ${result.text}` : result.text || "(çıktı yok)") : "Kodu çalıştırınca çıktı burada görünür."}</pre>
-        {result?.truncated && <p role="status">Çıktı sınırına ulaşıldı.</p>}
+        <h3>{t("Kod çıktısı")}</h3>
+        <pre aria-live="polite">{running ? t("Kod çalışıyor…") : result ? (result.error ? `${t("Hata:")} ${t(result.text)}` : result.text || t("(çıktı yok)")) : t("Kodu çalıştırınca çıktı burada görünür.")}</pre>
+        {result?.truncated && <p role="status">{t("Çıktı sınırına ulaşıldı.")}</p>}
         <div className="nx-tool-row">
-          <button type="button" disabled={!output} onClick={() => downloadText(output, "nexus-kod-ciktisi.txt")}>Çıktıyı indir</button>
-          <button type="button" disabled={!output} onClick={() => exportText(output)}>Dosyaya aktar</button>
-          <button type="button" disabled={!output} onClick={() => window.print()}>Çıktıyı yazdır</button>
+          <button type="button" disabled={!output} onClick={() => downloadText(output, "nexus-kod-ciktisi.txt")}>{t("Çıktıyı indir")}</button>
+          <button type="button" disabled={!output} onClick={() => exportText(output)}>{t("Dosyaya aktar")}</button>
+          <button type="button" disabled={!output} onClick={() => window.print()}>{t("Çıktıyı yazdır")}</button>
         </div>
       </div>
     </div>

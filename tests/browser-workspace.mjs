@@ -18,7 +18,7 @@ const engine = process.env.SMOKE_BROWSER === "webkit" ? webkit : chromium;
 const browser = await engine.launch();
 try {
   // Startup is covered separately. Reload-heavy draft tests need editable, non-inert controls.
-  const context = await browser.newContext({ reducedMotion: "reduce" });
+  const context = await browser.newContext({ reducedMotion: "reduce", serviceWorkers: "block" });
   const user = { id: "00000000-0000-4000-8000-000000000001", aud: "authenticated", role: "authenticated" };
   const session = { access_token: "fixture-token", refresh_token: "fixture-refresh", expires_at: Math.floor(Date.now() / 1000) + 3600, user };
   const cookie = { name: "sb-example-auth-token", value: "base64-" + Buffer.from(JSON.stringify(session)).toString("base64url"), url: base };

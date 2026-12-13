@@ -144,3 +144,7 @@
 .nexus-language-switch button[aria-pressed=true]{background:#ffd500;color:#151515}
 .nexus-language-switch button:focus-visible{outline:2px solid #b59a00;outline-offset:2px}
 .nexus-language-setting{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px}
+
+/* Keep the language switch visible in the main toolbar at all widths. */
+.nexus-app .topbar .nexus-language-switch{flex-shrink:0}
+@media(max-width:820px){.nexus-app .topbar .nexus-language-switch{padding:2px;gap:1px}.nexus-app .topbar .nexus-language-switch button{min-width:28px;min-height:36px;padding:5px 4px;font-size:11px}.nexus-app .topbar .model-switcher-wrap{min-width:0}}

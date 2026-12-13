@@ -1,4 +1,5 @@
 "use client";
+import {useInterfaceLanguage} from "./InterfaceLanguage";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowUp, AudioLines, Mic, MicOff, PhoneOff, Radio, RotateCcw, SlidersHorizontal, X } from "lucide-react";
@@ -37,6 +38,7 @@ function playReply(reply: SpokenReply, rate: number, voiceUri:string|undefined, 
 }
 
 export function LiveVoiceModal({ open, onClose, onSendVoiceMessage }: LiveVoiceModalProps) {
+ const {t}=useInterfaceLanguage();
   const [status, setStatus] = useState<"starting" | "listening" | "finalizing" | "thinking" | "speaking" | "muted">(
     "muted"
   );
@@ -312,7 +314,7 @@ export function LiveVoiceModal({ open, onClose, onSendVoiceMessage }: LiveVoiceM
   }[status];
 
   return (
-    <div ref={dialogRef} className="live-voice-overlay live-v21" data-voice-state={status} role="dialog" aria-modal="true" aria-label="NEXUS Live sesli sohbet" onKeyDown={event=>{
+    <div ref={dialogRef} className="live-voice-overlay live-v21" data-voice-state={status} role="dialog" aria-modal="true" aria-label={t("NEXUS Live sesli sohbet")} onKeyDown={event=>{
       if(event.key==="Escape"){event.preventDefault();endCall();return;}
       if(event.key!=="Tab")return;
       const controls=Array.from(dialogRef.current?.querySelectorAll<HTMLElement>("button:not(:disabled),select:not(:disabled),input:not(:disabled)")??[]).filter(el=>el.getClientRects().length>0);
@@ -322,59 +324,59 @@ export function LiveVoiceModal({ open, onClose, onSendVoiceMessage }: LiveVoiceM
       else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
     }}>
       <header className="live-voice-header">
-        <div className="live-brand-lockup"><NexusLogo size={34} decorative/><div><strong>NEXUS <span>Live</span></strong><small>Sesli sohbet · 2.3</small></div></div>
-        <button className="live-close" type="button" aria-label="Sohbete dön" title="Sohbete dön" onClick={endCall}><X size={22}/></button>
+        <div className="live-brand-lockup"><NexusLogo size={34} decorative/><div><strong>NEXUS <span>Live</span></strong><small>{t("Sesli sohbet · 2.3")}</small></div></div>
+        <button className="live-close" type="button" aria-label={t("Sohbete dön")} title={t("Sohbete dön")} onClick={endCall}><X size={22}/></button>
       </header>
 
       <main className="live-voice-center">
-        <section className="live-stage" aria-label="Konuşma durumu">
-          <div className="live-badge"><span className="live-state-dot" aria-hidden="true"/>Canlı sesli sohbet</div>
+        <section className="live-stage" aria-label={t("Konuşma durumu")}>
+          <div className="live-badge"><span className="live-state-dot" aria-hidden="true"/>{t("Canlı sesli sohbet")}</div>
           <div className={`live-orb ${status}`} aria-hidden="true">
             <div className="live-orb-ring"/>
             <div className="live-orb-ring-inner"/>
             <div className="live-orb-core"><NexusLogo size={86} decorative/></div>
             <span className="live-orb-state-icon">{status==="speaking"?<AudioLines size={19}/>:status==="thinking"||status==="finalizing"?<Radio size={19}/>:muted?<MicOff size={19}/>:<Mic size={19}/>}</span>
           </div>
-          <h1 className="live-status-text" role="status">{statusLabel}</h1>
-          <p className="live-guidance">{guidance}</p>
+          <h1 className="live-status-text" role="status">{t(statusLabel)}</h1>
+          <p className="live-guidance">{t(guidance)}</p>
         </section>
 
-        <section className="live-caption-panel" aria-label="Konuşma metni">
-          <div className="live-caption-heading"><span><AudioLines size={15}/> Konuşma</span><small>Altyazılar</small></div>
-          {userTranscript&&<div className="live-caption-turn"><span>Sen</span><p className="live-user-caption">“{userTranscript}”</p></div>}
+        <section className="live-caption-panel" aria-label={t("Konuşma metni")}>
+          <div className="live-caption-heading"><span><AudioLines size={15}/> {t("Konuşma")}</span><small>{t("Altyazılar")}</small></div>
+          {userTranscript&&<div className="live-caption-turn"><span>{t("Sen")}</span><p className="live-user-caption">“{userTranscript}”</p></div>}
           {aiResponse&&<div className="live-caption-turn live-caption-answer"><span>NEXUS</span><p className="live-ai-caption">{aiResponse}</p></div>}
-          {!userTranscript&&!aiResponse&&<p className="live-caption-empty">Konuşma metni burada görünecek.</p>}
-          {audioNotice&&<p className="live-caption-empty" role="status">{audioNotice}</p>}
+          {!userTranscript&&!aiResponse&&<p className="live-caption-empty">{t("Konuşma metni burada görünecek.")}</p>}
+          {audioNotice&&<p className="live-caption-empty" role="status">{t(audioNotice)}</p>}
           {lastReply&&typeof window.speechSynthesis?.speak==="function"&&<button className="live-replay" type="button" onClick={()=>{
             stopAllAudio();
             const turn=generation.current;
             const mutedIfCurrent=()=>{if(turn===generation.current)setStatus("muted");};
             setAudioNotice("");setStatus("speaking");
             playSpeech(lastReply,rate,mutedIfCurrent,()=>{if(turn===generation.current){setAudioNotice("Seslendirme tamamlanamadı. Tekrar deneyebilirsin.");mutedIfCurrent();}});
-          }}><RotateCcw size={15}/> Yanıtı seslendir</button>}
+          }}><RotateCcw size={15}/> {t("Yanıtı seslendir")}</button>}
         </section>
       </main>
 
       <footer className="live-bottom">
         <div className="live-voice-settings">
-          <div className="live-settings-title"><SlidersHorizontal size={15}/> Ses ayarları</div>
+          <div className="live-settings-title"><SlidersHorizontal size={15}/> {t("Ses ayarları")}</div>
           <div className="live-settings-fields">
-            <label>Dil<select aria-label="Konuşma dili" value={language} disabled={!muted} onChange={e=>{setLanguage(speechLanguage(e.target.value)??"tr-TR");refreshVoices();}}><option value="tr-TR">Türkçe</option><option value="en-US">English</option><option value="de-DE">Deutsch</option></select></label>
-            <label className="live-rate">Hız <output>{rate.toFixed(1)}×</output><input aria-label="Konuşma hızı" type="range" min=".7" max="1.4" step=".1" value={rate} disabled={!muted} onChange={e=>setRate(Number(e.target.value))}/></label>
-            <label>Ses<select aria-label="Ses seçimi" value={chosenVoice} disabled={!muted} onChange={e=>{const uri=e.target.value;setVoiceChoices(previous=>({...previous,[language]:uri}));}}><option value="">Otomatik</option>{matchingVoices.map(voice=><option key={voice.voiceURI} value={voice.voiceURI}>{voice.name}</option>)}</select></label>
-            <label>Duraklama<select aria-label="Konuşma duraklaması" value={pause} disabled={!muted} onChange={e=>setPause(voicePause(Number(e.target.value)))}><option value={1000}>Hızlı</option><option value={1600}>Dengeli</option><option value={2200}>Uzun</option></select></label>
+            <label>{t("Dil")}<select aria-label={t("Konuşma dili")} value={language} disabled={!muted} onChange={e=>{setLanguage(speechLanguage(e.target.value)??"tr-TR");refreshVoices();}}><option value="tr-TR">Türkçe</option><option value="en-US">English</option><option value="de-DE">Deutsch</option></select></label>
+            <label className="live-rate">{t("Hız")} <output>{rate.toFixed(1)}×</output><input aria-label={t("Konuşma hızı")} type="range" min=".7" max="1.4" step=".1" value={rate} disabled={!muted} onChange={e=>setRate(Number(e.target.value))}/></label>
+            <label>{t("Ses")}<select aria-label={t("Ses seçimi")} value={chosenVoice} disabled={!muted} onChange={e=>{const uri=e.target.value;setVoiceChoices(previous=>({...previous,[language]:uri}));}}><option value="">{t("Otomatik")}</option>{matchingVoices.map(voice=><option key={voice.voiceURI} value={voice.voiceURI}>{voice.name}</option>)}</select></label>
+            <label>{t("Duraklama")}<select aria-label={t("Konuşma duraklaması")} value={pause} disabled={!muted} onChange={e=>setPause(voicePause(Number(e.target.value)))}><option value={1000}>{t("Hızlı")}</option><option value={1600}>{t("Dengeli")}</option><option value={2200}>{t("Uzun")}</option></select></label>
           </div>
-          <p className="live-settings-note">{matchingVoices.length?"Cihazındaki seslerden seçim yapabilirsin.":"Bu dil için yerel ses bulunamadı; otomatik mod tarayıcının varsayılan sesini kullanabilir."}</p>
+          <p className="live-settings-note">{matchingVoices.length?t("Cihazındaki seslerden seçim yapabilirsin."):t("Bu dil için yerel ses bulunamadı; otomatik mod tarayıcının varsayılan sesini kullanabilir.")}</p>
         </div>
         <div className="live-turn-actions">
-          <button type="button" disabled={status!=="listening"} onClick={()=>finishRef.current?.()}><ArrowUp size={17}/> Konuşmayı gönder</button>
-          <button type="button" disabled={status!=="thinking"&&status!=="speaking"} onClick={startListening}><AudioLines size={17}/> Yanıtı kes</button>
+          <button type="button" disabled={status!=="listening"} onClick={()=>finishRef.current?.()}><ArrowUp size={17}/> {t("Konuşmayı gönder")}</button>
+          <button type="button" disabled={status!=="thinking"&&status!=="speaking"} onClick={startListening}><AudioLines size={17}/> {t("Yanıtı kes")}</button>
         </div>
         <div className="live-voice-controls">
-          <button ref={micButtonRef} type="button" className={`live-ctrl-btn ${muted?"muted":""}`} onClick={()=>{if(muted)startListening();else{stopAllAudio();setStatus("muted");}}} title={muted?"Mikrofonu aç":"Sessize al"}>{muted?<Mic size={21}/>:<MicOff size={21}/>}<span>{muted?"Mikrofonu aç":"Sessize al"}</span></button>
-          <button type="button" className="live-end-btn" onClick={endCall} title="Canlı sohbeti bitir"><PhoneOff size={21}/><span>Bitir</span></button>
+          <button ref={micButtonRef} type="button" className={`live-ctrl-btn ${muted?"muted":""}`} onClick={()=>{if(muted)startListening();else{stopAllAudio();setStatus("muted");}}} title={muted?t("Mikrofonu aç"):t("Sessize al")}>{muted?<Mic size={21}/>:<MicOff size={21}/>}<span>{muted?t("Mikrofonu aç"):t("Sessize al")}</span></button>
+          <button type="button" className="live-end-btn" onClick={endCall} title={t("Canlı sohbeti bitir")}><PhoneOff size={21}/><span>{t("Bitir")}</span></button>
         </div>
-        <p className="live-service-note">Konuşma tanıma ve seslendirme tarayıcının ses servislerini kullanır.</p>
+        <p className="live-service-note">{t("Konuşma tanıma ve seslendirme tarayıcının ses servislerini kullanır.")}</p>
       </footer>
     </div>
   );
