@@ -79,3 +79,5 @@
 @media(prefers-reduced-motion:reduce){.plans-page{scroll-behavior:auto}}
 
 .plans-page{--nexus-brand-text:#fff}.plans-page .plans-headline{font-family:inherit}.plans-brand{display:flex;align-items:center;gap:8px}.plans-top .plans-brand .nexus-wordmark{color:#fff;letter-spacing:.03em;font-size:22px;margin:0}.plans-top .plans-brand .nexus-wordmark span{font-size:inherit;color:inherit;margin:0}.plans-page .plans-primary:not(:disabled){background:#ffd500;color:#080808}.plans-page .plans-primary:not(:disabled):hover{background:#ffe669}
+
+@media(max-width:500px){.plans-top{flex-wrap:wrap;gap:8px}.plans-top .plans-brand{margin-right:auto}.plans-top .nexus-language-switch button{min-width:28px;padding:5px 6px}}
