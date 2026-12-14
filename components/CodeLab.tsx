@@ -4,6 +4,7 @@ import {useInterfaceLanguage} from "./InterfaceLanguage";
 import { useEffect, useRef, useState } from "react";
 import { runMiniCode } from "../lib/workspace/intelligence";
 import { CODE_LAB_MAX_SOURCE, runCodeLabJavaScript } from "../lib/workspace/code-lab";
+import type {WorkIntent} from "../lib/workspace/work-intent";
 
 const examples = {
   numeric: "a = 15\nb = 25\nprint(a + b)",
@@ -25,20 +26,21 @@ function downloadText(text: string, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function CodeLab({ active, exportText }: { active: boolean; exportText: (text: string) => void }) {
+export function CodeLab({ active, exportText,initialRequest }: { active: boolean; exportText: (text: string) => void;initialRequest?:WorkIntent }) {
  const {t}=useInterfaceLanguage();
-  const [language, setLanguage] = useState<keyof typeof examples>("numeric");
-  const [drafts, setDrafts] = useState(examples);
+  const [language, setLanguage] = useState<keyof typeof examples>(initialRequest?.language??"numeric");
+  const [drafts, setDrafts] = useState(()=>initialRequest?{numeric:initialRequest.language==="numeric"?initialRequest.code??"":"",javascript:initialRequest.language==="javascript"?initialRequest.code??"":" "}:examples);
   const [result, setResult] = useState<{ text: string; error: boolean; truncated?: boolean } | null>(null);
   const [running, setRunning] = useState(false);
   const currentRun = useRef<AbortController | null>(null);
-  const [prompt, setPrompt] = useState("");
+  const [prompt, setPrompt] = useState(initialRequest?.code?"":initialRequest?.request??"");
+  const currentDraft=useRef<AbortController|null>(null);
   const [drafting, setDrafting] = useState(false);
   const [draftStatus, setDraftStatus] = useState("");
   const code = drafts[language];
   const output = result && !result.error ? result.text : "";
 
-  useEffect(() => () => { currentRun.current?.abort(); }, [active]);
+  useEffect(() => () => { currentRun.current?.abort();currentDraft.current?.abort(); }, [active]);
 
   function updateCode(value: string) {
     setDrafts(previous => ({ ...previous, [language]: value }));
@@ -46,7 +48,7 @@ export function CodeLab({ active, exportText }: { active: boolean; exportText: (
   }
 
   async function run() {
-    if (currentRun.current || drafting || !code.trim()) return;
+    if (!active || currentRun.current || currentDraft.current || !code.trim()) return;
     if (language === "numeric") {
       try {
         setResult({ text: runMiniCode(code), error: false });
@@ -61,6 +63,7 @@ export function CodeLab({ active, exportText }: { active: boolean; exportText: (
     setRunning(true);
     setResult(null);
     const completed = await runCodeLabJavaScript(code, controller.signal);
+    if(currentRun.current!==controller)return;
     currentRun.current = null;
     setRunning(false);
     setResult(completed.ok ? { text: completed.text, error: false, truncated: completed.truncated } :
@@ -68,16 +71,17 @@ export function CodeLab({ active, exportText }: { active: boolean; exportText: (
   }
 
   async function draftCode() {
-    if (drafting || currentRun.current || prompt.trim().length < 3) return;
+    if (!active || currentDraft.current || currentRun.current || prompt.trim().length < 3) return;
+    const controller=new AbortController();currentDraft.current=controller;
     setDrafting(true);
     setDraftStatus("Kod taslağı hazırlanıyor…");
     try {
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        signal: AbortSignal.timeout(40000),
+        signal: AbortSignal.any([controller.signal,AbortSignal.timeout(40000)]),
         body: JSON.stringify({
-          stream: false, model: "auto", preferences: { memoryMode: "off", historyRecall: false },
+          stream: false, model: "auto", comparison:true, preferences: { memoryMode: "off", historyRecall: false,webAccess:false,webSearch:false,skipResponseCache:true },
           messages: [{
             role: "user",
             content: (language === "javascript"
@@ -88,21 +92,24 @@ export function CodeLab({ active, exportText }: { active: boolean; exportText: (
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Taslak oluşturulamadı.");
+      if(data.completionNotice)throw Error("Model yanıtı tamamlanmadı.");
+      if(controller.signal.aborted)return;
       const candidate = typeof data.reply === "string"
         ? data.reply.trim().replace(/^\x60{3}(?:javascript|js|python|py|text)?\s*\n([\s\S]*?)\n\x60{3}$/i, "$1").trim() : "";
       if (!candidate || candidate.length > CODE_LAB_MAX_SOURCE) throw new Error("Model geçerli uzunlukta bir taslak döndürmedi.");
       updateCode(candidate);
       setDraftStatus("Taslak editöre eklendi. İnceledikten sonra Çalıştır’a bas.");
     } catch (error) {
-      setDraftStatus(error instanceof Error && !["TimeoutError", "TypeError"].includes(error.name)
+      if(!controller.signal.aborted)setDraftStatus(error instanceof Error && !["TimeoutError", "TypeError"].includes(error.name)
         ? error.message : "Kod taslağı alınamadı. Tekrar deneyebilirsin.");
     } finally {
-      setDrafting(false);
+      if(currentDraft.current===controller){currentDraft.current=null;setDrafting(false);}
     }
   }
 
   return <section className="nx-tool-card nx-code-lab" hidden={!active}>
     <h2 className="nx-no-print">Code Lab</h2>
+    {initialRequest?.language==="numeric"&&<p>{t("Sayısal kod ortamı tam Python değildir; yalnızca desteklenen sayısal sözdizimi çalışır.")}</p>}
     <p className="nx-no-print">{language === "javascript"
       ? t("JavaScript tarayıcıda ayrı bir ortamda çalışır. Çıktı için console.log() kullan.")
       : t("Tarayıcıda sayısal kod yaz. Değişkenler, print() ve range() döngüleri desteklenir.")}</p>
@@ -115,15 +122,15 @@ export function CodeLab({ active, exportText }: { active: boolean; exportText: (
       <option value="numeric">{t("Sayısal kod")}</option>
       <option value="javascript">JavaScript</option>
     </select>
-    <details className="nx-no-print">
+    <details className="nx-no-print" open={Boolean(initialRequest&&!initialRequest.code)||undefined}>
       <summary>{t("Yapay zekâya kod yazdır")}</summary>
       <form onSubmit={(event) => { event.preventDefault(); void draftCode(); }}>
         <label htmlFor="workspace-code-prompt">{t("Yazılacak kodu tarif et")}</label>
-        <input id="workspace-code-prompt" value={prompt} maxLength={600} disabled={drafting || running}
+        <input id="workspace-code-prompt" value={prompt} maxLength={6000} disabled={drafting || running}
           onChange={(event) => setPrompt(event.target.value)} />
         <button type="submit" disabled={drafting || running || prompt.trim().length < 3}>{t("Kod taslağı yaz")}</button>
       </form>
-      <p role="status">{t(draftStatus)}</p>
+      <p role="status">{t(draftStatus)}</p>{drafting&&<button type="button" onClick={()=>currentDraft.current?.abort()}>{t("Durdur")}</button>}
     </details>
     <div className="nx-code-grid nx-no-print">
       <div>
