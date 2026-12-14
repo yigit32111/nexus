@@ -5,7 +5,6 @@ import type { WorkspaceArea } from "../lib/workspace/student-workspace";
 
 import { RefObject } from "react";
 import {
-  Code2,
   Brain,
   FileText,
   Image as ImageIcon,
@@ -75,10 +74,7 @@ export function Composer({
   onToggleDictate,
   deepThinking,
   onToggleDeepThinking,
-  codeExecution,
-  onToggleCodeExecution,
   onOpenLiveVoice,
-  isGroqProvider,
   onEnhancePrompt,
   modelLabel,
   extraCredit,
@@ -209,17 +205,6 @@ export function Composer({
               </button>
             </div>}
 
-            {isGroqProvider && (area==="work"||codeExecution) && (
-              <button
-                type="button"
-                className={`composer-tool-toggle ${codeExecution ? "active" : ""}`}
-                onClick={onToggleCodeExecution}
-                title={t("Groq kod çalıştırmayı aç/kapat")}
-              >
-                <Code2 size={15} />
-                <span>{t("Kod")}</span>
-              </button>
-            )}
 
             {area==="work" && input.trim().length >= 6 && !busy && (
               <button
