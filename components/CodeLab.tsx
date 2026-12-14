@@ -5,8 +5,10 @@ import { useEffect, useRef, useState } from "react";
 import { runMiniCode } from "../lib/workspace/intelligence";
 import { CODE_LAB_MAX_SOURCE, runCodeLabJavaScript } from "../lib/workspace/code-lab";
 import type {WorkIntent} from "../lib/workspace/work-intent";
+import {runPython,PYTHON_MAX_SOURCE,PYTHON_MAX_INPUT,PYTHON_PACKAGES,type PythonPackage} from "../lib/workspace/python-lab";
 
 const examples = {
+  python: "import statistics\nvalues = [12, 18, 25, 30]\nprint(statistics.mean(values))\n",
   numeric: "a = 15\nb = 25\nprint(a + b)",
   javascript: "const sayılar = [15, 25];\nconsole.log(sayılar.reduce((toplam, sayı) => toplam + sayı, 0));",
 };
@@ -28,10 +30,14 @@ function downloadText(text: string, filename: string) {
 
 export function CodeLab({ active, exportText,initialRequest }: { active: boolean; exportText: (text: string) => void;initialRequest?:WorkIntent }) {
  const {t}=useInterfaceLanguage();
-  const [language, setLanguage] = useState<keyof typeof examples>(initialRequest?.language??"numeric");
-  const [drafts, setDrafts] = useState(()=>initialRequest?{numeric:initialRequest.language==="numeric"?initialRequest.code??"":"",javascript:initialRequest.language==="javascript"?initialRequest.code??"":""}:examples);
+  const [language, setLanguage] = useState<keyof typeof examples>(initialRequest?.language??"python");
+  const [drafts, setDrafts] = useState(()=>initialRequest?{python:initialRequest.language==="python"?initialRequest.code??"":"",numeric:initialRequest.language==="numeric"?initialRequest.code??"":"",javascript:initialRequest.language==="javascript"?initialRequest.code??"":""}:examples);
   const [result, setResult] = useState<{ text: string; error: boolean; truncated?: boolean } | null>(null);
   const [running, setRunning] = useState(false);
+  const [pythonLoading,setPythonLoading]=useState(false);
+  const [stdin,setStdin]=useState("");
+  const [packages,setPackages]=useState<PythonPackage[]>([]);
+  const sourceLimit=language==="python"?PYTHON_MAX_SOURCE:CODE_LAB_MAX_SOURCE;
   const currentRun = useRef<AbortController | null>(null);
   const [prompt, setPrompt] = useState(initialRequest?.code?"":initialRequest?.request??"");
   const currentDraft=useRef<AbortController|null>(null);
@@ -62,6 +68,16 @@ export function CodeLab({ active, exportText,initialRequest }: { active: boolean
     currentRun.current = controller;
     setRunning(true);
     setResult(null);
+    if(language==="python"){
+      setPythonLoading(true);
+      try{
+        const completed=await runPython(code,stdin,packages,controller.signal,()=>setPythonLoading(false));
+        if(currentRun.current!==controller)return;
+        setResult("text" in completed?{text:completed.text,error:!completed.ok,truncated:completed.truncated}:{text:completed.reason==="limit"?"Python çalışma sınırı aşıldı.":completed.reason==="stopped"?"Çalıştırma durduruldu.":"Python ortamı başlatılamadı. Bağlantıyı ve tarayıcı desteğini kontrol et.",error:true});
+      }catch{if(currentRun.current===controller)setResult({text:"Python ortamı başlatılamadı.",error:true});}
+      finally{if(currentRun.current===controller){currentRun.current=null;setPythonLoading(false);setRunning(false);}}
+      return;
+    }
     const completed = await runCodeLabJavaScript(code, controller.signal);
     if(currentRun.current!==controller)return;
     currentRun.current = null;
@@ -84,7 +100,9 @@ export function CodeLab({ active, exportText,initialRequest }: { active: boolean
           stream: false, model: "auto", comparison:true, preferences: { memoryMode: "off", historyRecall: false,webAccess:false,webSearch:false,skipResponseCache:true },
           messages: [{
             role: "user",
-            content: (language === "javascript"
+            content: (language === "python"
+              ? "Tarayıcıdaki Pyodide ortamı için en fazla 12000 karakterlik Python kodu yaz. Sadece kod döndür. Standart kütüphane ve seçili numpy, pandas, matplotlib paketleri kullanılabilir; ağ, cihaz dosyaları, subprocess, pip ve JavaScript köprüsü kullanma. Çıktı için print() kullan. Seçili paketler: "+(packages.join(", ")||"yok")+". Görev: "
+              : language === "javascript"
               ? "Code Lab için en fazla 4.000 karakterlik JavaScript yaz. Yalnızca kod döndür. Çıktı için console.log() kullan. DOM, paket, dosya ve ağ işlemleri kullanma. Görev: "
               : "Code Lab için en fazla 60 satırlık sayısal kod yaz. Yalnızca kod döndür. Sayılar, değişkenler, + - * / %, print() ve girintili for i in range(n): kullanabilirsin. Metin, import, dosya veya ağ işlemleri kullanma. Görev: ") + prompt.trim(),
           }],
@@ -96,7 +114,7 @@ export function CodeLab({ active, exportText,initialRequest }: { active: boolean
       if(controller.signal.aborted)return;
       const candidate = typeof data.reply === "string"
         ? data.reply.trim().replace(/^\x60{3}(?:javascript|js|python|py|text)?\s*\n([\s\S]*?)\n\x60{3}$/i, "$1").trim() : "";
-      if (!candidate || candidate.length > CODE_LAB_MAX_SOURCE) throw new Error("Model geçerli uzunlukta bir taslak döndürmedi.");
+      if (!candidate || candidate.length > sourceLimit) throw new Error("Model geçerli uzunlukta bir taslak döndürmedi.");
       updateCode(candidate);
       setDraftStatus("Taslak editöre eklendi. İnceledikten sonra Çalıştır’a bas.");
     } catch (error) {
@@ -110,15 +128,16 @@ export function CodeLab({ active, exportText,initialRequest }: { active: boolean
   return <section className="nx-tool-card nx-code-lab" hidden={!active}>
     <h2 className="nx-no-print">Code Lab</h2>
     {initialRequest?.language==="numeric"&&<p>{t("Sayısal kod ortamı tam Python değildir; yalnızca desteklenen sayısal sözdizimi çalışır.")}</p>}
-    <p className="nx-no-print">{language === "javascript"
+    <p className="nx-no-print">{language === "python"?t("Python tarayıcıdaki izole ortamda çalışır. İlk çalıştırmada yorumlayıcı ve seçili paketler indirilir. İnternet ve cihaz dosyalarına genel erişim yoktur.") : language === "javascript"
       ? t("JavaScript tarayıcıda ayrı bir ortamda çalışır. Çıktı için console.log() kullan.")
       : t("Tarayıcıda sayısal kod yaz. Değişkenler, print() ve range() döngüleri desteklenir.")}</p>
     <label className="nx-no-print" htmlFor="code-lab-language">{t("Çalıştırma ortamı")}</label>
     <select className="nx-no-print" id="code-lab-language" disabled={drafting || running} value={language} onChange={event => {
-      setLanguage(event.target.value === "javascript" ? "javascript" : "numeric");
+      setLanguage(event.target.value === "javascript" ? "javascript" : event.target.value==="python"?"python":"numeric");
       setResult(null);
       setDraftStatus("");
     }}>
+      <option value="python">Python (Pyodide)</option>
       <option value="numeric">{t("Sayısal kod")}</option>
       <option value="javascript">JavaScript</option>
     </select>
@@ -132,11 +151,12 @@ export function CodeLab({ active, exportText,initialRequest }: { active: boolean
       </form>
       <p role="status">{t(draftStatus)}</p>{drafting&&<button type="button" onClick={()=>currentDraft.current?.abort()}>{t("Durdur")}</button>}
     </details>
+    {language==="python"&&<fieldset className="nx-no-print"><legend>{t("Python paketleri")}</legend>{PYTHON_PACKAGES.map(p=><label key={p}><input type="checkbox" checked={packages.includes(p)} disabled={running||drafting} onChange={e=>setPackages(old=>e.target.checked?[...old,p]:old.filter(x=>x!==p))}/>{p}</label>)}<label>{t("Standart giriş (input), her satır bir değer")}<textarea maxLength={PYTHON_MAX_INPUT} rows={2} value={stdin} disabled={running||drafting} onChange={e=>setStdin(e.target.value)}/></label></fieldset>}
     <div className="nx-code-grid nx-no-print">
       <div>
-        <label htmlFor="workspace-code">{language === "javascript" ? t("JavaScript kodu") : t("Sayısal kod")}</label>
+        <label htmlFor="workspace-code">{language === "python"?"Python":language === "javascript" ? t("JavaScript kodu") : t("Sayısal kod")}</label>
         <textarea id="workspace-code" spellCheck={false} autoCapitalize="off" autoComplete="off"
-          value={code} onChange={(event) => updateCode(event.target.value)} maxLength={CODE_LAB_MAX_SOURCE} disabled={drafting || running}
+          value={code} onChange={(event) => updateCode(event.target.value)} maxLength={sourceLimit} disabled={drafting || running}
           onKeyDown={(event) => {
             if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && code.trim()) {
               event.preventDefault();
@@ -147,12 +167,12 @@ export function CodeLab({ active, exportText,initialRequest }: { active: boolean
           {running ? <button type="button" onClick={() => currentRun.current?.abort()}>{t("Durdur")}</button> :
             <button type="button" disabled={drafting || !code.trim()} onClick={() => void run()}>{t("Çalıştır")}</button>}
           <button type="button" disabled={drafting || running} onClick={() => updateCode(examples[language])}>{t("Örnek kod")}</button>
-          <button type="button" disabled={!code.trim()} onClick={() => downloadText(code, language === "javascript" ? "nexus-kod.js" : "nexus-kod.txt")}>{t("Kodu indir")}</button>
+          <button type="button" disabled={!code.trim()} onClick={() => downloadText(code, language === "python"?"nexus-kod.py":language === "javascript" ? "nexus-kod.js" : "nexus-kod.txt")}>{t("Kodu indir")}</button>
         </div>
       </div>
       <div>
         <h3>{t("Kod çıktısı")}</h3>
-        <pre aria-live="polite">{running ? t("Kod çalışıyor…") : result ? (result.error ? `${t("Hata:")} ${t(result.text)}` : result.text || t("(çıktı yok)")) : t("Kodu çalıştırınca çıktı burada görünür.")}</pre>
+        <pre aria-live="polite">{running ? t(pythonLoading?"Python ortamı yükleniyor…":"Kod çalışıyor…") : result ? (result.error ? `${t("Hata:")} ${t(result.text)}` : result.text || t("(çıktı yok)")) : t("Kodu çalıştırınca çıktı burada görünür.")}</pre>
         {result?.truncated && <p role="status">{t("Çıktı sınırına ulaşıldı.")}</p>}
         <div className="nx-tool-row">
           <button type="button" disabled={!output} onClick={() => downloadText(output, "nexus-kod-ciktisi.txt")}>{t("Çıktıyı indir")}</button>
