@@ -41,7 +41,7 @@ test("only fresh typed user turns may hand off; existing image account and budge
  assert.match(server,/if\(semanticTools&&result\.decision\.tool==="image"\)/);
  assert.match(server,/if\(semanticTools&&plannerMode==="fallback"&&possibleIncompleteImageRequest/);
  assert.ok(server.indexOf('result.decision.tool==="image"')<server.indexOf("await reserveCompletion("));
- assert.match(page,/const semanticImageRouting=text===undefined&&!files\.length&&!editingMessageId/);
+ assert.match(page,/const semanticImageRouting=area==="work"&&text===undefined&&!files\.length&&!editingMessageId/);
  assert.match(page,/await generateChatImage\(rawContent,rawContent,\{targetChatId,assistantId,controller\}\)/);
  assert.match(page,/if\(imageStudioAccountId!==userId\)/);
  assert.match(page,/X-Nexus-Image-Account":accountId/);
