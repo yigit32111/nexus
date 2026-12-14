@@ -292,7 +292,7 @@ export function MessageList({
 
                     {!message.imageUrl && (
                       <div className="message-content">
-                        <RichText text={cleanContent} onOpenCanvas={onOpenCanvas} />
+                        <RichText text={cleanContent} workTools={area==="work"} onOpenCanvas={area==="work"?onOpenCanvas:undefined} />
                         {isStreaming && (!isThinkingOpen || simpleGreeting) && <span className="typing-caret" />}
                       </div>
                     )}
@@ -368,7 +368,7 @@ export function MessageList({
                           {!message.imageUrl&&!message.imageAssetId&&cleanContent.trim()&&<button type="button" title={t("Yanıtı Markdown olarak indir")} onClick={()=>downloadChatFile(serializeChatMarkdown([{...message,content:rawContent,reasoning:undefined}]),"text/markdown;charset=utf-8","nexus-yanit.md")}>
                             <Download size={13}/> {t("İndir")}
                           </button>}
-                          {!message.imageUrl&&!message.imageAssetId&&cleanContent.trim() && (
+                          {area==="work"&&!message.imageUrl&&!message.imageAssetId&&cleanContent.trim() && (
                             <button
                               type="button"
                               onClick={() =>
