@@ -520,6 +520,7 @@ const english:Readonly<Record<string,string>>={
   "Çalışma araçları": "Workspace tools",
   "Öğrenme laboratuvarı": "Study lab",
   "Ne yapmak istiyorsun?": "What would you like to do?",
+  "Sayısal kod ortamı tam Python değildir; yalnızca desteklenen sayısal sözdizimi çalışır.": "The numeric environment is not full Python; only supported numeric syntax runs.",
   "İsteğini doğal bir cümleyle yaz…": "Describe your request in your own words…",
   "İsteğini yaz; uygun çalışma aracı açılır veya sohbet üzerinden yanıtlanır.": "Describe your request; the appropriate tool opens or chat answers it.",
   "Öğrenci kontrol paneli": "Student dashboard",
