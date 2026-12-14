@@ -43,10 +43,7 @@ type ComposerProps = {
   onToggleDictate: () => void;
   deepThinking: boolean;
   onToggleDeepThinking: () => void;
-  codeExecution: boolean;
-  onToggleCodeExecution: () => void;
   onOpenLiveVoice: () => void;
-  isGroqProvider: boolean;
   onEnhancePrompt: () => void;
   modelLabel: string;
   extraCredit?: {checked:boolean;onChange:(checked:boolean)=>void};
