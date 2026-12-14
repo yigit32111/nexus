@@ -488,7 +488,8 @@ export default function ChatWorkspace() {
             cloudMemory: prefs.cloudMemory===true,
             cloudMemoryAccountId: userId,
             openaiMemory: prefs.openaiMemory===true,
-            historyRecall: false, // Prevent cross-mode historical retrieval until it is area-scoped.
+            historyRecall: prefs.historyRecall === true,
+            workspaceArea:area,
             smartContext: prefs.smartContext !== false,
             semanticEmbeddings: prefs.semanticEmbeddings===true,
             systemPrompt: prefs.systemPrompt,
