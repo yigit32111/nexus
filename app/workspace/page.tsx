@@ -102,7 +102,7 @@ export default function Workspace(){
  async function download(){setBusy(true);setError("");try{const r=await fetch("/api/artifacts",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({format,text:artifact,structured:supportsDocumentStructure&&structuredDocument})});if(!r.ok){const d=await r.json();throw Error(d.error)}const url=URL.createObjectURL(await r.blob());const a=document.createElement("a");a.href=url;a.download="nexus-output."+format;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){setError(e instanceof Error?e.message:"Dosya oluşturulamadı.")}finally{setBusy(false)}}
  return <main className="nx-workspace">
  <header className="nx-workspace-header nx-no-print">
-  <Link href="/" className="nx-workspace-back"><ArrowLeft size={18}/> {t("Sohbetlere dön")}</Link>
+  <Link href="/?mode=work" className="nx-workspace-back"><ArrowLeft size={18}/> {t("Çalışma sohbetine dön")}</Link>
   <NexusWordmark size={34}/>
   <LanguageSwitch/><span className="nx-workspace-version">NEXUS Workspace 7.0 RC.3</span>
  </header>
