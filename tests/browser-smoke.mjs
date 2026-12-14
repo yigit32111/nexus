@@ -7,7 +7,7 @@ for(const mode of modes){
  try{
   const context=await browser.newContext(mode.options);const page=await context.newPage();const errors=[];page.on("pageerror",e=>errors.push(e.message));
   await page.goto(base+"/",{waitUntil:"domcontentloaded"});
-  await page.getByRole("heading",{name:"Tek yapay zekâ platformu"}).waitFor();
+  await page.getByRole("heading",{name:"Öğrenmeden inovasyona."}).waitFor();
   assert.equal(new URL(page.url()).pathname,"/");
   const landingSize=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,width:window.innerWidth}));
   assert.ok(landingSize.scroll<=landingSize.width+2,mode.name+" landing overflow");
@@ -17,10 +17,10 @@ for(const mode of modes){
   await page.waitForFunction(()=>Array.from(document.querySelectorAll("button")).some(b=>b.textContent?.trim()==="AI motorları"&&b.getAttribute("aria-pressed")==="true"));
   console.log("OK nonce-protected landing hydration",mode.name);
   await page.getByRole("button",{name:"English",exact:true}).click();
-  await page.getByRole("heading",{name:"One AI platform",exact:true}).waitFor();
+  await page.getByRole("heading",{name:"From learning to innovation.",exact:true}).waitFor();
   await page.waitForFunction(()=>document.documentElement.lang==="en");
   await page.reload({waitUntil:"domcontentloaded"});
-  await page.getByRole("heading",{name:"One AI platform",exact:true}).waitFor();
+  await page.getByRole("heading",{name:"From learning to innovation.",exact:true}).waitFor();
   await page.goto(base+"/login",{waitUntil:"domcontentloaded"});
   await page.getByRole("heading",{name:"Welcome back.",exact:true}).waitFor();
   await page.goto(base+"/help",{waitUntil:"domcontentloaded"});
@@ -30,7 +30,7 @@ for(const mode of modes){
   await page.getByRole("button",{name:"Türkçe",exact:true}).click();
   await page.getByRole("heading",{name:"Üyelik planları",exact:true}).waitFor();
   await page.goto(base+"/",{waitUntil:"domcontentloaded"});
-  await page.getByRole("heading",{name:"Tek yapay zekâ platformu",exact:true}).waitFor();
+  await page.getByRole("heading",{name:"Öğrenmeden inovasyona.",exact:true}).waitFor();
   console.log("OK Turkish and English preference, reload and public navigation",mode.name);
   await page.getByRole("link",{name:"Yardım merkezine git"}).waitFor();
   assert.equal(await page.locator(".nexus-hero-mark img").getAttribute("src"),"/icon.svg");
@@ -100,7 +100,7 @@ for(const mode of modes){
   const returned=await rootDocument;
   assert.equal(returned.status(),200);
   assert.match(returned.headers()["content-security-policy"]??"",/script-src 'self' 'nonce-/);
-  await page.getByRole("heading",{name:"Tek yapay zekâ platformu"}).waitFor();
+  await page.getByRole("heading",{name:"Öğrenmeden inovasyona."}).waitFor();
   console.log("OK public help to root full document boundary",mode.name);
   assert.deepEqual(errors,[],mode.name+" browser errors");
   console.log("OK browser",mode.name);await context.close();
