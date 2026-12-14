@@ -519,6 +519,8 @@ const english:Readonly<Record<string,string>>={
   "Öneri onaylanamadı. Aynı bilgi zaten kayıtlı olabilir.": "Could not approve the suggestion. The information may already exist.",
   "Çalışma araçları": "Workspace tools",
   "Öğrenme laboratuvarı": "Study lab",
+  "Öğrenci kontrol paneli": "Student dashboard",
+  "Kaydedilen çalışmalar ve konu bazlı ilerleme.": "Saved study activity and progress by topic.",
   "PDF okuyucu ve not defteri": "PDF reader and notebook",
   "Sayfa sayfa oku, not al ve yapay zekâ ile çalış.": "Read page by page, take notes and study with AI.",
   "Çalışma planlayıcısı": "Study planner",
