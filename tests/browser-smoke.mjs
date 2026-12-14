@@ -108,3 +108,31 @@ for(const mode of modes){
  }finally{await browser.close()}
 }
 
+
+/* Actual CPython execution in the sandbox; fail release CI if the interpreter
+ * cannot boot or if the sandbox can reach an application endpoint. */
+for(const engine of [chromium,webkit]){
+ const browser=await engine.launch({headless:true});
+ try{
+  const page=await browser.newPage();
+  await page.goto(base+"/login",{waitUntil:"domcontentloaded"});
+  const result=await page.evaluate(({base})=>new Promise((resolve,reject)=>{
+   const frame=document.createElement("iframe");frame.setAttribute("sandbox","allow-scripts");frame.hidden=true;frame.src="/api/python-sandbox";
+   const id="python-smoke";const timer=setTimeout(()=>finish(null,Error("Python sandbox timed out")),120000);
+   function finish(value,error){clearTimeout(timer);window.removeEventListener("message",receive);frame.remove();if(error)reject(error);else resolve(value);}
+   function receive(event){
+    if(event.source!==frame.contentWindow||event.origin!=="null"||event.data?.id!==id)return;
+    if(event.data.type==="result")finish(event.data);
+    if(event.data.type==="unavailable")finish(null,Error("Python runtime unavailable"));
+   }
+   window.addEventListener("message",receive);
+   const source=["import statistics","import js","from numpy import array","print(statistics.mean([10, 20, 30]))","print(int(array([1,2,3]).sum()))","print(input())","try:","    await js.fetch("+JSON.stringify(base+"/api/status")+")","    print('network unexpected')","except Exception:","    print('network blocked')"].join("\n");
+   frame.addEventListener("load",()=>frame.contentWindow.postMessage({type:"nexus-python-run",id,source,stdin:"nexus-test",packages:["numpy"]},"*"),{once:true});
+   document.body.append(frame);
+  }),{base});
+  assert.equal(result.ok,true,JSON.stringify(result));
+  assert.match(result.text,/20(?:\.0)?\s+6\s+nexus-test\s+network blocked/);
+  assert.equal(result.truncated,false);
+  console.log("OK isolated CPython runtime, NumPy, stdin and blocked application network",engine.name());
+ }finally{await browser.close()}
+}
