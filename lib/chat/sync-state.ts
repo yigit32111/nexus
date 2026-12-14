@@ -1,16 +1,17 @@
 import type {Chat} from "../../types/nexus";
 import type {CloudChat} from "./cloud-history";
+import {conversationArea,persistConversationArea} from "./conversation-area.ts";
 import {localChatTime,remoteChatTime} from "./chat-timestamps.ts";
 
 export function sameLocalDraft(left:Chat,right:Chat){
  return left===right||(left.title===right.title&&left.messages===right.messages&&
   left.updatedAt===right.updatedAt&&left.pinned===right.pinned&&left.archived===right.archived&&
-  left.projectId===right.projectId&&left.gemId===right.gemId&&left.localReason===right.localReason);
+  conversationArea(left)===conversationArea(right)&&left.projectId===right.projectId&&left.gemId===right.gemId&&left.localReason===right.localReason);
 }
 export function planChatWrites(chats:readonly Chat[],dirtyIds:ReadonlySet<string>,accountId:string,now=Date.now()){
  return chats.filter(c=>dirtyIds.has(c.id)&&!c.localReason).map(c=>({
   snapshot:c,expected:c.cloudVersion,values:{
-   id:c.id,user_id:accountId,title:c.title.slice(0,100),messages:c.messages,
+   id:c.id,user_id:accountId,title:c.title.slice(0,100),messages:persistConversationArea(c.messages,conversationArea(c)),
    pinned:Boolean(c.pinned),archived:Boolean(c.archived),project_id:c.projectId||null,
    updated_at:new Date(localChatTime(c.updatedAt,now)).toISOString(),
   }
