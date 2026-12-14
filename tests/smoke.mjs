@@ -29,7 +29,7 @@ for(const path of ["/login","/manifest.webmanifest","/icon.svg"]){
 const root=await fetch(base+"/",{redirect:"manual"});
 const live=new URL(base).hostname==="nexus-ifn5.onrender.com";
 if(live&&[302,303,307,308].includes(root.status)){assert.equal(new URL(root.headers.get("location"),base).pathname,"/login");console.log("OK previous production root login");}
-else {assert.equal(root.status,200,"public landing root");assert.match(await root.text(),/Fikirlerinden fazlasını/);const welcome=await fetch(base+"/welcome");assert.equal(welcome.status,200);assert.match(await welcome.text(),/NEXUS AI/);console.log("OK public landing");}
+else {assert.equal(root.status,200,"public landing root");assert.match(await root.text(),live&&!expectedBuildCommit?/Öğrenmeden inovasyona|Fikirlerinden fazlasını/:/Öğrenmeden inovasyona/);const welcome=await fetch(base+"/welcome");assert.equal(welcome.status,200);assert.match(await welcome.text(),/NEXUS AI/);console.log("OK public landing");}
 if(!live){
  const nonces=[];
  for(const path of ["/","/welcome","/login","/reset-password","/plans","/help","/"]){
@@ -74,7 +74,7 @@ if(!live){
  }
 }
 for(const path of ["/workspace","/admin",...(live?[]:["/dashboard","/admin/support","/admin/floorplan","/studio/images"])]){const r=await fetch(base+path,{redirect:"manual"});assert.ok([302,303,307,308,401,404].includes(r.status),path+" returned "+r.status);console.log("OK protected",path)}
-for(const path of ["/api/chat","/api/artifacts","/api/research","/api/share","/api/gems/docs"]){const r=await fetch(base+path,{method:"POST",headers:{"Content-Type":"application/json"},body:"{}",redirect:"manual"});assert.equal(r.status,401,path);console.log("OK unauthorized API",path)}
+for(const path of ["/api/chat","/api/artifacts","/api/research","/api/share","/api/gems/docs",...(!live||expectedBuildCommit?["/api/workspace/pdf"]:[])]){const r=await fetch(base+path,{method:"POST",headers:{"Content-Type":"application/json"},body:"{}",redirect:"manual"});assert.equal(r.status,401,path);console.log("OK unauthorized API",path)}
 for(const path of ["/api/status","/api/models","/api/gems/docs"]){const r=await fetch(base+path,{method:path.endsWith("/docs")?"DELETE":"GET",redirect:"manual"});assert.equal(r.status,401,path);if(!live&&(path==="/api/status"||path==="/api/models")){assert.equal(r.headers.get("cache-control"),"private, no-store");assert.equal(r.headers.get("cross-origin-resource-policy"),"same-origin");}console.log("OK unauthorized API",path)}
 
 for (const [path, body] of [

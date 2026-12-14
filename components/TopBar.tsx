@@ -16,6 +16,7 @@ type TopBarProps = ModelPickerProps & {
   theme: "dark" | "light";
   onToggleTheme: () => void;
   canvasOpen: boolean;
+  showCanvas?: boolean;
   onToggleCanvas: () => void;
   onExportChat: () => void;
   onMenuToggle: () => void;
@@ -28,6 +29,7 @@ export function TopBar({
   theme,
   onToggleTheme,
   canvasOpen,
+  showCanvas=true,
   onToggleCanvas,
   onExportChat,
   onMenuToggle,
@@ -56,7 +58,7 @@ export function TopBar({
         <ModelPicker {...modelPicker}/>
         <LanguageSwitch/>
 
-        <button
+        {(showCanvas||canvasOpen)&&<button
           type="button"
           className={`icon-button ${canvasOpen ? "active-icon-btn" : ""}`}
           onClick={onToggleCanvas}
@@ -64,7 +66,7 @@ export function TopBar({
           aria-label={t("NEXUS Canvas çalışma alanı")} title={t("NEXUS Canvas çalışma alanı")}
         >
           <PanelRight size={17} />
-        </button>
+        </button>}
 
         <button
           type="button"

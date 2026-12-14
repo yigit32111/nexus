@@ -60,6 +60,8 @@ import { LiveVoiceModal } from "../components/LiveVoiceModal";
 import { NexusSplash } from "../components/NexusBrand";
 import {NexusHomeActions} from "../components/NexusHomeActions";
 import {NexusMobileNav} from "../components/NexusMobileNav";
+import {StudentWorkspaceNav} from "../components/StudentWorkspaceNav";
+import type {WorkspaceArea} from "../lib/workspace/student-workspace";
 
 const CanvasPanel=dynamic(()=>import("../components/CanvasPanel").then(m=>m.CanvasPanel),{ssr:false});
 const GemModal=dynamic(()=>import("../components/GemModal").then(m=>m.GemModal),{ssr:false});
@@ -76,6 +78,7 @@ export default function ChatWorkspace() {
   const [syncStatus, setSyncStatus] = useState("Bağlanıyor");
 
   const [input, setInput] = useState("");
+  const [area,setArea]=useState<WorkspaceArea>("chat");
   const [busy, setBusy] = useState(false);
   const [streamingMessageId, setStreamingMessageId] = useState<string | null>(null);
 
@@ -821,6 +824,7 @@ export default function ChatWorkspace() {
             onToggleTheme={() =>
               setPrefs((p) => ({ ...p, theme: p.theme === "dark" ? "light" : "dark" }))
             }
+            showCanvas={area==="work"}
             canvasOpen={Boolean(canvasDoc)}
             onToggleCanvas={() => {
               if(canvasDoc){if(confirmCanvasReplacement())changeCanvas(null);return;}
@@ -838,9 +842,10 @@ export default function ChatWorkspace() {
             }}
           />
 
-          <ChatProjectTools projects={projects} filter={projectFilter} activeProjectId={activeChat?.projectId}
+          <StudentWorkspaceNav area={area} onAreaChange={setArea} onPrompt={starter} onFile={()=>fileRef.current?.click()} imageEnabled={Boolean(userId&&imageStudioAccountId===userId)} busy={busy}/>
+          {(area==="work"||Boolean(projectFilter||activeChat?.projectId))&&<ChatProjectTools projects={projects} filter={projectFilter} activeProjectId={activeChat?.projectId}
             hasActiveChat={Boolean(activeChat)} busy={busy} onFilter={setProjectFilter}
-            onAssign={projectId=>{if(activeChat)updateChat(activeChat.id,c=>({...c,projectId:projectId||undefined,updatedAt:Date.now()}));}}/>
+            onAssign={projectId=>{if(activeChat)updateChat(activeChat.id,c=>({...c,projectId:projectId||undefined,updatedAt:Date.now()}));}}/>}
           {recovery && activeChat && recovery.account===userId && recovery.chat===activeChat.id &&
             recovery.epoch===attachmentEpochRef.current && recovery.assistantId===activeChat.messages.at(-1)?.id && (
             <div role="group" aria-label="Ücretsiz model seçenekleri">
@@ -849,6 +854,8 @@ export default function ChatWorkspace() {
             </div>
           )}
           <MessageList
+            area={area}
+            imageEnabled={Boolean(userId&&imageStudioAccountId===userId)}
             activeChat={activeChat?{...activeChat,messages:activeChat.messages.map(m=>{
               const preview=imagePreviews.find(p=>p.accountId===userId&&p.chatId===activeChat.id&&p.messageId===m.id);
               const assetUrl=userId&&imageHistoryAccountId===userId&&m.role==="assistant"?imageAssetUrl(m.imageAssetId):undefined;
@@ -859,7 +866,7 @@ export default function ChatWorkspace() {
             busy={busy}
             streamingMessageId={streamingMessageId}
             endRef={endRef}
-            onSelectStarterPrompt={(p) => setInput(p)}
+            onSelectStarterPrompt={starter}
             onTriggerFileUpload={() => fileRef.current?.click()}
             onCopyText={(t) => {
               void copyMessageText(t,navigator.clipboard).then(copied=>setNotice(copied?"Panoya kopyalandı.":"Kopyalanamadı. Metni seçerek elle kopyalayabilirsin."));
@@ -905,6 +912,7 @@ export default function ChatWorkspace() {
           />
 
           <Composer
+            area={area}
             input={input}
             onInputChange={setInput}
             onSubmit={submitComposer}
@@ -941,7 +949,7 @@ export default function ChatWorkspace() {
             modelLabel={effectiveModelId}
             extraCredit={canUseExtra ? {checked:extraAccount===userId,onChange:(checked:boolean)=>setExtraAccount(checked?userId:"")} : undefined}
           />
-          {brandHome&&!canvasDoc&&<NexusHomeActions imageEnabled={Boolean(userId&&imageStudioAccountId===userId)} imageReservation={imageReservation} onPrompt={starter} onFile={()=>fileRef.current?.click()}/>}
+          {area==="work"&&brandHome&&!canvasDoc&&<NexusHomeActions imageEnabled={Boolean(userId&&imageStudioAccountId===userId)} imageReservation={imageReservation} onPrompt={starter} onFile={()=>fileRef.current?.click()}/>}
           <NexusMobileNav historyOpen={mobileMenu} busy={busy} onHistory={()=>setMobileMenu(v=>!v)} onNew={()=>{setSearch("");setMobileMenu(false);createChat();}} onAccount={()=>{setMobileMenu(false);setSettingsTab("account");setShowSettings(true);}}/>
         </section>
 

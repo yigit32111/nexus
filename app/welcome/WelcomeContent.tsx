@@ -34,7 +34,7 @@ export function WelcomeContent(){
    <LanguageSwitch/><Link href="/login" className={s.navCta}>{t("Giriş yap")} <ArrowUpRight size={16}/></Link>
   </header>
   <section className={s.hero+" nexus-gold-atmosphere"}><div className={s.heroBody}><div className={s.heroMark}><NexusWordmark hero size={150}/></div>
-   <h1>{t("Tek yapay zekâ platformu")}</h1><p>{t("Fikirlerinden fazlasını ortaya çıkar.")}</p>
+   <h1>{lang?"From learning to innovation.":"Öğrenmeden inovasyona."}</h1><p>{lang?"An AI workspace for students and young builders. Learn, research, code and turn ideas into real projects.":"Öğrenciler ve genç geliştiriciler için yapay zekâ çalışma alanı. Öğren, araştır, kodla ve fikirlerini gerçek projelere dönüştür."}</p>
    <div className={s.actions}><Link className={s.primary} href="/login"><Zap size={21}/> {t("NEXUS'u kullanmaya başla")} <ArrowRight size={20}/></Link><Link className={s.secondary} href="/plans"><Layers size={21}/> {t("Planları gör")} <ArrowRight size={19}/></Link></div>
    <div className={s.trust}><span><Zap size={16}/> {t("Ücretsiz başlangıç")}</span><span><Check size={17}/> {t("Esnek planlar")}</span><span><ShieldCheck size={17}/> {t("Hesap ve veri kontrolü")}</span></div>
    <p className={s.micro}>{t("Kullanım kotaları ve model erişim koşulları geçerlidir.")}</p>

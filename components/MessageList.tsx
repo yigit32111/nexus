@@ -1,5 +1,6 @@
 "use client";
 import {useInterfaceLanguage} from "./InterfaceLanguage";
+import type { WorkspaceArea } from "../lib/workspace/student-workspace";
 
 import {canContinue} from "../lib/chat/completion-state";
 
@@ -50,6 +51,8 @@ function GeneratedImageCard({url,caption}:{url:string;caption:string}){
 
 type MessageListProps = {
   activeChat: Chat | null;
+  area?: WorkspaceArea;
+  imageEnabled?: boolean;
   activeGem?: Gem;
   email: string;
   busy: boolean;
@@ -70,6 +73,8 @@ type MessageListProps = {
 
 export function MessageList({
   activeChat,
+  area="chat",
+  imageEnabled=false,
   activeGem,
   email,
   busy,
@@ -87,7 +92,7 @@ export function MessageList({
   onFeedback,
   onOpenCanvas,
 }: MessageListProps) {
- const {t}=useInterfaceLanguage();
+ const {t,language}=useInterfaceLanguage();
   const scrollRef=useRef<HTMLDivElement>(null);
   const contentRef=useRef<HTMLDivElement>(null);
   const followsLatest=useRef(true);
@@ -162,12 +167,12 @@ export function MessageList({
           ) : (
             <>
               <div className="nexus-welcome-logo"><NexusWordmark hero size={140}/></div>
-              <h1>{t("Tek Platform. Sonsuz Olasılık.")}</h1>
-              <p>{t("Bugün ne üzerinde çalışalım?")}</p>
+              <h1>{area==="work"?(language==="en"?"Learn. Research. Create.":"Öğren. Araştır. Üret."):(language==="en"?"Let’s talk.":"Sohbet edelim.")}</h1>
+              <p>{area==="work"?(language==="en"?"Your AI workspace for studying and building projects.":"Derslerin ve projelerin için yapay zekâ çalışma alanı."):t("Bugün ne üzerinde çalışalım?")}</p>
             </>
           )}
 
-          <StarterPrompts onSelectStarterPrompt={onSelectStarterPrompt} onTriggerFileUpload={onTriggerFileUpload}/>
+          <StarterPrompts area={area} imageEnabled={imageEnabled} onSelectStarterPrompt={onSelectStarterPrompt} onTriggerFileUpload={onTriggerFileUpload}/>
         </section>
       )}
 

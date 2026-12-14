@@ -1,5 +1,6 @@
 "use client";
 import {useInterfaceLanguage} from "./InterfaceLanguage";
+import type { WorkspaceArea } from "../lib/workspace/student-workspace";
 
 
 import { RefObject } from "react";
@@ -23,6 +24,7 @@ import {imageCreationPrompt} from "../lib/chat/tool-intent";
 
 type ComposerProps = {
   input: string;
+  area?: WorkspaceArea;
   onInputChange: (val: string) => void;
   onSubmit: () => void;
   imageEnabled?: boolean;
@@ -53,6 +55,7 @@ type ComposerProps = {
 
 export function Composer({
   input,
+  area="work",
   onInputChange,
   onSubmit,
   imageEnabled=false,
@@ -80,7 +83,7 @@ export function Composer({
   modelLabel,
   extraCredit,
 }: ComposerProps) {
- const {t}=useInterfaceLanguage();
+ const {t,language}=useInterfaceLanguage();
   function handlePaste(e: React.ClipboardEvent<HTMLTextAreaElement>) {
     const items = e.clipboardData?.items;
     if (!items) return;
@@ -156,7 +159,7 @@ export function Composer({
             }
           }}
           aria-label={t("NEXUS mesaj alanı")}
-          placeholder={imageEnabled ? t("Mesaj yaz veya görsel iste…") : t("NEXUS’a mesaj yaz…")}
+          placeholder={area==="chat"?(language==="en"?"Write a message…":"Mesaj yaz…"):(language==="en"?"Ask about a lesson, file or project…":"Ders, dosya veya proje hakkında sor…")}
           rows={1}
           disabled={busy}
         />
@@ -171,14 +174,14 @@ export function Composer({
               hidden
               onChange={(e) => onFilesSelected(e.target.files)}
             />
-            <button
+            {area==="work"&&<button
               type="button"
               onClick={() => fileRef.current?.click()}
               aria-label={t("Dosya ekle (belge, görsel, MP4/WebM — 4 kare, ses yok)")}
               title={t("Dosya ekle (belge, görsel, MP4/WebM — 4 kare, ses yok)")}
             >
               <Paperclip size={17} />
-            </button>
+            </button>}
 
             <button
               type="button"
@@ -199,14 +202,14 @@ export function Composer({
               <Radio size={17} />
             </button>
 
-            <div className="composer-modes">
+            {(area==="work"||deepThinking)&&<div className="composer-modes">
               <button type="button" className="composer-tool-toggle" title={t("Derin düşünme")} aria-pressed={deepThinking}
                 disabled={busy} onClick={onToggleDeepThinking}>
                 <Brain size={15} aria-hidden="true" /> {t("Derin düşünme")}
               </button>
-            </div>
+            </div>}
 
-            {isGroqProvider && (
+            {isGroqProvider && (area==="work"||codeExecution) && (
               <button
                 type="button"
                 className={`composer-tool-toggle ${codeExecution ? "active" : ""}`}
@@ -218,7 +221,7 @@ export function Composer({
               </button>
             )}
 
-            {input.trim().length >= 6 && !busy && (
+            {area==="work" && input.trim().length >= 6 && !busy && (
               <button
                 type="button"
                 className="composer-tool-toggle"

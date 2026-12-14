@@ -1,0 +1,9 @@
+.bar{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;padding:8px 16px;border-bottom:1px solid var(--line-soft);flex-shrink:0}
+.switcher,.actions{display:flex;align-items:center;gap:5px}
+.switcher{border:1px solid var(--line);padding:3px;border-radius:12px;background:var(--panel)}
+.switcher button{display:inline-flex;align-items:center;gap:7px;padding:7px 14px;border:0;border-radius:9px;background:transparent;color:var(--text);font:inherit;cursor:pointer}
+.switcher button[aria-pressed=true]{background:var(--accent);color:#181818;font-weight:700}
+.actions select,.actions a{font:inherit;font-size:12px;max-width:185px;padding:8px;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--text)}
+.actions a{text-decoration:none;white-space:nowrap}
+.switcher button:focus-visible,.actions select:focus-visible,.actions a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+@media(max-width:540px){.bar{gap:6px;padding:6px 8px}.switcher button{padding:6px 10px}.actions select{max-width:155px}}
