@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {workspaceTools,workspaceToolFromHash,workspaceToolHref} from "../components/WorkspaceToolCatalog.ts";
 const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
-test("all eight workspace tools have whitelisted direct navigation",()=>{
- assert.deepEqual(workspaceTools.map(t=>t.id),["projects","research","chart","code","files","compare","agent","workflow"]);
+test("all twelve workspace tools have whitelisted direct navigation",()=>{
+ assert.deepEqual(workspaceTools.map(t=>t.id),["student-dashboard","pdf-reader","planner","study","projects","research","chart","code","files","compare","agent","workflow"]);
  for(const t of workspaceTools){
   assert.equal(workspaceToolHref(t.id),"/workspace#"+t.id);
   assert.equal(workspaceToolFromHash("#"+t.id),t.id);
