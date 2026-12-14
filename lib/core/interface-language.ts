@@ -518,6 +518,8 @@ const english:Readonly<Record<string,string>>={
   "Yeni kayıt eklenemedi: hafıza dolu veya bilgi zaten kayıtlı.": "Could not add a record: memory is full or the information already exists.",
   "Öneri onaylanamadı. Aynı bilgi zaten kayıtlı olabilir.": "Could not approve the suggestion. The information may already exist.",
   "Çalışma araçları": "Workspace tools",
+  "Öğrenme laboratuvarı": "Study lab",
+  "Notlardan bilgi kartları ve sınav oluştur.": "Create flashcards and quizzes from notes.",
   "Kullanmak istediğin aracı doğrudan aç.": "Open the tool you want to use.",
   "Araç menüsünü kapat": "Close tool menu",
   "Projeler": "Projects",
