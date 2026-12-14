@@ -1,22 +1,55 @@
 "use client";
 import {useState} from "react";
 import {useInterfaceLanguage} from "./InterfaceLanguage";
-import {waveModel,inheritanceModel,diffusionModel,type Genotype} from "../lib/workspace/science-simulator";
+import {waveModel,inheritanceModel,diffusionModel,circuitModel,refractionModel,type Genotype} from "../lib/workspace/science-simulator";
 import s from "./ScienceSimulator.module.css";
-type Mode="wave"|"inheritance"|"diffusion";
+type Mode="wave"|"inheritance"|"diffusion"|"circuit"|"optics";
 const f=(n:number)=>Number(n.toFixed(3)).toString();
 export function ScienceSimulator({exportText}:{exportText:(text:string)=>void}){
  const {language}=useInterfaceLanguage(),en=language==="en",l=(tr:string,eng:string)=>en?eng:tr;
  const [mode,setMode]=useState<Mode>("wave"),[amplitude,setAmplitude]=useState(1),[frequency,setFrequency]=useState(1),[speed,setSpeed]=useState(3),[time,setTime]=useState(0);
  const [first,setFirst]=useState<Genotype>("Aa"),[second,setSecond]=useState<Genotype>("Aa"),[initial,setInitial]=useState(90),[rate,setRate]=useState(.15),[steps,setSteps]=useState(12);
+ const [voltage,setVoltage]=useState(6),[r1,setR1]=useState(200),[r2,setR2]=useState(400),[n1,setN1]=useState(1),[n2,setN2]=useState(1.5),[angle,setAngle]=useState(40);
+ const circuit=circuitModel(voltage,r1,r2),optics=refractionModel(n1,n2,angle);
+ const radians=(v:number)=>v*Math.PI/180;
  const wave=waveModel(amplitude,frequency,speed,time),genes=inheritanceModel(first,second),diffusion=diffusionModel(initial,rate,steps);
  const slider=(label:string,value:number,min:number,max:number,step:number,change:(v:number)=>void)=><label>{label}: {f(value)}<input type="range" value={value} min={min} max={max} step={step} onChange={e=>change(Number(e.target.value))}/></label>;
  const genotype=(label:string,value:Genotype,change:(v:Genotype)=>void)=><label>{label}<select value={value} onChange={e=>change(e.target.value as Genotype)}>{(["AA","Aa","aa"] as const).map(g=><option key={g}>{g}</option>)}</select></label>;
- const report=()=>mode==="wave"?["Wave","A = "+amplitude+" m","f = "+frequency+" Hz","v = "+speed+" m/s","t = "+time+" s","λ = "+f(wave.wavelength)+" m","T = "+f(wave.period)+" s"].join("\n"):mode==="inheritance"?["Mendel",first+" × "+second,...Object.entries(genes.counts).map(([g,n])=>g+": "+n*25+"%"),l("Baskın fenotip","Dominant phenotype")+": "+genes.dominant*100+"%"].join("\n"):l("Adım","Step")+"\t"+l("Sol","Left")+"\t"+l("Sağ","Right")+"\n"+diffusion.points.map(p=>[p.step,f(p.left),f(p.right)].join("\t")).join("\n");
+ const report=()=>mode==="circuit"?["Virtual series circuit","U = "+voltage+" V","R1 = "+r1+" Ω","R2 = "+r2+" Ω","R = "+circuit.resistance+" Ω","I = "+f(circuit.current*1000)+" mA","U1 = "+f(circuit.drop1)+" V","U2 = "+f(circuit.drop2)+" V"].join("\n"):mode==="optics"?["Refraction","n1 = "+n1,"n2 = "+n2,"θ1 = "+angle+"°",optics.totalInternalReflection?l("Tam yansıma","Total internal reflection"):"θ2 = "+f(optics.transmitted!)+"°"].join("\n"):mode==="wave"?["Wave","A = "+amplitude+" m","f = "+frequency+" Hz","v = "+speed+" m/s","t = "+time+" s","λ = "+f(wave.wavelength)+" m","T = "+f(wave.period)+" s"].join("\n"):mode==="inheritance"?["Mendel",first+" × "+second,...Object.entries(genes.counts).map(([g,n])=>g+": "+n*25+"%"),l("Baskın fenotip","Dominant phenotype")+": "+genes.dominant*100+"%"].join("\n"):l("Adım","Step")+"\t"+l("Sol","Left")+"\t"+l("Sağ","Right")+"\n"+diffusion.points.map(p=>[p.step,f(p.left),f(p.right)].join("\t")).join("\n");
  return <section className={"nx-tool-card "+s.lab}>
   <h2>Science Simulator</h2><p>{l("Fizik ve biyoloji kavramlarını dijital modellerle keşfet. Bu modeller öğretim amaçlı basitleştirmelerdir; gerçek deney ölçümleri değildir. Model isteği gönderilmez.","Explore physics and biology with digital models. These are simplified educational models, not real experimental measurements. No AI requests are made.")}</p>
-  <div className={s.tabs} role="group" aria-label={l("Simülasyon seç","Select simulation")}>{([["wave",l("Dalga hareketi","Wave motion")],["inheritance",l("Mendel kalıtımı","Mendelian inheritance")],["diffusion",l("Difüzyon","Diffusion")]] as const).map(([id,label])=><button type="button" key={id} aria-pressed={mode===id} onClick={()=>setMode(id)}>{label}</button>)}</div>
-  {mode==="wave"?<>
+  <div className={s.tabs} role="group" aria-label={l("Simülasyon seç","Select simulation")}>{([["wave",l("Dalga hareketi","Wave motion")],["inheritance",l("Mendel kalıtımı","Mendelian inheritance")],["diffusion",l("Difüzyon","Diffusion")],["circuit",l("Sanal devre","Virtual circuit")],["optics",l("Işığın kırılması","Refraction")]] as const).map(([id,label])=><button type="button" key={id} aria-pressed={mode===id} onClick={()=>setMode(id)}>{label}</button>)}</div>
+  {mode==="circuit"?<>
+   <h3>{l("İdeal seri devre","Ideal series circuit")}</h3>
+   <p>{l("Yalnızca dijital Ohm yasası modeli. Gerçek devre kurulumunu veya elektrik güvenliğini temsil etmez.","Digital Ohm's law model only. It does not represent real circuit construction or electrical safety.")}</p>
+   {slider(l("Sanal gerilim (V)","Virtual voltage (V)"),voltage,0,9,.5,setVoltage)}
+   {slider("R₁ (Ω)",r1,100,1000,100,setR1)}{slider("R₂ (Ω)",r2,100,1000,100,setR2)}
+   <svg viewBox="0 0 600 240" className={s.plot} role="img" aria-label={l("İdeal seri devre şeması","Ideal series circuit diagram")}>
+    <path d="M80 70 H180 M270 70 H330 M420 70 H520 V170 H80 V138 M80 102 V70" stroke="currentColor" strokeWidth="3" fill="none"/>
+    <rect x="180" y="52" width="90" height="36" fill="none" stroke="#eab308" strokeWidth="3"/><rect x="330" y="52" width="90" height="36" fill="none" stroke="#60a5fa" strokeWidth="3"/>
+    <path d="M56 102 H104 M66 138 H94" stroke="currentColor" strokeWidth="3"/>
+    <text x="225" y="45" textAnchor="middle">R₁ = {r1} Ω</text><text x="375" y="45" textAnchor="middle">R₂ = {r2} Ω</text>
+    <text x="125" y="125">U = {voltage} V</text><text x="300" y="195" textAnchor="middle">I = {f(circuit.current*1000)} mA</text>
+   </svg>
+   <p>R = R₁ + R₂ = {circuit.resistance} Ω</p><p>I = U / R = {f(circuit.current*1000)} mA</p>
+   <p>U₁ = {f(circuit.drop1)} V · U₂ = {f(circuit.drop2)} V</p>
+   <small>{l("İdeal modelde seri dirençler aynı akımı taşır; gerilim düşümleri toplamı kaynak gerilimidir.","In the ideal model, series resistors carry the same current; their voltage drops sum to the source voltage.")}</small>
+  </>:mode==="optics"?<>
+   <h3>{l("Snell yasası","Snell's law")}</h3><p>n₁ sin θ₁ = n₂ sin θ₂</p>
+   {slider(l("İlk ortamın kırılma indisi","First refractive index"),n1,1,2,.05,setN1)}
+   {slider(l("İkinci ortamın kırılma indisi","Second refractive index"),n2,1,2,.05,setN2)}
+   {slider(l("Gelme açısı (°)","Incidence angle (°)"),angle,0,89,1,setAngle)}
+   <svg viewBox="0 0 600 300" className={s.plot} role="img" aria-label={l("Işığın kırılması şeması","Refraction diagram")}>
+    <rect x="0" y="150" width="600" height="150" fill="#60a5fa" opacity=".09"/>
+    <line x1="0" y1="150" x2="600" y2="150" stroke="currentColor" opacity=".6"/><line x1="300" y1="12" x2="300" y2="288" stroke="currentColor" strokeDasharray="5 5"/>
+    <line x1={300-135*Math.sin(radians(angle))} y1={150-135*Math.cos(radians(angle))} x2="300" y2="150" stroke="#eab308" strokeWidth="3"/>
+    {optics.transmitted!==null?<line x1="300" y1="150" x2={300+135*Math.sin(radians(optics.transmitted))} y2={150+135*Math.cos(radians(optics.transmitted))} stroke="#60a5fa" strokeWidth="3"/>:<line x1="300" y1="150" x2={300+135*Math.sin(radians(angle))} y2={150-135*Math.cos(radians(angle))} stroke="#eab308" strokeWidth="3"/>}
+    <text x="20" y="26">n₁ = {f(n1)}</text><text x="20" y="280">n₂ = {f(n2)}</text><text x="315" y="22">{l("Normal","Normal")}</text>
+   </svg>
+   <p>θ₁ = {angle}° · {optics.totalInternalReflection?l("Tam iç yansıma","Total internal reflection"):"θ₂ = "+f(optics.transmitted!)+"°"}</p>
+   {optics.critical!==null&&<p>{l("Kritik açı","Critical angle")}: {f(optics.critical)}°</p>}
+   <small>{l("Açılar yüzeye dik normal çizgisinden ölçülür. Kısmi yansıma ve ışık şiddeti modellenmez.","Angles are measured from the surface normal. Partial reflection and intensity are not modeled.")}</small>
+  </>:mode==="wave"?<>
    <h3>{l("Sinüs dalgası","Sine wave")}</h3><p>λ = v / f · T = 1 / f</p>
    {slider(l("Genlik (m)","Amplitude (m)"),amplitude,.1,3,.1,setAmplitude)}
    {slider(l("Frekans (Hz)","Frequency (Hz)"),frequency,.25,3,.25,setFrequency)}
