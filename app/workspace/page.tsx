@@ -31,7 +31,7 @@ export default function Workspace(){
  const [artifact,setArtifact]=useState(""),[format,setFormat]=useState("docx"),[structuredDocument,setStructuredDocument]=useState(false),[chart,setChart]=useState('{"title":"Örnek grafik","bars":[{"label":"A","value":15},{"label":"B","value":25}]}');
  const [studyDraft,setStudyDraft]=useState("");
  const [request,setRequest]=useState(""),[workIntent,setWorkIntent]=useState<WorkIntent|null>(null),[requestVersion,setRequestVersion]=useState(0);
- function applyIntent(intent:WorkIntent){setWorkIntent(intent);setRequest(intent.request);setRequestVersion(v=>v+1);if(intent.format)setFormat(intent.format);openTool(intent.tool)}
+ function applyIntent(intent:WorkIntent){setStudyDraft("");setWorkIntent(intent);setRequest(intent.request);setRequestVersion(v=>v+1);if(intent.format)setFormat(intent.format);openTool(intent.tool)}
  function submitRequest(){if(!uid||!request.trim()||busy)return;const intent=routeWorkRequest(request);if(intent){applyIntent(intent);return}try{sessionStorage.setItem(WORK_REQUEST_KEY,encodeWorkHandoff(uid,"chat",request));window.location.assign("/")}catch{setError("İstek aktarılamadı.")}}
  const supportsDocumentStructure=format==="pdf"||format==="docx";
  useEffect(()=>{
@@ -115,7 +115,7 @@ export default function Workspace(){
  {tab==="science-simulator"&&uid&&<ScienceSimulator key={uid+":"+requestVersion} initialMode={workIntent?.tool==="science-simulator"?workIntent.scienceMode:undefined} exportText={text=>{setArtifact(text.slice(0,24000));openTool("files")}}/>}
  {tab==="math-studio"&&uid&&<MathStudio key={uid+":"+requestVersion} initialExpression={workIntent?.tool==="math-studio"?workIntent.expression:undefined} exportText={text=>{setArtifact(text.slice(0,24000));openTool("files")}}/>}
  {tab==="student-dashboard"&&uid&&<StudentDashboard key={uid} account={uid} openTool={openTool}/>}
- {tab==="pdf-reader"&&uid&&<StudentPdfNotebook key={uid} exportText={text=>{setArtifact(text.slice(0,24000));openTool("files")}} openStudy={text=>{setStudyDraft(text);openTool("study")}}/>}
+ {tab==="pdf-reader"&&uid&&<StudentPdfNotebook key={uid} exportText={text=>{setArtifact(text.slice(0,24000));openTool("files")}} openStudy={text=>{setWorkIntent(null);setStudyDraft(text);openTool("study")}}/>}
  {tab==="planner"&&uid&&<StudentStudyPlanner key={uid} account={uid} exportText={text=>{setArtifact(text.slice(0,24000));openTool("files")}}/>}
  {tab==="study"&&uid&&<StudentStudyLab key={uid+":"+requestVersion} account={uid} initialRequest={workIntent?.tool==="study"?workIntent.request:undefined} requestedMode={workIntent?.tool==="study"?workIntent.studyMode:undefined} initialRaw={studyDraft} onImportConsumed={()=>setStudyDraft("")} exportText={text=>{setArtifact(text.slice(0,24000));openTool("files")}}/>}
  {tab==="workflow"&&uid&&<WorkflowBuilder exportText={text=>{setArtifact(text.slice(0,24000));openTool("files")}}/>}
