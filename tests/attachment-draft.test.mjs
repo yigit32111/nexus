@@ -18,7 +18,7 @@ test("historical attachment metadata cannot silently become a text-only regenera
 });
 test("attached images take the chat path and unsuccessful requests restore only the current draft",()=>{
  const page=readFileSync(new URL("../app/ChatWorkspace.tsx",import.meta.url),"utf8");
- assert.match(page,/if\(imagePrompt&&!files.length&&text===undefined/);
+ assert.match(page,/if\(area==="work"&&imagePrompt&&!files.length&&text===undefined/);
  assert.match(page,/attachments: selectedFiles/);
  assert.match(page,/if\(!state.content.trim\(\)\)restoreAttachments\(\)/);
  assert.match(page,/setFiles\(current=>current.length\?current:selectedFiles\)/);
