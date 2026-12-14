@@ -1,5 +1,5 @@
 export type WorkDestination="code"|"math-studio"|"science-simulator"|"study"|"planner"|"pdf-reader"|"student-dashboard"|"research"|"files";
-export type WorkIntent={tool:WorkDestination;request:string;code?:string;language?:"javascript"|"numeric";expression?:string;studyText?:string;studyMode?:"quiz"|"cards"|"adaptive";scienceMode?:"wave"|"inheritance"|"diffusion"|"circuit"|"optics";format?:"pdf"|"docx"|"pptx"|"xlsx"|"txt"|"csv"};
+export type WorkIntent={tool:WorkDestination;request:string;code?:string;language?:"javascript"|"numeric"|"python";expression?:string;studyText?:string;studyMode?:"quiz"|"cards"|"adaptive";scienceMode?:"wave"|"inheritance"|"diffusion"|"circuit"|"optics";format?:"pdf"|"docx"|"pptx"|"xlsx"|"txt"|"csv"};
 export const WORK_REQUEST_KEY="nexus-work-request-v1";
 const destinations=new Set(["code","math-studio","science-simulator","study","planner","pdf-reader","student-dashboard","research","files"]);
 const normalize=(value:string)=>value.toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"").replace(/\s+/g," ").trim();
@@ -12,7 +12,7 @@ export function routeWorkRequest(raw:string):WorkIntent|null{
  if(block){
   const outside=normalize(request.replace(block[0],""));
   if(!negative.test(outside)&&/\b(?:calistir\w*|run|execute|test et)\b/.test(outside)&&!/\b(?:nasil|how to|acikla|explain)\b/.test(outside)&&block[2].length<=4000&&block[1]){
-   return {tool:"code",request,code:block[2].trim(),language:/^(js|javascript)$/i.test(block[1])?"javascript":"numeric"};
+   return {tool:"code",request,code:block[2].trim(),language:/^(js|javascript)$/i.test(block[1])?"javascript":/^(python|py)$/i.test(block[1])?"python":"numeric"};
   }
   return null;
  }
@@ -22,7 +22,7 @@ export function routeWorkRequest(raw:string):WorkIntent|null{
  if(/\b(?:gorsel\w*|resim\w*|poster\w*|afis\w*|image|illustration|picture)\b/.test(q))return null;
  // File analysis stays in chat when an attachment exists. Only an explicit reader request navigates here.
  if(/\b(?:pdf|ders kitabi|belge)\b/.test(q)&&/\b(?:okuyucu\w*|not defteri\w*|reader|notebook|sayfa sayfa)\b/.test(q))return {tool:"pdf-reader",request};
- if(/\b(?:kod\w*|javascript|python|program\w*|code|script)\b/.test(q)&&/\b(?:calistir\w*|run|execute|test et|code lab)\b/.test(q))return {tool:"code",request,language:/\b(?:python|sayisal)\b/.test(q)?"numeric":"javascript"};
+ if(/\b(?:kod\w*|javascript|python|program\w*|code|script)\b/.test(q)&&/\b(?:calistir\w*|run|execute|test et|code lab)\b/.test(q))return {tool:"code",request,language:/\bpython\b/.test(q)?"python":/\bsayisal\b/.test(q)?"numeric":"javascript"};
  if(/\b(?:simulasyon\w*|simulator\w*|simulation|virtual experiment|sanal deney)\b/.test(q)&&/\b(?:dalga\w*|wave\w*|optik|optics|kirilma\w*|snell|refraction|elektrik|devre\w*|ohm|circuit|kalitim\w*|mendel|genetik|inheritance|difuzyon\w*|diffusion)\b/.test(q)){
   const scienceMode=/\b(?:optik|optics|kirilma\w*|snell|refraction)\b/.test(q)?"optics":/\b(?:elektrik|devre\w*|ohm|circuit)\b/.test(q)?"circuit":/\b(?:kalitim\w*|mendel|genetik|inheritance)\b/.test(q)?"inheritance":/\b(?:difuzyon\w*|diffusion)\b/.test(q)?"diffusion":"wave";
   return {tool:"science-simulator",request,scienceMode};
