@@ -20,6 +20,7 @@ export type RagSource = {
 };
 
 export type Message = {
+  workspaceArea?: "chat" | "work";
   id: string;
   role: "user" | "assistant";
   content: string;
@@ -37,6 +38,7 @@ export type Message = {
 };
 
 export type Chat = {
+  area?: "chat" | "work";
   id: string;
   title: string;
   messages: Message[];
