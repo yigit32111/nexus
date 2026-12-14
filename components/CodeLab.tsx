@@ -49,8 +49,8 @@ export function CodeLab({ active, exportText,initialRequest }: { active: boolean
   const [notebook,setNotebook]=useState(false);
   async function loadData(file:File){
    const epoch=++readEpoch.current;setReadingData(true);setDataStatus("");setDataFile(undefined);setResult(null);
-   try{if(file.size<1||file.size>PYTHON_FILE_LIMIT||!/\\.(csv|xlsx)$/i.test(file.name))throw Error();
-    const value:PythonDataFile={name:/\\.xlsx$/i.test(file.name)?"data.xlsx":"data.csv",bytes:new Uint8Array(await file.arrayBuffer())};
+   try{if(file.size<1||file.size>PYTHON_FILE_LIMIT||!/\.(csv|xlsx)$/i.test(file.name))throw Error();
+    const value:PythonDataFile={name:/\.xlsx$/i.test(file.name)?"data.xlsx":"data.csv",bytes:new Uint8Array(await file.arrayBuffer())};
     if(!validatePythonDataFile(value))throw Error();
     if(epoch===readEpoch.current){setDataFile(value);setDataStatus(value.name+" · "+Math.ceil(value.bytes.length/1024)+" KB");}
    }catch{if(epoch===readEpoch.current)setDataStatus(t("Geçersiz veri dosyası; CSV veya XLSX, en fazla 2 MB."));}
@@ -66,6 +66,7 @@ export function CodeLab({ active, exportText,initialRequest }: { active: boolean
   const [draftStatus, setDraftStatus] = useState("");
   const code = drafts[language];
   const output = result && !result.error ? result.text : "";
+  function downloadCode(){try{downloadText(language==="python"&&notebook?assembleNotebook([code,...cells]):code,language==="python"?"nexus-kod.py":language==="javascript"?"nexus-kod.js":"nexus-kod.txt")}catch{setResult({text:"Toplam kod sınırı aşıldı.",error:true})}}
 
   useEffect(() => () => { currentRun.current?.abort();currentDraft.current?.abort();readEpoch.current++;setReadingData(false); }, [active]);
 
@@ -96,7 +97,7 @@ export function CodeLab({ active, exportText,initialRequest }: { active: boolean
         const completed=await runPython(source,stdin,packages,controller.signal,()=>setPythonLoading(false),dataFile);
         if(currentRun.current!==controller)return;
         setResult("text" in completed?{text:completed.text,error:!completed.ok,truncated:completed.truncated,plots:completed.plots.map(pngUrl)}:{text:completed.reason==="limit"?"Python çalışma sınırı aşıldı.":completed.reason==="stopped"?"Çalıştırma durduruldu.":"Python ortamı başlatılamadı. Bağlantıyı ve tarayıcı desteğini kontrol et.",error:true});
-      }catch{if(currentRun.current===controller)setResult({text:"Python ortamı başlatılamadı.",error:true});}
+      }catch(e){if(currentRun.current===controller)setResult({text:e instanceof Error&&e.message==="size"?"Toplam kod sınırı aşıldı.":"Python ortamı başlatılamadı.",error:true});}
       finally{if(currentRun.current===controller){currentRun.current=null;setPythonLoading(false);setRunning(false);}}
       return;
     }
@@ -191,7 +192,7 @@ export function CodeLab({ active, exportText,initialRequest }: { active: boolean
           {running ? <button type="button" onClick={() => currentRun.current?.abort()}>{t("Durdur")}</button> :
             <button type="button" disabled={drafting || readingData || (!code.trim()&&!(language==="python"&&notebook&&cells.some(c=>c.trim())))} onClick={() => void run()}>{t("Çalıştır")}</button>}
           <button type="button" disabled={drafting || running} onClick={() => updateCode(examples[language])}>{t("Örnek kod")}</button>
-          <button type="button" disabled={!code.trim()} onClick={() => downloadText(code, language === "python"?"nexus-kod.py":language === "javascript" ? "nexus-kod.js" : "nexus-kod.txt")}>{t("Kodu indir")}</button>
+          <button type="button" disabled={!code.trim()} onClick={downloadCode}>{t("Kodu indir")}</button>
         </div>
       </div>
       <div>
