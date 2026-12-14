@@ -12,6 +12,7 @@ import {MathFormula} from "./MathFormula";
 
 type RichTextProps = {
   text: string;
+  workTools?:boolean;
   onOpenCanvas?: (doc: CanvasDoc) => void;
 };
 
@@ -245,7 +246,7 @@ function renderTextSegment(segment: string, baseKey: string) {
   return elements;
 }
 
-export const RichText = memo(function RichText({ text, onOpenCanvas }: RichTextProps) {
+export const RichText = memo(function RichText({ text, onOpenCanvas,workTools=true }: RichTextProps) {
   // Handle unclosed trailing code blocks smoothly during live SSE streaming
   const fenceCount = (text.match(/```/g) || []).length;
   const normalized = fenceCount % 2 === 1 ? `${text}\n\`\`\`` : text;
@@ -256,9 +257,9 @@ export const RichText = memo(function RichText({ text, onOpenCanvas }: RichTextP
       {blocks.map((part, i) => {
         if (i % 3 === 2) {
           const lang = blocks[i - 1] || "";
-          if(lang==="nexus-chart")return <InteractiveChart key={i} raw={part}/>;
-          if(lang==="nexus-calculator")return <InteractiveCalculator key={i} raw={part}/>;
-          if(lang==="nexus-artifact"){const a=parseArtifact(part);if(a)return <ArtifactCard key={i+":"+a.title+":"+a.format} title={a.title} text={a.text} initialFormat={a.format}/>;}
+          if(workTools&&lang==="nexus-chart")return <InteractiveChart key={i} raw={part}/>;
+          if(workTools&&lang==="nexus-calculator")return <InteractiveCalculator key={i} raw={part}/>;
+          if(workTools&&lang==="nexus-artifact"){const a=parseArtifact(part);if(a)return <ArtifactCard key={i+":"+a.title+":"+a.format} title={a.title} text={a.text} initialFormat={a.format}/>;}
           return <CodeBlock key={i} lang={lang} code={part} onOpenCanvas={onOpenCanvas} />;
         }
         if (i % 3 === 1) return null;
