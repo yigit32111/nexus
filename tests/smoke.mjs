@@ -29,7 +29,7 @@ for(const path of ["/login","/manifest.webmanifest","/icon.svg"]){
 const root=await fetch(base+"/",{redirect:"manual"});
 const live=new URL(base).hostname==="nexus-ifn5.onrender.com";
 if(live&&[302,303,307,308].includes(root.status)){assert.equal(new URL(root.headers.get("location"),base).pathname,"/login");console.log("OK previous production root login");}
-else {assert.equal(root.status,200,"public landing root");assert.match(await root.text(),/Fikirlerinden fazlasını/);const welcome=await fetch(base+"/welcome");assert.equal(welcome.status,200);assert.match(await welcome.text(),/NEXUS AI/);console.log("OK public landing");}
+else {assert.equal(root.status,200,"public landing root");assert.match(await root.text(),/Öğrenmeden inovasyona/);const welcome=await fetch(base+"/welcome");assert.equal(welcome.status,200);assert.match(await welcome.text(),/NEXUS AI/);console.log("OK public landing");}
 if(!live){
  const nonces=[];
  for(const path of ["/","/welcome","/login","/reset-password","/plans","/help","/"]){
