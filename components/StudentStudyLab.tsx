@@ -7,13 +7,26 @@ import {LearningSave} from "./LearningSave";
 import {AdaptivePractice} from "./AdaptivePractice";
 import {createPractice} from "../lib/workspace/adaptive-study";
 
-export function StudentStudyLab({account,exportText,initialRaw="",onImportConsumed}:{account:string;exportText:(text:string)=>void;initialRaw?:string;onImportConsumed?:()=>void}){
+export function StudentStudyLab({account,exportText,initialRaw="",onImportConsumed,initialRequest,requestedMode}:{initialRequest?:string;requestedMode?:"quiz"|"cards"|"adaptive";account:string;exportText:(text:string)=>void;initialRaw?:string;onImportConsumed?:()=>void}){
  const {language}=useInterfaceLanguage();const en=language==="en";const l=(tr:string,eng:string)=>en?eng:tr;
  const [raw,setRaw]=useState(initialRaw),[cards,setCards]=useState<StudyCard[]>([]),[mode,setMode]=useState<"cards"|"quiz">("cards"),[index,setIndex]=useState(0),[revealed,setRevealed]=useState(false);
  const [ratings,setRatings]=useState<Record<number,StudyRating>>({}),[queue,setQueue]=useState<number[]>([]),[questions,setQuestions]=useState<StudyQuestion[]>([]),[answers,setAnswers]=useState<Record<number,number>>({}),[error,setError]=useState("");
  const [sessionId,setSessionId]=useState("");
  const [adaptiveCards,setAdaptiveCards]=useState<StudyCard[]|null>(null);
  const fileEpoch=useRef(0);
+ const [drafting,setDrafting]=useState(false),[topicRequest,setTopicRequest]=useState(initialRequest??"");
+ const draftController=useRef<AbortController|null>(null);
+ useEffect(()=>()=>{draftController.current?.abort()},[]);
+ async function draftCards(){
+  if(draftController.current||!topicRequest.trim())return;
+  const controller=new AbortController();draftController.current=controller;setDrafting(true);setError("");
+  try{
+   const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},signal:AbortSignal.any([controller.signal,AbortSignal.timeout(40000)]),body:JSON.stringify({model:"auto",stream:false,comparison:true,preferences:{memoryMode:"off",webAccess:false,webSearch:false,skipResponseCache:true},messages:[{role:"user",content:(language==="en"?"Create 4–12 concise study term-definition pairs for this topic. Return plain TSV only, one literal tab per line, no headings or code fences. If an actual source is missing, do not invent its contents. Topic: ":"Bu konu için 4–12 kısa kavram-tanım çifti üret. Yalnızca düz TSV, satır başına bir gerçek TAB, başlık veya kod bloğu yok. Kaynak yoksa içeriğini uydurma. Konu: ")+topicRequest.trim().slice(0,6000)}]})});
+   const data=await response.json();if(!response.ok||data.completionNotice||typeof data.reply!=="string")throw Error(l("Taslak alınamadı.","Draft unavailable."));
+   const candidate=data.reply.trim();parseStudyCards(candidate);if(!controller.signal.aborted){fileEpoch.current++;setRaw(candidate);}
+  }catch(e){if(!controller.signal.aborted)setError(e instanceof Error?e.message:l("Taslak alınamadı.","Draft unavailable."))}
+  finally{if(draftController.current===controller){draftController.current=null;setDrafting(false)}}
+ }
  const consumed=useRef(false);
  useEffect(()=>{if(!consumed.current&&initialRaw){consumed.current=true;onImportConsumed?.()}},[initialRaw,onImportConsumed]);
  useEffect(()=>()=>{fileEpoch.current++;},[]);
@@ -39,6 +52,7 @@ export function StudentStudyLab({account,exportText,initialRaw="",onImportConsum
  return <section className={"nx-tool-card "+s.lab}>
   <h2>{l("Öğrenme laboratuvarı","Study lab")}</h2><p>{l("Kendi notlarından bilgi kartları ve çoktan seçmeli sınav oluştur. Bu araç tarayıcıda çalışır; model isteği göndermez. Notlar ve kaydetmediğin oturum sonuçları bu sayfadan ayrıldığında kaybolur.","Create flashcards and multiple-choice quizzes from your notes. This runs in the browser without model requests. Notes and unsaved session results are lost when leaving this page.")}</p>
   <p>{l("AI ile hazırlanmış kartları kullanıyorsan önce kaynağa göre doğrula.","If you use AI-generated cards, check them against the source first.")}</p>
+  {initialRequest&&<><p>{requestedMode==="adaptive"?l("İstenen çalışma: uyarlanabilir tekrar.","Requested: adaptive practice."):requestedMode==="cards"?l("İstenen çalışma: bilgi kartları.","Requested: flashcards."):l("İstenen çalışma: sınav.","Requested: quiz.")}</p><label>{l("Çalışılacak konu","Study topic")}<input value={topicRequest} maxLength={6000} disabled={drafting} onChange={e=>setTopicRequest(e.target.value)}/></label><button type="button" disabled={drafting||!topicRequest.trim()} onClick={()=>void draftCards()}>{l("AI ile kart taslağı hazırla","Generate card draft with AI")}</button>{drafting&&<button type="button" onClick={()=>draftController.current?.abort()}>{l("Durdur","Stop")}</button>}<small>{l("Model kotası kullanılır. Taslağı kontrol edip istediğin çalışma türünü başlat.","Uses model quota. Review the draft before starting practice.")}</small></>}
   <label>{l("Kavram ve tanımlar (TAB ile ayır)","Terms and definitions (TAB separated)")}<textarea value={raw} maxLength={MAX_STUDY_TEXT} rows={5} placeholder={l("Örnek: Hücre\tCanlıların temel yapı birimi","Example: Cell\tThe basic unit of life")} onChange={e=>{fileEpoch.current++;setRaw(e.target.value);setError("")}}/></label>
   <label>{l("TXT / TSV notu aç","Open TXT / TSV notes")}<input type="file" accept=".txt,.tsv,text/plain,text/tab-separated-values" onChange={async e=>{const file=e.target.files?.[0];e.target.value="";if(!file)return;const epoch=++fileEpoch.current;try{if(file.size>96000)throw Error();const value=await file.text();if(value.length>MAX_STUDY_TEXT||value.includes("\0"))throw Error();if(epoch===fileEpoch.current){setRaw(value);setError("")}}catch{if(epoch===fileEpoch.current)setError(l("Not dosyası okunamadı veya çok büyük.","Could not read notes or file too large."))}}}/></label>
   <div className={s.row}><button type="button" disabled={!raw.trim()} onClick={()=>start("cards")}>{l("Bilgi kartlarını başlat","Start flashcards")}</button><button type="button" disabled={!raw.trim()} onClick={()=>start("quiz")}>{l("Sınavı başlat","Start quiz")}</button><button type="button" disabled={!raw.trim()} onClick={startAdaptive}>{l("Uyarlanabilir çalışma","Adaptive practice")}</button></div>
