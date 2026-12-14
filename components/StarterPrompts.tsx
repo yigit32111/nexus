@@ -1,5 +1,6 @@
 import {useInterfaceLanguage} from "./InterfaceLanguage";
-import { BookOpen, Code2, Sparkles, FileText, ShieldCheck } from "lucide-react";
+import { educationStarterCopy } from "../lib/workspace/education-starters";
+import { BookOpen, Code2, Sparkles, Globe, FileText, ShieldCheck } from "lucide-react";
 
 type Props = {
   onSelectStarterPrompt: (prompt: string) => void;
@@ -7,10 +8,13 @@ type Props = {
 };
 
 export function StarterPrompts({ onSelectStarterPrompt, onTriggerFileUpload }: Props) {
- const {t}=useInterfaceLanguage();
+ const {t,language}=useInterfaceLanguage();
+ const modes=educationStarterCopy(language);
+ const icons={study:BookOpen,research:Globe,developer:Code2,innovation:Sparkles};
   return (
     <>
       <div className="prompt-grid">
+        {modes.map(({id,title,description,prompt})=>{const Icon=icons[id];return <button key={id} type="button" onClick={()=>onSelectStarterPrompt(prompt)}><Icon size={17}/><span><b>{title}</b><small>{description}</small></span></button>;})}
         <button
           type="button"
           onClick={() =>
