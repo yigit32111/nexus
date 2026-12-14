@@ -17,6 +17,7 @@ import {StudentPdfNotebook} from "../../components/StudentPdfNotebook";
 import {StudentDashboard} from "../../components/StudentDashboard";
 import {MathStudio} from "../../components/MathStudio";
 import {ScienceSimulator} from "../../components/ScienceSimulator";
+import {routeWorkRequest,encodeWorkHandoff,decodeWorkHandoff,WORK_REQUEST_KEY,type WorkIntent} from "../../lib/workspace/work-intent";
 import { RESEARCH_TRANSFER_KEY, RESEARCH_TRANSFER_LIMIT } from "../../lib/workspace/research-transfer";
 type Project={id:string;name:string;instructions:string;notes:string};
 type Source={title:string;text:string;url:string;lang:string};
@@ -24,14 +25,17 @@ export default function Workspace(){
  const {t}=useInterfaceLanguage();
  const db=useMemo(()=>createClient(),[]);
  const [uid,setUid]=useState(""),[projects,setProjects]=useState<Project[]>([]),[selected,setSelected]=useState(""),[name,setName]=useState(""),[instructions,setInstructions]=useState(""),[notes,setNotes]=useState("");
- const [tab,setTab]=useState<WorkspaceTool>("projects"),[error,setError]=useState(""),[busy,setBusy]=useState(false);
+ const [tab,setTab]=useState<WorkspaceTool|"home">("home"),[error,setError]=useState(""),[busy,setBusy]=useState(false);
  const [scope,setScope]=useState<"all"|"academic">("all");
  const [query,setQuery]=useState(""),[sources,setSources]=useState<Source[]>([]),[research,setResearch]=useState(""),[coverage,setCoverage]=useState("");
  const [artifact,setArtifact]=useState(""),[format,setFormat]=useState("docx"),[structuredDocument,setStructuredDocument]=useState(false),[chart,setChart]=useState('{"title":"Örnek grafik","bars":[{"label":"A","value":15},{"label":"B","value":25}]}');
  const [studyDraft,setStudyDraft]=useState("");
+ const [request,setRequest]=useState(""),[workIntent,setWorkIntent]=useState<WorkIntent|null>(null),[requestVersion,setRequestVersion]=useState(0);
+ function applyIntent(intent:WorkIntent){setWorkIntent(intent);setRequest(intent.request);setRequestVersion(v=>v+1);if(intent.format)setFormat(intent.format);openTool(intent.tool)}
+ function submitRequest(){if(!uid||!request.trim()||busy)return;const intent=routeWorkRequest(request);if(intent){applyIntent(intent);return}try{sessionStorage.setItem(WORK_REQUEST_KEY,encodeWorkHandoff(uid,"chat",request));window.location.assign("/")}catch{setError("İstek aktarılamadı.")}}
  const supportsDocumentStructure=format==="pdf"||format==="docx";
  useEffect(()=>{
-  function syncTab(){setTab(workspaceToolFromHash(window.location.hash));setError("");}
+  function syncTab(){setTab(window.location.hash?workspaceToolFromHash(window.location.hash):"home");setError("");}
   syncTab();
   window.addEventListener("hashchange",syncTab);
   window.addEventListener("popstate",syncTab);
@@ -50,7 +54,7 @@ export default function Workspace(){
      live = false;
      setUid("");
      setArtifact("");
-     setStudyDraft("");
+     setStudyDraft("");setWorkIntent(null);setRequest("");
      window.location.replace(session ? "/workspace" : "/login");
    });
    void (async () => {
@@ -62,6 +66,7 @@ export default function Workspace(){
      }
      accountId = user.id;
      setUid(user.id);
+     try{const raw=sessionStorage.getItem(WORK_REQUEST_KEY);if(raw){sessionStorage.removeItem(WORK_REQUEST_KEY);const intent=decodeWorkHandoff(raw,user.id);if(intent&&intent.tool!=="chat"){setWorkIntent(intent);setRequest(intent.request);setRequestVersion(v=>v+1);if(intent.format)setFormat(intent.format);setTab(intent.tool);window.history.replaceState(null,"",workspaceToolHref(intent.tool));}}}catch{/* Storage unavailable. */}
      try {
        const raw = sessionStorage.getItem(RESEARCH_TRANSFER_KEY);
        if (raw) {
@@ -101,21 +106,24 @@ export default function Workspace(){
   <LanguageSwitch/><span className="nx-workspace-version">NEXUS Workspace 7.0 RC.3</span>
  </header>
  <div className="nx-workspace-intro nx-no-print"><div><span>{t("NEXUS AI · ÇALIŞMA ALANI")}</span><h1>{t("Fikirlerini hayata geçir.")}</h1><p>{t("Projelerden araştırmaya, koddan belgelere tüm çalışma araçların tek bir yerde.")}</p></div><span className="nx-workspace-count">{workspaceTools.length} {t("araç")}</span></div>
- <div className="nx-workspace-layout"><aside className="nx-workspace-sidebar nx-no-print"><h2>{t("Çalışma araçları")}</h2>
- <nav className="nx-workspace-nav" aria-label={t("Çalışma alanı araçları")}>{workspaceTools.map(({id,label,description,icon:Icon})=><button type="button" key={id} disabled={busy} aria-label={t(label)} aria-pressed={tab===id} className={tab===id?"nx-active":""} onClick={()=>openTool(id)}><span className="nx-workspace-icon"><Icon size={20}/></span><span><b>{t(label)}</b><small>{t(description)}</small></span><ArrowRight size={15}/></button>)}</nav></aside>
- <div className="nx-workspace-content">{error&&<p role="alert" className="nx-workspace-error nx-no-print">{t(error)}</p>}
- {tab==="science-simulator"&&uid&&<ScienceSimulator key={uid} exportText={text=>{setArtifact(text.slice(0,24000));openTool("files")}}/>}
- {tab==="math-studio"&&uid&&<MathStudio key={uid} exportText={text=>{setArtifact(text.slice(0,24000));openTool("files")}}/>}
+ <div className="nx-workspace-layout nx-workspace-request-first">
+ <details className="nx-workspace-sidebar nx-no-print"><summary>{t("Çalışma araçları")}</summary>
+ <nav className="nx-workspace-nav" aria-label={t("Çalışma alanı araçları")}>{workspaceTools.map(({id,label,description,icon:Icon})=><button type="button" key={id} disabled={busy} aria-label={t(label)} aria-pressed={tab===id} className={tab===id?"nx-active":""} onClick={()=>{setWorkIntent(null);openTool(id)}}><span className="nx-workspace-icon"><Icon size={20}/></span><span><b>{t(label)}</b><small>{t(description)}</small></span><ArrowRight size={15}/></button>)}</nav></details>
+ <div className="nx-workspace-content">
+ <form className="nx-tool-card nx-no-print" onSubmit={e=>{e.preventDefault();submitRequest()}}><label htmlFor="work-request">{t("Ne yapmak istiyorsun?")}</label><textarea id="work-request" value={request} maxLength={6000} placeholder={t("İsteğini doğal bir cümleyle yaz…")} onChange={e=>setRequest(e.target.value)}/><button type="submit" disabled={!uid||busy||!request.trim()}>{t("Devam et")}</button></form>
+ {tab==="home"&&<p>{t("İsteğini yaz; uygun çalışma aracı açılır veya sohbet üzerinden yanıtlanır.")}</p>}{error&&<p role="alert" className="nx-workspace-error nx-no-print">{t(error)}</p>}
+ {tab==="science-simulator"&&uid&&<ScienceSimulator key={uid+":"+requestVersion} initialMode={workIntent?.tool==="science-simulator"?workIntent.scienceMode:undefined} exportText={text=>{setArtifact(text.slice(0,24000));openTool("files")}}/>}
+ {tab==="math-studio"&&uid&&<MathStudio key={uid+":"+requestVersion} initialExpression={workIntent?.tool==="math-studio"?workIntent.expression:undefined} exportText={text=>{setArtifact(text.slice(0,24000));openTool("files")}}/>}
  {tab==="student-dashboard"&&uid&&<StudentDashboard key={uid} account={uid} openTool={openTool}/>}
  {tab==="pdf-reader"&&uid&&<StudentPdfNotebook key={uid} exportText={text=>{setArtifact(text.slice(0,24000));openTool("files")}} openStudy={text=>{setStudyDraft(text);openTool("study")}}/>}
  {tab==="planner"&&uid&&<StudentStudyPlanner key={uid} account={uid} exportText={text=>{setArtifact(text.slice(0,24000));openTool("files")}}/>}
- {tab==="study"&&uid&&<StudentStudyLab key={uid} account={uid} initialRaw={studyDraft} onImportConsumed={()=>setStudyDraft("")} exportText={text=>{setArtifact(text.slice(0,24000));openTool("files")}}/>}
+ {tab==="study"&&uid&&<StudentStudyLab key={uid+":"+requestVersion} account={uid} initialRequest={workIntent?.tool==="study"?workIntent.request:undefined} requestedMode={workIntent?.tool==="study"?workIntent.studyMode:undefined} initialRaw={studyDraft} onImportConsumed={()=>setStudyDraft("")} exportText={text=>{setArtifact(text.slice(0,24000));openTool("files")}}/>}
  {tab==="workflow"&&uid&&<WorkflowBuilder exportText={text=>{setArtifact(text.slice(0,24000));openTool("files")}}/>}
  {(tab==="compare"||tab==="agent")&&<WorkspaceAssist key={tab} mode={tab} exportText={text=>{setArtifact(text.slice(0,24000));openTool("files")}}/>}
  {tab==="projects"&&<section className="nx-tool-card"><h2>{t("Projeler")}</h2><p>{t("Proje oluştur, talimat ve referans notlarını kaydet. Ana sohbet ekranındaki proje seçicisinden bir sohbete bağla.")}</p><select value={selected} onChange={e=>choose(e.target.value)}><option value="">{t("Yeni proje")}</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select><label>{t("Proje adı")}<input value={name} onChange={e=>setName(e.target.value)} maxLength={100}/></label><label>{t("Talimatlar")}<textarea value={instructions} onChange={e=>setInstructions(e.target.value)} maxLength={4000}/></label><label>{t("Referans notları / metin dosyaları")}<textarea value={notes} onChange={e=>setNotes(e.target.value)} maxLength={20000}/></label><input aria-label={t("Metin dosyası ekle")} type="file" accept=".txt,.md,.csv,text/plain" onChange={async e=>{const file=e.target.files?.[0];if(file){if(file.size>20000){setError("Metin dosyası en fazla 20 KB.");return}const t=await file.text();setNotes(n=>(n+"\n"+file.name+"\n"+t).slice(0,20000))}}}/><button disabled={busy||!uid||!name.trim()} onClick={save}>{t("Projeyi kaydet")}</button>{selected&&<button disabled={busy} onClick={async()=>{if(!confirm(t("Projeyi sil? Sohbetler korunacak.")))return;setBusy(true);const r=await db.from("nexus_projects").delete().eq("id",selected).eq("user_id",uid);if(r.error)setError("Proje silinemedi.");else{setProjects(p=>p.filter(x=>x.id!==selected));choose("")}setBusy(false)}}>{t("Projeyi sil")}</button>}</section>}
  {tab==="research"&&<section className="nx-tool-card"><h2>Deep Research 2.0 (Beta)</h2><p>{t("Türkçe ve İngilizce Vikipedi özetleri ile Crossref akademik yayın kayıtlarını tarar. Konu bu dış servislere gönderilir; kişisel bilgi yazma. Tam makaleler okunmaz, bağımsız doğrulama yapılmaz.")}</p><label>{t("Araştırma konusu")}<input value={query} disabled={busy} onChange={e=>{setQuery(e.target.value);setSources([]);setResearch("");setCoverage("")}} maxLength={200}/></label><label>{t("Kaynak kapsamı")}<select value={scope} disabled={busy} onChange={e=>{setScope(e.target.value==="academic"?"academic":"all");setSources([]);setResearch("");setCoverage("")}}><option value="all">{t("Vikipedi ve Crossref")}</option><option value="academic">{t("Crossref yayın kayıtları")}</option></select></label><button disabled={busy||query.trim().length<3} onClick={search}>{busy?t("İşleniyor…"):t("Kaynakları ara")}</button>{coverage&&<p>{coverage}</p>}{sources.map((s,i)=><article key={s.url}><h3>[{i+1}] <a href={s.url} target="_blank" rel="noreferrer">{s.title}</a></h3><small>{s.lang==="akademik"?t("Crossref · yayın kaydı"):"Vikipedi · "+s.lang}</small><p>{s.text}</p></article>)}{sources.length>0&&<button disabled={busy} onClick={synthesize}>{t("AI karşılaştırmalı özet oluştur")}</button>}{research&&<><pre style={{whiteSpace:"pre-wrap"}}>{research}</pre><button onClick={()=>{setArtifact(research+"\n\n"+sources.map((s,i)=>"["+ (i+1)+"] "+s.url).join("\n"));openTool("files")}}>{t("Dosyaya aktar")}</button></>}</section>}
  {tab==="chart"&&<section className="nx-tool-card"><h2>{t("İnteraktif grafik")}</h2><textarea value={chart} onChange={e=>setChart(e.target.value)} maxLength={10000}/><InteractiveChart raw={chart}/></section>}
- <CodeLab active={tab==="code"} exportText={text=>{setArtifact(text);openTool("files")}}/>
+ <CodeLab key={uid+":"+requestVersion} active={tab==="code"} initialRequest={workIntent?.tool==="code"?workIntent:undefined} exportText={text=>{setArtifact(text);openTool("files")}}/>
  {tab==="files"&&<section className="nx-tool-card"><h2 className="nx-no-print">Artifacts 2.0</h2><p className="nx-no-print">{t("Metni gir. Excel ve CSV için sütunları sekme ile ayır. PDF doğrudan oluşturulur; tarayıcıdan yazdırma seçeneği de korunur.")}</p><label className="nx-no-print">{t("Metin dosyası aç")} <input type="file" accept=".txt,.md,.csv,.tsv,text/plain" disabled={busy} onChange={async e=>{const file=e.target.files?.[0];e.target.value="";if(!file)return;setError("");try{if(file.size>96000)throw Error("Dosya çok büyük.");const text=await file.text();if(text.length>24000||text.includes("\0"))throw Error("En fazla 24.000 karakterlik metin açılabilir.");setArtifact(text)}catch(err){setError(err instanceof Error?err.message:"Dosya açılamadı.")}}}/></label><textarea aria-label={t("Dosya içeriği")} className="nx-no-print" value={artifact} onChange={e=>setArtifact(e.target.value)} maxLength={24000}/>
   <div className="nx-tool-row nx-no-print">
    <select aria-label={t("Dosya türü")} value={format} onChange={e=>setFormat(e.target.value)}>{["pdf","docx","xlsx","pptx","zip","csv","md","txt"].map(f=><option key={f}>{f}</option>)}</select>
