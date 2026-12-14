@@ -32,7 +32,7 @@ export default function Workspace(){
  const [studyDraft,setStudyDraft]=useState("");
  const [request,setRequest]=useState(""),[workIntent,setWorkIntent]=useState<WorkIntent|null>(null),[requestVersion,setRequestVersion]=useState(0);
  function applyIntent(intent:WorkIntent){setStudyDraft("");setWorkIntent(intent);setRequest(intent.request);setRequestVersion(v=>v+1);if(intent.format){setFormat(intent.format);setArtifact("")}if(intent.tool==="research"){setQuery(intent.request.slice(0,200));setSources([]);setResearch("");setCoverage("")}openTool(intent.tool)}
- function submitRequest(){if(!uid||!request.trim()||busy)return;const intent=routeWorkRequest(request);if(intent){applyIntent(intent);return}try{sessionStorage.setItem(WORK_REQUEST_KEY,encodeWorkHandoff(uid,"chat",request));window.location.assign("/")}catch{setError("İstek aktarılamadı.")}}
+ function submitRequest(){if(!uid||!request.trim()||busy)return;const intent=routeWorkRequest(request);if(intent){applyIntent(intent);return}try{sessionStorage.setItem(WORK_REQUEST_KEY,encodeWorkHandoff(uid,"chat",request));window.location.assign("/?mode=work")}catch{setError("İstek aktarılamadı.")}}
  const supportsDocumentStructure=format==="pdf"||format==="docx";
  useEffect(()=>{
   function syncTab(){setTab(window.location.hash?workspaceToolFromHash(window.location.hash):"home");setError("");}
