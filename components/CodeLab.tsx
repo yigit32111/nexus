@@ -29,7 +29,7 @@ function downloadText(text: string, filename: string) {
 export function CodeLab({ active, exportText,initialRequest }: { active: boolean; exportText: (text: string) => void;initialRequest?:WorkIntent }) {
  const {t}=useInterfaceLanguage();
   const [language, setLanguage] = useState<keyof typeof examples>(initialRequest?.language??"numeric");
-  const [drafts, setDrafts] = useState(()=>initialRequest?{numeric:initialRequest.language==="numeric"?initialRequest.code??"":"",javascript:initialRequest.language==="javascript"?initialRequest.code??"":" "}:examples);
+  const [drafts, setDrafts] = useState(()=>initialRequest?{numeric:initialRequest.language==="numeric"?initialRequest.code??"":"",javascript:initialRequest.language==="javascript"?initialRequest.code??"":""}:examples);
   const [result, setResult] = useState<{ text: string; error: boolean; truncated?: boolean } | null>(null);
   const [running, setRunning] = useState(false);
   const currentRun = useRef<AbortController | null>(null);
