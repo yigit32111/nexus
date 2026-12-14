@@ -79,6 +79,7 @@ export default function ChatWorkspace() {
 
   const [input, setInput] = useState("");
   const [area,setArea]=useState<WorkspaceArea>("chat");
+  useEffect(()=>{if(new URLSearchParams(window.location.search).get("mode")==="work")setArea("work")},[]);
   const [busy, setBusy] = useState(false);
   const [streamingMessageId, setStreamingMessageId] = useState<string | null>(null);
 
@@ -339,6 +340,14 @@ export default function ChatWorkspace() {
   const {fileRef,handleFiles,attachmentReadRef}=useFileInput({userId,activeChat,busy,files,models,
     effectiveModelId,attachmentTargetRef,attachmentEpochRef,canvasAccountRef,removedIds,setNotice,setFiles});
 
+  function changeArea(next:WorkspaceArea){
+    if(next===area||busy||abortRef.current||attachmentReadRef.current)return;
+    if(next==="chat"&&files.length){setNotice("Dosyalar Çalışma moduna ait. Önce dosyaları kaldır veya isteğini tamamla.");return;}
+    cancelDictation();setLiveVoiceOpen(false);setArea(next);setIsDragging(false);setNotice("");
+    if(next==="chat"){setProjectFilter("");}
+    const url=new URL(window.location.href);if(next==="work")url.searchParams.set("mode","work");else url.searchParams.delete("mode");window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash);
+  }
+
   function stopGeneration() {
     if (abortRef.current) {
       abortRef.current.abort();
@@ -360,8 +369,9 @@ export default function ChatWorkspace() {
     // Only a fresh, explicit typed creation request can invoke the paid image tool.
     // Never create an image from an assistant reply, a regeneration, voice or an attachment.
     const imagePrompt=imageCreationPrompt(rawContent);
-    const semanticImageRouting=text===undefined&&!files.length&&!editingMessageId&&opts?.editIndex===undefined&&!opts?.liveVoice&&!opts?.quickRefine&&!opts?.regenerateFrom&&!opts?.continuationModel;
-    if(imagePrompt&&!files.length&&text===undefined&&!opts?.liveVoice&&!opts?.quickRefine&&!opts?.regenerateFrom&&!opts?.continuationModel){
+    const semanticImageRouting=area==="work"&&text===undefined&&!files.length&&!editingMessageId&&opts?.editIndex===undefined&&!opts?.liveVoice&&!opts?.quickRefine&&!opts?.regenerateFrom&&!opts?.continuationModel;
+    if(area==="chat"&&(files.length||imagePrompt)&&!opts?.liveVoice){setNotice("Dosya analizi ve görsel üretimi için Çalışma moduna geç.");return "";}
+    if(area==="work"&&imagePrompt&&!files.length&&text===undefined&&!opts?.liveVoice&&!opts?.quickRefine&&!opts?.regenerateFrom&&!opts?.continuationModel){
       if(opts?.editIndex!==undefined||editingMessageId){
         setNotice("Yeni görsel oluşturmak için dosyaları kaldır ve mesaj düzenlemesini bitir.");return "";
       }
@@ -465,7 +475,7 @@ export default function ChatWorkspace() {
             gemId: activeGem?.id || "",
             gemInstruction: activeGem?.instruction || "",
             webSearch: false, // Server detects explicit research intent; no persistent composer toggle.
-             webAccess: prefs.webAccess!==false,
+             webAccess: area==="work"&&prefs.webAccess!==false,
              skipResponseCache: Boolean(opts?.regenerateFrom || opts?.quickRefine),
             codeExecution: false,
             liveVoice: opts?.liveVoice === true,
@@ -655,6 +665,7 @@ export default function ChatWorkspace() {
   }
 
   function submitComposer() {
+    if(area==="chat"&&!editingMessageId&&input.trim()&&routeWorkRequest(input)){setNotice("Bu işlem Çalışma moduna ait. Çalışma’ya geçerek mevcut isteğini gönderebilirsin.");return;}
     if(area==="work"&&!busy&&!abortRef.current&&!attachmentReadRef.current&&!files.length&&!editingMessageId&&activeChat&&!activeChat.gemId&&!activeChat.projectId&&!imageCreationPrompt(input)){
       const intent=routeWorkRequest(input);
       if(intent){try{sessionStorage.setItem(WORK_REQUEST_KEY,encodeWorkHandoff(userId,intent));router.push("/workspace#"+intent.tool);return;}catch{setNotice("Çalışma aracı açılamadı; normal yanıt kullanılacak.");}}
@@ -686,14 +697,15 @@ export default function ChatWorkspace() {
   return (
     <main
       className={`nexus-app ${sidebarOpen ? "sidebar-visible" : "sidebar-hidden"} ${
-        canvasDoc ? "canvas-active" : ""
+        area==="work"&&canvasDoc ? "canvas-active" : ""
       }`}
+      data-area={area}
       data-accent={appearance.accent}
       data-density={appearance.density}
       data-motion={appearance.motion}
       onDragOver={(e) => {
         e.preventDefault();
-        setIsDragging(true);
+        if(area==="work")setIsDragging(true);
       }}
       onDragLeave={(e) => {
         if (e.currentTarget === e.target) setIsDragging(false);
@@ -701,12 +713,13 @@ export default function ChatWorkspace() {
       onDrop={(e) => {
         e.preventDefault();
         setIsDragging(false);
-        void handleFiles(e.dataTransfer.files);
+        if(area==="work")void handleFiles(e.dataTransfer.files);else setNotice("Dosya eklemek için Çalışma moduna geç.");
       }}
     >
-      <ChatFileDropOverlay visible={isDragging}/>
+      <ChatFileDropOverlay visible={area==="work"&&isDragging}/>
 
       <Sidebar
+        area={area}
         mobileMenu={mobileMenu}
         isAdmin={verifiedAdmin}
         onCloseMobile={() => setMobileMenu(false)}
@@ -795,7 +808,7 @@ export default function ChatWorkspace() {
       />
 
       <div className="workspace-split" inert={mobileMenu}>
-        <section className={`main-area${brandHome&&!canvasDoc?" brand-home nexus-gold-atmosphere":""}`}>
+        <section className={`main-area${brandHome&&!(area==="work"&&canvasDoc)?" brand-home nexus-gold-atmosphere":""}`}>
           <TopBar
             dropdownOpen={modelPickerOpen} setDropdownOpen={setModelPickerOpen}
             chatTitle={activeChat?.title || "NEXUS"}
@@ -829,7 +842,7 @@ export default function ChatWorkspace() {
               setPrefs((p) => ({ ...p, theme: p.theme === "dark" ? "light" : "dark" }))
             }
             showCanvas={area==="work"}
-            canvasOpen={Boolean(canvasDoc)}
+            canvasOpen={area==="work"&&Boolean(canvasDoc)}
             onToggleCanvas={() => {
               if(canvasDoc){if(confirmCanvasReplacement())changeCanvas(null);return;}
               changeCanvas(initializeCanvasVersions({
@@ -846,8 +859,8 @@ export default function ChatWorkspace() {
             }}
           />
 
-          <StudentWorkspaceNav area={area} onAreaChange={setArea}/>
-          {Boolean(projectFilter||activeChat?.projectId)&&<ChatProjectTools projects={projects} filter={projectFilter} activeProjectId={activeChat?.projectId}
+          <StudentWorkspaceNav area={area} onAreaChange={changeArea} disabled={busy||attachmentReadRef.current}/>
+          {area==="work"&&<ChatProjectTools projects={projects} filter={projectFilter} activeProjectId={activeChat?.projectId}
             hasActiveChat={Boolean(activeChat)} busy={busy} onFilter={setProjectFilter}
             onAssign={projectId=>{if(activeChat)updateChat(activeChat.id,c=>({...c,projectId:projectId||undefined,updatedAt:Date.now()}));}}/>}
           {recovery && activeChat && recovery.account===userId && recovery.chat===activeChat.id &&
@@ -859,7 +872,7 @@ export default function ChatWorkspace() {
           )}
           <MessageList
             area={area}
-            imageEnabled={Boolean(userId&&imageStudioAccountId===userId)}
+            imageEnabled={Boolean(area==="work"&&userId&&imageStudioAccountId===userId)}
             activeChat={activeChat?{...activeChat,messages:activeChat.messages.map(m=>{
               const preview=imagePreviews.find(p=>p.accountId===userId&&p.chatId===activeChat.id&&p.messageId===m.id);
               const assetUrl=userId&&imageHistoryAccountId===userId&&m.role==="assistant"?imageAssetUrl(m.imageAssetId):undefined;
@@ -871,7 +884,7 @@ export default function ChatWorkspace() {
             streamingMessageId={streamingMessageId}
             endRef={endRef}
             onSelectStarterPrompt={starter}
-            onTriggerFileUpload={() => fileRef.current?.click()}
+            onTriggerFileUpload={() => {if(area==="work")fileRef.current?.click()}}
             onCopyText={(t) => {
               void copyMessageText(t,navigator.clipboard).then(copied=>setNotice(copied?"Panoya kopyalandı.":"Kopyalanamadı. Metni seçerek elle kopyalayabilirsin."));
             }}
@@ -920,7 +933,7 @@ export default function ChatWorkspace() {
             input={input}
             onInputChange={setInput}
             onSubmit={submitComposer}
-            imageEnabled={Boolean(userId&&imageStudioAccountId===userId)}
+            imageEnabled={Boolean(area==="work"&&userId&&imageStudioAccountId===userId)}
             imageReservation={imageReservation}
             onStop={stopGeneration}
             busy={busy}
@@ -933,7 +946,7 @@ export default function ChatWorkspace() {
             }}
             files={files}
             onRemoveFile={(idx) => setFiles((prev) => prev.filter((_, j) => j !== idx))}
-            onFilesSelected={(list) => void handleFiles(list)}
+            onFilesSelected={(list) => {if(area==="work")void handleFiles(list);else setNotice("Dosya eklemek için Çalışma moduna geç.")}}
             fileRef={fileRef}
             textareaRef={textareaRef}
             isRecording={isRecording}
@@ -943,7 +956,7 @@ export default function ChatWorkspace() {
               ...p,
               thinkingMode: p.thinkingMode === "deep" ? "balanced" : "deep",
             }))}
-            onOpenLiveVoice={() => { if(!prefsLoaded)return;if(!normalizeChatSpendingPreference(prefs.chatSpendingPreference)){setShowSpendingChoice(true);return;}cancelDictation(); setLiveVoiceOpen(true); }}
+            onOpenLiveVoice={() => { if(area!=="chat"||!prefsLoaded)return;if(!normalizeChatSpendingPreference(prefs.chatSpendingPreference)){setShowSpendingChoice(true);return;}cancelDictation(); setLiveVoiceOpen(true); }}
             onEnhancePrompt={() => setInput(buildEnhancedPrompt(input))}
             modelLabel={effectiveModelId}
             extraCredit={canUseExtra ? {checked:extraAccount===userId,onChange:(checked:boolean)=>setExtraAccount(checked?userId:"")} : undefined}
@@ -952,7 +965,7 @@ export default function ChatWorkspace() {
         </section>
 
 
-        {canvasDoc && (
+        {area==="work"&&canvasDoc && (
           <CanvasPanel
             key={userId}
             cloudAccountId={userId&&canvasCloudAccountId===userId?userId:undefined}
