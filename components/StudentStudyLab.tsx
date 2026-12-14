@@ -4,11 +4,13 @@ import {useInterfaceLanguage} from "./InterfaceLanguage";
 import {createStudyQuiz,parseStudyCards,studyScore,reviewQueue,MAX_STUDY_TEXT,type StudyCard,type StudyQuestion,type StudyRating} from "../lib/workspace/study-engine";
 import s from "./StudentStudyLab.module.css";
 
-export function StudentStudyLab({exportText}:{exportText:(text:string)=>void}){
+export function StudentStudyLab({exportText,initialRaw="",onImportConsumed}:{exportText:(text:string)=>void;initialRaw?:string;onImportConsumed?:()=>void}){
  const {language}=useInterfaceLanguage();const en=language==="en";const l=(tr:string,eng:string)=>en?eng:tr;
- const [raw,setRaw]=useState(""),[cards,setCards]=useState<StudyCard[]>([]),[mode,setMode]=useState<"cards"|"quiz">("cards"),[index,setIndex]=useState(0),[revealed,setRevealed]=useState(false);
+ const [raw,setRaw]=useState(initialRaw),[cards,setCards]=useState<StudyCard[]>([]),[mode,setMode]=useState<"cards"|"quiz">("cards"),[index,setIndex]=useState(0),[revealed,setRevealed]=useState(false);
  const [ratings,setRatings]=useState<Record<number,StudyRating>>({}),[queue,setQueue]=useState<number[]>([]),[questions,setQuestions]=useState<StudyQuestion[]>([]),[answers,setAnswers]=useState<Record<number,number>>({}),[error,setError]=useState("");
  const fileEpoch=useRef(0);
+ const consumed=useRef(false);
+ useEffect(()=>{if(!consumed.current&&initialRaw){consumed.current=true;onImportConsumed?.()}},[initialRaw,onImportConsumed]);
  useEffect(()=>()=>{fileEpoch.current++;},[]);
  const score=studyScore(questions,answers);
  const card=cards[queue[index]],question=questions[index];
@@ -25,6 +27,7 @@ export function StudentStudyLab({exportText}:{exportText:(text:string)=>void}){
  function report(){return mode==="quiz"?questions.map((q,i)=>q.prompt+"\n"+l("Cevabın: ","Your answer: ")+(q.options[answers[i]]??"—")+"\n"+l("Doğru: ","Correct: ")+q.options[q.correctIndex]).join("\n\n"):cards.map((c,i)=>c.term+"\t"+c.definition+"\t"+(ratings[i]==="known"?l("Biliyorum","Known"):l("Tekrar","Review"))).join("\n")}
  return <section className={"nx-tool-card "+s.lab}>
   <h2>{l("Öğrenme laboratuvarı","Study lab")}</h2><p>{l("Kendi notlarından bilgi kartları ve çoktan seçmeli sınav oluştur. Bu araç tarayıcıda çalışır; model isteği göndermez. Notlar ve oturum sonuçları bu sayfadan ayrıldığında kaybolur.","Create flashcards and multiple-choice quizzes from your notes. This runs in the browser without model requests. Notes and session results are lost when leaving this page.")}</p>
+  <p>{l("AI ile hazırlanmış kartları kullanıyorsan önce kaynağa göre doğrula.","If you use AI-generated cards, check them against the source first.")}</p>
   <label>{l("Kavram ve tanımlar (TAB ile ayır)","Terms and definitions (TAB separated)")}<textarea value={raw} maxLength={MAX_STUDY_TEXT} rows={5} placeholder={l("Örnek: Hücre\tCanlıların temel yapı birimi","Example: Cell\tThe basic unit of life")} onChange={e=>{fileEpoch.current++;setRaw(e.target.value);setError("")}}/></label>
   <label>{l("TXT / TSV notu aç","Open TXT / TSV notes")}<input type="file" accept=".txt,.tsv,text/plain,text/tab-separated-values" onChange={async e=>{const file=e.target.files?.[0];e.target.value="";if(!file)return;const epoch=++fileEpoch.current;try{if(file.size>96000)throw Error();const value=await file.text();if(value.length>MAX_STUDY_TEXT||value.includes("\0"))throw Error();if(epoch===fileEpoch.current){setRaw(value);setError("")}}catch{if(epoch===fileEpoch.current)setError(l("Not dosyası okunamadı veya çok büyük.","Could not read notes or file too large."))}}}/></label>
   <div className={s.row}><button type="button" disabled={!raw.trim()} onClick={()=>start("cards")}>{l("Bilgi kartlarını başlat","Start flashcards")}</button><button type="button" disabled={!raw.trim()} onClick={()=>start("quiz")}>{l("Sınavı başlat","Start quiz")}</button></div>
