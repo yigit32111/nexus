@@ -18,9 +18,11 @@ export function runCodeLabJavaScript(source: string, signal: AbortSignal): Promi
       return;
     }
 
+    let settled=false;
     const timeout = setTimeout(() => finish({ ok: false, reason: "limit" }), 5000);
     const stop = () => finish({ ok: false, reason: "stopped" });
     function finish(result: CodeLabResult) {
+      if(settled)return;settled=true;
       clearTimeout(timeout);
       signal.removeEventListener("abort", stop);
       worker.terminate();
@@ -28,9 +30,20 @@ export function runCodeLabJavaScript(source: string, signal: AbortSignal): Promi
     }
 
     signal.addEventListener("abort", stop, { once: true });
-    worker.onmessage = (event: MessageEvent<CodeLabResult>) => finish(event.data);
+    worker.onmessage = (event: MessageEvent<unknown>) => {
+      const data=event.data;
+      if(!data||typeof data!=="object"){finish({ok:false,reason:"unavailable"});return;}
+      const result=data as Partial<{ok:boolean;text:string;truncated:boolean;reason:string}>;
+      if(result.ok===true&&typeof result.text==="string"&&typeof result.truncated==="boolean"){
+        finish({ok:true,text:result.text.slice(0,CODE_LAB_MAX_OUTPUT),truncated:result.truncated||result.text.length>CODE_LAB_MAX_OUTPUT});return;
+      }
+      if(result.ok===false&&result.reason==="limit"){finish({ok:false,reason:"limit"});return;}
+      if(result.ok===false&&result.reason==="javascript"){finish({ok:false,reason:"javascript"});return;}
+      finish({ok:false,reason:"unavailable"});
+    };
     worker.onmessageerror = () => finish({ ok: false, reason: "unavailable" });
     worker.onerror = () => finish({ ok: false, reason: "unavailable" });
+    if(signal.aborted){stop();return;}
     try {
       worker.postMessage(source);
     } catch {

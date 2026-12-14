@@ -1,0 +1,27 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+test("chat does not dispatch Work requests or paid image tools",()=>{
+ const chat=read("app/ChatWorkspace.tsx");
+ assert.match(chat,/area==="chat"&&!editingMessageId&&input\.trim\(\)&&routeWorkRequest\(input\)/);
+ assert.match(chat,/semanticImageRouting=area==="work"&&/);
+ assert.match(chat,/if\(area==="work"&&imagePrompt/);
+ assert.match(chat,/webAccess: area==="work"&&prefs\.webAccess!==false/);
+});
+test("conversation and Work controls are mode-specific",()=>{
+ const composer=read("components/Composer.tsx"),chat=read("app/ChatWorkspace.tsx"),messages=read("components/MessageList.tsx");
+ assert.match(composer,/area==="chat"&&<button\s+type="button"\s+onClick=\{onOpenLiveVoice\}/);
+ assert.match(composer,/area==="work"&&<button\s+type="button"\s+onClick=\{\(\) => fileRef/);
+ assert.match(chat,/area==="work"&&canvasDoc && \(/);
+ assert.match(messages,/workTools=\{area==="work"\}/);
+ assert.doesNotMatch(read("components/Sidebar.tsx"),/<WorkspaceToolMenu/);
+});
+test("mode transitions preserve attachments and return to Work conversation",()=>{
+ const chat=read("app/ChatWorkspace.tsx"),work=read("app/workspace/page.tsx");
+ assert.match(chat,/next==="chat"&&files\.length/);
+ assert.match(chat,/busy\|\|abortRef\.current\|\|attachmentReadRef\.current/);
+ assert.match(chat,/if\(!confirmCanvasReplacement\(\)\)return;try\{sessionStorage/);
+ assert.match(work,/href="\/\?mode=work"/);
+ assert.match(work,/window\.location\.assign\("\/\?mode=work"\)/);
+});

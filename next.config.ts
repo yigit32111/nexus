@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import {contentSecurityPolicy} from "./lib/core/content-security-policy";
+import {pythonSandboxPolicy} from "./lib/workspace/python-sandbox";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
@@ -20,6 +21,7 @@ const nextConfig: NextConfig = {
           { key: "Content-Security-Policy", value: csp },
         ],
       },
+      {source:"/api/python-sandbox",headers:[{key:"X-Frame-Options",value:"SAMEORIGIN"},{key:"Content-Security-Policy",value:pythonSandboxPolicy()},{key:"Referrer-Policy",value:"no-referrer"},{key:"Permissions-Policy",value:"camera=(), microphone=(), geolocation=()"}]},
       {
         source: "/nexus-code-worker.js",
         headers: [{

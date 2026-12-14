@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {workspaceTools,workspaceToolFromHash,workspaceToolHref} from "../components/WorkspaceToolCatalog.ts";
 const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
-test("all thirteen workspace tools have whitelisted direct navigation",()=>{
- assert.deepEqual(workspaceTools.map(t=>t.id),["math-studio","student-dashboard","pdf-reader","planner","study","projects","research","chart","code","files","compare","agent","workflow"]);
+test("all fourteen workspace tools have whitelisted direct navigation",()=>{
+ assert.deepEqual(workspaceTools.map(t=>t.id),["science-simulator","math-studio","student-dashboard","pdf-reader","planner","study","projects","research","chart","code","files","compare","agent","workflow"]);
  for(const t of workspaceTools){
   assert.equal(workspaceToolHref(t.id),"/workspace#"+t.id);
   assert.equal(workspaceToolFromHash("#"+t.id),t.id);
@@ -17,7 +17,9 @@ test("workspace and main menu use one shared catalog and gold theme",()=>{
  assert.ok(menu.includes("workspaceTools.map("));
  assert.ok(menu.includes("href={workspaceToolHref(id)}"));
  assert.ok(menu.includes("showModal()"));
- assert.ok(read("components/Sidebar.tsx").includes("<WorkspaceToolMenu"));
+ assert.ok(!read("components/Sidebar.tsx").includes("<WorkspaceToolMenu"));
+ assert.ok(read("components/Sidebar.tsx").includes('href="/workspace"'));
+ assert.ok(page.includes('<details className="nx-workspace-sidebar'));
  assert.ok(read("components/NexusHomeActions.tsx").includes("<WorkspaceToolMenu"));
  assert.ok(css.includes("var(--accent)"));
  assert.ok(!css.includes("#818cf8")&&!css.includes("#202b3d"));

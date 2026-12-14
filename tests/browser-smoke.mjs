@@ -7,20 +7,21 @@ for(const mode of modes){
  try{
   const context=await browser.newContext(mode.options);const page=await context.newPage();const errors=[];page.on("pageerror",e=>errors.push(e.message));
   await page.goto(base+"/",{waitUntil:"domcontentloaded"});
-  await page.getByRole("heading",{name:"Tek yapay zekâ platformu"}).waitFor();
+  await page.getByRole("heading",{name:"Öğrenmeden inovasyona."}).waitFor();
   assert.equal(new URL(page.url()).pathname,"/");
   const landingSize=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,width:window.innerWidth}));
   assert.ok(landingSize.scroll<=landingSize.width+2,mode.name+" landing overflow");
   await page.getByRole("heading",{name:"NEXUS ile neler yapabilirsin?"}).waitFor();
-  const layer=page.getByRole("button",{name:"AI motorları",exact:true}).first();
+  const layer=page.getByRole("group",{name:"Ürün özellikleri",exact:true}).getByRole("button",{name:"Araştırma",exact:true});
   await layer.click();
-  await page.waitForFunction(()=>Array.from(document.querySelectorAll("button")).some(b=>b.textContent?.trim()==="AI motorları"&&b.getAttribute("aria-pressed")==="true"));
+  await page.getByRole("heading",{name:"Kaynaklarla daha derine in.",exact:true}).waitFor();
+  assert.equal(await layer.getAttribute("aria-pressed"),"true");
   console.log("OK nonce-protected landing hydration",mode.name);
   await page.getByRole("button",{name:"English",exact:true}).click();
-  await page.getByRole("heading",{name:"One AI platform",exact:true}).waitFor();
+  await page.getByRole("heading",{name:"From learning to innovation.",exact:true}).waitFor();
   await page.waitForFunction(()=>document.documentElement.lang==="en");
   await page.reload({waitUntil:"domcontentloaded"});
-  await page.getByRole("heading",{name:"One AI platform",exact:true}).waitFor();
+  await page.getByRole("heading",{name:"From learning to innovation.",exact:true}).waitFor();
   await page.goto(base+"/login",{waitUntil:"domcontentloaded"});
   await page.getByRole("heading",{name:"Welcome back.",exact:true}).waitFor();
   await page.goto(base+"/help",{waitUntil:"domcontentloaded"});
@@ -30,7 +31,7 @@ for(const mode of modes){
   await page.getByRole("button",{name:"Türkçe",exact:true}).click();
   await page.getByRole("heading",{name:"Üyelik planları",exact:true}).waitFor();
   await page.goto(base+"/",{waitUntil:"domcontentloaded"});
-  await page.getByRole("heading",{name:"Tek yapay zekâ platformu",exact:true}).waitFor();
+  await page.getByRole("heading",{name:"Öğrenmeden inovasyona.",exact:true}).waitFor();
   console.log("OK Turkish and English preference, reload and public navigation",mode.name);
   await page.getByRole("link",{name:"Yardım merkezine git"}).waitFor();
   assert.equal(await page.locator(".nexus-hero-mark img").getAttribute("src"),"/icon.svg");
@@ -100,10 +101,39 @@ for(const mode of modes){
   const returned=await rootDocument;
   assert.equal(returned.status(),200);
   assert.match(returned.headers()["content-security-policy"]??"",/script-src 'self' 'nonce-/);
-  await page.getByRole("heading",{name:"Tek yapay zekâ platformu"}).waitFor();
+  await page.getByRole("heading",{name:"Öğrenmeden inovasyona."}).waitFor();
   console.log("OK public help to root full document boundary",mode.name);
   assert.deepEqual(errors,[],mode.name+" browser errors");
   console.log("OK browser",mode.name);await context.close();
  }finally{await browser.close()}
 }
 
+
+/* Actual CPython execution in the sandbox; fail release CI if the interpreter
+ * cannot boot or if the sandbox can reach an application endpoint. */
+for(const engine of [chromium,webkit]){
+ const browser=await engine.launch({headless:true});
+ try{
+  const page=await browser.newPage();
+  await page.goto(base+"/login",{waitUntil:"domcontentloaded"});
+  const result=await page.evaluate(({base})=>new Promise((resolve,reject)=>{
+   const frame=document.createElement("iframe");frame.setAttribute("sandbox","allow-scripts");frame.hidden=true;frame.src="/api/python-sandbox";
+   const id="python-smoke";const timer=setTimeout(()=>finish(null,Error("Python sandbox timed out")),120000);
+   function finish(value,error){clearTimeout(timer);window.removeEventListener("message",receive);frame.remove();if(error)reject(error);else resolve(value);}
+   function receive(event){
+    if(event.source!==frame.contentWindow||event.origin!=="null"||event.data?.id!==id)return;
+    if(event.data.type==="result")finish(event.data);
+    if(event.data.type==="unavailable")finish(null,Error("Python runtime unavailable"));
+   }
+   window.addEventListener("message",receive);
+   const source=["import statistics","import js","import pandas as pd","import matplotlib.pyplot as plt","from numpy import array","print(statistics.mean([10, 20, 30]))","print(int(array([1,2,3]).sum()))","print(input())","df = pd.read_csv('/data/data.csv')","print(int(df['value'].sum()))","plt.plot(df['value'])","try:","    await js.fetch("+JSON.stringify(base+"/api/status")+")","    print('network unexpected')","except Exception:","    print('network blocked')"].join("\n");
+   frame.addEventListener("load",()=>frame.contentWindow.postMessage({type:"nexus-python-run",id,source,stdin:"nexus-test",packages:["numpy","pandas","matplotlib"],file:{name:"data.csv",bytes:new TextEncoder().encode("value\n3\n4\n5\n")}},"*"),{once:true});
+   document.body.append(frame);
+  }),{base});
+  assert.equal(result.ok,true,JSON.stringify(result));
+  assert.match(result.text,/20(?:\.0)?\s+6\s+nexus-test\s+12\s+network blocked/);
+  assert.equal(result.truncated,false);
+  assert.equal(result.plots.length,1);assert.deepEqual(Array.from(result.plots[0].slice(0,8)),[137,80,78,71,13,10,26,10]);
+  console.log("OK isolated CPython, data import, Matplotlib PNG and blocked application network",engine.name());
+ }finally{await browser.close()}
+}

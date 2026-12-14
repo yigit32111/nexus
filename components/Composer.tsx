@@ -5,7 +5,6 @@ import type { WorkspaceArea } from "../lib/workspace/student-workspace";
 
 import { RefObject } from "react";
 import {
-  Code2,
   Brain,
   FileText,
   Image as ImageIcon,
@@ -44,10 +43,7 @@ type ComposerProps = {
   onToggleDictate: () => void;
   deepThinking: boolean;
   onToggleDeepThinking: () => void;
-  codeExecution: boolean;
-  onToggleCodeExecution: () => void;
   onOpenLiveVoice: () => void;
-  isGroqProvider: boolean;
   onEnhancePrompt: () => void;
   modelLabel: string;
   extraCredit?: {checked:boolean;onChange:(checked:boolean)=>void};
@@ -75,16 +71,14 @@ export function Composer({
   onToggleDictate,
   deepThinking,
   onToggleDeepThinking,
-  codeExecution,
-  onToggleCodeExecution,
   onOpenLiveVoice,
-  isGroqProvider,
   onEnhancePrompt,
   modelLabel,
   extraCredit,
 }: ComposerProps) {
  const {t,language}=useInterfaceLanguage();
   function handlePaste(e: React.ClipboardEvent<HTMLTextAreaElement>) {
+    if(area!=="work")return;
     const items = e.clipboardData?.items;
     if (!items) return;
     const pastedFiles: File[] = [];
@@ -146,7 +140,7 @@ export function Composer({
             <span>{t("Aylık hakkım yetmezse satın aldığım ek krediyi kullan")}</span>
           </label>
         )}
-        {!busy&&!files.length&&!editingMessageId&&imageCreationPrompt(input)&&<div className="edit-indicator" role="status"><ImageIcon size={15}/> {imageEnabled?<>{t("Görsel oluşturulacak · Uygunsa hesabına özel sohbet geçmişine kaydedilir ·")} {imageReservation?`${imageReservation} bütçe rezervi`:t("OpenRouter kredisi kullanılır")}</>:t("Bu hesapta görsel oluşturma erişimi etkin değil.")}</div>}
+        {area==="work"&&!busy&&!files.length&&!editingMessageId&&imageCreationPrompt(input)&&<div className="edit-indicator" role="status"><ImageIcon size={15}/> {imageEnabled?<>{t("Görsel oluşturulacak · Uygunsa hesabına özel sohbet geçmişine kaydedilir ·")} {imageReservation?`${imageReservation} bütçe rezervi`:t("OpenRouter kredisi kullanılır")}</>:t("Bu hesapta görsel oluşturma erişimi etkin değil.")}</div>}
         <textarea
           ref={textareaRef}
           value={input}
@@ -193,33 +187,22 @@ export function Composer({
               <Mic size={17} />
             </button>
 
-            <button
+            {area==="chat"&&<button
               type="button"
               onClick={onOpenLiveVoice}
               aria-label={t("NEXUS Live — Tam ekran eller serbest sesli sohbet")}
               title={t("NEXUS Live — Tam ekran eller serbest sesli sohbet")}
             >
               <Radio size={17} />
-            </button>
+            </button>}
 
-            {(area==="work"||deepThinking)&&<div className="composer-modes">
+            {area==="work"&&<div className="composer-modes">
               <button type="button" className="composer-tool-toggle" title={t("Derin düşünme")} aria-pressed={deepThinking}
                 disabled={busy} onClick={onToggleDeepThinking}>
                 <Brain size={15} aria-hidden="true" /> {t("Derin düşünme")}
               </button>
             </div>}
 
-            {isGroqProvider && (area==="work"||codeExecution) && (
-              <button
-                type="button"
-                className={`composer-tool-toggle ${codeExecution ? "active" : ""}`}
-                onClick={onToggleCodeExecution}
-                title={t("Groq kod çalıştırmayı aç/kapat")}
-              >
-                <Code2 size={15} />
-                <span>{t("Kod")}</span>
-              </button>
-            )}
 
             {area==="work" && input.trim().length >= 6 && !busy && (
               <button

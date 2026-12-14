@@ -7,9 +7,9 @@ import s from "./MathStudio.module.css";
 const fmt=(n:number)=>Number.isFinite(n)?Number(n.toPrecision(10)).toString():"—";
 const w=640,h=340,pad=36;
 type Mode="graph"|"equation"|"calculator"|"geometry";
-export function MathStudio({exportText}:{exportText:(text:string)=>void}){
+export function MathStudio({exportText,initialExpression="x^2-4"}:{exportText:(text:string)=>void;initialExpression?:string}){
  const {language}=useInterfaceLanguage(),en=language==="en",l=(tr:string,eng:string)=>en?eng:tr;
- const [mode,setMode]=useState<Mode>("graph"),[expression,setExpression]=useState("x^2-4"),[second,setSecond]=useState(""),[range,setRange]=useState(10),[cursor,setCursor]=useState(0);
+ const [mode,setMode]=useState<Mode>("graph"),[expression,setExpression]=useState(initialExpression),[second,setSecond]=useState(""),[range,setRange]=useState(10),[cursor,setCursor]=useState(0);
  const [a,setA]=useState("1"),[b,setB]=useState("0"),[c,setC]=useState("-4"),[calc,setCalc]=useState("sqrt(81)+2^3"),[calcX,setCalcX]=useState("0"),[legA,setLegA]=useState("3"),[legB,setLegB]=useState("4");
  const [report,setReport]=useState("");
  const graph=useMemo(()=>{
