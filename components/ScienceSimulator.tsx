@@ -5,9 +5,9 @@ import {waveModel,inheritanceModel,diffusionModel,circuitModel,refractionModel,t
 import s from "./ScienceSimulator.module.css";
 type Mode="wave"|"inheritance"|"diffusion"|"circuit"|"optics";
 const f=(n:number)=>Number(n.toFixed(3)).toString();
-export function ScienceSimulator({exportText}:{exportText:(text:string)=>void}){
+export function ScienceSimulator({exportText,initialMode="wave"}:{exportText:(text:string)=>void;initialMode?:Mode}){
  const {language}=useInterfaceLanguage(),en=language==="en",l=(tr:string,eng:string)=>en?eng:tr;
- const [mode,setMode]=useState<Mode>("wave"),[amplitude,setAmplitude]=useState(1),[frequency,setFrequency]=useState(1),[speed,setSpeed]=useState(3),[time,setTime]=useState(0);
+ const [mode,setMode]=useState<Mode>(initialMode),[amplitude,setAmplitude]=useState(1),[frequency,setFrequency]=useState(1),[speed,setSpeed]=useState(3),[time,setTime]=useState(0);
  const [first,setFirst]=useState<Genotype>("Aa"),[second,setSecond]=useState<Genotype>("Aa"),[initial,setInitial]=useState(90),[rate,setRate]=useState(.15),[steps,setSteps]=useState(12);
  const [voltage,setVoltage]=useState(6),[r1,setR1]=useState(200),[r2,setR2]=useState(400),[n1,setN1]=useState(1),[n2,setN2]=useState(1.5),[angle,setAngle]=useState(40);
  const circuit=circuitModel(voltage,r1,r2),optics=refractionModel(n1,n2,angle);
