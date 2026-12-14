@@ -184,7 +184,6 @@ export default function ChatWorkspace() {
   const effectiveModelId = models.some(m=>m.id===desiredModelId&&m.available!==false&&(m.free===true || (planStatus?.accountId===userId && planStatus?.plan==="pro"))) ? desiredModelId : "auto";
   const selectedModel = models.find((m) => m.id === effectiveModelId);
   const canUseExtra = Boolean(userId && planStatus?.accountId===userId && planStatus.hasExtraCredits && selectedModel && !selectedModel.free);
-  const isGroqProvider = provider === "GROQ";
 
   useEffect(() => {
     document.documentElement.dataset.theme = prefs.theme;
@@ -681,6 +680,7 @@ export default function ChatWorkspace() {
     return <NexusSplash />;
   }
 
+  const brandHome=Boolean(activeChat&&!activeGem&&!busy&&activeChat.messages.every(m=>m.id==="intro"));
   const verifiedAdmin=Boolean(userId&&adminAccountId===userId);
   const starter=(p:string)=>{setInput(p);textareaRef.current?.focus();};
   return (
@@ -943,12 +943,7 @@ export default function ChatWorkspace() {
               ...p,
               thinkingMode: p.thinkingMode === "deep" ? "balanced" : "deep",
             }))}
-            codeExecution={prefs.codeExecution}
-            onToggleCodeExecution={() =>
-              setPrefs((p) => ({ ...p, codeExecution: !p.codeExecution }))
-            }
             onOpenLiveVoice={() => { if(!prefsLoaded)return;if(!normalizeChatSpendingPreference(prefs.chatSpendingPreference)){setShowSpendingChoice(true);return;}cancelDictation(); setLiveVoiceOpen(true); }}
-            isGroqProvider={isGroqProvider}
             onEnhancePrompt={() => setInput(buildEnhancedPrompt(input))}
             modelLabel={effectiveModelId}
             extraCredit={canUseExtra ? {checked:extraAccount===userId,onChange:(checked:boolean)=>setExtraAccount(checked?userId:"")} : undefined}
