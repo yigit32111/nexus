@@ -12,6 +12,7 @@ export function LearningSave({account,id,kind,done,total,minutes=0}:{account:str
    const previous=readLearningHistory(localStorage.getItem(key));
    const next=upsertLearningRecord(previous,{id,kind,topic,at:Date.now(),done,total,minutes});
    localStorage.setItem(key,JSON.stringify(next));
+   window.dispatchEvent(new Event("nexus-learning-change"));
    setStatus(en?"Saved on this device.":"Bu cihazda kaydedildi.");
   }catch{setStatus(en?"Could not save progress.":"İlerleme kaydedilemedi.")}
  }
