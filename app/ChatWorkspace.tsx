@@ -451,7 +451,7 @@ export default function ChatWorkspace() {
           semanticImageRouting,
           messages:wireChatMessages(outgoing),
           memory: prefs.cloudMemory!==true && prefs.memoryMode !== "off" && !activeChat.projectId ? approvedMemory.map((m) => `• [${m.category}] ${m.text}`).join("\n") : "",
-          projectId: activeChat.projectId,
+          projectId: area==="work"?activeChat.projectId:undefined,
           chatId: activeChat.id,
           model: requestModel || undefined,
           useExtra: Boolean(requestModelInfo&&!requestModelInfo.free&&planStatus?.accountId===userId&&planStatus.hasExtraCredits&&extraAccount===userId),
@@ -668,7 +668,7 @@ export default function ChatWorkspace() {
     if(area==="chat"&&!editingMessageId&&input.trim()&&routeWorkRequest(input)){setNotice("Bu işlem Çalışma moduna ait. Çalışma’ya geçerek mevcut isteğini gönderebilirsin.");return;}
     if(area==="work"&&!busy&&!abortRef.current&&!attachmentReadRef.current&&!files.length&&!editingMessageId&&activeChat&&!activeChat.gemId&&!activeChat.projectId&&!imageCreationPrompt(input)){
       const intent=routeWorkRequest(input);
-      if(intent){try{sessionStorage.setItem(WORK_REQUEST_KEY,encodeWorkHandoff(userId,intent));router.push("/workspace#"+intent.tool);return;}catch{setNotice("Çalışma aracı açılamadı; normal yanıt kullanılacak.");}}
+      if(intent){if(!confirmCanvasReplacement())return;try{sessionStorage.setItem(WORK_REQUEST_KEY,encodeWorkHandoff(userId,intent));router.push("/workspace#"+intent.tool);return;}catch{setNotice("Çalışma aracı açılamadı; normal yanıt kullanılacak.");}}
     }
     if (editingMessageId && activeChat) {
       const idx = activeChat.messages.findIndex((m) => m.id === editingMessageId);
@@ -860,7 +860,7 @@ export default function ChatWorkspace() {
           />
 
           <StudentWorkspaceNav area={area} onAreaChange={changeArea} disabled={busy||attachmentReadRef.current}/>
-          {area==="work"&&<ChatProjectTools projects={projects} filter={projectFilter} activeProjectId={activeChat?.projectId}
+          {area==="work"&&Boolean(projectFilter||activeChat?.projectId)&&<ChatProjectTools projects={projects} filter={projectFilter} activeProjectId={activeChat?.projectId}
             hasActiveChat={Boolean(activeChat)} busy={busy} onFilter={setProjectFilter}
             onAssign={projectId=>{if(activeChat)updateChat(activeChat.id,c=>({...c,projectId:projectId||undefined,updatedAt:Date.now()}));}}/>}
           {recovery && activeChat && recovery.account===userId && recovery.chat===activeChat.id &&
