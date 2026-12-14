@@ -12,6 +12,7 @@ import {InteractiveChart} from "../../components/InteractiveChart";
 import {WorkspaceAssist} from "../../components/WorkspaceAssist";
 import {WorkflowBuilder} from "../../components/WorkflowBuilder";
 import {StudentStudyLab} from "../../components/StudentStudyLab";
+import {StudentStudyPlanner} from "../../components/StudentStudyPlanner";
 import { RESEARCH_TRANSFER_KEY, RESEARCH_TRANSFER_LIMIT } from "../../lib/workspace/research-transfer";
 type Project={id:string;name:string;instructions:string;notes:string};
 type Source={title:string;text:string;url:string;lang:string};
@@ -97,6 +98,7 @@ export default function Workspace(){
  <div className="nx-workspace-layout"><aside className="nx-workspace-sidebar nx-no-print"><h2>{t("Çalışma araçları")}</h2>
  <nav className="nx-workspace-nav" aria-label={t("Çalışma alanı araçları")}>{workspaceTools.map(({id,label,description,icon:Icon})=><button type="button" key={id} disabled={busy} aria-label={t(label)} aria-pressed={tab===id} className={tab===id?"nx-active":""} onClick={()=>openTool(id)}><span className="nx-workspace-icon"><Icon size={20}/></span><span><b>{t(label)}</b><small>{t(description)}</small></span><ArrowRight size={15}/></button>)}</nav></aside>
  <div className="nx-workspace-content">{error&&<p role="alert" className="nx-workspace-error nx-no-print">{t(error)}</p>}
+ {tab==="planner"&&uid&&<StudentStudyPlanner key={uid} exportText={text=>{setArtifact(text.slice(0,24000));openTool("files")}}/>}
  {tab==="study"&&uid&&<StudentStudyLab key={uid} exportText={text=>{setArtifact(text.slice(0,24000));openTool("files")}}/>}
  {tab==="workflow"&&uid&&<WorkflowBuilder exportText={text=>{setArtifact(text.slice(0,24000));openTool("files")}}/>}
  {(tab==="compare"||tab==="agent")&&<WorkspaceAssist key={tab} mode={tab} exportText={text=>{setArtifact(text.slice(0,24000));openTool("files")}}/>}
