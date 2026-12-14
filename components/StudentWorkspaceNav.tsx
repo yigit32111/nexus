@@ -19,6 +19,7 @@ export function StudentWorkspaceNav({area,onAreaChange,onPrompt,onFile,imageEnab
      <option value="" disabled>{en?"Learning tools":"Öğrenme araçları"}</option>
      {areaStarters("work",language,imageEnabled).map(item=><option key={item.id} value={item.id}>{item.title}</option>)}
     </select>
+    <Link href="/workspace#pdf-reader" prefetch={false}>{en?"PDF reader":"PDF okuyucu"}</Link>
     <Link href="/workspace#study" prefetch={false}>{en?"Study lab":"Öğrenme laboratuvarı"}</Link>
     <Link href="/workspace" prefetch={false}>{en?"All work tools":"Tüm araçlar"}</Link>
   </div>}
