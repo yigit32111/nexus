@@ -1,6 +1,7 @@
-import {FolderOpen,Search,ChartNoAxesColumn,Code2,FileText,Layers,Brain,Workflow,GraduationCap} from "lucide-react";
+import {FolderOpen,Search,ChartNoAxesColumn,Code2,FileText,Layers,Brain,Workflow,GraduationCap,CalendarDays} from "lucide-react";
 
 export const workspaceTools=[
+ {id:"planner",label:"Çalışma planlayıcısı",description:"Ders programı ve oturum takibi.",icon:CalendarDays},
  {id:"study",label:"Öğrenme laboratuvarı",description:"Notlardan bilgi kartları ve sınav oluştur.",icon:GraduationCap},
  {id:"projects",label:"Projeler",description:"Talimatları ve referans notlarını düzenle.",icon:FolderOpen},
  {id:"research",label:"Araştırma",description:"Kaynakları bul, karşılaştır ve özetle.",icon:Search},
