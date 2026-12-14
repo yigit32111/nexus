@@ -12,9 +12,10 @@ for(const mode of modes){
   const landingSize=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,width:window.innerWidth}));
   assert.ok(landingSize.scroll<=landingSize.width+2,mode.name+" landing overflow");
   await page.getByRole("heading",{name:"NEXUS ile neler yapabilirsin?"}).waitFor();
-  const layer=page.getByRole("button",{name:"AI motorları",exact:true}).first();
+  const layer=page.getByRole("group",{name:"Ürün özellikleri",exact:true}).getByRole("button",{name:"Araştırma",exact:true});
   await layer.click();
-  await page.waitForFunction(()=>Array.from(document.querySelectorAll("button")).some(b=>b.textContent?.trim()==="AI motorları"&&b.getAttribute("aria-pressed")==="true"));
+  await page.getByRole("heading",{name:"Kaynaklarla daha derine in.",exact:true}).waitFor();
+  assert.equal(await layer.getAttribute("aria-pressed"),"true");
   console.log("OK nonce-protected landing hydration",mode.name);
   await page.getByRole("button",{name:"English",exact:true}).click();
   await page.getByRole("heading",{name:"From learning to innovation.",exact:true}).waitFor();
