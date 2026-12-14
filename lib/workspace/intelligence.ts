@@ -1,3 +1,4 @@
+import {messageConversationArea,type ConversationArea} from "../chat/conversation-area.ts";
 export function words(text:string){return Array.from(new Set(text.toLocaleLowerCase("tr-TR").match(/[\p{L}\p{N}]{3,}/gu)||[])).slice(0,100)}
 const memoryStopWords = new Set(["bir","için","olan","ile","bunu","bana","çok","daha","şimdi","what","the","and","for","this","that","you","nasıl","kaç","nedir","benim","hangi","yapıyorum","yapıyordum","ederim","musun","mısın","hakkımda","biliyor","hatırlıyor","misin","what's","how","old"]);
 
@@ -87,12 +88,13 @@ export function parseChart(raw:string):{title:string;bars:Bar[]}|null {
  try{const x=JSON.parse(raw);if(!x||typeof x.title!=="string"||!Array.isArray(x.bars)||x.bars.length<1||x.bars.length>20)return null; if(x.bars.some((b:any)=>!b||typeof b.label!=="string"||typeof b.value!=="number"||!Number.isFinite(b.value)||b.value<0||b.value>1e12))return null;return {title:x.title.slice(0,120),bars:x.bars.map((b:Bar)=>({label:b.label.slice(0,60),value:b.value}))}}catch{return null}
 }
 
-export function recallChats(rows:unknown,query:string,currentId:string,projectId:string|null){
+export function recallChats(rows:unknown,query:string,currentId:string,projectId:string|null,area?:ConversationArea){
  if(!Array.isArray(rows))return "";
  const q=memoryTerms(query);if(!q.length)return "";
  const candidates:{text:string;score:number;content:string}[]=[];
  for(const row of rows.slice(0,12)){
   if(!row||typeof row.id!=="string"||row.id===currentId||(row.project_id??null)!==projectId||!Array.isArray(row.messages))continue;
+  if(area&&(messageConversationArea(row.messages)??(row.project_id?"work":"chat"))!==area)continue;
   for(const m of row.messages.slice(-24)){
    if(!m||m.role!=="user"||typeof m.content!=="string")continue;
    const content=m.content.slice(0,4000).replace(/\s+/g," ").trim();
