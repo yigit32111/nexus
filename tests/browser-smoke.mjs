@@ -126,13 +126,14 @@ for(const engine of [chromium,webkit]){
     if(event.data.type==="unavailable")finish(null,Error("Python runtime unavailable"));
    }
    window.addEventListener("message",receive);
-   const source=["import statistics","import js","from numpy import array","print(statistics.mean([10, 20, 30]))","print(int(array([1,2,3]).sum()))","print(input())","try:","    await js.fetch("+JSON.stringify(base+"/api/status")+")","    print('network unexpected')","except Exception:","    print('network blocked')"].join("\n");
-   frame.addEventListener("load",()=>frame.contentWindow.postMessage({type:"nexus-python-run",id,source,stdin:"nexus-test",packages:["numpy"]},"*"),{once:true});
+   const source=["import statistics","import js","import pandas as pd","import matplotlib.pyplot as plt","from numpy import array","print(statistics.mean([10, 20, 30]))","print(int(array([1,2,3]).sum()))","print(input())","df = pd.read_csv('/data/data.csv')","print(int(df['value'].sum()))","plt.plot(df['value'])","try:","    await js.fetch("+JSON.stringify(base+"/api/status")+")","    print('network unexpected')","except Exception:","    print('network blocked')"].join("\n");
+   frame.addEventListener("load",()=>frame.contentWindow.postMessage({type:"nexus-python-run",id,source,stdin:"nexus-test",packages:["numpy","pandas","matplotlib"],file:{name:"data.csv",bytes:new TextEncoder().encode("value\n3\n4\n5\n")}},"*"),{once:true});
    document.body.append(frame);
   }),{base});
   assert.equal(result.ok,true,JSON.stringify(result));
-  assert.match(result.text,/20(?:\.0)?\s+6\s+nexus-test\s+network blocked/);
+  assert.match(result.text,/20(?:\.0)?\s+6\s+nexus-test\s+12\s+network blocked/);
   assert.equal(result.truncated,false);
-  console.log("OK isolated CPython runtime, NumPy, stdin and blocked application network",engine.name());
+  assert.equal(result.plots.length,1);assert.deepEqual(Array.from(result.plots[0].slice(0,8)),[137,80,78,71,13,10,26,10]);
+  console.log("OK isolated CPython, data import, Matplotlib PNG and blocked application network",engine.name());
  }finally{await browser.close()}
 }
