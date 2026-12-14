@@ -1,6 +1,7 @@
-import {FolderOpen,Search,ChartNoAxesColumn,Code2,FileText,Layers,Brain,Workflow,GraduationCap,CalendarDays,BookOpen,LayoutDashboard,Calculator} from "lucide-react";
+import {FolderOpen,Search,ChartNoAxesColumn,Code2,FileText,Layers,Brain,Workflow,GraduationCap,CalendarDays,BookOpen,LayoutDashboard,Calculator,FlaskConical} from "lucide-react";
 
 export const workspaceTools=[
+ {id:"science-simulator",label:"Science Simulator",description:"Dijital fizik ve biyoloji simülasyonları.",icon:FlaskConical},
  {id:"math-studio",label:"Math Studio",description:"Fonksiyon grafikleri, denklemler ve hesaplama.",icon:Calculator},
  {id:"student-dashboard",label:"Öğrenci kontrol paneli",description:"Kaydedilen çalışmalar ve konu bazlı ilerleme.",icon:LayoutDashboard},
  {id:"pdf-reader",label:"PDF okuyucu ve not defteri",description:"Sayfa sayfa oku, not al ve yapay zekâ ile çalış.",icon:BookOpen},
