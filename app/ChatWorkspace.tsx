@@ -58,10 +58,10 @@ import { Composer } from "../components/Composer";
 
 import { LiveVoiceModal } from "../components/LiveVoiceModal";
 import { NexusSplash } from "../components/NexusBrand";
-import {NexusHomeActions} from "../components/NexusHomeActions";
 import {NexusMobileNav} from "../components/NexusMobileNav";
 import {StudentWorkspaceNav} from "../components/StudentWorkspaceNav";
 import type {WorkspaceArea} from "../lib/workspace/student-workspace";
+import {routeWorkRequest,encodeWorkHandoff,decodeWorkHandoff,WORK_REQUEST_KEY} from "../lib/workspace/work-intent";
 
 const CanvasPanel=dynamic(()=>import("../components/CanvasPanel").then(m=>m.CanvasPanel),{ssr:false});
 const GemModal=dynamic(()=>import("../components/GemModal").then(m=>m.GemModal),{ssr:false});
@@ -279,6 +279,7 @@ export default function ChatWorkspace() {
   }),[router,supabase,cancelDictation,restoreHistory,setChats]);
 
   usePreferenceSync({prefs, userId, loading, prefsLoaded, supabase, initialPrefs, setSavedSpendingChoice, setSyncStatus});
+  useEffect(()=>{if(loading||!userId)return;try{const raw=sessionStorage.getItem(WORK_REQUEST_KEY);if(!raw)return;const handoff=decodeWorkHandoff(raw,userId);sessionStorage.removeItem(WORK_REQUEST_KEY);if(handoff?.tool==="chat"){setArea("work");setInput(handoff.request)}}catch{/* Storage unavailable. */}},[loading,userId]);
 
   const createChat = useCallback(
     (gemId?: string) => {
@@ -655,6 +656,10 @@ export default function ChatWorkspace() {
   }
 
   function submitComposer() {
+    if(area==="work"&&!busy&&!abortRef.current&&!attachmentReadRef.current&&!files.length&&!editingMessageId&&activeChat&&!activeChat.gemId&&!activeChat.projectId&&!imageCreationPrompt(input)){
+      const intent=routeWorkRequest(input);
+      if(intent){try{sessionStorage.setItem(WORK_REQUEST_KEY,encodeWorkHandoff(userId,intent));router.push("/workspace#"+intent.tool);return;}catch{setNotice("Çalışma aracı açılamadı; normal yanıt kullanılacak.");}}
+    }
     if (editingMessageId && activeChat) {
       const idx = activeChat.messages.findIndex((m) => m.id === editingMessageId);
       if (idx >= 0) {
@@ -676,7 +681,6 @@ export default function ChatWorkspace() {
     return <NexusSplash />;
   }
 
-  const brandHome=Boolean(activeChat&&!activeGem&&!busy&&activeChat.messages.every(m=>m.id==="intro"));
   const verifiedAdmin=Boolean(userId&&adminAccountId===userId);
   const starter=(p:string)=>{setInput(p);textareaRef.current?.focus();};
   return (
@@ -842,8 +846,8 @@ export default function ChatWorkspace() {
             }}
           />
 
-          <StudentWorkspaceNav area={area} onAreaChange={setArea} onPrompt={starter} onFile={()=>fileRef.current?.click()} imageEnabled={Boolean(userId&&imageStudioAccountId===userId)} busy={busy}/>
-          {(area==="work"||Boolean(projectFilter||activeChat?.projectId))&&<ChatProjectTools projects={projects} filter={projectFilter} activeProjectId={activeChat?.projectId}
+          <StudentWorkspaceNav area={area} onAreaChange={setArea}/>
+          {Boolean(projectFilter||activeChat?.projectId)&&<ChatProjectTools projects={projects} filter={projectFilter} activeProjectId={activeChat?.projectId}
             hasActiveChat={Boolean(activeChat)} busy={busy} onFilter={setProjectFilter}
             onAssign={projectId=>{if(activeChat)updateChat(activeChat.id,c=>({...c,projectId:projectId||undefined,updatedAt:Date.now()}));}}/>}
           {recovery && activeChat && recovery.account===userId && recovery.chat===activeChat.id &&
@@ -949,7 +953,6 @@ export default function ChatWorkspace() {
             modelLabel={effectiveModelId}
             extraCredit={canUseExtra ? {checked:extraAccount===userId,onChange:(checked:boolean)=>setExtraAccount(checked?userId:"")} : undefined}
           />
-          {area==="work"&&brandHome&&!canvasDoc&&<NexusHomeActions imageEnabled={Boolean(userId&&imageStudioAccountId===userId)} imageReservation={imageReservation} onPrompt={starter} onFile={()=>fileRef.current?.click()}/>}
           <NexusMobileNav historyOpen={mobileMenu} busy={busy} onHistory={()=>setMobileMenu(v=>!v)} onNew={()=>{setSearch("");setMobileMenu(false);createChat();}} onAccount={()=>{setMobileMenu(false);setSettingsTab("account");setShowSettings(true);}}/>
         </section>
 
