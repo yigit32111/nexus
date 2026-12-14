@@ -8,6 +8,7 @@ import type {WorkIntent} from "../lib/workspace/work-intent";
 import {runPython,PYTHON_MAX_SOURCE,PYTHON_MAX_INPUT,PYTHON_PACKAGES,type PythonPackage} from "../lib/workspace/python-lab";
 
 import {assembleNotebook,dataAnalysisSource,validatePythonDataFile,PYTHON_FILE_LIMIT,type PythonDataFile} from "../lib/workspace/python-data";
+import {executionEvidence,codeFeedbackPrompt,parseCodeDraft,type ExecutionEvidence} from "../lib/workspace/code-assistant";
 
 function pngUrl(bytes:Uint8Array){let binary="";for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));return "data:image/png;base64,"+btoa(binary);}
 
@@ -33,10 +34,10 @@ function downloadText(text: string, filename: string) {
 }
 
 export function CodeLab({ active, exportText,initialRequest }: { active: boolean; exportText: (text: string) => void;initialRequest?:WorkIntent }) {
- const {t}=useInterfaceLanguage();
+ const {t,language:interfaceLanguage}=useInterfaceLanguage();
   const [language, setLanguage] = useState<keyof typeof examples>(initialRequest?.language??"python");
   const [drafts, setDrafts] = useState(()=>initialRequest?{python:initialRequest.language==="python"?initialRequest.code??"":"",numeric:initialRequest.language==="numeric"?initialRequest.code??"":"",javascript:initialRequest.language==="javascript"?initialRequest.code??"":""}:examples);
-  const [result, setResult] = useState<{ text: string; error: boolean; truncated?: boolean; plots?:string[] } | null>(null);
+  const [result, setResult] = useState<{ text: string; error: boolean; truncated?: boolean; plots?:string[]; evidence?:ExecutionEvidence } | null>(null);
   const [running, setRunning] = useState(false);
   const [pythonLoading,setPythonLoading]=useState(false);
   const [stdin,setStdin]=useState("");
@@ -64,6 +65,9 @@ export function CodeLab({ active, exportText,initialRequest }: { active: boolean
   const currentDraft=useRef<AbortController|null>(null);
   const [drafting, setDrafting] = useState(false);
   const [draftStatus, setDraftStatus] = useState("");
+  const [feedback,setFeedback]=useState<{action:"repair"|"explain";text:string;evidence:ExecutionEvidence}|null>(null);
+  const [feedbackAction,setFeedbackAction]=useState<"repair"|"explain"|null>(null);
+  const [shareEvidence,setShareEvidence]=useState(false);
   const code = drafts[language];
   const output = result && !result.error ? result.text : "";
   function downloadCode(){try{downloadText(language==="python"&&notebook?assembleNotebook([code,...cells]):code,language==="python"?"nexus-kod.py":language==="javascript"?"nexus-kod.js":"nexus-kod.txt")}catch{setResult({text:"Toplam kod sınırı aşıldı.",error:true})}}
@@ -72,16 +76,17 @@ export function CodeLab({ active, exportText,initialRequest }: { active: boolean
 
   function updateCode(value: string) {
     setDrafts(previous => ({ ...previous, [language]: value }));
-    setResult(null);
+    setResult(null);setFeedback(null);setFeedbackAction(null);setShareEvidence(false);
   }
 
   async function run() {
     if (!active || currentRun.current || currentDraft.current || readingData || (!code.trim()&&!(language==="python"&&notebook&&cells.some(c=>c.trim())))) return;
+    setFeedback(null);setFeedbackAction(null);setShareEvidence(false);
     if (language === "numeric") {
       try {
-        setResult({ text: runMiniCode(code), error: false });
+        const text=runMiniCode(code);setResult({text,error:false,evidence:executionEvidence(language,code,text,true)});
       } catch (error) {
-        setResult({ text: error instanceof Error ? error.message : "Geçersiz kod.", error: true });
+        const text=error instanceof Error?error.message:"Geçersiz kod.";setResult({text,error:true,evidence:executionEvidence(language,code,text,false)});
       }
       return;
     }
@@ -96,7 +101,7 @@ export function CodeLab({ active, exportText,initialRequest }: { active: boolean
         const source=notebook?assembleNotebook([code,...cells]):code;
         const completed=await runPython(source,stdin,packages,controller.signal,()=>setPythonLoading(false),dataFile);
         if(currentRun.current!==controller)return;
-        setResult("text" in completed?{text:completed.text,error:!completed.ok,truncated:completed.truncated,plots:completed.plots.map(pngUrl)}:{text:completed.reason==="limit"?"Python çalışma sınırı aşıldı.":completed.reason==="stopped"?"Çalıştırma durduruldu.":"Python ortamı başlatılamadı. Bağlantıyı ve tarayıcı desteğini kontrol et.",error:true});
+        setResult("text" in completed?{text:completed.text,error:!completed.ok,truncated:completed.truncated,plots:completed.plots.map(pngUrl),evidence:executionEvidence(language,source,completed.text,completed.ok,completed.truncated)}:{text:completed.reason==="limit"?"Python çalışma sınırı aşıldı.":completed.reason==="stopped"?"Çalıştırma durduruldu.":"Python ortamı başlatılamadı. Bağlantıyı ve tarayıcı desteğini kontrol et.",error:true});
       }catch(e){if(currentRun.current===controller)setResult({text:e instanceof Error&&e.message==="size"?"Toplam kod sınırı aşıldı.":"Python ortamı başlatılamadı.",error:true});}
       finally{if(currentRun.current===controller){currentRun.current=null;setPythonLoading(false);setRunning(false);}}
       return;
@@ -105,8 +110,7 @@ export function CodeLab({ active, exportText,initialRequest }: { active: boolean
     if(currentRun.current!==controller)return;
     currentRun.current = null;
     setRunning(false);
-    setResult(completed.ok ? { text: completed.text, error: false, truncated: completed.truncated } :
-      { text: runErrors[completed.reason], error: true });
+    setResult(completed.ok ? {text:completed.text,error:false,truncated:completed.truncated,evidence:executionEvidence(language,code,completed.text,true,completed.truncated)} : {text:runErrors[completed.reason],error:true,...(completed.reason==="javascript"?{evidence:executionEvidence(language,code,runErrors[completed.reason],false)}:{})});
   }
 
   async function draftCode() {
@@ -135,9 +139,7 @@ export function CodeLab({ active, exportText,initialRequest }: { active: boolean
       if (!response.ok) throw new Error(data.error || "Taslak oluşturulamadı.");
       if(data.completionNotice)throw Error("Model yanıtı tamamlanmadı.");
       if(controller.signal.aborted)return;
-      const candidate = typeof data.reply === "string"
-        ? data.reply.trim().replace(/^\x60{3}(?:javascript|js|python|py|text)?\s*\n([\s\S]*?)\n\x60{3}$/i, "$1").trim() : "";
-      if (!candidate || candidate.length > sourceLimit) throw new Error("Model geçerli uzunlukta bir taslak döndürmedi.");
+      const candidate=parseCodeDraft(data.reply,sourceLimit);
       updateCode(candidate);
       setDraftStatus("Taslak editöre eklendi. İnceledikten sonra Çalıştır’a bas.");
     } catch (error) {
@@ -148,8 +150,29 @@ export function CodeLab({ active, exportText,initialRequest }: { active: boolean
     }
   }
 
+  async function requestFeedback(){
+    const evidence=result?.evidence,action=feedbackAction;
+    if(!active||!evidence||!action||!shareEvidence||currentDraft.current||currentRun.current)return;
+    const controller=new AbortController();currentDraft.current=controller;setDrafting(true);setDraftStatus("Sonuç değerlendiriliyor…");setFeedback(null);
+    try{
+      const content=codeFeedbackPrompt(evidence,action,interfaceLanguage);
+      const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},signal:AbortSignal.any([controller.signal,AbortSignal.timeout(40000)]),body:JSON.stringify({model:"auto",stream:false,comparison:true,preferences:{memoryMode:"off",historyRecall:false,webAccess:false,webSearch:false,skipResponseCache:true},messages:[{role:"user",content}]})});
+      const data=await response.json();
+      if(!response.ok||data.completionNotice||typeof data.reply!=="string"||!data.reply.trim())throw Error("Sonuç değerlendirilemedi.");
+      const text=action==="repair"?parseCodeDraft(data.reply,sourceLimit):data.reply.trim().slice(0,8000);
+      if(!controller.signal.aborted){setFeedback({action,text,evidence});setDraftStatus("AI önerisi hazır. Henüz çalıştırılmadı.");}
+    }catch(e){if(!controller.signal.aborted)setDraftStatus(e instanceof Error?e.message:"Sonuç değerlendirilemedi.")}
+    finally{if(currentDraft.current===controller){currentDraft.current=null;setDrafting(false);setShareEvidence(false);}}
+  }
+  function applyRepair(){
+    if(feedback?.action!=="repair"||feedback.evidence!==result?.evidence||running||drafting)return;
+    if(notebook&&!window.confirm(t("Düzeltilen kod tek bir hücreye aktarılacak. Devam et?")))return;
+    const next=feedback.text;setNotebook(false);setCells([]);updateCode(next);setDraftStatus("Düzeltilen kod editörde. Çalıştırarak doğrula.");
+  }
+
   return <section className="nx-tool-card nx-code-lab" hidden={!active}>
-    <h2 className="nx-no-print">Code Lab</h2>
+    <h2 className="nx-no-print">{t("Kod yaz ve çalıştır")}</h2>
+    <p className="nx-no-print">{t("1. İsteğini yaz veya kodunu ekle. 2. Kodu inceleyip çalıştır. 3. Sonucu açıkla veya hatayı düzelt.")}</p>
     {initialRequest?.language==="numeric"&&<p>{t("Sayısal kod ortamı tam Python değildir; yalnızca desteklenen sayısal sözdizimi çalışır.")}</p>}
     <p className="nx-no-print">{language === "python"?t("Python tarayıcıdaki izole ortamda çalışır. İlk çalıştırmada yorumlayıcı ve seçili paketler indirilir. İnternet ve cihaz dosyalarına genel erişim yoktur.") : language === "javascript"
       ? t("JavaScript tarayıcıda ayrı bir ortamda çalışır. Çıktı için console.log() kullan.")
@@ -157,25 +180,25 @@ export function CodeLab({ active, exportText,initialRequest }: { active: boolean
     <label className="nx-no-print" htmlFor="code-lab-language">{t("Çalıştırma ortamı")}</label>
     <select className="nx-no-print" id="code-lab-language" disabled={drafting || running} value={language} onChange={event => {
       setLanguage(event.target.value === "javascript" ? "javascript" : event.target.value==="python"?"python":"numeric");
-      setResult(null);
+      setResult(null);setFeedback(null);setFeedbackAction(null);setShareEvidence(false);
       setDraftStatus("");
     }}>
       <option value="python">Python (Pyodide)</option>
       <option value="numeric">{t("Sayısal kod")}</option>
       <option value="javascript">JavaScript</option>
     </select>
-    <details className="nx-no-print" open={Boolean(initialRequest&&!initialRequest.code)||undefined}>
-      <summary>{t("Yapay zekâya kod yazdır")}</summary>
+    <div className="nx-no-print">
+      <h3>{t("Ne yapmak istiyorsun?")}</h3>
       <form onSubmit={(event) => { event.preventDefault(); void draftCode(); }}>
         <label htmlFor="workspace-code-prompt">{t("Yazılacak kodu tarif et")}</label>
         <input id="workspace-code-prompt" value={prompt} maxLength={6000} disabled={drafting || running}
           onChange={(event) => setPrompt(event.target.value)} />
-        <button type="submit" disabled={drafting || running || prompt.trim().length < 3}>{t("Kod taslağı yaz")}</button>
+        <button type="submit" disabled={drafting || running || prompt.trim().length < 3}>{t("Kodu hazırla")}</button>
       </form>
       <p role="status">{t(draftStatus)}</p>{drafting&&<button type="button" onClick={()=>currentDraft.current?.abort()}>{t("Durdur")}</button>}
-    </details>
-    {language==="python"&&<fieldset className="nx-no-print"><legend>{t("Python paketleri")}</legend>{PYTHON_PACKAGES.map(p=><label key={p}><input type="checkbox" checked={packages.includes(p)} disabled={running||drafting} onChange={e=>setPackages(old=>e.target.checked?[...old,p]:old.filter(x=>x!==p))}/>{p}</label>)}<label>{t("Standart giriş (input), her satır bir değer")}<textarea maxLength={PYTHON_MAX_INPUT} rows={2} value={stdin} disabled={running||drafting} onChange={e=>setStdin(e.target.value)}/></label></fieldset>}
-    {language==="python"&&<div className="nx-no-print"><details><summary>{t("Veri dosyası")}</summary><p>{t("CSV veya XLSX dosyanı seç (en fazla 2 MB). Yalnızca hassas olmayan örnek veriler kullan; çalıştıracağın kodu kontrol et. Dosya modele gönderilmez; Python ortamı CDN bağlantısı kullanır.")}</p><input type="file" accept=".csv,.xlsx" disabled={running||drafting||readingData} onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)void loadData(f)}}/><p role="status">{dataStatus}</p>{dataFile&&<div className="nx-tool-row"><button type="button" disabled={running||drafting} onClick={loadAnalysis}>{t("Veri analizi kodunu hazırla")}</button><button type="button" disabled={running||drafting} onClick={()=>{readEpoch.current++;setDataFile(undefined);setDataStatus("");setResult(null)}}>{t("Dosyayı kaldır")}</button></div>}</details><label><input type="checkbox" checked={notebook} disabled={running||drafting} onChange={e=>{setNotebook(e.target.checked);setResult(null)}}/>{t("Hücreli çalışma")}</label>{notebook&&<p>{t("Hücreler tek bir yeni Python oturumunda sırayla çalışır. Değişkenler bu çalıştırma boyunca paylaşılır; sonraki çalıştırmada sıfırlanır.")}</p>}</div>}
+    </div>
+    {language==="python"&&<details className="nx-no-print"><summary>{t("Gelişmiş ayarlar")}</summary><fieldset className="nx-no-print"><legend>{t("Python paketleri")}</legend>{PYTHON_PACKAGES.map(p=><label key={p}><input type="checkbox" checked={packages.includes(p)} disabled={running||drafting} onChange={e=>setPackages(old=>e.target.checked?[...old,p]:old.filter(x=>x!==p))}/>{p}</label>)}<label>{t("Standart giriş (input), her satır bir değer")}<textarea maxLength={PYTHON_MAX_INPUT} rows={2} value={stdin} disabled={running||drafting} onChange={e=>setStdin(e.target.value)}/></label></fieldset>
+    <div className="nx-no-print"><details><summary>{t("Veri dosyası")}</summary><p>{t("CSV veya XLSX dosyanı seç (en fazla 2 MB). Yalnızca hassas olmayan örnek veriler kullan; çalıştıracağın kodu kontrol et. Dosya modele gönderilmez; Python ortamı CDN bağlantısı kullanır.")}</p><input type="file" accept=".csv,.xlsx" disabled={running||drafting||readingData} onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)void loadData(f)}}/><p role="status">{dataStatus}</p>{dataFile&&<div className="nx-tool-row"><button type="button" disabled={running||drafting} onClick={loadAnalysis}>{t("Veri analizi kodunu hazırla")}</button><button type="button" disabled={running||drafting} onClick={()=>{readEpoch.current++;setDataFile(undefined);setDataStatus("");setResult(null)}}>{t("Dosyayı kaldır")}</button></div>}</details><label><input type="checkbox" checked={notebook} disabled={running||drafting} onChange={e=>{setNotebook(e.target.checked);setResult(null)}}/>{t("Hücreli çalışma")}</label>{notebook&&<p>{t("Hücreler tek bir yeni Python oturumunda sırayla çalışır. Değişkenler bu çalıştırma boyunca paylaşılır; sonraki çalıştırmada sıfırlanır.")}</p>}</div></details>}
     <div className="nx-code-grid nx-no-print">
       <div>
         <label htmlFor="workspace-code">{language === "python"?"Python":language === "javascript" ? t("JavaScript kodu") : t("Sayısal kod")}</label>
@@ -196,10 +219,14 @@ export function CodeLab({ active, exportText,initialRequest }: { active: boolean
         </div>
       </div>
       <div>
-        <h3>{t("Kod çıktısı")}</h3>
+        <h3>{t("Gerçek çalışma sonucu")}</h3>
+        {result&&<p role="status">{t(result.error?"Çalıştırma başarısız.":"Çalıştırma tamamlandı.")}</p>}
         <pre aria-live="polite">{running ? t(pythonLoading?"Python ortamı yükleniyor…":"Kod çalışıyor…") : result ? (result.error ? `${t("Hata:")} ${t(result.text)}` : result.text || t("(çıktı yok)")) : t("Kodu çalıştırınca çıktı burada görünür.")}</pre>
         {result?.plots?.map((url,i)=><figure key={i}>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={url} alt={t("Python grafik çıktısı")+" "+(i+1)} style={{maxWidth:"100%",height:"auto"}}/><a href={url} download={"nexus-plot-"+(i+1)+".png"}>{t("Grafiği indir")}</a></figure>)}
         {result?.truncated && <p role="status">{t("Çıktı sınırına ulaşıldı.")}</p>}
+        {result?.evidence&&<div className="nx-no-print"><div className="nx-tool-row"><button type="button" disabled={drafting||running} onClick={()=>{setFeedbackAction("explain");setShareEvidence(false);setFeedback(null)}}>{t("Sonucu açıkla")}</button>{result.error&&<button type="button" disabled={drafting||running} onClick={()=>{setFeedbackAction("repair");setShareEvidence(false);setFeedback(null)}}>{t("Hatayı düzelt")}</button>}</div>
+        {feedbackAction&&!feedback&&<div><p>{t("Kod ve gerçek çıktı AI sağlayıcısına gönderilecek; model kotası kullanılır. Hassas veri varsa gönderme.")}</p><details><summary>{t("Gönderilecek içeriği incele")}</summary><pre>{result.evidence.source}</pre><pre>{result.evidence.text}</pre>{result.evidence.truncated&&<small>{t("Çıktı kısaltıldı.")}</small>}</details><label><input type="checkbox" checked={shareEvidence} disabled={drafting} onChange={e=>setShareEvidence(e.target.checked)}/>{t("Bu kod ve çıktının gönderilmesini onaylıyorum.")}</label><button type="button" disabled={!shareEvidence||drafting||running} onClick={()=>void requestFeedback()}>{t("AI ile değerlendir")}</button></div>}
+        {feedback&&<article><h3>{t(feedback.action==="repair"?"Düzeltilmiş kod taslağı":"AI açıklaması")}</h3><pre>{feedback.text}</pre>{feedback.action==="repair"&&<button type="button" disabled={running||drafting} onClick={applyRepair}>{t("Düzeltmeyi editöre uygula")}</button>}<button type="button" disabled={drafting} onClick={()=>{setFeedback(null);setFeedbackAction(null);setShareEvidence(false)}}>{t("Kapat")}</button></article>}</div>}
         <div className="nx-tool-row">
           <button type="button" disabled={!output} onClick={() => downloadText(output, "nexus-kod-ciktisi.txt")}>{t("Çıktıyı indir")}</button>
           <button type="button" disabled={!output} onClick={() => exportText(output)}>{t("Dosyaya aktar")}</button>
