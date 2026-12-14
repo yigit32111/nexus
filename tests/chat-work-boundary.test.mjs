@@ -19,7 +19,7 @@ test("conversation and Work controls are mode-specific",()=>{
 });
 test("mode transitions preserve attachments and return to Work conversation",()=>{
  const chat=read("app/ChatWorkspace.tsx"),work=read("app/workspace/page.tsx");
- assert.match(chat,/next==="chat"&&files\.length/);
+ assert.match(chat,/if\(files\.length\)\{setNotice/);
  assert.match(chat,/busy\|\|abortRef\.current\|\|attachmentReadRef\.current/);
  assert.match(chat,/if\(!confirmCanvasReplacement\(\)\)return;try\{sessionStorage/);
  assert.match(work,/href="\/\?mode=work"/);
