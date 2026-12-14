@@ -1,0 +1,30 @@
+export const PYTHON_MAX_SOURCE=12000;
+export const PYTHON_MAX_INPUT=4000;
+export const PYTHON_MAX_OUTPUT=8000;
+export const PYTHON_PACKAGES=["numpy","pandas","matplotlib"] as const;
+export type PythonPackage=typeof PYTHON_PACKAGES[number];
+export type PythonResult={ok:boolean;text:string;truncated:boolean}|{ok:false;reason:"limit"|"unavailable"|"stopped"};
+export function runPython(source:string,stdin:string,packages:PythonPackage[],signal:AbortSignal,onReady?:()=>void):Promise<PythonResult>{
+ if(signal.aborted)return Promise.resolve({ok:false,reason:"stopped"});
+ if(!source.trim()||source.length>PYTHON_MAX_SOURCE||stdin.length>PYTHON_MAX_INPUT||packages.length>3||packages.some(p=>!PYTHON_PACKAGES.includes(p)))return Promise.resolve({ok:false,reason:"limit"});
+ return new Promise(resolve=>{
+  const id=crypto.randomUUID(),frame=document.createElement("iframe");
+  frame.setAttribute("sandbox","allow-scripts");frame.setAttribute("title","Python sandbox");frame.setAttribute("aria-hidden","true");frame.hidden=true;frame.src="/api/python-sandbox";
+  let settled=false,ready=false,timer:ReturnType<typeof setTimeout>;
+  const stop=()=>finish({ok:false,reason:"stopped"});
+  function finish(result:PythonResult){if(settled)return;settled=true;clearTimeout(timer);signal.removeEventListener("abort",stop);window.removeEventListener("message",receive);frame.remove();resolve(result);}
+  function receive(event:MessageEvent){
+   if(event.source!==frame.contentWindow||event.origin!=="null"||event.data?.id!==id)return;
+   const data=event.data;
+   if(data.type==="ready"&&!ready){ready=true;clearTimeout(timer);timer=setTimeout(()=>finish({ok:false,reason:"limit"}),10000);onReady?.();return;}
+   if(data.type==="result"&&ready&&typeof data.ok==="boolean"&&typeof data.text==="string"&&typeof data.truncated==="boolean"){finish({ok:data.ok,text:data.text.slice(0,PYTHON_MAX_OUTPUT),truncated:data.truncated||data.text.length>PYTHON_MAX_OUTPUT});return;}
+   if(data.type==="unavailable")finish({ok:false,reason:"unavailable"});
+  }
+  timer=setTimeout(()=>finish({ok:false,reason:"unavailable"}),90000);
+  signal.addEventListener("abort",stop,{once:true});window.addEventListener("message",receive);
+  frame.addEventListener("load",()=>{if(!settled)frame.contentWindow?.postMessage({type:"nexus-python-run",id,source,stdin,packages:[...new Set(packages)]},"*");},{once:true});
+  frame.addEventListener("error",()=>finish({ok:false,reason:"unavailable"}),{once:true});
+  if(signal.aborted){stop();return;}
+  try{document.body.append(frame);}catch{finish({ok:false,reason:"unavailable"});}
+ });
+}
