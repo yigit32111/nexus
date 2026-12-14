@@ -48,6 +48,7 @@ type SidebarProps = {
   activeId: string;
   onSelectChat: (id: string) => void;
   onRenameChat: (chat: Chat) => void;
+  onMoveChat: (chat: Chat) => void;
   onToggleChatFlag: (id: string, key: "pinned" | "archived") => void;
   onDeleteChat: (id: string) => void;
   gems: Gem[];
@@ -91,6 +92,7 @@ export function Sidebar({
   activeId,
   onSelectChat,
   onRenameChat,
+  onMoveChat,
   onToggleChatFlag,
   onDeleteChat,
   gems,
@@ -179,7 +181,7 @@ export function Sidebar({
 
         <button type="button" className="new-chat-button" onClick={() => onCreateChat()}>
           <Plus size={18} />
-          {t("Yeni sohbet")} <kbd>⌘ K</kbd>
+          {t(area==="work"?"Yeni çalışma":"Yeni sohbet")} <kbd>⌘ K</kbd>
         </button>
 
         <div className="sidebar-scroll">
@@ -256,6 +258,8 @@ export function Sidebar({
           </div>
 
           <ChatHistory
+            area={area}
+            onMoveChat={onMoveChat}
             searching={searching}
             archiveView={archiveView}
             onToggleArchiveView={onToggleArchiveView}
