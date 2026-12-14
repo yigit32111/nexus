@@ -23,8 +23,8 @@ export function routeWorkRequest(raw:string):WorkIntent|null{
  // File analysis stays in chat when an attachment exists. Only an explicit reader request navigates here.
  if(/\b(?:pdf|ders kitabi|belge)\b/.test(q)&&/\b(?:okuyucu\w*|not defteri\w*|reader|notebook|sayfa sayfa)\b/.test(q))return {tool:"pdf-reader",request};
  if(/\b(?:kod\w*|javascript|python|program\w*|code|script)\b/.test(q)&&/\b(?:calistir\w*|run|execute|test et|code lab)\b/.test(q))return {tool:"code",request,language:/\b(?:python|sayisal)\b/.test(q)?"numeric":"javascript"};
- if(/\b(?:simulasyon\w*|simulator\w*|simulation|virtual experiment|sanal deney)\b/.test(q)&&/\b(?:dalga\w*|wave\w*|optik|kirilma\w*|snell|refraction|elektrik|devre\w*|ohm|circuit|kalitim\w*|mendel|genetik|inheritance|difuzyon\w*|diffusion)\b/.test(q)){
-  const scienceMode=/\b(?:optik|kirilma\w*|snell|refraction)\b/.test(q)?"optics":/\b(?:elektrik|devre\w*|ohm|circuit)\b/.test(q)?"circuit":/\b(?:kalitim\w*|mendel|genetik|inheritance)\b/.test(q)?"inheritance":/\b(?:difuzyon\w*|diffusion)\b/.test(q)?"diffusion":"wave";
+ if(/\b(?:simulasyon\w*|simulator\w*|simulation|virtual experiment|sanal deney)\b/.test(q)&&/\b(?:dalga\w*|wave\w*|optik|optics|kirilma\w*|snell|refraction|elektrik|devre\w*|ohm|circuit|kalitim\w*|mendel|genetik|inheritance|difuzyon\w*|diffusion)\b/.test(q)){
+  const scienceMode=/\b(?:optik|optics|kirilma\w*|snell|refraction)\b/.test(q)?"optics":/\b(?:elektrik|devre\w*|ohm|circuit)\b/.test(q)?"circuit":/\b(?:kalitim\w*|mendel|genetik|inheritance)\b/.test(q)?"inheritance":/\b(?:difuzyon\w*|diffusion)\b/.test(q)?"diffusion":"wave";
   return {tool:"science-simulator",request,scienceMode};
  }
  if(/\b(?:fonksiyon\w*|denklem\w*|parabol\w*|function|equation)\b/.test(q)&&/\b(?:grafik\w*|plot|graph|ciz\w*)\b/.test(q)){
