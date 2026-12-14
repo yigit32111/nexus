@@ -9,7 +9,7 @@ type Props = {
 };
 const icons: Record<string,typeof BookOpen>={conversation:MessageCircle,ideas:Sparkles,"language-chat":Languages,pdf:FileText,quiz:ClipboardList,flashcards:Layers,math:Calculator,plan:CalendarDays,presentation:Presentation,image:ImageIcon,study:BookOpen,research:Globe,developer:Code2,innovation:Sparkles};
 
-export function StarterPrompts({onSelectStarterPrompt,area="chat",imageEnabled=false}: Props) {
+export function StarterPrompts({onSelectStarterPrompt,onTriggerFileUpload,area="chat",imageEnabled=false}: Props) {
  const {t,language}=useInterfaceLanguage();
  if(area==="work")return <p className="welcome-foot">{language==="en"?"Describe your task; NEXUS will open the appropriate tool when available.":"Ne yapmak istediğini yaz; NEXUS uygun aracı gerektiğinde açar."}</p>;
  const items=areaStarters(area,language,imageEnabled);
