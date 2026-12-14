@@ -81,6 +81,7 @@ export function CodeLab({ active, exportText,initialRequest }: { active: boolean
 
   async function run() {
     if (!active || currentRun.current || currentDraft.current || readingData || (!code.trim()&&!(language==="python"&&notebook&&cells.some(c=>c.trim())))) return;
+    if(code.includes("\0")){setResult({text:t("Geçersiz kod."),error:true});return;}
     setFeedback(null);setFeedbackAction(null);setShareEvidence(false);
     if (language === "numeric") {
       try {
@@ -160,7 +161,7 @@ export function CodeLab({ active, exportText,initialRequest }: { active: boolean
       const data=await response.json();
       if(!response.ok||data.completionNotice||typeof data.reply!=="string"||!data.reply.trim())throw Error("Sonuç değerlendirilemedi.");
       const text=action==="repair"?parseCodeDraft(data.reply,sourceLimit):data.reply.trim().slice(0,8000);
-      if(!controller.signal.aborted){setFeedback({action,text,evidence});setDraftStatus("AI önerisi hazır. Henüz çalıştırılmadı.");}
+      if(!controller.signal.aborted){setFeedback({action,text,evidence});setDraftStatus(action==="repair"?"AI önerisi hazır. Henüz çalıştırılmadı.":"AI açıklaması hazır.");}
     }catch(e){if(!controller.signal.aborted)setDraftStatus(e instanceof Error?e.message:"Sonuç değerlendirilemedi.")}
     finally{if(currentDraft.current===controller){currentDraft.current=null;setDrafting(false);setShareEvidence(false);}}
   }
@@ -197,7 +198,7 @@ export function CodeLab({ active, exportText,initialRequest }: { active: boolean
       </form>
       <p role="status">{t(draftStatus)}</p>{drafting&&<button type="button" onClick={()=>currentDraft.current?.abort()}>{t("Durdur")}</button>}
     </div>
-    {language==="python"&&<details className="nx-no-print"><summary>{t("Gelişmiş ayarlar")}</summary><fieldset className="nx-no-print"><legend>{t("Python paketleri")}</legend>{PYTHON_PACKAGES.map(p=><label key={p}><input type="checkbox" checked={packages.includes(p)} disabled={running||drafting} onChange={e=>setPackages(old=>e.target.checked?[...old,p]:old.filter(x=>x!==p))}/>{p}</label>)}<label>{t("Standart giriş (input), her satır bir değer")}<textarea maxLength={PYTHON_MAX_INPUT} rows={2} value={stdin} disabled={running||drafting} onChange={e=>setStdin(e.target.value)}/></label></fieldset>
+    {language==="python"&&<details className="nx-no-print"><summary>{t("Gelişmiş ayarlar")}</summary><fieldset className="nx-no-print"><legend>{t("Python paketleri")}</legend>{PYTHON_PACKAGES.map(p=><label key={p}><input type="checkbox" checked={packages.includes(p)} disabled={running||drafting} onChange={e=>{setPackages(old=>e.target.checked?[...old,p]:old.filter(x=>x!==p));setResult(null)}}/>{p}</label>)}<label>{t("Standart giriş (input), her satır bir değer")}<textarea maxLength={PYTHON_MAX_INPUT} rows={2} value={stdin} disabled={running||drafting} onChange={e=>{setStdin(e.target.value);setResult(null)}}/></label></fieldset>
     <div className="nx-no-print"><details><summary>{t("Veri dosyası")}</summary><p>{t("CSV veya XLSX dosyanı seç (en fazla 2 MB). Yalnızca hassas olmayan örnek veriler kullan; çalıştıracağın kodu kontrol et. Dosya modele gönderilmez; Python ortamı CDN bağlantısı kullanır.")}</p><input type="file" accept=".csv,.xlsx" disabled={running||drafting||readingData} onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)void loadData(f)}}/><p role="status">{dataStatus}</p>{dataFile&&<div className="nx-tool-row"><button type="button" disabled={running||drafting} onClick={loadAnalysis}>{t("Veri analizi kodunu hazırla")}</button><button type="button" disabled={running||drafting} onClick={()=>{readEpoch.current++;setDataFile(undefined);setDataStatus("");setResult(null)}}>{t("Dosyayı kaldır")}</button></div>}</details><label><input type="checkbox" checked={notebook} disabled={running||drafting} onChange={e=>{setNotebook(e.target.checked);setResult(null)}}/>{t("Hücreli çalışma")}</label>{notebook&&<p>{t("Hücreler tek bir yeni Python oturumunda sırayla çalışır. Değişkenler bu çalıştırma boyunca paylaşılır; sonraki çalıştırmada sıfırlanır.")}</p>}</div></details>}
     <div className="nx-code-grid nx-no-print">
       <div>
