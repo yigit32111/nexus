@@ -21,3 +21,18 @@ export function diffusionModel(initial:number,rate:number,steps:number){
  for(let i=1;i<=steps;i++){const transfer=(left-right)*rate;left-=transfer;right+=transfer;points.push({step:i,left,right})}
  return {left,right,points};
 }
+
+/** Ideal, virtual series circuit for classroom calculations only. */
+export function circuitModel(voltage:number,r1:number,r2:number){
+ bounded(voltage,0,9);bounded(r1,100,1000);bounded(r2,100,1000);
+ const resistance=r1+r2,current=voltage/resistance;
+ return {resistance,current,drop1:current*r1,drop2:current*r2};
+}
+/** Snell's law with total internal reflection when the transmitted ray is impossible. */
+export function refractionModel(n1:number,n2:number,angle:number){
+ bounded(n1,1,2);bounded(n2,1,2);bounded(angle,0,89);
+ const ratio=n1/n2*Math.sin(angle*Math.PI/180);
+ const critical=n1>n2?Math.asin(n2/n1)*180/Math.PI:null;
+ if(ratio>1+1e-12)return {transmitted:null,critical,totalInternalReflection:true};
+ return {transmitted:Math.asin(Math.min(1,ratio))*180/Math.PI,critical,totalInternalReflection:false};
+}
