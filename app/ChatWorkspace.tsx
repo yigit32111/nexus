@@ -61,6 +61,7 @@ import { NexusSplash } from "../components/NexusBrand";
 import {NexusMobileNav} from "../components/NexusMobileNav";
 import {StudentWorkspaceNav} from "../components/StudentWorkspaceNav";
 import type {WorkspaceArea} from "../lib/workspace/student-workspace";
+import {conversationArea,chooseAreaChat,persistConversationArea} from "../lib/chat/conversation-area";
 import {routeWorkRequest,encodeWorkHandoff,decodeWorkHandoff,WORK_REQUEST_KEY} from "../lib/workspace/work-intent";
 
 const CanvasPanel=dynamic(()=>import("../components/CanvasPanel").then(m=>m.CanvasPanel),{ssr:false});
@@ -79,6 +80,9 @@ export default function ChatWorkspace() {
 
   const [input, setInput] = useState("");
   const [area,setArea]=useState<WorkspaceArea>("chat");
+  const areaSelection=useRef<Record<WorkspaceArea,string>>({chat:"",work:""});
+  const areaDrafts=useRef<Record<WorkspaceArea,string>>({chat:"",work:""});
+  const forwardWorkDraft=useRef(false);
   useEffect(()=>{if(new URLSearchParams(window.location.search).get("mode")==="work")setArea("work")},[]);
   const [busy, setBusy] = useState(false);
   const [streamingMessageId, setStreamingMessageId] = useState<string | null>(null);
@@ -147,7 +151,14 @@ export default function ChatWorkspace() {
       supabase,userId,loading,busy,canvasAccountRef,setNotice,setSyncStatus
     });
 
-  const activeChat = chats.find((c) => c.id === activeId) || null;
+  const activeChat = chats.find(c=>c.id===activeId&&conversationArea(c)===area)||null;
+  useEffect(()=>{
+    if(loading||!userId)return;
+    if(activeChat){areaSelection.current[area]=activeChat.id;return;}
+    const chosen=chooseAreaChat(chats,area,areaSelection.current[area]);
+    if(chosen){setActiveId(chosen.id);return;}
+    const fresh=newChat(undefined,area);markDirty(fresh.id);setChats(prev=>[fresh,...prev]);setActiveId(fresh.id);
+  },[loading,userId,area,activeChat,chats,markDirty,setChats,setActiveId]);
   useEffect(()=>{
     const target={account:userId??"",chat:activeId};
     if(target.account!==attachmentTargetRef.current.account||target.chat!==attachmentTargetRef.current.chat){
@@ -168,12 +179,12 @@ export default function ChatWorkspace() {
       return chats
         .filter(
           (c) =>
-            Boolean(c.archived) === archiveView && (!projectFilter || c.projectId === projectFilter) &&
+            conversationArea(c)===area && Boolean(c.archived) === archiveView && (!projectFilter || c.projectId === projectFilter) &&
             (!needle || c.title.toLocaleLowerCase("tr-TR").includes(needle))
         )
         .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || b.updatedAt - a.updatedAt);
     },
-    [chats, archiveView, search, projectFilter]
+    [chats, area, archiveView, search, projectFilter]
   );
 
   const approvedMemory = useMemo(
@@ -212,7 +223,7 @@ export default function ChatWorkspace() {
       setCanvasCloudAccountId("");
       for(const preview of imagePreviewsRef.current)URL.revokeObjectURL(preview.url);
       imagePreviewsRef.current=[];setImagePreviews([]);
-      setChats([]);
+      setChats([]);areaSelection.current={chat:"",work:""};areaDrafts.current={chat:"",work:""};forwardWorkDraft.current=false;setInput("");
       const canvasAccount=canvasAccountRef.current;
       canvasAccountRef.current="";
       try{if(canvasAccount)writeCanvasDraft(window.sessionStorage,canvasAccount,null);}catch{/* storage unavailable */}
@@ -283,7 +294,7 @@ export default function ChatWorkspace() {
 
   const createChat = useCallback(
     (gemId?: string) => {
-      const c = newChat(gemId);
+      const c = newChat(gemId,area);
       markDirty(c.id);
       setChats((prev) => [c, ...prev]);
       attachmentEpochRef.current++;
@@ -297,7 +308,7 @@ export default function ChatWorkspace() {
         setMobileMenu(false);
       }
     },
-    [markDirty]
+    [markDirty,area]
   );
 
 
@@ -342,7 +353,16 @@ export default function ChatWorkspace() {
 
   function changeArea(next:WorkspaceArea){
     if(next===area||busy||abortRef.current||attachmentReadRef.current)return;
-    if(next==="chat"&&files.length){setNotice("Dosyalar Çalışma moduna ait. Önce dosyaları kaldır veya isteğini tamamla.");return;}
+    if(files.length){setNotice("Dosyalar Çalışma moduna ait. Önce dosyaları kaldır veya isteğini tamamla.");return;}
+    if(editingMessageId){setNotice("Mod değiştirmeden önce mesaj düzenlemesini tamamla veya iptal et.");return;}
+    areaSelection.current[area]=activeChat?.id??"";
+    const transfer=next==="work"&&forwardWorkDraft.current&&!areaDrafts.current.work.trim();
+    areaDrafts.current[area]=transfer?"":input;
+    const nextInput=transfer?input:areaDrafts.current[next];forwardWorkDraft.current=false;
+    setInput(nextInput);setEditingMessageId(null);setArchiveView(false);setSearch("");setRecovery(null);
+    const target=chooseAreaChat(chats,next,areaSelection.current[next]);
+    if(target)setActiveId(target.id);else{const fresh=newChat(undefined,next);markDirty(fresh.id);setChats(prev=>[fresh,...prev]);setActiveId(fresh.id);}
+    attachmentEpochRef.current++;
     cancelDictation();setLiveVoiceOpen(false);setArea(next);setIsDragging(false);setNotice("");
     if(next==="chat"){setProjectFilter("");}
     const url=new URL(window.location.href);if(next==="work")url.searchParams.set("mode","work");else url.searchParams.delete("mode");window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash);
@@ -370,7 +390,7 @@ export default function ChatWorkspace() {
     // Never create an image from an assistant reply, a regeneration, voice or an attachment.
     const imagePrompt=imageCreationPrompt(rawContent);
     const semanticImageRouting=area==="work"&&text===undefined&&!files.length&&!editingMessageId&&opts?.editIndex===undefined&&!opts?.liveVoice&&!opts?.quickRefine&&!opts?.regenerateFrom&&!opts?.continuationModel;
-    if(area==="chat"&&(files.length||imagePrompt)&&!opts?.liveVoice){setNotice("Dosya analizi ve görsel üretimi için Çalışma moduna geç.");return "";}
+    if(area==="chat"&&(files.length||imagePrompt)&&!opts?.liveVoice){forwardWorkDraft.current=true;setNotice("Dosya analizi ve görsel üretimi için Çalışma moduna geç.");return "";}
     if(area==="work"&&imagePrompt&&!files.length&&text===undefined&&!opts?.liveVoice&&!opts?.quickRefine&&!opts?.regenerateFrom&&!opts?.continuationModel){
       if(opts?.editIndex!==undefined||editingMessageId){
         setNotice("Yeni görsel oluşturmak için dosyaları kaldır ve mesaj düzenlemesini bitir.");return "";
@@ -468,7 +488,7 @@ export default function ChatWorkspace() {
             cloudMemory: prefs.cloudMemory===true,
             cloudMemoryAccountId: userId,
             openaiMemory: prefs.openaiMemory===true,
-            historyRecall: prefs.historyRecall === true,
+            historyRecall: false, // Prevent cross-mode historical retrieval until it is area-scoped.
             smartContext: prefs.smartContext !== false,
             semanticEmbeddings: prefs.semanticEmbeddings===true,
             systemPrompt: prefs.systemPrompt,
@@ -665,7 +685,7 @@ export default function ChatWorkspace() {
   }
 
   function submitComposer() {
-    if(area==="chat"&&!editingMessageId&&input.trim()&&routeWorkRequest(input)){setNotice("Bu işlem Çalışma moduna ait. Çalışma’ya geçerek mevcut isteğini gönderebilirsin.");return;}
+    if(area==="chat"&&!editingMessageId&&input.trim()&&routeWorkRequest(input)){forwardWorkDraft.current=true;setNotice("Bu işlem Çalışma moduna ait. Çalışma’ya geçerek mevcut isteğini gönderebilirsin.");return;}
     if(area==="work"&&!busy&&!abortRef.current&&!attachmentReadRef.current&&!files.length&&!editingMessageId&&activeChat&&!activeChat.gemId&&!activeChat.projectId&&!imageCreationPrompt(input)){
       const intent=routeWorkRequest(input);
       if(intent){if(!confirmCanvasReplacement())return;try{sessionStorage.setItem(WORK_REQUEST_KEY,encodeWorkHandoff(userId,intent));router.push("/workspace#"+intent.tool);return;}catch{setNotice("Çalışma aracı açılamadı; normal yanıt kullanılacak.");}}
@@ -735,9 +755,17 @@ export default function ChatWorkspace() {
         visibleChats={visibleChats}
         activeId={activeId}
         onSelectChat={(id) => {
+          if(!chats.some(c=>c.id===id&&conversationArea(c)===area))return;
           if(id!==activeId){attachmentEpochRef.current++;attachmentTargetRef.current={account:userId,chat:id};setFiles([]);setInput("");setEditingMessageId(null);}
           setActiveId(id);
           if (window.innerWidth <= 820) setMobileMenu(false);
+        }}
+        onMoveChat={(chat)=>{
+          if(busy||abortRef.current||attachmentReadRef.current||files.length||editingMessageId)return;
+          const next=conversationArea(chat)==="chat"?"work":"chat";
+          if(!window.confirm(next==="work"?"Bu konuşmanın tamamı Çalışma geçmişine taşınsın mı?":"Bu konuşmanın tamamı Sohbet geçmişine taşınsın mı?"))return;
+          updateChat(chat.id,c=>({...c,area:next,messages:persistConversationArea(c.messages,next),projectId:next==="chat"?undefined:c.projectId,updatedAt:Date.now()}));
+          if(activeId===chat.id){setInput("");setEditingMessageId(null);setRecovery(null);setActiveId("");}
         }}
         onRenameChat={(chat) => {
           const name = window.prompt("Sohbet adını yaz:", chat.title);
@@ -771,7 +799,7 @@ export default function ChatWorkspace() {
           const visible = visibleChats.find(c => !removedIds.current.has(c.id));
           if(activeId===id){attachmentEpochRef.current++;attachmentTargetRef.current={account:userId,chat:""};setFiles([]);setInput("");setEditingMessageId(null);}
           if (activeId === id && !visible) {
-            const fresh = newChat();
+            const fresh = newChat(undefined,area);
             fresh.projectId = projectFilter || undefined;
             remaining.unshift(fresh);
             setActiveId(fresh.id);
@@ -918,7 +946,7 @@ export default function ChatWorkspace() {
               if(!activeChat || busy)return;
               const index=activeChat.messages.findIndex(m=>m.id===message.id);
               if(index<0)return;
-              const fork:Chat={...newChat(activeChat.gemId),title:titleFrom("Dal: "+activeChat.title),projectId:activeChat.projectId,messages:activeChat.messages.slice(0,index+1).map(m=>({...m,id:uid()})),updatedAt:Date.now()};
+              const fork:Chat={...newChat(activeChat.gemId,area),title:titleFrom("Dal: "+activeChat.title),projectId:activeChat.projectId,messages:activeChat.messages.slice(0,index+1).map(m=>({...m,id:uid()})),updatedAt:Date.now()};
               attachmentEpochRef.current++;attachmentTargetRef.current={account:userId,chat:fork.id};markDirty(fork.id);setChats(prev=>[fork,...prev]);setActiveId(fork.id);setInput("");setFiles([]);setEditingMessageId(null);setArchiveView(false);setNotice("Sohbetin bağımsız bir dalı oluşturuldu.");
             }}
             onFeedback={(message,vote)=>{
@@ -1068,7 +1096,8 @@ export default function ChatWorkspace() {
             }
             attachmentEpochRef.current++;attachmentTargetRef.current={account:userId,chat:""};
             setArchiveView(false); setProjectFilter(""); setSearch(""); setInput(""); setFiles([]); setEditingMessageId(null);
-            const fresh = newChat();
+            areaSelection.current={chat:"",work:""};areaDrafts.current={chat:"",work:""};
+            const fresh = newChat(undefined,area);
             markDirty(fresh.id);
             setChats([fresh]);
             setActiveId(fresh.id);
