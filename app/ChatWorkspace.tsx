@@ -307,7 +307,7 @@ export default function ChatWorkspace() {
         catch{if(controller.signal.aborted)return;setNotice("Sunucu yanıt durumu kontrol ediliyor. Mevcut istek tekrar gönderilmiyor.");await pauseTurnPoll(controller.signal,2500).catch(()=>{});}
       }
       if(controller.signal.aborted||canvasAccountRef.current!==userId)return;
-      if(!snapshot||!snapshot.job){setTurnReady(true);return;}
+      if(!snapshot||!snapshot.job){if(chats.some(c=>c.messages.some(m=>m.pendingTurn)))setNotice("Önceki isteğin sunucu kaydı bulunamadı. Otomatik olarak yeniden gönderilmedi.");setTurnReady(true);return;}
       const initial=snapshot,job=snapshot.job;
       if(job.status!=="running"){
         if(initial.chat){
@@ -480,7 +480,10 @@ export default function ChatWorkspace() {
       setNotice("Dosyalar bu sohbetin taslağına geri eklendi. Modeli değiştirip tekrar gönderebilirsin.");
     };
     const meta = selectedFiles.map(({ name, type, size }) => ({ name, type, size }));
-    const {outgoing,userText}=prepareOutgoingTurn({history:activeChat.messages,regenerateFrom:opts?.regenerateFrom,editIndex:opts?.editIndex,rawContent,attachments:meta,uid,now:Date.now});
+    const prepared=prepareOutgoingTurn({history:activeChat.messages,regenerateFrom:opts?.regenerateFrom,editIndex:opts?.editIndex,rawContent,attachments:meta,uid,now:Date.now});
+    const userText=prepared.userText;
+    // An unconfirmed old local placeholder must not become a second pending server turn.
+    const outgoing=prepared.outgoing.map(m=>m.pendingTurn?{...m,pendingTurn:undefined,completionStatus:"interrupted" as const}:m);
 
     if (!opts?.regenerateFrom && prefs.cloudMemory!==true && prefs.memoryMode === "hybrid" && !activeChat.projectId) {
       const candidates = detectMemoryCandidates(userText, prefs.autoMemoryExtract);
