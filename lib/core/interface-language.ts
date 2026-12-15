@@ -520,6 +520,7 @@ const english:Readonly<Record<string,string>>={
   "Çalışma araçları": "Workspace tools",
   "Öğrenme laboratuvarı": "Study lab",
   "Ne yapmak istiyorsun?": "What would you like to do?",
+  "Kayıtlı görevler": "Saved tasks",
   "Tablo önizlemesi": "Table preview",
   "Sayısal hücreleri ve güvenli formülleri etkinleştir": "Enable numeric cells and safe formulas",
   "İlk satır başlıktır. Sütunları sekmeyle ayır; ondalıklar için nokta kullan. Varsayılan Excel çıktısı yalnızca metindir. Etkinleştirildiğinde yalnızca aynı sütundaki önceki satırlara ait SUM, AVERAGE, MIN, MAX ve COUNT formülleri çalışır. Diğer ifadeler metin olarak kalır.": "The first row is the header. Separate columns with tabs and use a decimal point. Excel exports are text-only by default. When enabled, only SUM, AVERAGE, MIN, MAX and COUNT over earlier rows in the same column are evaluated. Other expressions remain text.",
