@@ -224,6 +224,8 @@ export function useChatHistory({supabase,userId,loading,busy,canvasAccountRef,se
   // A server-owned turn updates the actual cloud row. Adopt it without queuing a stale browser write.
   const adoptServerChat=useCallback((row:CloudChat,turnId:string,account:string)=>{
     if(canvasAccountRef.current!==account||row.user_id!==account||removedIds.current.has(row.id)||!Array.isArray(row.messages)||!row.messages.some(m=>m?.id===turnId&&m?.serverTurnId===turnId))return false;
+    const known=refreshSnapshot.current.find(c=>c.id===row.id);
+    if(known?.cloudVersion&&row.updated_at&&Date.parse(known.cloudVersion)>Date.parse(row.updated_at))return false;
     dirtyChatIdsRef.current.delete(row.id);chatWriteConflicts.current.delete(row.id);chatWriteVersions.current.delete(row.id);
     pendingChatDrafts.current.delete(row.id);storeChatDrafts(account,pendingChatDrafts.current);
     setChats(previous=>{
