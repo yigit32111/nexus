@@ -1,0 +1,84 @@
+import {after,NextRequest} from "next/server";
+import {createClient} from "../../../../utils/supabase/server";
+import {createAdminClient} from "../../../../utils/supabase/admin";
+import {accountJson} from "../../../../lib/core/account-http";
+import {readJsonLimited} from "../../../../lib/core/request-guard";
+import {workflowPrompt} from "../../../../lib/workspace/agent-engine";
+import {validateCheckpoint} from "../../../../lib/workspace/task-checkpoints";
+import {parseJobStart,decodeServerTask,expiredJob,jobEnd,validJobId,TASK_LEASE_MS,type ServerTask} from "../../../../lib/workspace/server-task-state";
+import {POST as chatPost} from "../../chat/route";
+export const runtime="nodejs";
+export const dynamic="force-dynamic";
+export const maxDuration=250;
+const columns="id,task,status,expires_at,mode";
+async function account(){const db=await createClient();const {data:{user},error}=await db.auth.getUser();return error||!user?null:user.id;}
+async function current(uid:string){
+ const db=createAdminClient();
+ const {data,error}=await db.from("nexus_work_jobs").select(columns).eq("user_id",uid).maybeSingle();
+ if(error)throw Error("jobs-unavailable");
+ if(!data)return null;
+ const job=decodeServerTask(data);if(!job)throw Error("invalid-job");
+ if(expiredJob(job)){
+  const result=await db.from("nexus_work_jobs").update({status:"interrupted"}).eq("user_id",uid).eq("id",job.id).eq("status","running").lt("expires_at",new Date().toISOString()).select(columns).maybeSingle();
+  if(result.error)throw Error("jobs-unavailable");
+  if(result.data)return decodeServerTask(result.data);
+  const latest=await db.from("nexus_work_jobs").select(columns).eq("user_id",uid).maybeSingle();
+  if(latest.error)throw Error("jobs-unavailable");
+  return latest.data?decodeServerTask(latest.data):null;
+ }
+ return job;
+}
+async function execute(uid:string,job:ServerTask){
+ const db=createAdminClient();
+ let task=job.task;
+ const update=async(values:object)=>{
+  const {data,error}=await db.from("nexus_work_jobs").update(values).eq("user_id",uid).eq("id",job.id).eq("status","running").gt("expires_at",new Date().toISOString()).select("id").maybeSingle();
+  if(error)throw Error("checkpoint-write");return !!data;
+ };
+ try{
+  for(let i=task.steps.findIndex(s=>s.reply===undefined);i>=0&&i<task.steps.length;i++){
+   const latest=await current(uid);if(!latest||latest.id!==job.id||latest.status!=="running")return;
+   if(await account()!==uid)throw Error("session-expired");
+   const content=workflowPrompt(task.topic,task.steps,i);
+   // Reuse the authenticated chat pipeline; no provider credentials or cookies are stored.
+   // This fresh request has its own deadline, not the browser's disconnect signal.
+   const response=await chatPost(new NextRequest("http://localhost/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},signal:AbortSignal.timeout(45000),body:JSON.stringify({comparison:true,stream:false,model:"auto",preferences:{memoryMode:"off",historyRecall:false,webAccess:false,webSearch:false,skipResponseCache:true,workspaceArea:"work"},messages:[{role:"user",content}]})}));
+   const result=await response.json();
+   if(!response.ok||result.completionNotice||typeof result.reply!=="string"||!result.reply.trim()||typeof result.model!=="string"||!result.model.trim())throw Error("stage-failed");
+   const next=validateCheckpoint({...task,updatedAt:Date.now(),steps:task.steps.map((s,j)=>j===i?{...s,reply:result.reply.slice(0,12000),model:result.model.slice(0,180)}:s)});
+   if(!next)throw Error("stage-invalid");
+   task=next;const done=job.mode==="single"||i===task.steps.length-1;
+   if(!await update({task,status:done?jobEnd(task):"running"}))return;
+   if(done)return;
+  }
+ }catch{
+  // Never replay an uncertain provider request automatically (it may have consumed quota).
+  try{await update({status:"failed",task});}catch{console.error("NEXUS WORK CHECKPOINT FAILED");}
+ }
+}
+export async function GET(){
+ try{const uid=await account();if(!uid)return accountJson({error:"Giriş gerekli."},401);return accountJson({job:await current(uid)});}catch{return accountJson({error:"Görev deposu kullanılamıyor."},503);}
+}
+export async function POST(req:NextRequest){
+ try{
+  const uid=await account();if(!uid)return accountJson({error:"Giriş gerekli."},401);
+  const parsed=await readJsonLimited(req,240000);if(!parsed.ok)return accountJson({error:parsed.error},parsed.status);
+  const db=createAdminClient();const existing=await current(uid);
+  if(parsed.value.action==="cancel"){
+   if(!validJobId(parsed.value.id)||!existing||existing.id!==parsed.value.id)return accountJson({error:"Görev değişti."},409);
+   if(existing.status==="running"){
+    const {error}=await db.from("nexus_work_jobs").update({status:"cancelled"}).eq("user_id",uid).eq("id",existing.id).eq("status","running");
+    if(error)throw Error("cancel-failed");
+   }
+   return accountJson({job:await current(uid)});
+  }
+  const start=parseJobStart(parsed.value);if(!start)return accountJson({error:"Geçersiz görev."},400);
+  if(existing?.id===start.id)return accountJson({job:existing});
+  if(existing?.status==="running"||(existing?.id??null)!==start.previous)return accountJson({error:"Başka bir görev var. Önce mevcut görevi kontrol et.",job:existing},409);
+  const job:ServerTask={id:start.id,task:{...start.task,updatedAt:Date.now()},status:"running",mode:start.mode,expires_at:new Date(Date.now()+TASK_LEASE_MS).toISOString()};
+  const write=existing?await db.from("nexus_work_jobs").update(job).eq("user_id",uid).eq("id",existing.id).neq("status","running").select("id").maybeSingle():await db.from("nexus_work_jobs").insert({...job,user_id:uid}).select("id").maybeSingle();
+  if(write.error||!write.data)return accountJson({error:"Görev zaten değişti veya başlatılamadı.",job:await current(uid)},409);
+  after(()=>execute(uid,job));
+  return accountJson({job},202);
+ }catch{return accountJson({error:"Görev başlatılamadı. Görev deposu kullanılamıyor."},503);}
+}
