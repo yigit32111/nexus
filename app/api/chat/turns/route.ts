@@ -30,7 +30,10 @@ async function snapshot(uid:string,since?:string){
  let job=decodeTurn(data);if(data&&!job)throw Error("invalid-turn");
  if(!job)return {job:null,chat:null};
  if(job.status==="running"&&Date.parse(job.expires_at)<=Date.now()){
-  await checkpoint(uid,job.id,"interrupted",{id:job.id,role:"assistant",serverTurnId:job.id,completionStatus:"interrupted"});
+  const expiredChat=await db.from("nexus_chats").select("messages").eq("user_id",uid).eq("id",job.chat_id).maybeSingle();
+  if(expiredChat.error)throw Error("chat-store");
+  const prior=safeMessageList(expiredChat.data?.messages).find(m=>m.id===job?.id);
+  await checkpoint(uid,job.id,"interrupted",{content:prior?.content||"Sunucu yanıtı tamamlayamadı. İstersen yeniden deneyebilirsin.",completionStatus:"interrupted"});
   const latest=await db.from("nexus_chat_turns").select(fields).eq("user_id",uid).maybeSingle();
   if(latest.error)throw Error("turn-store");job=decodeTurn(latest.data);if(!job)return {job:null,chat:null};
  }
