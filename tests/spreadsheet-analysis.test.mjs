@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import JSZip from "jszip";
-import {analyzeSheet,appendSheetAggregate,sheetRows} from "../lib/workspace/spreadsheet-analysis.ts";
+import {analyzeSheet,appendSheetAggregate,sheetRows,csvToSheetText} from "../lib/workspace/spreadsheet-analysis.ts";
 import {createXlsx} from "../lib/workspace/xlsx.ts";
 const sample="Kod\tPuan\n001\t80\n002\t100";
 test("summaries count only actual numeric literals, preserving identifier text",()=>{
@@ -42,4 +42,9 @@ test("actual XLSX remains text-only by default and writes only allowed numeric f
  assert.equal((xml.match(/<f>/g)||[]).length,1);
  assert.match(xml,/state="frozen"/);assert.ok(typed.file("xl/styles.xml"));
  assert.ok(!Object.keys(typed.files).some(name=>/externalLinks|vbaProject/.test(name)));
+});
+
+test("CSV import preserves commas and doubled quotes, rejects unsupported cells",()=>{
+ assert.equal(csvToSheetText('\uFEFFName,Score\r\n"Smith, A",8\r\n"Say ""hi""",9\r\n'),'Name\tScore\nSmith, A\t8\nSay "hi"\t9');
+ for(const bad of ['a,b\n"multi\nline",2','a,b\n"bad\tcell",2','a,b\n"unclosed','a,b\n"x"y,2'])assert.equal(csvToSheetText(bad),null);
 });
