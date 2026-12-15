@@ -56,3 +56,25 @@ export function appendSheetAggregate(text:string,operation:SheetFunction):string
  const result=text+"\n"+row.join("\t");
  return sheetRows(result)?result:null;
 }
+
+/** Import comma-separated CSV into the bounded TSV editor. Reject cells that cannot be represented losslessly. */
+export function csvToSheetText(input:string):string|null{
+ if(typeof input!=="string"||input.length>96000||input.includes("\0"))return null;
+ const text=input.replace(/^\uFEFF/,"");
+ const rows:string[][]=[];let row:string[]=[],cell="",quoted=false,closed=false;
+ const pushCell=()=>{if(cell.length>1000||/[\t\r\n]/.test(cell)||row.length>=40)return false;row.push(cell);cell="";closed=false;return true};
+ const pushRow=()=>{if(!pushCell()||rows.length>=500)return false;rows.push(row);row=[];return true};
+ for(let i=0;i<text.length;i++){
+  const ch=text[i];
+  if(quoted){if(ch==='"'){if(text[i+1]==='"'){cell+='"';i++;}else{quoted=false;closed=true;}}else{if(ch==="\r"||ch==="\n"||ch==="\t")return null;cell+=ch;}continue;}
+  if(ch===","){if(!pushCell())return null;continue;}
+  if(ch==="\r"||ch==="\n"){if(ch==="\r"&&text[i+1]==="\n")i++;if(!pushRow())return null;continue;}
+  if(closed)return null;
+  if(ch==='"'){if(cell)return null;quoted=true;continue;}
+  cell+=ch;
+ }
+ if(quoted)return null;
+ if(row.length||cell||closed||!rows.length){if(!pushRow())return null;}
+ const output=rows.map(r=>r.join("\t")).join("\n");
+ return sheetRows(output)?output:null;
+}
