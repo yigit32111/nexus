@@ -117,12 +117,19 @@ export async function checkMobile(browser, base, { cookie, user, renderHome }) {
       await page.setViewportSize({ width, height });
       await page.waitForFunction(([w, h]) => innerWidth === w && innerHeight === h &&
         document.querySelector(".nexus-app").clientHeight === h, [width, height]);
-      for (const selector of [".welcome-panel", ".composer-box", ".composer-send", ".model-switcher-btn"]) await bounds(selector);
+      for (const selector of [".composer-box", ".composer-send", ".model-switcher-btn"]) await bounds(selector);
+      // The welcome content can scroll in a short landscape or keyboard viewport.
+      // Its controls must remain visible and reachable without horizontal overflow.
+      await page.locator(".welcome-panel").waitFor({state:"visible"});
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
       if (width <= 820) {
         await bounds(".nexus-mobile-nav");
         const prompts=page.locator(".welcome-panel .prompt-grid");
         assert.equal(await prompts.getByRole("button").count(),3);
+        for(const button of await prompts.getByRole("button").all()){
+          await button.scrollIntoViewIfNeeded();
+          assert.equal(await button.isVisible(),true);
+        }
         assert.ok(await prompts.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
         assert.equal(await page.locator(".nexus-action-chips").count(),0);
       }
