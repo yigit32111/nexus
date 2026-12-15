@@ -213,10 +213,17 @@ try {
   await page.getByText("6CO₂ + 6H₂O → (ışık, klorofil) C₆H₁₂O₆ + 6O₂",{exact:true}).waitFor();
   assert.equal(await page.locator(".inline-code").filter({hasText:"\\xrightarrow{literal}"}).count(),1);
   console.log("OK structured MathML, chemical arrow, preserved literal code");
+  const areaSwitch=page.getByRole("group",{name:"Çalışma alanı seçimi"});
+  assert.equal(await page.getByRole("button",{name:"Derin düşünme"}).count(),0);
+  await areaSwitch.getByRole("button",{name:"Çalışma",exact:true}).click();
   const deep = page.getByRole("button", { name: "Derin düşünme" });
   await deep.click();
   assert.equal(await deep.getAttribute("aria-pressed"), "true");
   await deep.click();
+  assert.equal(await page.getByRole("button",{name:/Dosya ekle/}).count(),1);
+  await areaSwitch.getByRole("button",{name:"Sohbet",exact:true}).click();
+  await page.getByText("fixture-visible",{exact:true}).waitFor();
+  assert.equal(await page.getByRole("button",{name:/Dosya ekle/}).count(),0);
   // Research is now selected by the submitted message, not a modal in chat.
   assert.equal(await page.getByRole("button",{name:"Araştırma",exact:true}).count(),0);
   assert.equal(await page.getByRole("button",{name:"Web ara",exact:true}).count(),0);
@@ -259,26 +266,19 @@ try {
   await page.getByText("fixture-visible", {exact:true}).waitFor({state:"detached"});
   assert.equal(await page.getByText("fixture-archived",{exact:true}).count(),0);
   await page.locator(".chat-select").filter({hasText:"Yeni sohbet"}).waitFor();
-  await page.getByRole("heading",{name:"Tek Platform. Sonsuz Olasılık.",exact:true}).waitFor();
+  await page.getByRole("heading",{name:"Sohbet edelim.",exact:true}).waitFor();
   await page.locator(".nexus-welcome-logo img").waitFor({state:"visible"});
   assert.equal(await page.getByRole("button",{name:/Görsel üret/}).count(),0);
-  await page.getByRole("button",{name:/Fikir geliştir/}).waitFor();
-  await page.getByRole("button",{name:"Analiz et",exact:true}).click();
-  assert.match(await page.locator(".composer-box textarea").inputValue(),/analiz et/);
+  assert.equal(await page.locator(".prompt-grid button").count(),3);
+  await page.getByRole("button",{name:/Birlikte düşünelim/}).click();
+  assert.match(await page.locator(".composer-box textarea").inputValue(),/fikri seninle tartışmak/);
   await page.locator(".composer-box textarea").fill("");
-  const toolPicker=page.getByRole("dialog",{name:"Çalışma araçları"});
-  await page.getByRole("button",{name:"Daha fazla",exact:true}).click();
-  await toolPicker.waitFor({state:"visible"});
-  assert.equal(await toolPicker.getByRole("link").count(),8);
-  for(const id of ["projects","research","chart","code","files","compare","agent","workflow"]){
-    assert.equal(await toolPicker.locator('a[href="/workspace#'+id+'"]').count(),1);
-  }
-  await page.keyboard.press("Escape");
-  await toolPicker.waitFor({state:"hidden"});
-  await page.locator(".sidebar").getByRole("button",{name:"Araçlar ve oluştur",exact:true}).click();
-  await toolPicker.waitFor({state:"visible"});
-  await toolPicker.getByRole("button",{name:"Araç menüsünü kapat"}).click();
-  await toolPicker.waitFor({state:"hidden"});
+  await areaSwitch.getByRole("button",{name:"Çalışma",exact:true}).click();
+  await page.getByRole("heading",{name:"Öğren. Araştır. Üret.",exact:true}).waitFor();
+  assert.equal(await page.locator(".prompt-grid").count(),0);
+  assert.equal(await page.locator(".sidebar a[href='/workspace']").count(),1);
+  await areaSwitch.getByRole("button",{name:"Sohbet",exact:true}).click();
+  await page.getByRole("heading",{name:"Sohbet edelim.",exact:true}).waitFor();
   assert.equal(await page.locator(".nexus-rail").count(),0);
   assert.ok(await page.locator(".sidebar a[href=\x27/help\x27]").count()>0);
   for(const [width,height] of [[1366,620],[1280,740],[1536,864]]){
@@ -287,7 +287,7 @@ try {
       const home=document.querySelector(".brand-home");
       const inside=(parent,child)=>{const a=parent.getBoundingClientRect(),b=child.getBoundingClientRect();return b.top>=a.top-2&&b.bottom<=a.bottom+2;};
       if(!home||document.querySelector(".nexus-rail"))return false;
-      const heading=home.querySelector(".welcome-panel"),composer=home.querySelector(".composer-zone"),start=home.querySelector(".nexus-home-actions");
+      const heading=home.querySelector(".welcome-panel"),composer=home.querySelector(".composer-zone"),start=home.querySelector(".welcome-panel .prompt-grid");
       return getComputedStyle(home).overflowY==="hidden"
         &&home.scrollHeight<=home.clientHeight+2
         &&heading&&composer&&start&&inside(home,heading)&&inside(home,composer)&&inside(home,start);
