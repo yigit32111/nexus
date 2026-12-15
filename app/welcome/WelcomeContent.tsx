@@ -28,7 +28,7 @@ export function WelcomeContent(){
  const lang=language==="en"?1:0;
  const current=showcase[selected];
  const PreviewIcon=current.icon;
- return <main className={s.landing}>
+ return <main className={s.landing} data-nexus-page="public-welcome">
   <header className={s.nav}><a className={s.brand} href="/welcome" aria-label={t("NEXUS ana sayfa")}><NexusWordmark size={40}/></a>
    <nav className={s.links} aria-label={t("Ana menü")}><a href="/welcome" className={s.active}>{t("Ana sayfa")}</a><a href="#ozellikler">{t("Özellikler")}</a><Link href="/plans">{t("Planlar")}</Link><Link href="/help">{t("Yardım")}</Link></nav>
    <LanguageSwitch/><Link href="/login" className={s.navCta}>{t("Giriş yap")} <ArrowUpRight size={16}/></Link>

@@ -9,6 +9,7 @@ for(const mode of modes){
   const context=await browser.newContext(mode.options);const page=await context.newPage();const errors=[];page.on("pageerror",e=>errors.push(e.message));
   await page.goto(base+"/",{waitUntil:"domcontentloaded"});
   await page.getByRole("heading",{name:"Öğrenmeden inovasyona."}).waitFor();
+  assert.equal(await page.locator('main[data-nexus-page="public-welcome"]').count(),1);
   assert.equal(new URL(page.url()).pathname,"/");
   const landingSize=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,width:window.innerWidth}));
   assert.ok(landingSize.scroll<=landingSize.width+2,mode.name+" landing overflow");

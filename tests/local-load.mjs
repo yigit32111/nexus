@@ -25,7 +25,10 @@ await Promise.all(Array.from({length:8},async()=>{while(next<jobs.length){
   seenNonces.add(nonce);
   assert.match(res.headers.get("cache-control")??"",/\bno-store\b/,job.path);
   const html=await res.text();
-  if(job.path==="/")assert.match(html,/Fikirlerinden fazlasını/,"Concurrent root must serve public landing");
+  if(job.path==="/"){
+   // Assert the actual rendered landmark, independent of marketing copy or locale.
+   assert.ok(/<main\b[^>]*\bdata-nexus-page="public-welcome"[^>]*>/.test(html),"Concurrent root must serve public landing");
+  }
   const inline=[...html.matchAll(/<script\b([^>]*)>/gi)].filter(m=>!/\bsrc\s*=/.test(m[1]));
   assert.ok(inline.length>0,job.path);
   for(const m of inline)assert.ok(m[1].includes('nonce="'+nonce+'"'),job.path+" nonce mismatch");
