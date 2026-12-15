@@ -10,7 +10,7 @@ const outputs=new Set<TaskOutput>(["docx","pdf","pptx","txt"]);
 export function validateCheckpoint(value:unknown):TaskCheckpoint|null{
  if(!value||typeof value!=="object")return null;
  const x=value as Record<string,unknown>;
- if(!validId(x.id)||!bounded(x.topic,2000)||!x.topic.trim()||typeof x.output!=="string"||!outputs.has(x.output as TaskOutput)||typeof x.updatedAt!=="number"||!Number.isSafeInteger(x.updatedAt)||x.updatedAt<0||!Array.isArray(x.steps)||x.steps.length<1||x.steps.length>4)return null;
+ if(!validId(x.id)||!bounded(x.topic,2000)||!x.topic.trim()||typeof x.output!=="string"||!outputs.has(x.output as TaskOutput)||typeof x.updatedAt!=="number"||!Number.isSafeInteger(x.updatedAt)||x.updatedAt<0||x.updatedAt>=8640000000000000||!Array.isArray(x.steps)||x.steps.length<1||x.steps.length>4)return null;
  const steps:WorkflowStage[]=[];let unfinished=false;
  for(const raw of x.steps){
   if(!raw||typeof raw!=="object"||!bounded(raw.instruction,1000))return null;
@@ -36,6 +36,7 @@ export function saveTaskCheckpoint(storage:Writer,account:string,task:TaskCheckp
  if(expected===undefined?!!previous:!previous||previous.updatedAt!==expected)throw Error("conflict");
  if(!previous&&list.length>=TASK_CHECKPOINT_LIMIT)throw Error("limit");
  if(previous)valid.updatedAt=Math.max(valid.updatedAt,previous.updatedAt+1);
+ if(!validateCheckpoint(valid))throw Error("invalid");
  const next=[valid,...list.filter(x=>x.id!==valid.id)].sort((a,b)=>b.updatedAt-a.updatedAt);
  const raw=JSON.stringify({version:1,tasks:next});if(raw.length>MAX_STORAGE)throw Error("limit");
  storage.setItem(taskCheckpointKey(account),raw);return next;
