@@ -12,9 +12,10 @@ self.onmessage=async(event)=>{
  let output="",truncated=false;
  const append=(value)=>{const text=String(value)+"\n";const available=Math.max(0,8000-output.length);output+=text.slice(0,available);if(text.length>available)truncated=true;};
  try{
+  send({type:"loading",stage:"interpreter"});
   importScripts(CDN+"pyodide.js");
   const py=await self.loadPyodide({indexURL:CDN,stdout:append,stderr:append});
-  if(packages.length)await py.loadPackage(packages);
+  if(packages.length){send({type:"loading",stage:"packages"});await py.loadPackage(packages);}
   if(file){py.FS.mkdir("/data");py.FS.writeFile("/data/"+file.name,file.bytes);}
   if(packages.includes("matplotlib"))py.runPython("import matplotlib\nmatplotlib.use(\"Agg\")");
   const lines=stdin.split(/\r?\n/);let cursor=0;
@@ -32,12 +33,13 @@ self.onmessage=async(event)=>{
    }
    send({type:"result",ok:true,text:output.trimEnd(),truncated,plots});
   }catch(error){append(error?.message||"Python error");send({type:"result",ok:false,text:output.trimEnd(),truncated});}
- }catch{send({type:"unavailable"});}
+ }catch{send({type:"unavailable",stage:"runtime-load"});}
 };
 `;
 export const PYTHON_FRAME_SCRIPT=`
 (()=>{const workerSource=${JSON.stringify(workerSource)};
-let worker=null,started=false;
+let worker=null,url=null,started=false,finished=false,timer=null;
+const cleanup=()=>{if(timer!==null){clearTimeout(timer);timer=null;}if(worker){worker.terminate();worker=null;}if(url){URL.revokeObjectURL(url);url=null;}};
 const notify=(origin,data)=>parent.postMessage(data,origin);
 addEventListener("message",event=>{
  if(event.source!==parent||started||event.data?.type!=="nexus-python-run")return;
@@ -47,21 +49,26 @@ addEventListener("message",event=>{
  if(typeof id!=="string"||id.length>80||typeof source!=="string"||source.length>12000||typeof stdin!=="string"||stdin.length>4000||!Array.isArray(packages)||packages.length>4||packages.some(p=>!["numpy","pandas","matplotlib","python-calamine"].includes(p)))return;
  started=true;
  const origin=event.origin;
- let url;
+ const fail=(stage)=>{if(finished)return;finished=true;notify(origin,{id,type:"unavailable",stage});cleanup();};
  try{
   url=URL.createObjectURL(new Blob([workerSource],{type:"text/javascript"}));worker=new Worker(url);
+  timer=setTimeout(()=>fail("startup-timeout"),85000);
+  notify(origin,{id,type:"loading",stage:"worker"});
   worker.onmessage=e=>{
    const d=e.data;
-   if(d?.type==="ready"){notify(origin,{id,type:"ready"});return;}
+   if(finished)return;
+   if(d?.type==="loading"){notify(origin,{id,type:"loading",stage:d.stage});return;}
+   if(d?.type==="ready"){if(timer!==null){clearTimeout(timer);timer=null;}notify(origin,{id,type:"ready"});return;}
    if(d?.type==="result"&&typeof d.ok==="boolean"&&typeof d.text==="string"&&typeof d.truncated==="boolean"){notify(origin,{id,type:"result",ok:d.ok,text:d.text.slice(0,8000),truncated:d.truncated||d.text.length>8000,plots:Array.isArray(d.plots)?d.plots.slice(0,2).filter(p=>p instanceof Uint8Array&&p.length<=524288):[]});}
-   else notify(origin,{id,type:"unavailable"});
-   worker.terminate();worker=null;
+   else {fail(d?.stage||"runtime");return;}
+   finished=true;cleanup();
   };
-  worker.onerror=()=>{notify(origin,{id,type:"unavailable"});worker?.terminate();worker=null;};
+  worker.onerror=()=>fail("worker-error");
+  worker.onmessageerror=()=>fail("worker-message");
   worker.postMessage({source,stdin,packages,file});
- }catch{notify(origin,{id,type:"unavailable"});}finally{if(url)URL.revokeObjectURL(url);}
+ }catch{fail("worker-create");}
 });
-addEventListener("pagehide",()=>worker?.terminate());
+addEventListener("pagehide",()=>{finished=true;cleanup();});
 })();
 `;
 export function pythonSandboxPolicy(){
