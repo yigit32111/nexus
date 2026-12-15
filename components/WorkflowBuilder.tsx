@@ -58,7 +58,6 @@ export function WorkflowBuilder({exportText,initialRequest,account}:{exportText:
   // Leaving or refreshing the page only stops polling. It never cancels the server job.
   return()=>{active=false;clearInterval(timer);controller.abort();request.current?.abort();};
  // The component is keyed by account/requestVersion; reconnect once per mount.
- // eslint-disable-next-line react-hooks/exhaustive-deps
  },[account,initialRequest]);
  const next=steps.findIndex(s=>s.reply===undefined);
  const valid=Boolean(topic.trim())&&steps.every(s=>s.instruction.trim());
@@ -74,7 +73,7 @@ export function WorkflowBuilder({exportText,initialRequest,account}:{exportText:
   try{
    const r=await fetch("/api/work/jobs",{method:"POST",headers:{"Content-Type":"application/json"},signal:AbortSignal.any([controller.signal,AbortSignal.timeout(10000)]),body:JSON.stringify({id,previous:remote.current?.id??null,mode,task:{id,topic,output,steps,updatedAt:Date.now()}})});
    const data=await r.json(),job=decodeServerTask(data.job);
-   if(job){showJob(job);if(job.id===id)setSaveStatus("unsaved");else setError(typeof data.error==="string"?data.error:"Başka bir görev var.");}
+   if(job){showJob(job);if(job.id===id){setSaveStatus("unsaved");}else setError(typeof data.error==="string"?data.error:"Başka bir görev var.");}
    else throw Error(typeof data.error==="string"?data.error:"Görev başlatılamadı.");
   }catch(e){if(!controller.signal.aborted){setError(e instanceof Error?e.message:"Görev başlatılamadı.");setConnectionError(true);watch.current=true;}}
   finally{if(request.current===controller)request.current=null;}
