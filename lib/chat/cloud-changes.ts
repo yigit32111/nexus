@@ -12,10 +12,12 @@ export async function readCloudChatChanges(client:SupabaseClient,accountId:strin
  if(!accountId||signal.aborted)return null;
  try{
   const versions=new Map(local.map(chat=>[chat.id,chat.updatedAt]));
-  const index=await client.from("nexus_chats").select(INDEX_FIELDS).eq("user_id",accountId)
+  const table=client.from("nexus_chats");
+  const indexQuery=onCompleteIndex?table.select(INDEX_FIELDS,{count:"exact"}):table.select(INDEX_FIELDS);
+  const index=await indexQuery.eq("user_id",accountId)
    .order("updated_at",{ascending:false}).limit(MAX_INDEX_ROWS).abortSignal(signal);
   if(index.error||!Array.isArray(index.data)||signal.aborted||index.data.length>MAX_INDEX_ROWS)return null;
-  const completeIds=validCompleteChatIndex(index.data,accountId,MAX_INDEX_ROWS);
+  const completeIds=onCompleteIndex&&index.count===index.data.length?validCompleteChatIndex(index.data,accountId,MAX_INDEX_ROWS):null;
   const finish=(rows:CloudChat[])=>{if(completeIds&&!signal.aborted)onCompleteIndex?.(completeIds);return rows;};
   const ids=new Set<string>();
   for(const row of index.data){
