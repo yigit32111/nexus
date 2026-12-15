@@ -26,7 +26,7 @@ export function runPython(source:string,stdin:string,packages:PythonPackage[],si
    if(data.type==="loading"&&!ready){if(data.stage==="worker"||data.stage==="interpreter"||data.stage==="packages")onProgress?.(data.stage);return;}
    if(data.type==="ready"&&!ready){ready=true;clearTimeout(timer);timer=setTimeout(()=>finish({ok:false,reason:"limit"}),10000);onReady?.();return;}
    if(data.type==="result"&&ready&&typeof data.ok==="boolean"&&typeof data.text==="string"&&typeof data.truncated==="boolean"){finish({ok:data.ok,text:data.text.slice(0,PYTHON_MAX_OUTPUT),truncated:data.truncated||data.text.length>PYTHON_MAX_OUTPUT,plots:Array.isArray(data.plots)?data.plots.slice(0,2).filter(validPythonPlot):[]});return;}
-   if(data.type==="unavailable")finish({ok:false,reason:"unavailable"});
+   if(data.type==="unavailable")finish({ok:false,reason:ready&&data.stage==="execution-timeout"?"limit":"unavailable"});
   }
   timer=setTimeout(()=>finish({ok:false,reason:"unavailable"}),10000);
   onProgress?.("frame");

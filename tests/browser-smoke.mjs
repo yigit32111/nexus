@@ -119,7 +119,7 @@ for(const engine of [chromium,webkit]){
   const diagnostics=[];
   page.on("pageerror",e=>{if(diagnostics.length<20)diagnostics.push(String(e.message).slice(0,200));});
   page.on("requestfailed",r=>{if(diagnostics.length<20)diagnostics.push((new URL(r.url()).origin+" "+(r.failure()?.errorText??"failed")).slice(0,200));});
-  const result=await page.evaluate(({base})=>new Promise((resolve,reject)=>{
+  const run=({source,packages,file})=>page.evaluate(({source,packages,file})=>new Promise((resolve,reject)=>{
    const frame=document.createElement("iframe");frame.setAttribute("sandbox","allow-scripts");frame.hidden=true;frame.src="/api/python-sandbox";
    const id="python-smoke";let stage="frame",sent=false;
    const ping=()=>{if(!sent)frame.contentWindow?.postMessage({type:"nexus-python-ping",id},"*");};
@@ -128,21 +128,26 @@ for(const engine of [chromium,webkit]){
    function finish(value,error){clearTimeout(timer);clearInterval(probe);window.removeEventListener("message",receive);frame.remove();if(error)reject(error);else resolve(value);}
    function receive(event){
     if(event.source!==frame.contentWindow||event.origin!=="null"||event.data?.id!==id)return;
-    if(event.data.type==="frame-ready"&&!sent){sent=true;clearInterval(probe);stage="worker";frame.contentWindow.postMessage({type:"nexus-python-run",id,source,stdin:"nexus-test",packages:["numpy","pandas","matplotlib"],file:{name:"data.csv",bytes:new TextEncoder().encode("value\n3\n4\n5\n")}},"*");return;}
+    if(event.data.type==="frame-ready"&&!sent){sent=true;clearInterval(probe);stage="worker";frame.contentWindow.postMessage({type:"nexus-python-run",id,source,stdin:"nexus-test",packages,file:file?{name:"data.csv",bytes:new TextEncoder().encode(file)}:undefined},"*");return;}
     if(event.data.type==="loading")stage=event.data.stage;
     if(event.data.type==="ready")stage="execution";
     if(event.data.type==="result")finish(event.data);
     if(event.data.type==="unavailable")finish(null,Error("Python runtime unavailable: "+stage+" / "+event.data.stage));
    }
    window.addEventListener("message",receive);
-   const source=["import statistics","import js","import pandas as pd","import matplotlib.pyplot as plt","from numpy import array","print(statistics.mean([10, 20, 30]))","print(int(array([1,2,3]).sum()))","print(input())","df = pd.read_csv('/data/data.csv')","print(int(df['value'].sum()))","plt.plot(df['value'])","try:","    await js.fetch("+JSON.stringify(base+"/api/status")+")","    print('network unexpected')","except Exception:","    print('network blocked')"].join("\n");
+
    frame.addEventListener("load",ping,{once:true});
    document.body.append(frame);
-  }),{base}).catch(error=>{console.error("Python browser diagnostics",engine.name(),diagnostics);throw error;});
+  }),{source,packages,file}).catch(error=>{console.error("Python browser diagnostics",engine.name(),diagnostics);throw error;});
+  const source=["import statistics","import pandas as pd","import matplotlib.pyplot as plt","from numpy import array","print(statistics.mean([10, 20, 30]))","print(int(array([1,2,3]).sum()))","print(input())","df = pd.read_csv('/data/data.csv')","print(int(df['value'].sum()))","plt.plot(df['value'])"].join("\n");
+  const result=await run({source,packages:["numpy","pandas","matplotlib"],file:"value\n3\n4\n5\n"});
   assert.equal(result.ok,true,JSON.stringify(result));
-  assert.match(result.text,/20(?:\.0)?\s+6\s+nexus-test\s+12\s+network blocked/);
+  assert.match(result.text,/20(?:\.0)?\s+6\s+nexus-test\s+12/);
   assert.equal(result.truncated,false);
   assert.equal(result.plots.length,1);assert.deepEqual(Array.from(result.plots[0].slice(0,8)),[137,80,78,71,13,10,26,10]);
-  console.log("OK isolated CPython, data import, Matplotlib PNG and blocked application network",engine.name());
+  console.log("OK isolated CPython, data import and Matplotlib PNG",engine.name());
+  const network=await run({source:["import js","try:","    await js.fetch("+JSON.stringify(base+"/api/status")+")","    print('network unexpected')","except Exception:","    print('network blocked')"].join("\n"),packages:[],file:null});
+  assert.equal(network.ok,true,JSON.stringify(network));assert.match(network.text,/network blocked/);assert.doesNotMatch(network.text,/network unexpected/);
+  console.log("OK blocked application network",engine.name());
  }finally{await browser.close()}
 }

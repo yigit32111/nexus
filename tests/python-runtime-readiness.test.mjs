@@ -22,7 +22,7 @@ test("readiness probes accept only the actual parent and do not start a worker",
 test("worker Blob URL survives runtime initialization and is cleaned up after the result",()=>{
  const f=fixture();f.dispatch(f.run);const w=f.workers[0];assert.equal(f.revoked.length,0);
  w.onmessage({data:{type:"loading",stage:"interpreter"}});assert.equal(f.revoked.length,0);
- w.onmessage({data:{type:"ready"}});assert.equal(f.timers.size,0);assert.equal(f.revoked.length,0);
+ w.onmessage({data:{type:"ready"}});assert.equal(f.timers.size,1);assert.equal(f.revoked.length,0);
  w.onmessage({data:{type:"result",ok:true,text:"42",truncated:false}});
  assert.equal(f.messages.at(-1).data.type,"result");assert.equal(f.revoked.length,1);assert.equal(w.terminated,true);
 });
@@ -39,4 +39,8 @@ test("sandbox retains opaque origin and restricted network policy",()=>{
  assert.match(p,/sandbox allow-scripts/);assert.doesNotMatch(p,/allow-same-origin/);
  assert.match(p,/connect-src https:\/\/cdn\.jsdelivr\.net\/pyodide\/v0\.29\.3\/full\//);
  assert.match(p,/worker-src blob:/);
+});
+
+test("execution timeout terminates an initialized worker without accepting a late result",()=>{
+ const f=fixture();f.dispatch(f.run);const w=f.workers[0];w.onmessage({data:{type:"ready"}});[...f.timers.values()][0]();assert.equal(w.terminated,true);assert.equal(f.messages.at(-1).data.stage,"execution-timeout");const n=f.messages.length;w.onmessage({data:{type:"result",ok:true,text:"late",truncated:false}});assert.equal(f.messages.length,n);
 });

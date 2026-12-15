@@ -38,7 +38,7 @@ self.onmessage=async(event)=>{
 `;
 export const PYTHON_FRAME_SCRIPT=`
 (()=>{const workerSource=${JSON.stringify(workerSource)};
-let worker=null,url=null,started=false,finished=false,timer=null;
+let worker=null,url=null,started=false,finished=false,ready=false,timer=null;
 const cleanup=()=>{if(timer!==null){clearTimeout(timer);timer=null;}if(worker){worker.terminate();worker=null;}if(url){URL.revokeObjectURL(url);url=null;}};
 const notify=(origin,data)=>parent.postMessage(data,origin);
 addEventListener("message",event=>{
@@ -60,7 +60,7 @@ addEventListener("message",event=>{
    const d=e.data;
    if(finished)return;
    if(d?.type==="loading"){notify(origin,{id,type:"loading",stage:d.stage});return;}
-   if(d?.type==="ready"){if(timer!==null){clearTimeout(timer);timer=null;}notify(origin,{id,type:"ready"});return;}
+   if(d?.type==="ready"){if(ready)return;ready=true;if(timer!==null)clearTimeout(timer);timer=setTimeout(()=>fail("execution-timeout"),10000);notify(origin,{id,type:"ready"});return;}
    if(d?.type==="result"&&typeof d.ok==="boolean"&&typeof d.text==="string"&&typeof d.truncated==="boolean"){notify(origin,{id,type:"result",ok:d.ok,text:d.text.slice(0,8000),truncated:d.truncated||d.text.length>8000,plots:Array.isArray(d.plots)?d.plots.slice(0,2).filter(p=>p instanceof Uint8Array&&p.length<=524288):[]});}
    else {fail(d?.stage||"runtime");return;}
    finished=true;cleanup();
