@@ -84,7 +84,7 @@ export async function POST(req:NextRequest){
   if(value.action==="cancel"){
    if(!validTurnId(value.id))return accountJson({error:"Geçersiz işlem."},400);
    const current=await snapshot(uid);if(current.job?.id!==value.id)return accountJson({...current,error:"Görev artık etkin değil."},409);
-   if(current.job.status==="running"){
+   if(current.job?.status==="running"){
     const message=safeMessageList(current.chat?.messages).find(m=>m.id===value.id);
     await checkpoint(uid,value.id,"cancelled",{content:message?.content||"Yanıt durduruldu.",completionStatus:"stopped"});controllers.get(value.id)?.abort();
    }
