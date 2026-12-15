@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import {PYTHON_FRAME_SCRIPT,pythonSandboxPolicy} from "../lib/workspace/python-sandbox.ts";
+import {PYTHON_FRAME_SCRIPT,PYTHON_WORKER_SOURCE,pythonSandboxPolicy} from "../lib/workspace/python-sandbox.ts";
 function fixture(){
  const events=new Map(),messages=[],revoked=[],workers=[],timers=new Map();
  const parent={postMessage(data,origin){messages.push({data,origin});}};
@@ -43,4 +43,24 @@ test("sandbox retains opaque origin and restricted network policy",()=>{
 
 test("execution timeout terminates an initialized worker without accepting a late result",()=>{
  const f=fixture();f.dispatch(f.run);const w=f.workers[0];w.onmessage({data:{type:"ready"}});[...f.timers.values()][0]();assert.equal(w.terminated,true);assert.equal(f.messages.at(-1).data.stage,"execution-timeout");const n=f.messages.length;w.onmessage({data:{type:"result",ok:true,text:"late",truncated:false}});assert.equal(f.messages.length,n);
+});
+
+test("user Python fetch rejects off-policy URLs before the native browser request",async()=>{
+ const calls=[],messages=[];
+ const context={URL,Request,Uint8Array,location:{href:"blob:null/test"},postMessage:m=>messages.push(m),
+  fetch:async(input)=>{calls.push(input);return "allowed";},importScripts(){}};
+ context.self=context;
+ context.loadPyodide=async()=>({setStdin(){},async runPythonAsync(){
+  for(const value of ["https://example.test/api/status","http://127.0.0.1:3000/api/status","https://cdn.jsdelivr.net/other/path","https://cdn.jsdelivr.net.example.test/pyodide/v0.29.3/full/a","https://cdn.jsdelivr.net/pyodide/v0.29.3/full/../other","https://cdn.jsdelivr.net/pyodide/v0.29.3/fullness/a",new Request("https://example.test")]){
+   await assert.rejects(context.fetch(value),/Python network request blocked/);
+  }
+  assert.equal(calls.length,0);
+  assert.equal(await context.fetch("https://cdn.jsdelivr.net/pyodide/v0.29.3/full/package.json"),"allowed");
+  assert.equal(await context.fetch(new Request("https://cdn.jsdelivr.net/pyodide/v0.29.3/full/pyodide.asm.wasm")),"allowed");
+ }});
+ vm.runInNewContext(PYTHON_WORKER_SOURCE,context);
+ await context.onmessage({data:{source:"print(1)",stdin:"",packages:[]}});
+ assert.equal(messages.at(-1).type,"result");
+ assert.equal(messages.at(-1).ok,true,messages.at(-1).text);
+ assert.equal(calls.length,2);
 });
