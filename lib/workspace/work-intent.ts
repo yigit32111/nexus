@@ -1,9 +1,9 @@
-export type WorkDestination="code"|"math-studio"|"science-simulator"|"study"|"planner"|"pdf-reader"|"student-dashboard"|"research"|"files";
+export type WorkDestination="code"|"math-studio"|"science-simulator"|"study"|"planner"|"pdf-reader"|"student-dashboard"|"research"|"files"|"workflow";
 export type WorkIntent={tool:WorkDestination;request:string;code?:string;language?:"javascript"|"numeric"|"python";expression?:string;studyText?:string;studyMode?:"quiz"|"cards"|"adaptive";scienceMode?:"wave"|"inheritance"|"diffusion"|"circuit"|"optics";format?:"pdf"|"docx"|"pptx"|"xlsx"|"txt"|"csv"};
 export const WORK_REQUEST_KEY="nexus-work-request-v1";
-const destinations=new Set(["code","math-studio","science-simulator","study","planner","pdf-reader","student-dashboard","research","files"]);
+const destinations=new Set(["code","math-studio","science-simulator","study","planner","pdf-reader","student-dashboard","research","files","workflow"]);
 const normalize=(value:string)=>value.toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"").replace(/\s+/g," ").trim();
-const negative=/\b(?:calistirma|uretme|olusturma|acma|yapma|cizme|istemiyorum|gonderme|dont|don't|do not|without|never)\b/u;
+const negative=/\b(?:calistirma|uretme|olusturma|hazirlama|acma|yapma|cizme|istemiyorum|gonderme|dont|don't|do not|without|never)\b/u;
 export function routeWorkRequest(raw:string):WorkIntent|null{
  const request=raw.trim();if(!request||request.length>6000||request.includes("\0"))return null;
  const q=normalize(request);
@@ -20,6 +20,8 @@ export function routeWorkRequest(raw:string):WorkIntent|null{
  const action=/\b(?:ac|baslat|arastir\w*|research|investigate|olustur\w*|hazirla\w*|yap\w*|ciz\w*|goster\w*|uret\w*|coz\w*|hesapla\w*|calistir\w*|yaz\w*|create|make|open|start|plot|generate|draw|run|execute|solve|prepare|build|calculate|show)\b/;
  if(!action.test(q))return null;
  if(/\b(?:gorsel\w*|resim\w*|poster\w*|afis\w*|image|illustration|picture)\b/.test(q))return null;
+ // Explicit multi-stage document tasks use an editable local plan, not automatic execution.
+ if(request.length<=2000&&/\b(?:asama asama|adim adim|cok asamali|is akisi|workflow|step by step|multi.stage)\b/.test(q)&&/\b(?:rapor\w*|belge\w*|sunum\w*|pdf|docx|pptx|powerpoint|report|document|presentation)\b/.test(q)&&!/\b(?:arastir\w*|research|investigate|kaynak\w*|sources|web|internet)\b/.test(q))return {tool:"workflow",request};
  // File analysis stays in chat when an attachment exists. Only an explicit reader request navigates here.
  if(/\b(?:pdf|ders kitabi|belge)\b/.test(q)&&/\b(?:okuyucu\w*|not defteri\w*|reader|notebook|sayfa sayfa)\b/.test(q))return {tool:"pdf-reader",request};
  if(/\b(?:kod\w*|javascript|python|program\w*|code|script)\b/.test(q)&&/\b(?:calistir\w*|run|execute|test et|code lab)\b/.test(q))return {tool:"code",request,language:/\bpython\b/.test(q)?"python":/\bsayisal\b/.test(q)?"numeric":"javascript"};

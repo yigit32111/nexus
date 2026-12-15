@@ -25,11 +25,12 @@ export function uid(): string {
     : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-export function newChat(gemId?: string): Chat {
+export function newChat(gemId?: string,area: "chat"|"work"="chat"): Chat {
   return {
     id: uid(),
-    title: "Yeni sohbet",
-    messages: [{ ...INTRO_MESSAGE, id: "intro", createdAt: Date.now() }],
+    title: area==="work"?"Yeni çalışma":"Yeni sohbet",
+    area,
+    messages: [{ ...INTRO_MESSAGE, id: "intro", workspaceArea:area, createdAt: Date.now() }],
     updatedAt: Date.now(),
     gemId,
   };
@@ -66,6 +67,7 @@ export function safeMessageList(value: unknown): Message[] {
     .map((m: any) => ({
       id: typeof m.id === "string" ? m.id : uid(),
       role: m.role as "user" | "assistant",
+      workspaceArea: m.workspaceArea==="chat"||m.workspaceArea==="work"?m.workspaceArea:undefined,
       content: m.content.slice(0, 80000),
       reasoning: typeof m.reasoning === "string" ? m.reasoning.slice(0, 40000) : undefined,
       completionStatus: m.role==="assistant"?sanitizeCompletionStatus(m.completionStatus):undefined,

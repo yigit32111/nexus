@@ -1,8 +1,10 @@
 import {useInterfaceLanguage} from "./InterfaceLanguage";
-import { Archive, ArchiveRestore, MessageSquare, Pencil, Pin, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowLeftRight, MessageSquare, Pencil, Pin, Trash2 } from "lucide-react";
 import type { Chat } from "../types/nexus";
 
 type HistoryProps = {
+  area?:"chat"|"work";
+  onMoveChat?:(chat:Chat)=>void;
   searching: boolean;
   archiveView: boolean;
   onToggleArchiveView: () => void;
@@ -15,17 +17,17 @@ type HistoryProps = {
 };
 
 export function ChatHistory({
-  searching, archiveView, onToggleArchiveView, visibleChats, activeId,
+  area="chat",onMoveChat,searching, archiveView, onToggleArchiveView, visibleChats, activeId,
   onSelectChat, onRenameChat, onToggleChatFlag, onDeleteChat,
 }: HistoryProps) {
  const {t}=useInterfaceLanguage();
   return (
     <>
       <div className="chat-list-heading">
-        <span>{archiveView ? t("ARŞİV") : t("SON SOHBETLER")}</span>
+        <span>{archiveView ? t("ARŞİV") : t(area==="work"?"SON ÇALIŞMALAR":"SON SOHBETLER")}</span>
         <button type="button" onClick={onToggleArchiveView}>
           {archiveView ? <ArchiveRestore size={14} /> : <Archive size={14} />}{" "}
-          {archiveView ? t("Sohbetler") : t("Arşiv")}
+          {archiveView ? t(area==="work"?"Çalışmalar":"Sohbetler") : t("Arşiv")}
         </button>
       </div>
 
@@ -47,6 +49,7 @@ export function ChatHistory({
               {chat.pinned && <Pin size={12} className="pin-indicator" />}
             </button>
             <div className="chat-actions">
+              {onMoveChat&&<button type="button" title={t(area==="chat"?"Çalışmaya taşı":"Sohbete taşı")} aria-label={t(area==="chat"?"Çalışmaya taşı":"Sohbete taşı")} onClick={()=>onMoveChat(chat)}><ArrowLeftRight size={13}/></button>}
               <button
                 type="button"
                 title={t("Yeniden adlandır")}
@@ -80,7 +83,7 @@ export function ChatHistory({
         ))}
         {!visibleChats.length && (
           <div className="empty-history">
-            {searching ? t("Eşleşen sohbet bulunamadı.") : archiveView ? t("Arşivlenmiş sohbet yok.") : t("Henüz sohbet yok.")}
+            {searching ? t("Eşleşen sohbet bulunamadı.") : archiveView ? t("Arşivlenmiş sohbet yok.") : t(area==="work"?"Henüz çalışma yok.":"Henüz sohbet yok.")}
           </div>
         )}
       </div>
