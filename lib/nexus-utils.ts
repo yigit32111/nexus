@@ -74,7 +74,7 @@ export function safeMessageList(value: unknown): Message[] {
       completionStatus: m.role==="assistant"?sanitizeCompletionStatus(m.completionStatus):undefined,
       serverTurnId: m.role==="assistant"&&m.serverTurnId===m.id&&validTurnId(m.serverTurnId)?m.serverTurnId:undefined,
       pendingTurn: m.role==="assistant"&&m.serverTurnId===m.id&&validTurnId(m.serverTurnId)&&m.pendingTurn===true?true:undefined,
-      turnNotice: m.role==="assistant"&&typeof m.turnNotice==="string"?m.turnNotice.slice(0,500):undefined,
+      turnNotice: m.role==="assistant"&&typeof m.turnNotice==="string"?m.turnNotice.substring(0,500):undefined,
       imageUrl: typeof m.imageUrl === "string" ? m.imageUrl : undefined,
       imageAssetId: m.role==="assistant"?imageAssetId(m.imageAssetId):undefined,
       ragSources: Array.isArray(m.ragSources) ? m.ragSources.slice(0, 6) : undefined,
