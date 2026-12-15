@@ -17,7 +17,8 @@ export function SheetDataDashboard({sheet}:{sheet:Sheet}){
  const reset=()=>{setRequested(0);setFocus(null)};
  if(!series)return null;
  const active=page.points.find(p=>p.row===focus);
- const coords=page.points.map((p,i)=>({x:page.points.length===1?300:48+i*504/(page.points.length-1),y:24+chartPosition(p.value,domain)*-200+200,point:p}));
+ const firstRow=page.points[0]?.row??0,lastRow=page.points.at(-1)?.row??firstRow;
+ const coords=page.points.map(p=>({x:lastRow===firstRow?300:48+(p.row-firstRow)*504/(lastRow-firstRow),y:224-chartPosition(p.value,domain)*200,point:p}));
  const segments=coords.slice(1).flatMap((p,i)=>p.point.row===coords[i].point.row+1?[{from:coords[i],to:p}]:[]);
  return <section className={s.panel} aria-label={l("Veri analizi paneli","Data analysis dashboard")}>
   <header><h3>{l("Veri analizi paneli","Data analysis dashboard")}</h3><p>{l("Grafikler doğrudan tablodan hesaplanır. Eksik, metinsel ve formül hücreleri çizilmez. Veri cihazından ayrılmaz.","Charts are calculated from the table. Missing, text and formula cells are excluded. Data stays on your device.")}</p></header>
