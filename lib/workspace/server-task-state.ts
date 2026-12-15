@@ -19,3 +19,34 @@ export function decodeServerTask(value:unknown):ServerTask|null{
 }
 export function expiredJob(job:ServerTask,now=Date.now()){return job.status==="running"&&Date.parse(job.expires_at)<=now;}
 export function jobEnd(task:TaskCheckpoint):JobStatus{return task.steps.every(s=>s.reply!==undefined)?"completed":"paused";}
+
+export const TASK_STAGE_TIMEOUT_MS=45000;
+export const TASK_CHECKPOINT_RESERVE_MS=10000;
+export function taskStageCanStart(job:ServerTask,now=Date.now()){
+ return job.status==="running"&&Date.parse(job.expires_at)-now>=TASK_STAGE_TIMEOUT_MS+TASK_CHECKPOINT_RESERVE_MS;
+}
+
+/** Poll ownership from the server, not the browser. Stop releases timers and any in-flight check. */
+export function watchTaskCancellation(check:(signal:AbortSignal)=>Promise<boolean>,interval=3000){
+ const cancelled=new AbortController(),lifecycle=new AbortController();
+ let timer:ReturnType<typeof setTimeout>|undefined;
+ const schedule=()=>{
+  if(!lifecycle.signal.aborted&&!cancelled.signal.aborted)timer=setTimeout(()=>void poll(),interval);
+ };
+ async function poll(){
+  timer=undefined;
+  if(lifecycle.signal.aborted)return;
+  try{
+   if(!await check(lifecycle.signal)&&!lifecycle.signal.aborted)cancelled.abort();
+  }catch{
+   // If ownership cannot be verified, do not keep spending on an uncertain request.
+   if(!lifecycle.signal.aborted)cancelled.abort();
+  }
+  schedule();
+ }
+ schedule();
+ return {signal:cancelled.signal,stop(){
+  lifecycle.abort();
+  if(timer!==undefined)clearTimeout(timer);
+ }};
+}
