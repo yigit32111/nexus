@@ -42,8 +42,10 @@ let worker=null,url=null,started=false,finished=false,timer=null;
 const cleanup=()=>{if(timer!==null){clearTimeout(timer);timer=null;}if(worker){worker.terminate();worker=null;}if(url){URL.revokeObjectURL(url);url=null;}};
 const notify=(origin,data)=>parent.postMessage(data,origin);
 addEventListener("message",event=>{
- if(event.source!==parent||started||event.data?.type!=="nexus-python-run")return;
+ if(event.source!==parent||started||finished)return;
  if(event.origin==="null"||!/^https?:\\/\\//.test(event.origin))return;
+ if(event.data?.type==="nexus-python-ping"&&typeof event.data.id==="string"&&event.data.id.length<=80){notify(event.origin,{type:"frame-ready",id:event.data.id});return;}
+ if(event.data?.type!=="nexus-python-run")return;
  const {id,source,stdin,packages,file}=event.data;
  if(file!=null&&(!["data.csv","data.xlsx"].includes(file.name)||!(file.bytes instanceof Uint8Array)||file.bytes.length<1||file.bytes.length>2097152))return;
  if(typeof id!=="string"||id.length>80||typeof source!=="string"||source.length>12000||typeof stdin!=="string"||stdin.length>4000||!Array.isArray(packages)||packages.length>4||packages.some(p=>!["numpy","pandas","matplotlib","python-calamine"].includes(p)))return;
