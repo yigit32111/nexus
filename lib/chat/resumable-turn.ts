@@ -1,0 +1,38 @@
+import type {CloudChat} from "./cloud-history";
+export type TurnStatus="running"|"completed"|"failed"|"cancelled"|"interrupted"|"image";
+export type ChatTurn={id:string;chat_id:string;status:TurnStatus;expires_at:string};
+export type TurnSnapshot={job:ChatTurn|null;chat:CloudChat|null;error?:string;code?:string};
+const statuses=new Set<TurnStatus>(["running","completed","failed","cancelled","interrupted","image"]);
+export const validTurnId=(v:unknown):v is string=>typeof v==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
+export const validTurnChatId=(v:unknown):v is string=>typeof v==="string"&&/^[a-zA-Z0-9_-]{1,100}$/.test(v);
+export function decodeTurn(value:unknown):ChatTurn|null{
+ if(!value||typeof value!=="object")return null;const x=value as Record<string,unknown>;
+ if(!validTurnId(x.id)||!validTurnChatId(x.chat_id)||!statuses.has(x.status as TurnStatus)||typeof x.expires_at!=="string"||!Number.isFinite(Date.parse(x.expires_at)))return null;
+ return {id:x.id,chat_id:x.chat_id,status:x.status as TurnStatus,expires_at:x.expires_at};
+}
+export function decodeTurnSnapshot(value:unknown,account:string):TurnSnapshot{
+ if(!value||typeof value!=="object")throw Error("Geçersiz görev durumu.");
+ const x=value as Record<string,unknown>,job=x.job===null?null:decodeTurn(x.job);
+ if(x.job!==null&&!job)throw Error("Geçersiz görev durumu.");
+ let chat:CloudChat|null=null;
+ if(x.chat!==null){
+  const c=x.chat as CloudChat;
+  if(!job||!c||c.id!==job.chat_id||c.user_id!==account||!Array.isArray(c.messages)||typeof c.updated_at!=="string"||!Number.isFinite(Date.parse(c.updated_at)))throw Error("Geçersiz sohbet durumu.");
+  chat=c;
+ }
+ return {job,chat,error:typeof x.error==="string"?x.error:undefined,code:typeof x.code==="string"?x.code:undefined};
+}
+export async function fetchTurn(account:string,signal:AbortSignal,since?:string){
+ const url="/api/chat/turns"+(since?"?since="+encodeURIComponent(since):"");
+ const r=await fetch(url,{cache:"no-store",signal:AbortSignal.any([signal,AbortSignal.timeout(12000)])});
+ if(!r.ok)throw Error("Yanıt durumu alınamadı.");
+ return decodeTurnSnapshot(await r.json(),account);
+}
+export function pauseTurnPoll(signal:AbortSignal,ms=1500):Promise<void>{
+ return new Promise((resolve,reject)=>{
+  if(signal.aborted){reject(signal.reason);return;}
+  const timer=setTimeout(()=>{signal.removeEventListener("abort",abort);resolve();},ms);
+  function abort(){clearTimeout(timer);reject(signal.reason);}
+  signal.addEventListener("abort",abort,{once:true});
+ });
+}
