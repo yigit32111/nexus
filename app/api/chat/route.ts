@@ -28,6 +28,7 @@ import { extractPdfText, extractPdfPages, PDF_PAGE_LIMIT } from "../../../lib/co
 import { asksForDeveloper, DEVELOPER_CREDIT, developerCreditResponse } from "../../../lib/core/developer-credit";
 import { createPdfOcrExtractor } from "../../../lib/core/pdf-ocr";
 import { selectPdfContext } from "../../../lib/core/pdf-context";
+import {pdfContextNotice} from "../../../lib/chat/pdf-context-notice";
 import {matchDetailFollowup} from "../../../lib/core/chat-web-research";
 import {reviewResearchAnswer,evidenceInstruction} from "../../../lib/core/research-grounding";
 import { integratedResearchRequest, researchContext, MANUAL_WEB_INSTRUCTION, manualWebEvidence } from "../../../lib/core/integrated-web-search";
@@ -500,19 +501,7 @@ export async function POST(req: NextRequest) {
       else lastMessage.content += pdfContext.appendix;
     }
     const responseHeaders = new Headers({ "Cache-Control": "no-store" });
-    if (pdfs.length) {
-      const count = pdfContext.totalBlocks
-        ? `${pdfContext.totalBlocks} metin bloğundan ${pdfContext.selectedBlocks} tanesi modele gönderildi.`
-        : "PDF’de okunabilir metin bulunamadı.";
-      const extraction = pdfContext.limitedExtraction ? " Çok uzun sayfa metinleri de sınırlandırıldı." : "";
-      const coverage=pdfContext.pageCoverage.map((p,i)=>`#${pdfs[i].attachmentNumber??i+1}: ${p.parsedPages??"?"}/${p.totalPages??"?"} sayfa okundu, ${p.selectedPages} sayfadan alıntı seçildi`).join("; ");
-      const ocrCount=pdfs.reduce((n,doc)=>n+(doc.pages?.filter(p=>p.ocr).length??0),0);
-      const blankCount=pdfs.reduce((n,doc)=>n+(doc.pages?.filter(p=>!p.text.trim()).length??0),0);
-      const ocrNotice=` OCR: ${ocrCount} sayfa; metin çıkarılamayan ${blankCount} sayfa.`;
-      responseHeaders.set("X-Nexus-Pdf-Notice", encodeURIComponent(
-        `Her PDF’nin ilk ${PDF_PAGE_LIMIT} sayfasına kadar bakıldı. ${count}${extraction} ${coverage}.${ocrNotice}`,
-      ));
-    }
+    if(pdfs.length)responseHeaders.set("X-Nexus-Pdf-Notice",pdfContextNotice(pdfs,pdfContext,PDF_PAGE_LIMIT));
     const textOnly = pdfContext.appendix?serializedText():originalText;
     const promptTokensEst = estimateTokens(textOnly);
     const automatic = comparison || model === "auto";

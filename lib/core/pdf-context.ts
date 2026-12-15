@@ -23,10 +23,12 @@ function escapedBytes(text: string): number {
 
 export function selectPdfContext(pdfs: readonly PdfText[], question: string, baseBytes: number, plan: keyof typeof LIMITS) {
   const { total, pdf } = LIMITS[plan];
+  // Ordinary text chats do not need PDF tokenization or ranking. Keep the same input budget check.
+  if(!pdfs.length)return {appendix:"",selectedBlocks:0,totalBlocks:0,documentCoverage:[],pageCoverage:[],limitedExtraction:false,overBudget:baseBytes+MESSAGE_ALLOWANCE>total};
   const available = Math.min(pdf, total - baseBytes - MESSAGE_ALLOWANCE);
   const terms = [...words(question)].filter(word => !STOP_WORDS.has(word)).slice(0, 40);
   const limitedExtraction = pdfs.some(doc => doc.pages ? doc.pages.reduce((sum,p)=>sum+p.text.length,0)>MAX_TEXT_PER_PDF : doc.text.length>MAX_TEXT_PER_PDF);
-  const blocks = pdfs.flatMap((doc, fileIndex) => {
+  const byFile = pdfs.map((doc, fileIndex) => {
     let remaining=MAX_TEXT_PER_PDF,index=0;
     const parts=doc.pages ?? [{number:undefined,text:doc.text,ocr:undefined}];
     return parts.flatMap(part=>{
@@ -43,25 +45,27 @@ export function selectPdfContext(pdfs: readonly PdfText[], question: string, bas
           })};
         });
     });
-  });
-  // Give every document a chance to contribute before spending the remaining budget.
-  // Within equal relevance, prefer each file's next best block rather than exhausting file 1.
-  const byFile = pdfs.map((_, fileIndex) => blocks.filter(block => block.fileIndex === fileIndex)
-    .sort((a, b) => b.score - a.score || a.index - b.index));
+  }).map(file=>file.sort((a,b)=>b.score-a.score||a.index-b.index));
+  // Group once while extracting; avoid scanning all blocks again for each file.
+  // Preserve the same deterministic ordering and per-document fairness.
+  const totalBlocks=byFile.reduce((sum,file)=>sum+file.length,0);
   const ranked = byFile.flatMap(file => file.map((block, rank) => ({ block, rank })))
     .sort((a, b) => b.block.score - a.block.score || a.rank - b.rank || a.block.fileIndex - b.block.fileIndex);
-  const selected: typeof blocks = [];
-  const selectedKeys = new Set<typeof blocks[number]>();
-  const selectedCounts = pdfs.map(() => 0);
+  type Block=typeof byFile[number][number];
+  const selected:Block[]=[];
+  const selectedKeys=new Set<Block>();
+  const selectedCounts=pdfs.map(()=>0);
+  const selectedPages=pdfs.map(()=>new Set<number>());
   let used = escapedBytes(PREFIX);
   const separatorBytes = escapedBytes(SEPARATOR);
-  function add(block: typeof blocks[number]) {
+  function add(block:Block) {
     if (selectedKeys.has(block)) return;
     const cost = escapedBytes(block.reference) + (selected.length ? separatorBytes : 0);
     if (used + cost > available) return;
     selected.push(block);
     selectedKeys.add(block);
     selectedCounts[block.fileIndex]++;
+    if(block.page!==undefined)selectedPages[block.fileIndex].add(block.page);
     used += cost;
   }
   // Rank document seeds by relevance so a very tight budget still prioritizes matching text.
@@ -71,7 +75,7 @@ export function selectPdfContext(pdfs: readonly PdfText[], question: string, bas
   return {
     appendix: selected.length ? PREFIX + selected.map(block => block.reference).join(SEPARATOR) : "",
     selectedBlocks: selected.length,
-    totalBlocks: blocks.length,
+    totalBlocks,
     documentCoverage: byFile.map((file, index) => ({
       totalBlocks: file.length,
       selectedBlocks: selectedCounts[index],
@@ -79,7 +83,7 @@ export function selectPdfContext(pdfs: readonly PdfText[], question: string, bas
     pageCoverage:pdfs.map((doc,fileIndex)=>({
       totalPages:doc.totalPages??null,
       parsedPages:doc.pages?.length??null,
-      selectedPages:new Set(selected.filter(b=>b.fileIndex===fileIndex&&b.page!==undefined).map(b=>b.page)).size,
+      selectedPages:selectedPages[fileIndex].size,
     })),
     limitedExtraction,
     overBudget: baseBytes + MESSAGE_ALLOWANCE > total,
