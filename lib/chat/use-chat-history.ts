@@ -6,6 +6,7 @@ import {uid,newChat,safeMessageList} from "../nexus-utils";
 import {readCloudChatHistory,writeCloudChat,type CloudChat} from "./cloud-history";
 import {readCloudChatChanges} from "./cloud-changes";
 import {confirmedMissingChats,removeConfirmedChats} from "./history-deletion";
+import {cloudSupersedesTurnDraft} from "./resumable-turn";
 import {createHistoryRefreshGate,HISTORY_REFRESH_INTERVAL_MS} from "./history-refresh";
 import {planChatWrites,resolveChatWriteVersion,acknowledgeChatDraft,mergeRemoteChatRows,type ChatWriteAcknowledgement} from "./sync-state";
 import {chatStorageKey,draftStorageKey,readStoredChats,storeChatDrafts as persistChatDrafts,readCloudChat as decodeCloudChat} from "./browser-storage";
@@ -66,10 +67,13 @@ export function useChatHistory({supabase,userId,loading,busy,canvasAccountRef,se
         loadedById.set(row.id, cloud);
       }
     }
-    for (const draft of drafts.values()) {
+    for (const draft of [...drafts.values()]) {
+      const remote=loadedById.get(draft.id);
+      if(remote&&cloudSupersedesTurnDraft(remote,draft)){drafts.delete(draft.id);dirtyChatIdsRef.current.delete(draft.id);continue;}
       loadedById.set(draft.id, draft);
       if (!draft.localReason) dirtyChatIdsRef.current.add(draft.id);
     }
+    storeChatDrafts(id,drafts);
     const loadedChats = [...loadedById.values()].sort((a, b) => b.updatedAt - a.updatedAt);
     historyIncomplete.current = !cloudChatResult.complete;
     if (historyIncomplete.current) setSyncStatus("Bulut geçmişi eksik, yeniden denenecek");
@@ -217,6 +221,23 @@ export function useChatHistory({supabase,userId,loading,busy,canvasAccountRef,se
     dirtyChatIdsRef.current.add(id);
   }, []);
 
+  // A server-owned turn updates the actual cloud row. Adopt it without queuing a stale browser write.
+  const adoptServerChat=useCallback((row:CloudChat,turnId:string,account:string)=>{
+    if(canvasAccountRef.current!==account||row.user_id!==account||removedIds.current.has(row.id)||!Array.isArray(row.messages)||!row.messages.some(m=>m?.id===turnId&&m?.serverTurnId===turnId))return false;
+    const known=refreshSnapshot.current.find(c=>c.id===row.id);
+    if(known?.cloudVersion&&row.updated_at&&Date.parse(known.cloudVersion)>Date.parse(row.updated_at))return false;
+    dirtyChatIdsRef.current.delete(row.id);chatWriteConflicts.current.delete(row.id);chatWriteVersions.current.delete(row.id);
+    pendingChatDrafts.current.delete(row.id);storeChatDrafts(account,pendingChatDrafts.current);
+    setChats(previous=>{
+      const local=previous.find(c=>c.id===row.id);
+      if(local?.cloudVersion&&row.updated_at&&Date.parse(local.cloudVersion)>Date.parse(row.updated_at))return previous;
+      const next=readCloudChat(row,local?.gemId);
+      return [next,...previous.filter(c=>c.id!==row.id)].sort((a,b)=>b.updatedAt-a.updatedAt);
+    });
+    return true;
+  },[canvasAccountRef]);
+  const currentWriteVersion=useCallback((chat:Chat)=>resolveChatWriteVersion(chat.cloudVersion,chatWriteVersions.current.get(chat.id)),[]);
+
   function updateChat(id: string, updater: (chat: Chat) => Chat) {
     markDirty(id);
     setChats((prev) => prev.map((c) => (c.id === id ? updater(c) : c)));
@@ -226,5 +247,5 @@ export function useChatHistory({supabase,userId,loading,busy,canvasAccountRef,se
     updateChat(id, (c) => ({ ...c, messages, updatedAt: Date.now() }));
   }
   return {chats,setChats,activeId,setActiveId,markDirty,updateChat,patchMessages,restoreHistory,
-    removedIds,dirtyChatIdsRef,chatWrites,pendingChatDrafts};
+    removedIds,dirtyChatIdsRef,chatWrites,pendingChatDrafts,adoptServerChat,currentWriteVersion};
 }

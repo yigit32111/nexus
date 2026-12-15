@@ -50,6 +50,7 @@ import { MessageList } from "../components/MessageList";
 import {createStreamBatcher} from "../lib/core/stream-batcher";
 import {AutoUnavailableError,newChatResponseState,consumeChatResponse} from "../lib/chat/response-transport";
 import {prepareOutgoingTurn,streamMessagePatch,wireChatMessages} from "../lib/chat/stream-message-state";
+import {decodeTurnSnapshot,fetchTurn,followChatTurn,pauseTurnPoll,turnMessage,validTurnId,validTurnChatId,type TurnSnapshot} from "../lib/chat/resumable-turn";
 import {watchAccount} from "../lib/chat/account-session";
 import {useChatHistory,storeChatDrafts} from "../lib/chat/use-chat-history";
 import {useFileInput} from "../lib/chat/use-file-input";
@@ -145,9 +146,11 @@ export default function ChatWorkspace() {
   const endRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const serverTurnRef=useRef<{id:string;account:string;chatId:string;accepted:boolean;stopRequested:boolean;cancelling:boolean}|null>(null);
+  const [turnReady,setTurnReady]=useState(false);
   const {isRecording,toggleDictate,cancelDictation}=useDictation({input,onInput:setInput,onNotice:setNotice,textareaRef});
   const {chats,setChats,activeId,setActiveId,markDirty,updateChat,patchMessages,restoreHistory,
-    removedIds,dirtyChatIdsRef,chatWrites,pendingChatDrafts}=useChatHistory({
+    removedIds,dirtyChatIdsRef,chatWrites,pendingChatDrafts,adoptServerChat,currentWriteVersion}=useChatHistory({
       supabase,userId,loading,busy,canvasAccountRef,setNotice,setSyncStatus
     });
 
@@ -292,6 +295,62 @@ export default function ChatWorkspace() {
   usePreferenceSync({prefs, userId, loading, prefsLoaded, supabase, initialPrefs, setSavedSpendingChoice, setSyncStatus});
   useEffect(()=>{if(loading||!userId)return;try{const raw=sessionStorage.getItem(WORK_REQUEST_KEY);if(!raw)return;const handoff=decodeWorkHandoff(raw,userId);sessionStorage.removeItem(WORK_REQUEST_KEY);if(handoff?.tool==="chat"){setArea("work");setInput(handoff.request)}}catch{/* Storage unavailable. */}},[loading,userId]);
 
+  // Recover only the existing server turn. A reload never submits another model request.
+  useEffect(()=>{
+    if(loading||!userId){setTurnReady(false);return;}
+    const controller=new AbortController();
+    let ownsTurn=false;
+    async function recover(){
+      let snapshot:TurnSnapshot|undefined;
+      while(!controller.signal.aborted){
+        try{snapshot=await fetchTurn(userId,controller.signal);break;}
+        catch{if(controller.signal.aborted)return;setNotice("Sunucu yanıt durumu kontrol ediliyor. Mevcut istek tekrar gönderilmiyor.");await pauseTurnPoll(controller.signal,2500).catch(()=>{});}
+      }
+      if(controller.signal.aborted||canvasAccountRef.current!==userId)return;
+      if(!snapshot||!snapshot.job){if(chats.some(c=>c.messages.some(m=>m.pendingTurn)))setNotice("Önceki isteğin sunucu kaydı bulunamadı. Otomatik olarak yeniden gönderilmedi.");setTurnReady(true);return;}
+      const initial=snapshot,job=snapshot.job;
+      if(job.status!=="running"){
+        if(initial.chat){
+          const local=chats.find(c=>c.id===job.chat_id);
+          if(local?.messages.some(m=>m.id===job.id&&m.pendingTurn===true))adoptServerChat(initial.chat,job.id,userId);
+        }
+        setTurnReady(true);return;
+      }
+      if(abortRef.current)return;
+      ownsTurn=true;
+      const turn={id:job.id,account:userId,chatId:job.chat_id,accepted:true,stopRequested:false,cancelling:false};
+      serverTurnRef.current=turn;abortRef.current=controller;setBusy(true);setStreamingMessageId(job.id);setTurnReady(true);
+      if(initial.chat){
+        adoptServerChat(initial.chat,job.id,userId);
+        const next=conversationArea({messages:Array.isArray(initial.chat.messages)?initial.chat.messages:[],projectId:initial.chat.project_id??undefined});
+        areaSelection.current[next]=job.chat_id;setArea(next);setActiveId(job.chat_id);
+        const url=new URL(window.location.href);if(next==="work")url.searchParams.set("mode","work");else url.searchParams.delete("mode");window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash);
+      }
+      setNotice("Devam eden yanıt yeniden bağlandı.");
+      try{
+        const final=await followChatTurn({account:userId,id:job.id,signal:controller.signal,initial,observe:s=>{if(s.chat)adoptServerChat(s.chat,job.id,userId);},onConnectionLost:()=>setNotice("Bağlantı kesildi; sunucu yanıtı tekrar kontrol ediliyor.")});
+        if(!controller.signal.aborted&&canvasAccountRef.current===userId){if(final.chat)adoptServerChat(final.chat,job.id,userId);setNotice(turnMessage(final)?.turnNotice|| (final.job?.status==="completed"?"Yanıt geri yüklendi.":final.job?.status==="cancelled"?"Yanıt durduruldu.":"Sunucuda kaydedilen yanıt geri yüklendi."));}
+      }catch(e){if(!controller.signal.aborted)setNotice(e instanceof Error?e.message:"Yanıt durumuna ulaşılamadı.");}
+      finally{if(abortRef.current===controller){abortRef.current=null;serverTurnRef.current=null;setBusy(false);setStreamingMessageId(null);}}
+    }
+    void recover().catch(()=>{if(!controller.signal.aborted)setNotice("Yanıt durumuna ulaşılamadı.");});
+    return()=>{controller.abort();if(ownsTurn&&abortRef.current===controller){abortRef.current=null;serverTurnRef.current=null;}};
+    // Recovery is scoped to account initialization, never to individual chat renders.
+  },[loading,userId,adoptServerChat,setActiveId]);
+
+  async function cancelServerTurn(turn:NonNullable<typeof serverTurnRef.current>){
+    turn.stopRequested=true;if(!turn.accepted||turn.cancelling)return;
+    turn.cancelling=true;
+    try{
+      const r=await fetch("/api/chat/turns",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"cancel",id:turn.id}),signal:AbortSignal.timeout(12000)});
+      if(!r.ok)throw Error();
+      const snapshot=decodeTurnSnapshot(await r.json(),turn.account);
+      if(snapshot.job?.id===turn.id&&snapshot.chat)adoptServerChat(snapshot.chat,turn.id,turn.account);
+      setNotice("Durdurma isteği işlendi.");
+    }catch{setNotice("Durdurma doğrulanamadı. Yanıt durumu yeniden kontrol ediliyor.");}
+    finally{turn.cancelling=false;}
+  }
+
   const createChat = useCallback(
     (gemId?: string) => {
       const c = newChat(gemId,area);
@@ -369,6 +428,7 @@ export default function ChatWorkspace() {
   }
 
   function stopGeneration() {
+    if(serverTurnRef.current){void cancelServerTurn(serverTurnRef.current);return;}
     if (abortRef.current) {
       abortRef.current.abort();
     } else {
@@ -382,6 +442,7 @@ export default function ChatWorkspace() {
     opts?: { regenerateFrom?: Message[]; editIndex?: number; liveVoice?: boolean; voiceLanguage?: VoiceLanguage; signal?: AbortSignal; onVoiceProgress?:(text:string)=>void; quickRefine?: boolean; continuationModel?:string }
   ): Promise<string> {
     if(attachmentReadRef.current){setNotice("Dosya hazırlanıyor.");return "";}
+    if(!turnReady){setNotice("Önce sunucu yanıt durumu doğrulanıyor.");return "";}
     const rawContent = (text ?? input).trim();
     if ((!rawContent && !files.length && !opts?.regenerateFrom) || busy || abortRef.current || !activeChat || opts?.signal?.aborted) return "";
 
@@ -419,7 +480,10 @@ export default function ChatWorkspace() {
       setNotice("Dosyalar bu sohbetin taslağına geri eklendi. Modeli değiştirip tekrar gönderebilirsin.");
     };
     const meta = selectedFiles.map(({ name, type, size }) => ({ name, type, size }));
-    const {outgoing,userText}=prepareOutgoingTurn({history:activeChat.messages,regenerateFrom:opts?.regenerateFrom,editIndex:opts?.editIndex,rawContent,attachments:meta,uid,now:Date.now});
+    const prepared=prepareOutgoingTurn({history:activeChat.messages,regenerateFrom:opts?.regenerateFrom,editIndex:opts?.editIndex,rawContent,attachments:meta,uid,now:Date.now});
+    const userText=prepared.userText;
+    // An unconfirmed old local placeholder must not become a second pending server turn.
+    const outgoing=prepared.outgoing.map(m=>m.pendingTurn?{...m,pendingTurn:undefined,completionStatus:"interrupted" as const}:m);
 
     if (!opts?.regenerateFrom && prefs.cloudMemory!==true && prefs.memoryMode === "hybrid" && !activeChat.projectId) {
       const candidates = detectMemoryCandidates(userText, prefs.autoMemoryExtract);
@@ -437,7 +501,9 @@ export default function ChatWorkspace() {
       createdAt: Date.now(),
     };
 
-    patchMessages(targetChatId, [...outgoing, initialAssistant]);
+    const durable=!opts?.liveVoice&&!selectedFiles.length&&!activeChat.localReason&&validTurnId(assistantId)&&validTurnChatId(targetChatId)&&outgoing.length<500&&outgoing.at(-1)?.role==="user";
+    if(durable){initialAssistant.serverTurnId=assistantId;initialAssistant.pendingTurn=true;setChats(prev=>prev.map(c=>c.id===targetChatId?{...c,messages:[...outgoing,initialAssistant],updatedAt:Date.now()}:c));}
+    else patchMessages(targetChatId, [...outgoing, initialAssistant]);
     // Live is a separate input surface; leave the unsent text and attachments intact.
     if(!opts?.liveVoice){setInput("");setFiles([]);setEditingMessageId(null);}
     setBusy(true);
@@ -446,6 +512,8 @@ export default function ChatWorkspace() {
 
     const controller = new AbortController();
     abortRef.current = controller;
+    const serverTurn=durable?{id:assistantId,account:userId,chatId:targetChatId,accepted:false,stopRequested:false,cancelling:false}:null;
+    if(serverTurn)serverTurnRef.current=serverTurn;
     const cancelVoiceRequest = () => controller.abort();
     opts?.signal?.addEventListener("abort", cancelVoiceRequest, { once: true });
 
@@ -462,11 +530,7 @@ export default function ChatWorkspace() {
         !requestModelInfo?.supportedParameters?.length ||
         requestModelInfo.supportedParameters.includes("temperature");
 
-      const res = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: controller.signal,
-        body: JSON.stringify({
+      const requestBody={
           stream: true,
           semanticImageRouting,
           messages:wireChatMessages(outgoing),
@@ -503,8 +567,43 @@ export default function ChatWorkspace() {
             voiceLanguage: opts?.liveVoice ? opts.voiceLanguage : undefined,
           },
           attachments: selectedFiles,
-        }),
-      });
+      };
+      if(serverTurn){
+        // Let any earlier history write settle before the atomic server claim.
+        await chatWrites.current;
+        if(controller.signal.aborted||canvasAccountRef.current!==userId)return "";
+        const expected=currentWriteVersion(activeChat);
+        const pending={id:targetChatId,title:["Yeni sohbet","Yeni çalışma"].includes(activeChat.title)?titleFrom(userText):activeChat.title,
+          messages:persistConversationArea([...outgoing,initialAssistant],area),projectId:area==="work"?activeChat.projectId:undefined,pinned:activeChat.pinned,archived:activeChat.archived};
+        let initial:TurnSnapshot|undefined;
+        let rejected=false;
+        try{
+          const start=await fetch("/api/chat/turns",{method:"POST",headers:{"Content-Type":"application/json"},signal:AbortSignal.any([controller.signal,AbortSignal.timeout(18000)]),body:JSON.stringify({id:assistantId,chat:pending,request:requestBody,expected})});
+          const body=await start.json().catch(()=>null);
+          if(start.ok)initial=decodeTurnSnapshot(body,userId);
+          else if(start.status>=400&&start.status<500){rejected=true;throw Error(typeof body?.error==="string"?body.error:"Yanıt sunucuda başlatılamadı.");}
+        }catch(e){if(rejected||controller.signal.aborted)throw e;setNotice("Sunucu kaydı kontrol ediliyor; istek yeniden gönderilmiyor.");}
+        const final=await followChatTurn({account:userId,id:assistantId,signal:controller.signal,initial,observe:s=>{
+          serverTurn.accepted=true;
+          if(s.chat)adoptServerChat(s.chat,assistantId,userId);
+          if(serverTurn.stopRequested&&s.job?.status==="running"&&!serverTurn.cancelling)void cancelServerTurn(serverTurn);
+        },onConnectionLost:()=>setNotice("Bağlantı kesildi; sunucudaki yanıt yeniden kontrol ediliyor.")});
+        if(final.chat)adoptServerChat(final.chat,assistantId,userId);
+        const message=turnMessage(final);
+        if(final.job?.status==="image"&&semanticImageRouting&&!serverTurn.stopRequested&&!controller.signal.aborted){
+          serverTurnRef.current=null;await generateChatImage(rawContent,rawContent,{targetChatId,assistantId,controller});return "";
+        }
+        if(message?.metrics)recordUsage(message.modelId||requestModel||"default",message.metrics.promptTokens,message.metrics.completionTokens);
+        if(message?.turnNotice)setNotice(message.turnNotice);
+        else if(final.job?.status==="cancelled")setNotice("Yanıt durduruldu.");
+        else if(final.job?.status==="completed")setNotice("");
+        else setNotice("Yanıt sunucuda kaydedildi; tamamlanma durumunu kontrol et.");
+        if(message?.content&&prefs.voiceResponses&&"speechSynthesis" in window&&!serverTurn.stopRequested){
+          window.speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(withoutInlineWebCitations(message.content,message.webSources?.length??0));utterance.lang="tr-TR";window.speechSynthesis.speak(utterance);
+        }
+        return message?.content||"";
+      }
+      const res=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},signal:controller.signal,body:JSON.stringify(requestBody)});
 
       // A server decision carries no generated text or tool arguments. Reuse
       // the exact fresh user input and existing turn/controller, never a model
@@ -557,6 +656,19 @@ export default function ChatWorkspace() {
 
       return opts?.liveVoice&&state.completionStatus==="interrupted"?"":state.content;
     } catch (error: any) {
+      if(serverTurn){
+        if(!controller.signal.aborted&&canvasAccountRef.current===userId){
+          if(!serverTurn.accepted){
+            // No confirmed claim: restore the previous conversation and keep the prompt for a deliberate retry.
+            const version=currentWriteVersion(activeChat);
+            setChats(prev=>prev.map(c=>c.id===targetChatId?{...activeChat,cloudVersion:version}:c));
+            setInput(current=>current.trim()?current:rawContent);
+            pendingChatDrafts.current.delete(targetChatId);storeChatDrafts(userId,pendingChatDrafts.current);
+          }
+          setNotice(error instanceof Error?error.message:"Yanıt durumu doğrulanamadı.");
+        }
+        return "";
+      }
       if (controller.signal.aborted || error?.name === "AbortError") {
         batcher.flush();
         batcher.cancel();
@@ -593,8 +705,8 @@ export default function ChatWorkspace() {
     } finally {
       opts?.signal?.removeEventListener("abort", cancelVoiceRequest);
       batcher.cancel();
-      if(abortRef.current===controller){abortRef.current=null;setBusy(false);setStreamingMessageId(null);}
-      markDirty(targetChatId);
+      if(abortRef.current===controller){abortRef.current=null;serverTurnRef.current=null;setBusy(false);setStreamingMessageId(null);}
+      if(!durable)markDirty(targetChatId);
     }
   }
 
@@ -769,13 +881,16 @@ export default function ChatWorkspace() {
           if(activeId===chat.id){setInput("");setEditingMessageId(null);setRecovery(null);setActiveId("");}
         }}
         onRenameChat={(chat) => {
+          if(serverTurnRef.current?.chatId===chat.id)return;
           const name = window.prompt("Sohbet adını yaz:", chat.title);
           if (name?.trim()) updateChat(chat.id, (c) => ({ ...c, title: name.trim().slice(0, 100) }));
         }}
-        onToggleChatFlag={(id, key) =>
-          updateChat(id, (c) => ({ ...c, [key]: !c[key], updatedAt: Date.now() }))
-        }
+        onToggleChatFlag={(id, key) => {
+          if(serverTurnRef.current?.chatId===id)return;
+          updateChat(id, (c) => ({ ...c, [key]: !c[key], updatedAt: Date.now() }));
+        }}
         onDeleteChat={(id) => {
+          if(serverTurnRef.current?.chatId===id){setNotice("Önce devam eden yanıtı durdur.");return;}
           if (!window.confirm("Bu sohbet silinsin mi?")) return;
           removedIds.current.add(id);
           const draft = pendingChatDrafts.current.get(id);
@@ -1078,6 +1193,7 @@ export default function ChatWorkspace() {
             }
           }}
           onClearAllChats={async () => {
+            if(serverTurnRef.current){setNotice("Önce devam eden yanıtı durdur.");return;}
             if (!window.confirm("Tüm sohbetler silinsin mi?")) return;
             chats.forEach(c => removedIds.current.add(c.id));
             const drafts = pendingChatDrafts.current;

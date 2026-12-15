@@ -27,6 +27,9 @@ export type Message = {
   reasoning?: string;
   modelId?: string;
   completionStatus?: CompletionStatus;
+  serverTurnId?: string;
+  pendingTurn?: boolean;
+  turnNotice?: string;
   imageUrl?: string;
   imageAssetId?: string;
   ragSources?: RagSource[];
