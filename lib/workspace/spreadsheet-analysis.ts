@@ -53,6 +53,6 @@ export function appendSheetAggregate(text:string,operation:SheetFunction):string
  const row=analysis.summaries.map((s,j)=>s.count?"="+operation+"("+sheetColumn(j)+"2:"+sheetColumn(j)+analysis.rows.length+")":"");
  if(!row.some(Boolean))return null;
  if(!row[0])row[0]=operation;
- const result=text.replace(/\r?\n$/,"")+"\n"+row.join("\t");
+ const result=text+"\n"+row.join("\t");
  return sheetRows(result)?result:null;
 }
