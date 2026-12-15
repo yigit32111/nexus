@@ -5,7 +5,7 @@ import {accountJson} from "../../../../lib/core/account-http";
 import {readJsonLimited} from "../../../../lib/core/request-guard";
 import {workflowPrompt} from "../../../../lib/workspace/agent-engine";
 import {validateCheckpoint} from "../../../../lib/workspace/task-checkpoints";
-import {parseJobStart,decodeServerTask,expiredJob,jobEnd,validJobId,TASK_LEASE_MS,type ServerTask} from "../../../../lib/workspace/server-task-state";
+import {parseJobStart,decodeServerTask,expiredJob,jobEnd,validJobId,TASK_LEASE_MS,TASK_STAGE_TIMEOUT_MS,taskStageCanStart,watchTaskCancellation,type ServerTask} from "../../../../lib/workspace/server-task-state";
 import {POST as chatPost} from "../../chat/route";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -14,7 +14,7 @@ const columns="id,task,status,expires_at,mode";
 async function account(){const db=await createClient();const {data:{user},error}=await db.auth.getUser();return error||!user?null:user.id;}
 async function current(uid:string){
  const db=createAdminClient();
- const {data,error}=await db.from("nexus_work_jobs").select(columns).eq("user_id",uid).maybeSingle();
+ const {data,error}=await db.from("nexus_work_jobs").select(columns).eq("user_id",uid).abortSignal(AbortSignal.timeout(5000)).maybeSingle();
  if(error)throw Error("jobs-unavailable");
  if(!data)return null;
  const job=decodeServerTask(data);if(!job)throw Error("invalid-job");
@@ -32,18 +32,34 @@ async function execute(uid:string,job:ServerTask){
  const db=createAdminClient();
  let task=job.task;
  const update=async(values:object)=>{
-  const {data,error}=await db.from("nexus_work_jobs").update(values).eq("user_id",uid).eq("id",job.id).eq("status","running").gt("expires_at",new Date().toISOString()).select("id").maybeSingle();
+  const {data,error}=await db.from("nexus_work_jobs").update(values).eq("user_id",uid).eq("id",job.id).eq("status","running").gt("expires_at",new Date().toISOString()).select("id").abortSignal(AbortSignal.timeout(8000)).maybeSingle();
   if(error)throw Error("checkpoint-write");return !!data;
  };
  try{
   for(let i=task.steps.findIndex(s=>s.reply===undefined);i>=0&&i<task.steps.length;i++){
    const latest=await current(uid);if(!latest||latest.id!==job.id||latest.status!=="running")return;
    if(await account()!==uid)throw Error("session-expired");
+   // Never dispatch a full stage when its execution and checkpoint cannot fit inside the lease.
+   if(!taskStageCanStart(latest)){
+    await update({status:"paused",task});
+    return;
+   }
    const content=workflowPrompt(task.topic,task.steps,i);
    // Reuse the authenticated chat pipeline; no provider credentials or cookies are stored.
    // This fresh request has its own deadline, not the browser's disconnect signal.
-   const response=await chatPost(new NextRequest("http://localhost/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},signal:AbortSignal.timeout(45000),body:JSON.stringify({comparison:true,stream:false,model:"auto",preferences:{memoryMode:"off",historyRecall:false,webAccess:false,webSearch:false,skipResponseCache:true,workspaceArea:"work"},messages:[{role:"user",content}]})}));
-   const result=await response.json();
+   const ownership=watchTaskCancellation(async signal=>{
+    const {data,error}=await db.from("nexus_work_jobs").select("id").eq("user_id",uid).eq("id",job.id).eq("status","running").gt("expires_at",new Date().toISOString()).abortSignal(AbortSignal.any([signal,AbortSignal.timeout(5000)])).maybeSingle();
+    if(error)throw Error("ownership-check");
+    return !!data;
+   });
+   const {response,result}=await (async()=>{
+    try{
+     const response=await chatPost(new NextRequest("http://localhost/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},signal:AbortSignal.any([ownership.signal,AbortSignal.timeout(TASK_STAGE_TIMEOUT_MS)]),body:JSON.stringify({comparison:true,stream:false,model:"auto",preferences:{memoryMode:"off",historyRecall:false,webAccess:false,webSearch:false,skipResponseCache:true,workspaceArea:"work"},messages:[{role:"user",content}]})}));
+     const result=await response.json();
+     if(ownership.signal.aborted)throw Error("ownership-lost");
+     return {response,result};
+    }finally{ownership.stop();}
+   })();
    if(!response.ok||result.completionNotice||typeof result.reply!=="string"||!result.reply.trim()||typeof result.model!=="string"||!result.model.trim())throw Error("stage-failed");
    const next=validateCheckpoint({...task,updatedAt:Date.now(),steps:task.steps.map((s,j)=>j===i?{...s,reply:result.reply.slice(0,12000),model:result.model.slice(0,180)}:s)});
    if(!next)throw Error("stage-invalid");
