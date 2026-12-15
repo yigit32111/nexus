@@ -47,3 +47,17 @@ test("abort and rejected reads return no changes",async()=>{
  assert.equal(f.calls.length,1);
  assert.equal(await read(fixture([()=>{throw Error("offline");}])),null);
 });
+
+test("confirmed complete indexes report deleted IDs even when there are no changed payloads",async()=>{
+ const f=fixture([{data:[],error:null,count:0}]);let index;
+ assert.deepEqual(await readCloudChatChanges(f.client,account,[{id:"deleted",updatedAt:1000}],new AbortController().signal,ids=>{index=ids}),[]);
+ assert.deepEqual([...index],[]);
+ assert.deepEqual(f.calls[0].filters[0],["select","id,user_id,updated_at",{count:"exact"}]);
+});
+test("missing exact count or incomplete payload read cannot confirm deletion",async()=>{
+ for(const results of [[{data:[],error:null,count:2}],[{data:[],error:null}],[{data:[row("a")],count:1,error:null},{data:null,error:"offline"}]]){
+  const f=fixture(results);let called=false;
+  await readCloudChatChanges(f.client,account,[],new AbortController().signal,()=>{called=true});
+  assert.equal(called,false);
+ }
+});
