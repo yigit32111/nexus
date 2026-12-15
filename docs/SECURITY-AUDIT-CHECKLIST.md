@@ -16,7 +16,7 @@ Initial metadata review: no history entries were returned for the exact paths .e
 The `NEXUS Security Audit` workflow runs on main pushes, main pull requests, and manual dispatch. Each job has independent status and a bounded runtime. It does not deploy, use production credentials, install application dependencies or run application lifecycle scripts.
 
 - CodeQL: JavaScript/TypeScript static analysis; results are available in GitHub Security if upload is enabled.
-- npm audit: locked production and development dependency advisory counts; moderate and higher fail the job.
+- npm audit: separate locked full and runtime-only scans with validated package names, severity, public advisory IDs and suggested patch version where reported. No arbitrary URLs, advisory text or raw reports are published. Moderate and higher or incomplete reports fail the job.
 - Gitleaks: current checkout and all locally available Git refs; scanner output and report stay in runner temporary storage, with no artifact upload. A nonzero exit is a failure, not a clean result.
 - Semgrep: pinned scanner with the public default rule pack, metrics disabled. The rule pack is fetched at runtime and may change. Logs report counts only; findings and scan errors fail the job.
 
