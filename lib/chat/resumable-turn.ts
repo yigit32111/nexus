@@ -50,3 +50,24 @@ export function turnMessage(snapshot:TurnSnapshot):Message|undefined{
  if(!snapshot.job||!snapshot.chat||!Array.isArray(snapshot.chat.messages))return undefined;
  return snapshot.chat.messages.find(m=>m?.id===snapshot.job?.id&&m?.serverTurnId===snapshot.job?.id) as Message|undefined;
 }
+
+/** Read-only reconnect loop. No POST or provider retry is allowed here. */
+export async function followChatTurn(args:{account:string;id:string;signal:AbortSignal;initial?:TurnSnapshot;observe:(snapshot:TurnSnapshot)=>void;onConnectionLost:()=>void}){
+ let current=args.initial,lastChat:CloudChat|null=null,accepted=false;
+ const claimDeadline=Date.now()+25000;
+ while(!args.signal.aborted){
+  if(current?.job?.id===args.id){
+   accepted=true;
+   if(current.chat)lastChat=current.chat;
+   args.observe(current);
+   if(current.job.status!=="running")return {...current,chat:current.chat??lastChat};
+  }else if(current){
+   if(accepted)throw Error("Görev artık etkin değil. Sohbet geçmişini kontrol et.");
+   if(Date.now()>=claimDeadline)throw Error("İsteğin sunucu kaydı doğrulanamadı. Otomatik olarak tekrar gönderilmedi.");
+  }
+  await pauseTurnPoll(args.signal,accepted?1500:800);
+  try{current=await fetchTurn(args.account,args.signal,lastChat?.updated_at??undefined);}
+  catch(e){if(args.signal.aborted)throw e;args.onConnectionLost();current=undefined;await pauseTurnPoll(args.signal,2500);}
+ }
+ throw args.signal.reason??Error("Bağlantı kapandı.");
+}
