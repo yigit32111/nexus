@@ -1,0 +1,27 @@
+.panel{margin:22px 0;padding:clamp(12px,2vw,22px);border:1px solid var(--border,#7775);border-radius:16px;min-width:0}
+.panel h3{margin:0 0 8px}
+.panel header p,.note{font-size:13px;line-height:1.55;opacity:.8;overflow-wrap:anywhere}
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:12px;margin:18px 0}
+.controls label{display:flex;flex-direction:column;gap:6px;min-width:0;font-size:12px;font-weight:600}
+.controls input,.controls select{width:100%;min-width:0;box-sizing:border-box}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr));gap:8px;margin:16px 0}
+.metrics>div{padding:12px;border:1px solid var(--border,#7775);border-radius:10px;min-width:0}
+.metrics small{display:block;opacity:.75;font-size:12px}
+.metrics strong{display:block;font-size:clamp(15px,2vw,19px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;margin-top:6px}
+.pager{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin:12px 0;font-size:12px}
+.bars{display:flex;flex-direction:column;gap:4px}
+.panel .barRow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr);align-items:center;gap:8px;width:100%;min-width:0;text-align:left;color:inherit;background:transparent;border:1px solid transparent;padding:8px 4px;border-radius:8px;font-size:12px}
+.panel .barRow[aria-pressed="true"]{border-color:var(--accent,#d5b65a)}
+.panel .barRow:focus-visible{outline:2px solid var(--accent,#d5b65a);outline-offset:2px}
+.barRow strong{text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.track{position:relative;display:block;height:12px;border-radius:4px;background:#8883;min-width:0}
+.baseline{position:absolute;height:100%;width:1px;background:currentColor;opacity:.7}
+.positive,.negative{position:absolute;top:2px;bottom:2px;border-radius:2px;background:var(--accent,#d5b65a)}
+.negative{background:#8d9bae}
+.line{display:block;width:100%;height:auto;max-height:320px}
+.tableWrap{overflow:auto;max-height:280px}
+.tableWrap table{width:100%;border-collapse:collapse;font-size:12px}
+.tableWrap th,.tableWrap td{text-align:left;border-bottom:1px solid #7774;padding:7px;overflow-wrap:anywhere}
+.tableWrap button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:420px){.panel .barRow{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:5px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
