@@ -45,7 +45,7 @@ export function analyzeSheet(text:string){
   const values=rows.slice(1).flatMap(r=>r[j]?.kind==="number"?[r[j].value]:[]);
   return {column:sheetColumn(j),label:raw[0][j]||sheetColumn(j),count:values.length,sum:aggregate("SUM",values)!,average:aggregate("AVERAGE",values),min:aggregate("MIN",values),max:aggregate("MAX",values)};
  });
- return {rows,width,summaries,blockedFormulas,formulaCount};
+ return {raw,rows,width,summaries,blockedFormulas,formulaCount};
 }
 export function appendSheetAggregate(text:string,operation:SheetFunction):string|null{
  if(!SHEET_FUNCTIONS.includes(operation))return null;
