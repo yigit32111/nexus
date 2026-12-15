@@ -45,7 +45,7 @@ import { writeUsageLog } from "../../../utils/supabase/admin";
 import {distributedDefinitionAllowed} from "../../../lib/core/distributed-cache-envelope";
 import {distributedResearchCache,sharedResearchAllowed} from "../../../lib/core/distributed-research-cache";
 import {distributedResponseCache} from "../../../lib/core/distributed-response-cache";
-import {privateResponseCache,privatePlannerCache,responseCacheEligible,cachedChatResponse} from "../../../lib/core/private-response-cache";
+import {privateResponseCache,privatePlannerCache,responseCacheEligible,cachedChatResponse,lazyResponseCache} from "../../../lib/core/private-response-cache";
 import {rankKnowledge} from "../../../lib/core/knowledge-ranker";
 import {persistentKnowledge} from "../../../lib/core/persistent-knowledge";
 import {newKnowledgeMetrics,noteLexical,elapsed,type KnowledgeMetrics} from "../../../lib/core/knowledge-metrics";
@@ -585,7 +585,7 @@ export async function POST(req: NextRequest) {
     const responseCacheKey=cacheEligible?privateResponseCache.key(user.id,JSON.stringify([first.model.id,equivalentPayload(textOnly,latestUserQuery),temperature,first.maxCompletionTokens])):undefined;
     // Shared cache is narrower than the existing local cache: explicitly opted in,
     // no anonymous accounts, only isolated public textbook questions.
-    const sharedCache=responseCacheKey&&user.is_anonymous!==true&&preferences.responseCache===true&&preferences.codeExecution!==true&&preferences.thinkingMode!=="deep"&&distributedDefinitionAllowed(latestUserQuery,body.messages)?distributedResponseCache(process.env,user.id,responseCacheKey,req.signal):undefined;
+    const sharedCache=responseCacheKey&&user.is_anonymous!==true&&preferences.responseCache===true&&preferences.codeExecution!==true&&preferences.thinkingMode!=="deep"?lazyResponseCache(()=>distributedDefinitionAllowed(latestUserQuery,body.messages)?distributedResponseCache(process.env,user.id,responseCacheKey,req.signal):undefined):undefined;
     if(responseCacheKey){
       const hit=privateResponseCache.get(responseCacheKey)??await sharedCache?.get();
       if(hit!==undefined){
