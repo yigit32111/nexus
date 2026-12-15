@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { runMiniCode } from "../lib/workspace/intelligence";
 import { CODE_LAB_MAX_SOURCE, runCodeLabJavaScript } from "../lib/workspace/code-lab";
 import type {WorkIntent} from "../lib/workspace/work-intent";
-import {runPython,PYTHON_MAX_SOURCE,PYTHON_MAX_INPUT,PYTHON_PACKAGES,type PythonPackage} from "../lib/workspace/python-lab";
+import {runPython,PYTHON_MAX_SOURCE,PYTHON_MAX_INPUT,PYTHON_PACKAGES,type PythonPackage,type PythonLoadingStage} from "../lib/workspace/python-lab";
 
 import {assembleNotebook,dataAnalysisSource,validatePythonDataFile,PYTHON_FILE_LIMIT,type PythonDataFile} from "../lib/workspace/python-data";
 import {executionEvidence,codeFeedbackPrompt,parseCodeDraft,type ExecutionEvidence} from "../lib/workspace/code-assistant";
@@ -40,6 +40,8 @@ export function CodeLab({ active, exportText,initialRequest }: { active: boolean
   const [result, setResult] = useState<{ text: string; error: boolean; truncated?: boolean; plots?:string[]; evidence?:ExecutionEvidence } | null>(null);
   const [running, setRunning] = useState(false);
   const [pythonLoading,setPythonLoading]=useState(false);
+  const [pythonStage,setPythonStage]=useState<PythonLoadingStage>("frame");
+  const loadingLabel={frame:"Python güvenli ortamı hazırlanıyor…",worker:"Python işlemcisi başlatılıyor…",interpreter:"Python yorumlayıcısı yükleniyor…",packages:"Python paketleri yükleniyor…"}[pythonStage];
   const [stdin,setStdin]=useState("");
   const [packages,setPackages]=useState<PythonPackage[]>([]);
   const [dataFile,setDataFile]=useState<PythonDataFile|undefined>();
@@ -97,10 +99,10 @@ export function CodeLab({ active, exportText,initialRequest }: { active: boolean
     setRunning(true);
     setResult(null);
     if(language==="python"){
-      setPythonLoading(true);
+      setPythonStage("frame");setPythonLoading(true);
       try{
         const source=notebook?assembleNotebook([code,...cells]):code;
-        const completed=await runPython(source,stdin,packages,controller.signal,()=>setPythonLoading(false),dataFile);
+        const completed=await runPython(source,stdin,packages,controller.signal,()=>setPythonLoading(false),dataFile,setPythonStage);
         if(currentRun.current!==controller)return;
         setResult("text" in completed?{text:completed.text,error:!completed.ok,truncated:completed.truncated,plots:completed.plots.map(pngUrl),evidence:executionEvidence(language,source,completed.text,completed.ok,completed.truncated)}:{text:completed.reason==="limit"?"Python çalışma sınırı aşıldı.":completed.reason==="stopped"?"Çalıştırma durduruldu.":"Python ortamı başlatılamadı. Bağlantıyı ve tarayıcı desteğini kontrol et.",error:true});
       }catch(e){if(currentRun.current===controller)setResult({text:e instanceof Error&&e.message==="size"?"Toplam kod sınırı aşıldı.":"Python ortamı başlatılamadı.",error:true});}
@@ -222,7 +224,7 @@ export function CodeLab({ active, exportText,initialRequest }: { active: boolean
       <div>
         <h3>{t("Gerçek çalışma sonucu")}</h3>
         {result&&<p role="status">{t(result.error?"Çalıştırma başarısız.":"Çalıştırma tamamlandı.")}</p>}
-        <pre aria-live="polite">{running ? t(pythonLoading?"Python ortamı yükleniyor…":"Kod çalışıyor…") : result ? (result.error ? `${t("Hata:")} ${t(result.text)}` : result.text || t("(çıktı yok)")) : t("Kodu çalıştırınca çıktı burada görünür.")}</pre>
+        <pre aria-live="polite">{running ? t(pythonLoading?loadingLabel:"Kod çalışıyor…") : result ? (result.error ? `${t("Hata:")} ${t(result.text)}` : result.text || t("(çıktı yok)")) : t("Kodu çalıştırınca çıktı burada görünür.")}</pre>
         {result?.plots?.map((url,i)=><figure key={i}>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={url} alt={t("Python grafik çıktısı")+" "+(i+1)} style={{maxWidth:"100%",height:"auto"}}/><a href={url} download={"nexus-plot-"+(i+1)+".png"}>{t("Grafiği indir")}</a></figure>)}
         {result?.truncated && <p role="status">{t("Çıktı sınırına ulaşıldı.")}</p>}
         {result?.evidence&&<div className="nx-no-print"><div className="nx-tool-row"><button type="button" disabled={drafting||running} onClick={()=>{setFeedbackAction("explain");setShareEvidence(false);setFeedback(null)}}>{t("Sonucu açıkla")}</button>{result.error&&<button type="button" disabled={drafting||running} onClick={()=>{setFeedbackAction("repair");setShareEvidence(false);setFeedback(null)}}>{t("Hatayı düzelt")}</button>}</div>
