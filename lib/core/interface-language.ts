@@ -520,6 +520,7 @@ const english:Readonly<Record<string,string>>={
   "Çalışma araçları": "Workspace tools",
   "Öğrenme laboratuvarı": "Study lab",
   "Ne yapmak istiyorsun?": "What would you like to do?",
+  "Kayıtlı görevler": "Saved tasks",
   "Python güvenli ortamı hazırlanıyor…": "Preparing the isolated Python environment…",
   "Python işlemcisi başlatılıyor…": "Starting the Python worker…",
   "Python yorumlayıcısı yükleniyor…": "Loading the Python interpreter…",
