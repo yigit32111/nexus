@@ -1,5 +1,6 @@
 import {imageAssetId} from "./providers/image-assets";
 import {sanitizeCompletionStatus} from "./chat/completion-state";
+import {validTurnId} from "./chat/resumable-turn";
 import { Chat, MemoryCategory, Message, INTRO_MESSAGE } from "../types/nexus";
 import {sanitizeMetrics} from "./core/response-metrics";
 import {sanitizeWebSources} from "./core/web-source";
@@ -71,6 +72,9 @@ export function safeMessageList(value: unknown): Message[] {
       content: m.content.slice(0, 80000),
       reasoning: typeof m.reasoning === "string" ? m.reasoning.slice(0, 40000) : undefined,
       completionStatus: m.role==="assistant"?sanitizeCompletionStatus(m.completionStatus):undefined,
+      serverTurnId: m.role==="assistant"&&m.serverTurnId===m.id&&validTurnId(m.serverTurnId)?m.serverTurnId:undefined,
+      pendingTurn: m.role==="assistant"&&m.serverTurnId===m.id&&validTurnId(m.serverTurnId)&&m.pendingTurn===true?true:undefined,
+      turnNotice: m.role==="assistant"&&typeof m.turnNotice==="string"?m.turnNotice.slice(0,500):undefined,
       imageUrl: typeof m.imageUrl === "string" ? m.imageUrl : undefined,
       imageAssetId: m.role==="assistant"?imageAssetId(m.imageAssetId):undefined,
       ragSources: Array.isArray(m.ragSources) ? m.ragSources.slice(0, 6) : undefined,

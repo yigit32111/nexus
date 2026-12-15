@@ -1,4 +1,5 @@
 import type {CloudChat} from "./cloud-history";
+import type {Chat,Message} from "../../types/nexus";
 export type TurnStatus="running"|"completed"|"failed"|"cancelled"|"interrupted"|"image";
 export type ChatTurn={id:string;chat_id:string;status:TurnStatus;expires_at:string};
 export type TurnSnapshot={job:ChatTurn|null;chat:CloudChat|null;error?:string;code?:string};
@@ -35,4 +36,17 @@ export function pauseTurnPoll(signal:AbortSignal,ms=1500):Promise<void>{
   function abort(){clearTimeout(timer);reject(signal.reason);}
   signal.addEventListener("abort",abort,{once:true});
  });
+}
+
+/** Do not let a pre-reload browser draft overwrite a server-owned reply. */
+export function cloudSupersedesTurnDraft(cloud:Chat,draft:Chat){
+ const last=cloud.messages.at(-1),local=draft.messages.at(-1);
+ if(!last?.serverTurnId||last.id!==last.serverTurnId||!local)return false;
+ if(local.serverTurnId===last.serverTurnId&&local.id===last.id&&local.pendingTurn===true)return true;
+ // Older drafts that are strict prefixes of the accepted conversation are superseded.
+ return cloud.cloudVersion!==draft.cloudVersion&&draft.messages.length<cloud.messages.length&&draft.messages.every((m,i)=>m.id===cloud.messages[i]?.id&&m.content===cloud.messages[i]?.content);
+}
+export function turnMessage(snapshot:TurnSnapshot):Message|undefined{
+ if(!snapshot.job||!snapshot.chat||!Array.isArray(snapshot.chat.messages))return undefined;
+ return snapshot.chat.messages.find(m=>m?.id===snapshot.job?.id&&m?.serverTurnId===snapshot.job?.id) as Message|undefined;
 }
