@@ -116,20 +116,29 @@ for(const engine of [chromium,webkit]){
  try{
   const page=await browser.newPage();
   await page.goto(base+"/login",{waitUntil:"domcontentloaded"});
+  const diagnostics=[];
+  page.on("pageerror",e=>{if(diagnostics.length<20)diagnostics.push(String(e.message).slice(0,200));});
+  page.on("requestfailed",r=>{if(diagnostics.length<20)diagnostics.push((new URL(r.url()).origin+" "+(r.failure()?.errorText??"failed")).slice(0,200));});
   const result=await page.evaluate(({base})=>new Promise((resolve,reject)=>{
    const frame=document.createElement("iframe");frame.setAttribute("sandbox","allow-scripts");frame.hidden=true;frame.src="/api/python-sandbox";
-   const id="python-smoke";const timer=setTimeout(()=>finish(null,Error("Python sandbox timed out")),120000);
-   function finish(value,error){clearTimeout(timer);window.removeEventListener("message",receive);frame.remove();if(error)reject(error);else resolve(value);}
+   const id="python-smoke";let stage="frame",sent=false;
+   const ping=()=>{if(!sent)frame.contentWindow?.postMessage({type:"nexus-python-ping",id},"*");};
+   const probe=setInterval(ping,250);
+   const timer=setTimeout(()=>finish(null,Error("Python sandbox timed out: "+stage)),120000);
+   function finish(value,error){clearTimeout(timer);clearInterval(probe);window.removeEventListener("message",receive);frame.remove();if(error)reject(error);else resolve(value);}
    function receive(event){
     if(event.source!==frame.contentWindow||event.origin!=="null"||event.data?.id!==id)return;
+    if(event.data.type==="frame-ready"&&!sent){sent=true;clearInterval(probe);stage="worker";frame.contentWindow.postMessage({type:"nexus-python-run",id,source,stdin:"nexus-test",packages:["numpy","pandas","matplotlib"],file:{name:"data.csv",bytes:new TextEncoder().encode("value\n3\n4\n5\n")}},"*");return;}
+    if(event.data.type==="loading")stage=event.data.stage;
+    if(event.data.type==="ready")stage="execution";
     if(event.data.type==="result")finish(event.data);
-    if(event.data.type==="unavailable")finish(null,Error("Python runtime unavailable"));
+    if(event.data.type==="unavailable")finish(null,Error("Python runtime unavailable: "+stage+" / "+event.data.stage));
    }
    window.addEventListener("message",receive);
    const source=["import statistics","import js","import pandas as pd","import matplotlib.pyplot as plt","from numpy import array","print(statistics.mean([10, 20, 30]))","print(int(array([1,2,3]).sum()))","print(input())","df = pd.read_csv('/data/data.csv')","print(int(df['value'].sum()))","plt.plot(df['value'])","try:","    await js.fetch("+JSON.stringify(base+"/api/status")+")","    print('network unexpected')","except Exception:","    print('network blocked')"].join("\n");
-   frame.addEventListener("load",()=>frame.contentWindow.postMessage({type:"nexus-python-run",id,source,stdin:"nexus-test",packages:["numpy","pandas","matplotlib"],file:{name:"data.csv",bytes:new TextEncoder().encode("value\n3\n4\n5\n")}},"*"),{once:true});
+   frame.addEventListener("load",ping,{once:true});
    document.body.append(frame);
-  }),{base});
+  }),{base}).catch(error=>{console.error("Python browser diagnostics",engine.name(),diagnostics);throw error;});
   assert.equal(result.ok,true,JSON.stringify(result));
   assert.match(result.text,/20(?:\.0)?\s+6\s+nexus-test\s+12\s+network blocked/);
   assert.equal(result.truncated,false);
