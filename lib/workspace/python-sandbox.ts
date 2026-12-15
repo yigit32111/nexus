@@ -1,6 +1,6 @@
 import {createHash} from "node:crypto";
 export const PYTHON_CDN="https://cdn.jsdelivr.net/pyodide/v0.29.3/full/";
-const workerSource=String.raw`
+export const PYTHON_WORKER_SOURCE=String.raw`
 const CDN="https://cdn.jsdelivr.net/pyodide/v0.29.3/full/";
 const send=self.postMessage.bind(self);
 let started=false;
@@ -20,6 +20,19 @@ self.onmessage=async(event)=>{
   if(packages.includes("matplotlib"))py.runPython("import matplotlib\nmatplotlib.use(\"Agg\")");
   const lines=stdin.split(/\r?\n/);let cursor=0;
   py.setStdin({stdin:()=>cursor<lines.length?lines[cursor++]:null});
+  // Reject out-of-policy fetches before handing them to the browser. Some WebKit
+  // worker requests remain pending instead of rejecting promptly under CSP.
+  // This is a usability guard; the opaque-origin CSP remains the security boundary.
+  const nativeFetch=self.fetch.bind(self);
+  const cdnURL=new URL(CDN);
+  self.fetch=async(input,init)=>{
+   let url;
+   try{url=new URL(input instanceof Request?input.url:String(input),self.location.href);}
+   catch{throw new TypeError("Python network request blocked");}
+   if(url.origin!==cdnURL.origin||url.protocol!=="https:"||url.username||url.password||!url.pathname.startsWith(cdnURL.pathname))
+    throw new TypeError("Python network request blocked");
+   return nativeFetch(input,init);
+  };
   send({type:"ready"});
   try{
    const result=await py.runPythonAsync(source);
@@ -37,7 +50,7 @@ self.onmessage=async(event)=>{
 };
 `;
 export const PYTHON_FRAME_SCRIPT=`
-(()=>{const workerSource=${JSON.stringify(workerSource)};
+(()=>{const workerSource=${JSON.stringify(PYTHON_WORKER_SOURCE)};
 let worker=null,url=null,started=false,finished=false,ready=false,timer=null;
 const cleanup=()=>{if(timer!==null){clearTimeout(timer);timer=null;}if(worker){worker.terminate();worker=null;}if(url){URL.revokeObjectURL(url);url=null;}};
 const notify=(origin,data)=>parent.postMessage(data,origin);

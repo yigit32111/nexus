@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {createServer} from "node:http";
 import {chromium,webkit,devices} from "playwright";
 const base=process.env.SMOKE_URL||"http://127.0.0.1:3000";
 const modes=[{name:"Chromium desktop",engine:chromium,options:{viewport:{width:1280,height:720}}},{name:"WebKit iPhone 13 emulation",engine:webkit,options:devices["iPhone 13"]},{name:"WebKit 320px",engine:webkit,options:{viewport:{width:320,height:568},isMobile:true,hasTouch:true}}];
@@ -146,8 +147,23 @@ for(const engine of [chromium,webkit]){
   assert.equal(result.truncated,false);
   assert.equal(result.plots.length,1);assert.deepEqual(Array.from(result.plots[0].slice(0,8)),[137,80,78,71,13,10,26,10]);
   console.log("OK isolated CPython, data import and Matplotlib PNG",engine.name());
+  // Retain the original real fetch assertion. A timeout is never a passing result.
   const network=await run({source:["import js","try:","    await js.fetch("+JSON.stringify(base+"/api/status")+")","    print('network unexpected')","except Exception:","    print('network blocked')"].join("\n"),packages:[],file:null});
   assert.equal(network.ok,true,JSON.stringify(network));assert.match(network.text,/network blocked/);assert.doesNotMatch(network.text,/network unexpected/);
   console.log("OK blocked application network",engine.name());
+  // Independently probe native XHR, not the worker's new fetch guard. A real
+  // loopback receiver detects even a request whose response is later blocked.
+  let arrivals=0;
+  const receiver=createServer((_req,res)=>{arrivals++;res.setHeader("Access-Control-Allow-Origin","*");res.end("probe");});
+  try{
+   await new Promise((resolve,reject)=>{receiver.once("error",reject);receiver.listen(0,"127.0.0.1",resolve);});
+   const probeURL="http://127.0.0.1:"+receiver.address().port+"/python-isolation-probe";
+   assert.equal(await (await fetch(probeURL)).text(),"probe");
+   assert.equal(arrivals,1);
+   const native=await run({source:["import js","xhr = js.XMLHttpRequest.new()","try:","    xhr.open('GET', "+JSON.stringify(probeURL)+", False)","    xhr.send()","    print('network unexpected')","except Exception:","    print('network blocked')"].join("\n"),packages:[],file:null});
+   assert.equal(native.ok,true,JSON.stringify(native));assert.match(native.text,/network blocked/);assert.doesNotMatch(native.text,/network unexpected/);
+   assert.equal(arrivals,1,"Python worker reached a forbidden network receiver");
+   console.log("OK native XHR network isolation",engine.name());
+  }finally{await new Promise(resolve=>{receiver.close(resolve);receiver.closeAllConnections();});}
  }finally{await browser.close()}
 }
