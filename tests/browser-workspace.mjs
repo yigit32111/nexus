@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { chromium, webkit } from "playwright";
 import {landingSecurityHeaders} from "../lib/core/content-security-policy.ts";
+import {createDurableBrowserFixture} from "./browser-durable-fixture.mjs";
 
 const base = process.env.SMOKE_URL || "http://127.0.0.1:3001";
 const html = await readFile(".next/server/app/workspace.html", "utf8");
@@ -198,9 +199,11 @@ try {
     {id:"anthropic/claude-haiku-5.5",name:"Claude Haiku 5.5",free:false,available:false},
     {id:"anthropic/claude-opus-5.5",name:"Claude Opus 5.5",free:false,available:false}
   ],total:4}}));
-  await page.route(base+"/api/chat/turns",route=>{
-    if(route.request().method()==="GET")return route.fulfill({json:{job:null,chat:null}});
-    return route.fulfill({status:501,json:{error:"Unexpected durable turn in legacy transport fixture"}});
+  const durable=createDurableBrowserFixture(user.id,chats);
+  await page.route(url=>url.origin===new URL(base).origin&&url.pathname==="/api/chat/turns",async route=>{
+    if(route.request().method()==="GET")return route.fulfill({json:durable.read()});
+    if(route.request().method()==="POST")return route.fulfill({status:202,json:await durable.start(route.request().postDataJSON())});
+    throw Error("Unexpected durable fixture method");
   });
   let releaseStatus;
   const statusGate=new Promise(resolve=>{releaseStatus=resolve});
@@ -336,6 +339,7 @@ try {
   await page.setViewportSize({width:1280,height:740});
   assert.equal(await mobile.isVisible(),false);
   console.log("OK warm welcome, dedicated mobile tabs, drawer, account, and composer bounds");
+  const beforeSpendingTurn=durable.starts;
   let unexpectedSpendPromptDispatch=0;
   await page.route(base+"/api/chat",route=>{unexpectedSpendPromptDispatch++;return route.fulfill({json:{reply:"unexpected"}});});
   await page.locator(".composer-box textarea").fill("Harcama tercihi taslağı");
@@ -352,6 +356,7 @@ try {
   await spending.waitFor({state:"hidden"});
   assert.equal(await page.locator(".composer-box textarea").inputValue(),"Harcama tercihi taslağı");
   assert.equal(unexpectedSpendPromptDispatch,0);
+  assert.equal(durable.starts,beforeSpendingTurn);
   await page.waitForFunction(id=>JSON.parse(localStorage.getItem("nexus_prefs_v3_"+id)||"{}").chatSpendingPreference==="capped",user.id);
   await page.locator(".composer-box textarea").fill("");
   await page.setViewportSize({width:1280,height:740});
@@ -495,18 +500,22 @@ try {
   await page.getByTitle("Canlı sohbeti bitir").click();
   assert.equal(await page.locator(".composer-box textarea").inputValue(),"Merhaba Nexus");
   console.log("OK browser voice permission, finalized transcripts, locale, local voice and turn cancellation");
-  // Explicit research wording reaches the normal chat route; returned evidence renders as a clickable source.
+  // Explicit research wording reaches the durable turn route; returned evidence
+  // must survive a server-owned checkpoint and read-only reconnect.
   await page.unroute(base+"/api/chat");
-  await page.route(base+"/api/chat",route=>{
-    const request=route.request().postDataJSON();
+  const beforeResearchTurn=durable.starts;
+  const beforeResearchReads=durable.reads;
+  durable.replyWith(request=>{
     assert.equal(request.preferences.webSearch,false);
     assert.match(request.messages.at(-1).content,/İnternette NASA hakkında araştırma yap/);
-    return route.fulfill({json:{model:"fixture/flash:free",reply:"Araştırma yanıtı [1]",webSources:[{title:"NASA örnek kaynağı",url:"https://www.nasa.gov/news",coverage:"Resmî kaynak"}]}});
+    return Response.json({model:"fixture/flash:free",reply:"Araştırma yanıtı [1]",webSources:[{title:"NASA örnek kaynağı",url:"https://www.nasa.gov/news",coverage:"Resmî kaynak"}]});
   });
   assert.equal(await page.getByRole("button",{name:"Web ara",exact:true}).count(),0);
   await page.locator(".composer-box textarea").fill("İnternette NASA hakkında araştırma yap");
   await page.getByTitle("Gönder",{exact:true}).click();
   await page.getByText("Araştırma yanıtı",{exact:true}).waitFor();
+  assert.equal(durable.starts,beforeResearchTurn+1);
+  assert.ok(durable.reads>beforeResearchReads,"Durable response must use the read-only checkpoint endpoint");
   const sourceLink=page.getByRole("link",{name:/NASA örnek kaynağı/});
   const sourcePanel=page.locator(".web-source-panel").last();
   const sourceSummary=sourcePanel.locator("summary");
@@ -532,24 +541,21 @@ try {
     assert.equal(await sourcePanel.locator("a").first().isVisible(),false);
   }
   await page.setViewportSize({width:1280,height:740});
-  await page.unroute(base+"/api/chat");
-  await page.route(base+"/api/chat",route=>{
-    const request=route.request().postDataJSON();
+  durable.replyWith(request=>{
     assert.equal(request.preferences.webSearch,false);
     assert.equal(request.preferences.skipResponseCache,true);
     assert.equal(request.messages.at(-2).role,"assistant");
     assert.match(request.messages.at(-1).content,/adım adım genişlet/);
-    return route.fulfill({json:{model:"fixture/flash:free",reply:"Ayrıntılı araştırma açıklaması"}});
+    return Response.json({model:"fixture/flash:free",reply:"Ayrıntılı araştırma açıklaması"});
   });
   await page.getByRole("button",{name:"Daha detaylı",exact:true}).click();
   await page.getByText("Ayrıntılı araştırma açıklaması",{exact:true}).waitFor();
   assert.equal(await page.getByRole("button",{name:"Web ara",exact:true}).count(),0);
   console.log("OK automatic web request and source links");
 
-  // Serve real NEXUS SSE wire frames rather than a JSON-only completion fixture.
-  await page.unroute(base+"/api/chat");
-  await page.route(base+"/api/chat",route=>{
-    const request=route.request().postDataJSON();
+  // Feed real NEXUS SSE wire frames through the production response parser
+  // before exposing the resulting durable checkpoint to the browser.
+  durable.replyWith(request=>{
     assert.equal(request.stream,true);
     const frames=[
       {type:"reasoning",text:"Örnek düşünme"},
@@ -558,7 +564,7 @@ try {
       {type:"web_sources",sources:[{title:"Akış kaynak örneği",url:"https://example.com/test"}]},
       {type:"usage",usage:{model:"fixture/flash:free",promptTokens:22,completionTokens:8,estimated:false,costMicrousd:0,stageMs:{research:450,providerFirstContent:800},knowledge:{mode:"hybrid",vectorStatus:"used",scanned:4,selected:2,lexicalMatches:2,vectorMatches:1,selectedVectors:1,rpcRows:2,rejectedScope:0,rejectedVersion:0,rejectedInvalid:0,rejectedLowScore:1,rawBestSimilarity:0.87,vectorThreshold:0.45,indexedBefore:3,indexWritten:1,bestSimilarity:0.87,lexicalMs:4,embeddingMs:320,vectorQueryMs:85}}}
     ];
-    return route.fulfill({contentType:"text/event-stream; charset=utf-8",body:frames.map(f=>"data: "+JSON.stringify(f)+"\r\n\r\n").join("")+"data: [DONE]"});
+    return new Response(frames.map(f=>"data: "+JSON.stringify(f)+"\r\n\r\n").join("")+"data: [DONE]",{headers:{"Content-Type":"text/event-stream; charset=utf-8"}});
   });
   await page.locator(".composer-box textarea").fill("Akış denetimi");
   await page.getByTitle("Gönder",{exact:true}).click();
@@ -581,7 +587,8 @@ try {
   const streamSources=streamRow.locator("details").filter({has:page.locator("summary",{hasText:"Web kaynakları"})});
   await streamSources.locator("summary").click();
   assert.equal(await streamRow.getByRole("link",{name:/Akış kaynak örneği/}).getAttribute("href"),"https://example.com/test");
-  console.log("OK browser SSE completion, UTF-8 content, sources and usage metrics");
+  durable.replyWith(null);
+  console.log("OK durable SSE-derived checkpoint, UTF-8 content, sources and usage metrics");
 
 
   console.log("OK deleting the last visible chat opens a fresh conversation");
@@ -757,15 +764,14 @@ try {
   // authorized image path exactly once, not the text completion provider.
   let generated=0,imageFail=false,unexpectedTextRequests=0,semanticRequests=0;
   const typoImagePrompt="Bana elinde muz tutan maymun ya";
-  await page.route(base+"/api/chat",route=>{
-    const body=route.request().postDataJSON();
+  durable.replyWith(body=>{
     if(body?.messages?.at(-1)?.content===typoImagePrompt){
       assert.equal(body.semanticImageRouting,true);
       semanticRequests++;
-      return route.fulfill({status:204,headers:{"X-Nexus-Tool-Intent":"image","X-Nexus-Tool-Dispatch":"client_image"}});
+      return new Response(null,{status:204,headers:{"X-Nexus-Tool-Intent":"image","X-Nexus-Tool-Dispatch":"client_image"}});
     }
     unexpectedTextRequests++;
-    return route.fulfill({status:500,json:{error:"Unexpected text fallback"}});
+    throw Error("Unexpected durable text fallback");
   });
   await page.route(base+"/api/image/generate",route=>{
     generated++;
@@ -806,7 +812,7 @@ try {
   assert.equal(generated,3);
   assert.equal(await page.getByText(typoImagePrompt,{exact:true}).count(),1);
   assert.equal(unexpectedTextRequests,0);
-  await page.unroute(base+"/api/chat");
+  durable.replyWith(null);
   await page.unroute(base+"/api/image/generate");
   console.log("OK automatic image dispatch with authorization and no real inference");
 
