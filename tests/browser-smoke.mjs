@@ -96,6 +96,24 @@ for(const mode of modes){
   await faq.click();
   await page.getByText("Auto, uygun ücretsiz modeller arasından seçim yapar.",{exact:false}).waitFor({state:"visible"});
   console.log("OK nonce-protected help and plans",mode.name);
+  // A fresh document must carry its own nonce, including help/plans navigation.
+  const plansDocument=page.waitForResponse(response=>response.request().isNavigationRequest()&&new URL(response.url()).pathname==="/plans"&&response.request().resourceType()==="document");
+  await page.getByRole("link",{name:"Üyelik planları",exact:true}).click();
+  const navigatedPlans=await plansDocument;
+  assert.equal(navigatedPlans.status(),200);
+  const plansNonce=navigatedPlans.headers()["content-security-policy"]?.match(/'nonce-([^']+)'/)?.[1];
+  assert.ok(plansNonce);
+  assert.notEqual(plansNonce,helpResponse?.headers()["content-security-policy"]?.match(/'nonce-([^']+)'/)?.[1]);
+  await page.getByRole("heading",{name:"Üyelik planları",exact:true}).waitFor();
+  const helpDocument=page.waitForResponse(response=>response.request().isNavigationRequest()&&new URL(response.url()).pathname==="/help"&&response.request().resourceType()==="document");
+  await page.getByRole("link",{name:"Yardım merkezi",exact:true}).click();
+  const navigatedHelp=await helpDocument;
+  assert.equal(navigatedHelp.status(),200);
+  const helpNonce=navigatedHelp.headers()["content-security-policy"]?.match(/'nonce-([^']+)'/)?.[1];
+  assert.ok(helpNonce);
+  assert.notEqual(helpNonce,plansNonce);
+  await page.getByRole("heading",{name:"Yardım merkezi",exact:true}).waitFor();
+  console.log("OK help/plans full-document nonce boundaries",mode.name);
   // The root is session-dependent: cross this boundary with a full document navigation,
   // not an automatically prefetched RSC response from the public information page.
   const rootDocument=page.waitForResponse(response=>response.request().isNavigationRequest()&&new URL(response.url()).pathname==="/"&&response.request().resourceType()==="document");
