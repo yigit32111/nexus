@@ -1,6 +1,6 @@
 "use client";
 import {useInterfaceLanguage,LanguageSwitch} from "../../components/InterfaceLanguage";
-import Link from "next/link";
+// Public and authentication routes cross fresh document CSP nonce boundaries.
 import {NexusWordmark} from "../../components/NexusBrand";
 import {ArrowLeft,HelpCircle} from "lucide-react";
 import {SupportCenter} from "../../components/SupportCenter";
@@ -27,12 +27,12 @@ const groups=[
 export function HelpContent(){
  const {t,language}=useInterfaceLanguage();
  return <main className="plans-page"><div className="plans-inner" style={{maxWidth:900}}>
-  <header className="plans-top"><a href="/" className="plans-brand"><NexusWordmark size={34}/></a><LanguageSwitch/><Link href="/plans" className="plans-back"><ArrowLeft size={16}/> {t("Üyelik planları")}</Link></header>
+  <header className="plans-top"><a href="/" className="plans-brand"><NexusWordmark size={34}/></a><LanguageSwitch/><a href="/plans" className="plans-back"><ArrowLeft size={16}/> {t("Üyelik planları")}</a></header>
   <section className="plans-hero" style={{padding:"32px 0"}}><p className="plans-kicker"><HelpCircle size={18}/> NEXUS · HELP CENTER 2.0</p><h1 className="plans-headline" style={{fontSize:"clamp(32px,6vw,52px)"}}>{t("Yardım merkezi")}</h1><p>{t("Hesap, model kullanımı ve üyelik hakkında sık sorulan sorular.")}</p></section>
   <nav aria-label={t("Yardım merkezi işlemleri")} style={{display:"flex",flexWrap:"wrap",gap:12,marginBottom:24}}><a className="plans-action plans-primary" href="#support-tickets">{t("Destek talebi oluştur / taleplerim")}</a><a className="plans-action plans-secondary" href="#faq">{t("Sık sorulan sorular")}</a></nav>
   <div id="faq"/>
   {groups.map(group=><section key={group.title} className="plans-faq"><h2>{t(group.title)}</h2>{group.items.map(([q,a])=><details key={q}><summary>{t(q)}</summary><p>{language==="en"&&q==="Pro ve Pro Plus arasındaki fark nedir?"?`Pro is configured to offer ${usd(offers.pro.allowance)} USD in model usage for ${offers.pro.price} TL/month; Pro Plus offers ${usd(offers.plus.allowance)} USD for ${offers.plus.price} TL/month. Check current availability on the plans page.`:t(a)}</p></details>)}</section>)}
   <SupportCenter/>
-  <footer className="plans-footer"><a href="/">{t("NEXUS sohbet")}</a> · <Link href="/plans">{t("Planlar ve kullanım hakları")}</Link></footer>
+  <footer className="plans-footer"><a href="/">{t("NEXUS sohbet")}</a> · <a href="/plans">{t("Planlar ve kullanım hakları")}</a></footer>
  </div></main>;
 }

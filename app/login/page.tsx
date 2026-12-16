@@ -5,7 +5,7 @@ import {useInterfaceLanguage,LanguageSwitch} from "../../components/InterfaceLan
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { createClient } from "../../utils/supabase/client";
-import Link from "next/link";
+// Public and authentication routes cross fresh document CSP nonce boundaries.
 import { NexusLogo, NexusSplash, NexusWordmark } from "../../components/NexusBrand";
 import { safeInternalPath } from "../../lib/core/navigation";
 import { Mail, Lock, ArrowRight, Zap, Layers, HelpCircle } from "lucide-react";
@@ -108,7 +108,7 @@ function LoginForm() {
 
   return (
     <main className="auth-shell nexus-auth-redesign nexus-gold-atmosphere">
-      <div className="auth-showcase"><NexusWordmark hero size={150}/><h2>{t("Tek bir yapay zekâ platformu.")}<span>{t("Sonsuz olasılık.")}</span></h2><p>{t("Yapay zekâyla düşün, araştır, öğren ve üret. NEXUS çalışma alanına katıl.")}</p><div className="auth-showcase-links"><a href="/welcome"><Zap size={20}/> {t("NEXUS’u keşfet")}</a><Link prefetch={false} href="/plans"><Layers size={20}/> {t("Planlar")}</Link><Link prefetch={false} href="/help"><HelpCircle size={20}/> {t("Yardım merkezi")}</Link></div></div>
+      <div className="auth-showcase"><NexusWordmark hero size={150}/><h2>{t("Tek bir yapay zekâ platformu.")}<span>{t("Sonsuz olasılık.")}</span></h2><p>{t("Yapay zekâyla düşün, araştır, öğren ve üret. NEXUS çalışma alanına katıl.")}</p><div className="auth-showcase-links"><a href="/welcome"><Zap size={20}/> {t("NEXUS’u keşfet")}</a><a href="/plans"><Layers size={20}/> {t("Planlar")}</a><a href="/help"><HelpCircle size={20}/> {t("Yardım merkezi")}</a></div></div>
 
       <section className="auth-card"><LanguageSwitch/>
         <div className="auth-brand">

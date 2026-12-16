@@ -152,9 +152,11 @@
   .nexus-app .topbar-search { max-width: 210px; }
 }
 @media (min-width: 821px) and (max-height: 560px) {
-  .nexus-app .brand-home { overflow-y: auto; }
-  .nexus-app .brand-home .conversation-viewport { flex: none; }
-  .nexus-app .brand-home .conversation-scroll { flex: none; }
+  /* Keep the editor inside the viewport: the welcome area scrolls independently. */
+  .nexus-app .brand-home { overflow: hidden; }
+  .nexus-app .brand-home .conversation-viewport { flex: 1 1 0; min-height: 0; overflow: hidden; }
+  .nexus-app .brand-home .conversation-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; justify-content: safe center; }
+  .nexus-app .brand-home .composer-zone { flex: 0 0 auto; max-height: 52dvh; overflow-y: auto; }
   .nexus-app .brand-home .nexus-hero-mark { display: flex; justify-content: center; align-items: center; font-size: 26px; }
   .nexus-app .brand-home .nexus-hero-mark img { width: 44px; }
   .nexus-app .brand-home .welcome-panel h1 { margin-block: 5px; }
