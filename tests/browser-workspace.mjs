@@ -53,6 +53,13 @@ try {
     return document.documentElement.dataset.nexusCspFixture??null;
   }),null);
   console.log("OK workspace fixture rejects unapproved inline script");
+  // The request-first workspace intentionally collapses the manual tool menu.
+  // Open the visible native disclosure through the UI; do not force clicks.
+  const toolMenu=page.locator("details.nx-workspace-sidebar");
+  await toolMenu.locator("summary").waitFor({state:"visible"});
+  assert.equal(await toolMenu.evaluate(el=>el.open),false);
+  await toolMenu.locator("summary").click();
+  assert.equal(await toolMenu.evaluate(el=>el.open),true);
   await page.getByRole("button",{name:"Code Lab",exact:true}).waitFor();
   await page.getByLabel("Sayısal kod").waitFor();
   assert.equal(await page.getByRole("button",{name:"Code Lab",exact:true}).getAttribute("aria-pressed"),"true");

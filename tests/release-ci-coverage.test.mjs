@@ -11,3 +11,20 @@ test("all four release CI groups cover both integrated main and PR candidates",(
   assert.match(text,/permissions:\n  contents: read/,path);
  }
 });
+
+test("release CI retains actual browser, load and database checks in dedicated scripts",()=>{
+ const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+ const yaml=read(".github/workflows/alpha-ci.yml");
+ for(const p of ["ci-production-smoke","ci-public-browser","ci-workspace-browser","ci-provider-correlation","ci-work-dispatch"]){
+  assert.ok(yaml.includes("run: bash scripts/"+p+".sh"));
+  assert.match(read("scripts/"+p+".sh"),/^#!\/usr\/bin\/env bash\nset -euo pipefail/);
+ }
+ assert.match(read("scripts/ci-public-browser.sh"),/node tests\/browser-smoke\.mjs/);
+ assert.match(read("scripts/ci-public-browser.sh"),/node tests\/local-load\.mjs/);
+ const workspace=read("scripts/ci-workspace-browser.sh");
+ assert.match(workspace,/SMOKE_URL=http:\/\/127\.0\.0\.1:3002 node --experimental-strip-types tests\/browser-workspace\.mjs/);
+ assert.match(workspace,/SMOKE_BROWSER=webkit node --experimental-strip-types tests\/browser-workspace\.mjs/);
+ assert.match(workspace,/trap cleanup EXIT/);
+ assert.match(read("scripts/ci-work-dispatch.sh"),/tests\/work-dispatch-checkpoint\.sql/);
+ assert.match(read("tests/browser-workspace.mjs"),/await toolMenu\.locator\("summary"\)\.click\(\)/);
+});
