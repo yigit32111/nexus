@@ -17,7 +17,12 @@ self.onmessage=async(event)=>{
   const py=await self.loadPyodide({indexURL:CDN,stdout:append,stderr:append});
   if(packages.length){send({type:"loading",stage:"packages"});await py.loadPackage(packages);}
   if(file){py.FS.mkdir("/data");py.FS.writeFile("/data/"+file.name,file.bytes);}
-  if(packages.includes("matplotlib"))py.runPython("import matplotlib\nmatplotlib.use(\"Agg\")");
+  // Import selected libraries during the bounded startup phase, not the user-code
+  // execution window. pyplot initializes its backend and font cache on first import.
+  // Do not execute any user-supplied source during startup.
+  if(packages.includes("numpy"))py.runPython("__import__('numpy'); None");
+  if(packages.includes("pandas"))py.runPython("__import__('pandas'); None");
+  if(packages.includes("matplotlib"))py.runPython("import matplotlib\nmatplotlib.use(\"Agg\")\n__import__('matplotlib.pyplot'); None");
   const lines=stdin.split(/\r?\n/);let cursor=0;
   py.setStdin({stdin:()=>cursor<lines.length?lines[cursor++]:null});
   // Reject out-of-policy fetches before handing them to the browser. Some WebKit

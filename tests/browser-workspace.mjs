@@ -121,7 +121,7 @@ try {
   assert.equal(await page.getByLabel("Belge biçimlendirmesi").inputValue(),"plain");
   await page.getByLabel("Belge biçimlendirmesi").selectOption("structured");
   await page.route(base+"/api/artifacts",route=>{
-    assert.deepEqual(route.request().postDataJSON(),{format:"pdf",text:documentSource,structured:true});
+    assert.deepEqual(route.request().postDataJSON(),{format:"pdf",text:documentSource,structured:true,typedSheet:false});
     return route.fulfill({contentType:"application/pdf",body:"%PDF-1.4\n"});
   });
   const documentDownload = page.waitForEvent("download");
@@ -198,6 +198,10 @@ try {
     {id:"anthropic/claude-haiku-5.5",name:"Claude Haiku 5.5",free:false,available:false},
     {id:"anthropic/claude-opus-5.5",name:"Claude Opus 5.5",free:false,available:false}
   ],total:4}}));
+  await page.route(base+"/api/chat/turns",route=>{
+    if(route.request().method()==="GET")return route.fulfill({json:{job:null,chat:null}});
+    return route.fulfill({status:501,json:{error:"Unexpected durable turn in legacy transport fixture"}});
+  });
   let releaseStatus;
   const statusGate=new Promise(resolve=>{releaseStatus=resolve});
   await page.unroute(base + "/api/status");
