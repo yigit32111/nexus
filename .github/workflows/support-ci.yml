@@ -32,7 +32,7 @@ jobs:
     env:
       PGPASSWORD: postgres
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Isolated database fixture
         run: |
           psql -h localhost -U postgres -v ON_ERROR_STOP=1 <<'SQL'
