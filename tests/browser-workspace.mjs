@@ -61,7 +61,12 @@ try {
   await toolMenu.locator("summary").click();
   assert.equal(await toolMenu.evaluate(el=>el.open),true);
   await page.getByRole("button",{name:"Code Lab",exact:true}).waitFor();
-  await page.getByLabel("Sayısal kod").waitFor();
+  const runtime=page.getByLabel("Çalıştırma ortamı",{exact:true});
+  await runtime.waitFor({state:"visible"});
+  assert.equal(await runtime.inputValue(),"python","Python is the default Code Lab runtime");
+  await page.getByLabel("Python",{exact:true}).waitFor({state:"visible"});
+  await runtime.selectOption("numeric");
+  await page.getByLabel("Sayısal kod",{exact:true}).waitFor({state:"visible"});
   assert.equal(await page.getByRole("button",{name:"Code Lab",exact:true}).getAttribute("aria-pressed"),"true");
   for(const width of [320,390,1280]){
     await page.setViewportSize({width,height:740});
