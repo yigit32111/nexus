@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
 import {performance} from "node:perf_hooks";
 const base="http://127.0.0.1:3001";
-import {scenarios} from "./local-load-scenarios.mjs";
-const jobs=Array.from({length:8},()=>scenarios).flat();
-const durations=[];const seenNonces=new Set();let next=0;
+import {loadProfile,loadSummary} from "./local-load-profile.mjs";
+if(process.argv.length>3)throw Error("Only one fixed load profile is accepted");
+const profile=loadProfile(process.argv[2]??"default");
+if(profile.name!=="default"&&process.env.NEXUS_TEST_FIXTURE_ONLY!=="yes")throw Error("Expanded load requires a disposable fixture environment");
+const {jobs,concurrency}=profile;
+const durations=[];const seenNonces=new Set();let next=0,failures=0;
 const start=performance.now();
-await Promise.all(Array.from({length:8},async()=>{while(next<jobs.length){
+await Promise.all(Array.from({length:concurrency},async()=>{while(next<jobs.length&&failures<5){
  const job=jobs[next++],t=performance.now();
+ try{
  const res=await fetch(base+job.path,{method:job.method,redirect:"manual",signal:AbortSignal.timeout(10000),...(job.method==="POST"?{headers:{"Content-Type":"application/json"},body:JSON.stringify(job.body||{})}:{})});
  assert.ok(job.allowed.includes(res.status),job.path+" "+res.status);
  if(job.privateResponse){
@@ -34,9 +38,18 @@ await Promise.all(Array.from({length:8},async()=>{while(next<jobs.length){
   for(const m of inline)assert.ok(m[1].includes('nonce="'+nonce+'"'),job.path+" nonce mismatch");
  }
  else await res.arrayBuffer();
- durations.push(performance.now()-t);
+ }catch(error){
+  failures++;
+  // No bodies, headers, user data or credentials in reports.
+  if(failures<=5)console.error("Fixture request failed:",job.method,job.path,error instanceof Error?error.name:"Error");
+ }finally{durations.push(performance.now()-t);}
+ // Do not continue sending requests after repeated fixture failures.
+ if(failures>=5)break;
 }}));
-assert.equal(seenNonces.size,16);
-console.log("OK 16 concurrent public document responses with unique matching CSP nonces");
-durations.sort((a,b)=>a-b);
-console.log(JSON.stringify({test:"local-concurrency",requests:durations.length,concurrency:8,elapsedMs:Math.round(performance.now()-start),p50Ms:Math.round(durations[Math.ceil(durations.length*.5)-1]),p95Ms:Math.round(durations[Math.ceil(durations.length*.95)-1]),maxMs:Math.round(durations.at(-1))}));
+const expectedNonces=jobs.filter(job=>job.path==="/"||job.path==="/login").length;
+const summary=loadSummary(profile,durations,failures,performance.now()-start);
+console.log(JSON.stringify({...summary,expectedNonces,uniqueNonces:seenNonces.size,passed:summary.passed&&seenNonces.size===expectedNonces}));
+assert.equal(failures,0,"Local fixture requests failed");
+assert.equal(durations.length,jobs.length,"Incomplete load profile");
+assert.equal(seenNonces.size,expectedNonces,"Missing unique CSP nonces");
+console.log("OK "+expectedNonces+" concurrent public document responses with unique matching CSP nonces");
