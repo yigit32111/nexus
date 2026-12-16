@@ -68,7 +68,8 @@ export function discoverUefaClub(html: string, query: string, tournament: Tourna
   const pattern = /href="\/(uefachampionsleague|uefaeuropaleague|uefaconferenceleague)\/clubs\/(\d{2,9}--[a-z0-9-]{2,70})\/"/g;
   for (const [, competition, club] of html.matchAll(pattern)) {
     if(competition!==tournament)continue;
-    const name = club.split("--")[1].replaceAll("-", " ");
+    const name=club.slice(club.indexOf("--")+2).replace(/-+/g," ").trim();
+    if(!name||!/[a-z0-9]/.test(name))continue;
     // Preserve the original ASCII word-boundary and Turkish possessive suffix
     // matching without compiling a pattern derived from remote HTML.
     for(let offset=text.indexOf(name);offset>=0;offset=text.indexOf(name,offset+name.length)){

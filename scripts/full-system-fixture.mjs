@@ -4,8 +4,8 @@ import {resolve} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
 import {performance} from "node:perf_hooks";
 import {fixtureEnvironment} from "./full-system-fixture-env.mjs";
+import {fixturePortOccupied,fixtureReady} from "./loopback-fixture-probe.mjs";
 const root=resolve(import.meta.dirname,"..");
-const base="http://127.0.0.1:3001";
 const report={mode:"isolated_fixture",providerTested:false,realAccountsTested:false,checks:[]};
 const env=fixtureEnvironment(process.env,process.platform);
 function run(args,extra={},timeout=240000){
@@ -36,8 +36,7 @@ async function startServer(){
  server.on("error",()=>{serverError=true;});
  for(let i=0;i<60;i++){
   if(serverError||server.exitCode!==null||server.signalCode!==null)break;
-  // Fixed loopback-only disposable fixture, no credentials, no redirects. nosemgrep: typescript.react.security.react-insecure-request.react-insecure-request
-  try{const r=await fetch(base+"/login",{signal:AbortSignal.timeout(1000),redirect:"manual"});if(r.ok){await r.body?.cancel();return;}}catch{}
+  if(await fixtureReady())return;
   await sleep(500);
  }
  throw Error("Local fixture server did not start.");
@@ -52,10 +51,7 @@ try{
  if(files.some(f=>/^\.env(?:\.|$)/u.test(f)&&f!==".env.example"))throw Error("Use a clean disposable checkout without .env files.");
  if(process.env.NEXUS_TEST_FIXTURE_ONLY!=="yes")throw Error("Explicit fixture-only confirmation required.");
  // Do not attach to a running service or another developer's port.
- let occupied=false;
- // Fixed loopback-only disposable fixture, no credentials, no redirects. nosemgrep: typescript.react.security.react-insecure-request.react-insecure-request
- try{await fetch(base+"/login",{signal:AbortSignal.timeout(1000),redirect:"manual"});occupied=true;}catch{}
- if(occupied)throw Error("Local test port 3001 is already in use.");
+ if(await fixturePortOccupied())throw Error("Local test port 3001 is already in use.");
  for(const generator of ["scripts/generate-app-icons.mjs","scripts/floorplan.mjs","scripts/build-code-lab-worker.mjs"]){
   if(!(await run([generator])).passed)throw Error("Fixture build preparation failed.");
  }

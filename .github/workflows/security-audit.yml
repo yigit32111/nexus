@@ -191,6 +191,12 @@ jobs:
                   kind = "unclassified"
               error_types[kind] += 1
           print("Scanner error types:", json.dumps(dict(error_types), sort_keys=True))
+          parsing_paths = []
+          for error in report["errors"]:
+              path = error.get("path", "")
+              if isinstance(path,str) and path in tracked and re.fullmatch(r"[A-Za-z0-9_./-]{1,240}",path):
+                  parsing_paths.append(path)
+          print("Tracked scanner error paths:", json.dumps(sorted(set(parsing_paths))[:100]))
           if report["errors"]:
               raise SystemExit(2)
           PY
