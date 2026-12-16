@@ -155,7 +155,7 @@ jobs:
           # Only public tracked source paths, numeric lines, and validated rule IDs.
           # Never print excerpts, secret values, metavariables or scanner error messages.
           import subprocess
-          tracked = set(subprocess.check_output(["git", "ls-files", "-z"]).decode("utf-8").split("\\0"))
+          tracked = set(subprocess.check_output(["git", "ls-files", "-z"]).decode("utf-8").split(chr(0)))
           locations = []
           for finding in report["results"]:
               path = finding.get("path", "")
