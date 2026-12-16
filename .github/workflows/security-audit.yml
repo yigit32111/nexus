@@ -68,6 +68,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Audit recommended this exact direct dependency version. No --force.
+          npm install --save-dev --save-exact --package-lock-only --ignore-scripts --no-fund @typescript-eslint/parser@8.76.0
           npm audit fix --package-lock-only --ignore-scripts --no-fund --audit-level=moderate
           npm audit --audit-level=moderate
           npm ci --ignore-scripts --no-audit --no-fund
