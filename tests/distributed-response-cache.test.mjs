@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {distributedResponseCache} from "../lib/core/distributed-response-cache.ts";
+import {PrivateResponseCache,lazyResponseCache} from "../lib/core/private-response-cache.ts";
 import {inspectCoreEnv} from "../scripts/check-env.mjs";
 const id="01234567-89ab-cdef-0123-456789abcdef",other="01234567-89ab-cdef-0123-456789abcdee",digest="a".repeat(64);
 const env={NEXUS_DISTRIBUTED_CACHE_ENABLED:"true",NEXUS_CACHE_REDIS_REST_URL:"https://cache-fixture.upstash.io",NEXUS_CACHE_REDIS_REST_TOKEN:"fixture-cache-token",NEXUS_CACHE_ENCRYPTION_KEY:"b".repeat(64)};
@@ -51,4 +52,36 @@ test("shared cache preflight and route preserve existing free quota and explicit
  assert.ok(key>=0&&key<shared&&shared<hit&&hit<quota&&quota<returned);
  assert.match(route,/if\(outcome.cacheable&&!clientCancelled\)await sharedCache\?\.put\(fullReply\)/);
  assert.match(route,/outcome.cacheable\?sharedCache\?\.put\(reply\):undefined/);
+});
+
+test("local cache hits skip shared policy and transport initialization entirely",async()=>{
+ const local=new PrivateResponseCache();
+ const key=local.key(id,"fixture");
+ local.put(key,"answer",0);
+ let factories=0;
+ const remote=lazyResponseCache(()=>{factories++;return {get:async()=>assert.fail("unexpected read"),put:async()=>assert.fail("unexpected write")};});
+ for(let i=0;i<100;i++)assert.equal(local.get(key,i)??await remote.get(),"answer");
+ assert.equal(factories,0);
+});
+test("shared transport is initialized once per request on a miss or eligible write",async()=>{
+ let factories=0,reads=0,writes=0;
+ const remote=lazyResponseCache(()=>{factories++;return {get:async()=>{reads++;return undefined;},put:async()=>{writes++;return true;}};});
+ assert.equal(factories,0);
+ assert.equal(await remote.get(),undefined);
+ assert.equal(await remote.put("answer"),true);
+ assert.deepEqual([factories,reads,writes],[1,1,1]);
+ const writeOnly=lazyResponseCache(()=>{factories++;return {get:async()=>assert.fail("unexpected read"),put:async()=>true};});
+ assert.equal(await writeOnly.put("answer"),true);
+ assert.equal(factories,2);
+});
+test("disabled shared cache stays disabled for the request",async()=>{
+ let factories=0;
+ const remote=lazyResponseCache(()=>{factories++;return undefined;});
+ assert.equal(await remote.get(),undefined);
+ assert.equal(await remote.put("answer"),false);
+ assert.equal(factories,1);
+});
+test("route defers shared definition policy until the optional transport is needed",()=>{
+ const route=readFileSync(new URL("../app/api/chat/route.ts",import.meta.url),"utf8");
+ assert.match(route,/lazyResponseCache\(\(\)=>distributedDefinitionAllowed\(latestUserQuery,body.messages\)\?distributedResponseCache/);
 });

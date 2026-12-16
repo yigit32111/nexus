@@ -21,7 +21,11 @@ test("chat preview stays in the session and requires the authorized account and 
  assert.match(fn,/URL\.createObjectURL\(blob\)/);
  assert.match(fn,/while\(next\.length>6\)/);
  assert.doesNotMatch(fn,/imageUrl:/);
- assert.match(page,/p\.accountId===userId&&p\.chatId===activeChat\.id&&p\.messageId===m\.id/);
+ assert.match(page,/preview\.accountId===userId&&preview\.chatId===activeChatId&&!index\.has\(preview\.messageId\)/);
+ assert.match(page,/const activeChatId=activeChat\?\.id/);
+ assert.match(page,/index\.set\(preview\.messageId,preview\)/);
+ assert.match(page,/\[imagePreviews,userId,activeChatId\]/);
+ assert.match(page,/const preview=previewByMessage\.get\(m\.id\)/);
  assert.match(route,/!isCoreOwnerId\(user.id\)/);
  assert.match(route,/!ownerImageQuotaDisabled\(provider\)/);
  assert.match(route,/reserveRequest\(user.id,"image"/);

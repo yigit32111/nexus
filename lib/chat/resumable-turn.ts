@@ -23,6 +23,13 @@ export function decodeTurnSnapshot(value:unknown,account:string):TurnSnapshot{
  }
  return {job,chat,error:typeof x.error==="string"?x.error:undefined,code:typeof x.code==="string"?x.code:undefined};
 }
+// Keep PostgreSQL fractional precision and offset intact, rather than round-tripping through Date.
+export function validTurnVersion(value:unknown):value is string{
+ return typeof value==="string"&&value.length<=40&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)&&Number.isFinite(Date.parse(value));
+}
+export function turnPollDelay(accepted:boolean,unchanged:number){
+ return !accepted?800:unchanged<2?1500:unchanged<5?2500:3500;
+}
 export async function fetchTurn(account:string,signal:AbortSignal,since?:string){
  const url="/api/chat/turns"+(since?"?since="+encodeURIComponent(since):"");
  const r=await fetch(url,{cache:"no-store",signal:AbortSignal.any([signal,AbortSignal.timeout(12000)])});
@@ -53,21 +60,21 @@ export function turnMessage(snapshot:TurnSnapshot):Message|undefined{
 
 /** Read-only reconnect loop. No POST or provider retry is allowed here. */
 export async function followChatTurn(args:{account:string;id:string;signal:AbortSignal;initial?:TurnSnapshot;observe:(snapshot:TurnSnapshot)=>void;onConnectionLost:()=>void}){
- let current=args.initial,lastChat:CloudChat|null=null,accepted=false;
+ let current=args.initial,lastChat:CloudChat|null=null,accepted=false,unchanged=0;
  const claimDeadline=Date.now()+25000;
  while(!args.signal.aborted){
   if(current?.job?.id===args.id){
    accepted=true;
-   if(current.chat)lastChat=current.chat;
+   if(current.chat){lastChat=current.chat;unchanged=0;}else unchanged++;
    args.observe(current);
    if(current.job.status!=="running")return {...current,chat:current.chat??lastChat};
   }else if(current){
    if(accepted)throw Error("Görev artık etkin değil. Sohbet geçmişini kontrol et.");
    if(Date.now()>=claimDeadline)throw Error("İsteğin sunucu kaydı doğrulanamadı. Otomatik olarak tekrar gönderilmedi.");
   }
-  await pauseTurnPoll(args.signal,accepted?1500:800);
+  await pauseTurnPoll(args.signal,turnPollDelay(accepted,unchanged));
   try{current=await fetchTurn(args.account,args.signal,lastChat?.updated_at??undefined);}
-  catch(e){if(args.signal.aborted)throw e;args.onConnectionLost();current=undefined;await pauseTurnPoll(args.signal,2500);}
+  catch(e){if(args.signal.aborted)throw e;args.onConnectionLost();current=undefined;unchanged=0;await pauseTurnPoll(args.signal,2500);}
  }
  throw args.signal.reason??Error("Bağlantı kapandı.");
 }

@@ -7,7 +7,7 @@ import {safeMessageList} from "../../../../lib/nexus-utils";
 import {wireChatMessages,streamMessagePatch} from "../../../../lib/chat/stream-message-state";
 import {consumeChatResponse,newChatResponseState,AutoUnavailableError} from "../../../../lib/chat/response-transport";
 import {CHAT_CLOUD_FIELDS} from "../../../../lib/chat/cloud-history";
-import {decodeTurn,validTurnId,validTurnChatId,type ChatTurn,type TurnStatus} from "../../../../lib/chat/resumable-turn";
+import {decodeTurn,validTurnId,validTurnChatId,validTurnVersion,type ChatTurn,type TurnStatus} from "../../../../lib/chat/resumable-turn";
 import type {Message} from "../../../../types/nexus";
 import {POST as chatPost} from "../route";
 export const runtime="nodejs";
@@ -25,22 +25,29 @@ async function checkpoint(uid:string,id:string,status:TurnStatus,message:Partial
 }
 async function snapshot(uid:string,since?:string){
  const db=createAdminClient();
- const {data,error}=await db.from("nexus_chat_turns").select(fields).eq("user_id",uid).maybeSingle();
+ const {data,error}=await db.from("nexus_chat_turns").select(fields).eq("user_id",uid).abortSignal(AbortSignal.timeout(5000)).maybeSingle();
  if(error)throw Error("turn-store");
  let job=decodeTurn(data);if(data&&!job)throw Error("invalid-turn");
  if(!job)return {job:null,chat:null};
  if(job.status==="running"&&Date.parse(job.expires_at)<=Date.now()){
-  const expiredChat=await db.from("nexus_chats").select("messages").eq("user_id",uid).eq("id",job.chat_id).maybeSingle();
+  const expiredChat=await db.from("nexus_chats").select("messages").eq("user_id",uid).eq("id",job.chat_id).abortSignal(AbortSignal.timeout(5000)).maybeSingle();
   if(expiredChat.error)throw Error("chat-store");
   const prior=safeMessageList(expiredChat.data?.messages).find(m=>m.id===job?.id);
   await checkpoint(uid,job.id,"interrupted",{content:prior?.content||"Sunucu yanıtı tamamlayamadı. İstersen yeniden deneyebilirsin.",completionStatus:"interrupted"});
-  const latest=await db.from("nexus_chat_turns").select(fields).eq("user_id",uid).maybeSingle();
+  const latest=await db.from("nexus_chat_turns").select(fields).eq("user_id",uid).abortSignal(AbortSignal.timeout(5000)).maybeSingle();
   if(latest.error)throw Error("turn-store");job=decodeTurn(latest.data);if(!job)return {job:null,chat:null};
  }
- const chat=await db.from("nexus_chats").select(CHAT_CLOUD_FIELDS).eq("user_id",uid).eq("id",job.chat_id).maybeSingle();
+ // Filter unchanged running snapshots in PostgreSQL instead of transferring
+ // the entire history to the web server and then discarding it.
+ const conditional=job.status==="running"&&validTurnVersion(since);
+ let query=db.from("nexus_chats").select(CHAT_CLOUD_FIELDS).eq("user_id",uid).eq("id",job.chat_id);
+ if(conditional)query=query.neq("updated_at",since);
+ const chat=await query.abortSignal(AbortSignal.timeout(5000)).maybeSingle();
  if(chat.error)throw Error("chat-store");
- if(!chat.data)return {job:null,chat:null};
- return {job,chat:chat.data.updated_at===since?null:chat.data};
+ // A concurrent chat deletion also cascades to its turn; the next poll observes
+ // that missing job. Terminal and initial snapshots always read the full row.
+ if(!chat.data)return conditional?{job,chat:null}:{job:null,chat:null};
+ return {job,chat:chat.data};
 }
 async function execute(uid:string,id:string,body:Record<string,unknown>){
  const controller=new AbortController();controllers.set(id,controller);
@@ -54,7 +61,9 @@ async function execute(uid:string,id:string,body:Record<string,unknown>){
  };
  try{
   if(await account()!==uid)throw Error("Oturum doğrulanamadı.");
-  const current=await snapshot(uid);if(current.job?.id!==id||current.job.status!=="running")return;
+  const {data:owned,error:ownershipError}=await createAdminClient().from("nexus_chat_turns").select(fields).eq("user_id",uid).eq("id",id).eq("status","running").gt("expires_at",new Date().toISOString()).abortSignal(AbortSignal.timeout(5000)).maybeSingle();
+  if(ownershipError)throw Error("turn-store");
+  if(!decodeTurn(owned))return;
   const response=await chatPost(new NextRequest("http://localhost/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},signal,body:JSON.stringify(body)}));
   if(response.status===204&&response.headers.get("X-Nexus-Tool-Intent")==="image"&&response.headers.get("X-Nexus-Tool-Dispatch")==="client_image"){
    await checkpoint(uid,id,"image",{content:"Görsel oluşturmak için isteği Çalışma modunda yeniden gönder.",completionStatus:"interrupted"});return;
@@ -73,7 +82,7 @@ async function execute(uid:string,id:string,body:Record<string,unknown>){
  }finally{if(controllers.get(id)===controller)controllers.delete(id);}
 }
 export async function GET(req:NextRequest){
- try{const uid=await account();if(!uid)return accountJson({error:"Giriş gerekli."},401);const since=req.nextUrl.searchParams.get("since");return accountJson(await snapshot(uid,since&&since.length<=64?since:undefined));}
+ try{const uid=await account();if(!uid)return accountJson({error:"Giriş gerekli."},401);const since=req.nextUrl.searchParams.get("since");return accountJson(await snapshot(uid,validTurnVersion(since)?since:undefined));}
  catch{return accountJson({error:"Yanıt deposuna ulaşılamadı."},503);}
 }
 export async function POST(req:NextRequest){
