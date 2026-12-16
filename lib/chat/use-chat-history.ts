@@ -5,7 +5,7 @@ import type {Chat,Message} from "../../types/nexus";
 import {uid,newChat,safeMessageList} from "../nexus-utils";
 import {readCloudChatHistory,writeCloudChat,type CloudChat} from "./cloud-history";
 import {readCloudChatChanges} from "./cloud-changes";
-import {confirmedMissingChats,removeConfirmedChats} from "./history-deletion";
+import {confirmedMissingChats,removeConfirmedChats,recoverConflictChat} from "./history-deletion";
 import {cloudSupersedesTurnDraft} from "./resumable-turn";
 import {createHistoryRefreshGate,HISTORY_REFRESH_INTERVAL_MS} from "./history-refresh";
 import {planChatWrites,resolveChatWriteVersion,acknowledgeChatDraft,mergeRemoteChatRows,type ChatWriteAcknowledgement} from "./sync-state";
@@ -52,7 +52,7 @@ export function useChatHistory({supabase,userId,loading,busy,canvasAccountRef,se
     }
     const localChats: Chat[] = [...stored.values()].map(chat => {
       if (chat.localReason !== "conflict") return chat;
-      const recovered: Chat = { ...chat, id: uid(), title: `Yerel kopya: ${chat.title}`, localReason: "recovered" };
+      const recovered = recoverConflictChat(chat,uid());
       if (drafts.delete(chat.id)) drafts.set(recovered.id, recovered);
       return recovered;
     });

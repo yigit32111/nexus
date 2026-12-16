@@ -1,12 +1,17 @@
 import type {Chat} from "../../types/nexus";
-type CloudKnown={id:string;cloudVersion?:string|null};
+type CloudKnown=Pick<Chat,"id"|"cloudVersion"|"localReason">;
+// A recovered copy has a new local identity; the source row's cloud version
+// cannot be used as evidence that this new copy ever existed remotely.
+export function recoverConflictChat(chat:Chat,newId:string):Chat{
+ return {...chat,id:newId,title:`Yerel kopya: ${chat.title}`,localReason:"recovered",cloudVersion:undefined};
+}
 export function confirmedMissingChats(local:readonly CloudKnown[],remote:ReadonlySet<string>,complete:boolean):string[]{
  if(!complete)return [];
- return local.filter(c=>c.cloudVersion!==undefined&&!remote.has(c.id)).map(c=>c.id);
+ return local.filter(c=>c.localReason!=="recovered"&&c.cloudVersion!==undefined&&!remote.has(c.id)).map(c=>c.id);
 }
 export function removeConfirmedChats(chats:Chat[],missing:ReadonlySet<string>):Chat[]{
  if(!missing.size)return chats;
- const next=chats.filter(c=>!missing.has(c.id)||c.cloudVersion===undefined);
+ const next=chats.filter(c=>!missing.has(c.id)||c.cloudVersion===undefined||c.localReason==="recovered");
  return next.length===chats.length?chats:next;
 }
 export function validCompleteChatIndex(rows:readonly unknown[],account:string,limit:number){

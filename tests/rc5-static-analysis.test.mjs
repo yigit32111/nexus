@@ -18,9 +18,10 @@ test("official product markers do not retain a prior regex cursor",()=>{
  assert.equal(marker.lastIndex,100);
 });
 test("Canvas entities remain literal in their respective contexts",()=>{
- const preview=buildStaticCanvasPreview('<p title="&quot;&amp;&lt;">&lt;script&gt;&amp;</p>');
+ const preview=buildStaticCanvasPreview('<p title="&quot;&amp;&lt;">&lt;script&gt;&amp;</p><SCRIPT>blockedPreviewScript()</SCRIPT><ScRiPt type="text/javascript">blockedMixedCase()</ScRiPt>');
  assert.match(preview,/<p title="&quot;&amp;&lt;">&lt;script&gt;&amp;<\/p>/);
- assert.doesNotMatch(preview,/<script>/);
+ assert.doesNotMatch(preview,/<script\b[^>]*>/i);
+ assert.ok(!preview.includes("blockedPreviewScript")&&!preview.includes("blockedMixedCase"));
 });
 test("retrieval diagnostics transfer only enumerated numeric properties",()=>{
  const source=readFileSync(new URL("../lib/core/persistent-knowledge.ts",import.meta.url),"utf8");
