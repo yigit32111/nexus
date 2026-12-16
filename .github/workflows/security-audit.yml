@@ -152,6 +152,25 @@ jobs:
               else:
                   rules["unclassified"] += 1
           print("Rule counts:", json.dumps(dict(sorted(rules.items())), sort_keys=True))
+          # Only public tracked source paths, numeric lines, and validated rule IDs.
+          # Never print excerpts, secret values, metavariables or scanner error messages.
+          import subprocess
+          tracked = set(subprocess.check_output(["git", "ls-files", "-z"]).decode("utf-8").split("\\0"))
+          locations = []
+          for finding in report["results"]:
+              path = finding.get("path", "")
+              rule = finding.get("check_id", "")
+              line = finding.get("start", {}).get("line")
+              if path in tracked and re.fullmatch(r"[A-Za-z0-9_./-]{1,240}", path) and re.fullmatch(r"[A-Za-z0-9_.-]{1,240}", rule) and type(line) is int and line > 0:
+                  locations.append({"path": path, "line": line, "rule": rule})
+          print("Finding locations:", json.dumps(locations[:100], sort_keys=True))
+          error_types = Counter()
+          for error in report["errors"]:
+              kind = error.get("type", "")
+              if not isinstance(kind, str) or not re.fullmatch(r"[A-Za-z0-9 _-]{1,100}", kind):
+                  kind = "unclassified"
+              error_types[kind] += 1
+          print("Scanner error types:", json.dumps(dict(error_types), sort_keys=True))
           if report["errors"]:
               raise SystemExit(2)
           PY
