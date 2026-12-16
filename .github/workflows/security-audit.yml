@@ -111,6 +111,24 @@ jobs:
           "$bin" git --log-opts="--all" --redact=100 --no-banner --report-format=json --report-path="$RUNNER_TEMP/nexus-history.json" . > "$RUNNER_TEMP/nexus-history.log" 2>&1 || git_status=$?
           "$bin" dir --redact=100 --no-banner --report-format=json --report-path="$RUNNER_TEMP/nexus-tree.json" . > "$RUNNER_TEMP/nexus-tree.log" 2>&1 || dir_status=$?
           echo "History scanner exit: $git_status; current tree scanner exit: $dir_status"
+          # Report rule counts only; never publish historic secrets, filenames or snippets.
+          python3 - "$RUNNER_TEMP/nexus-history.json" "$RUNNER_TEMP/nexus-tree.json" <<'PY'
+          import json, re, sys
+          from collections import Counter
+          for scope, path in zip(("history","tree"), sys.argv[1:]):
+              try:
+                  with open(path, encoding="utf-8") as f:
+                      rows = json.load(f)
+                  if not isinstance(rows,list):
+                      raise ValueError()
+                  counts = Counter()
+                  for row in rows:
+                      rule = row.get("RuleID","") if isinstance(row,dict) else ""
+                      counts[rule if isinstance(rule,str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,120}",rule) else "unclassified"] += 1
+                  print(scope, "rule counts:", json.dumps(dict(sorted(counts.items())),sort_keys=True))
+              except (OSError,ValueError):
+                  print(scope, "report unavailable")
+          PY
           if [ "$git_status" -ne 0 ] || [ "$dir_status" -ne 0 ]; then
             echo "::error::Secret scan reported findings or an execution error. Review redacted results locally in a trusted checkout."
             exit 1
@@ -167,6 +185,8 @@ jobs:
           error_types = Counter()
           for error in report["errors"]:
               kind = error.get("type", "")
+              if isinstance(kind,list) and kind and isinstance(kind[0],str):
+                  kind = kind[0]
               if not isinstance(kind, str) or not re.fullmatch(r"[A-Za-z0-9 _-]{1,100}", kind):
                   kind = "unclassified"
               error_types[kind] += 1

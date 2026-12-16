@@ -36,6 +36,7 @@ async function startServer(){
  server.on("error",()=>{serverError=true;});
  for(let i=0;i<60;i++){
   if(serverError||server.exitCode!==null||server.signalCode!==null)break;
+  // Fixed loopback-only disposable fixture, no credentials, no redirects. nosemgrep: typescript.react.security.react-insecure-request.react-insecure-request
   try{const r=await fetch(base+"/login",{signal:AbortSignal.timeout(1000),redirect:"manual"});if(r.ok){await r.body?.cancel();return;}}catch{}
   await sleep(500);
  }
@@ -52,6 +53,7 @@ try{
  if(process.env.NEXUS_TEST_FIXTURE_ONLY!=="yes")throw Error("Explicit fixture-only confirmation required.");
  // Do not attach to a running service or another developer's port.
  let occupied=false;
+ // Fixed loopback-only disposable fixture, no credentials, no redirects. nosemgrep: typescript.react.security.react-insecure-request.react-insecure-request
  try{await fetch(base+"/login",{signal:AbortSignal.timeout(1000),redirect:"manual"});occupied=true;}catch{}
  if(occupied)throw Error("Local test port 3001 is already in use.");
  for(const generator of ["scripts/generate-app-icons.mjs","scripts/floorplan.mjs","scripts/build-code-lab-worker.mjs"]){

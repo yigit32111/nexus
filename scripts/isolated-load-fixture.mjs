@@ -9,6 +9,7 @@ if((await readdir(root)).some(f=>/^\.env(?:\.|$)/u.test(f)&&f!==".env.example"))
 const env={...fixtureEnvironment(process.env,process.platform),NEXUS_TEST_FIXTURE_ONLY:"yes"};
 const base="http://127.0.0.1:3001";
 let occupied=false;
+// Fixed loopback-only disposable fixture, no credentials, no redirects. nosemgrep: typescript.react.security.react-insecure-request.react-insecure-request
 try{const r=await fetch(base+"/login",{redirect:"manual",signal:AbortSignal.timeout(1000)});occupied=true;await r.body?.cancel();}catch{}
 if(occupied)throw Error("Fixture port already occupied");
 function run(args,timeout){
@@ -28,6 +29,7 @@ try{
  let ready=false;
  for(let i=0;i<60;i++){
   if(failed||server.exitCode!==null||server.signalCode!==null)break;
+  // Fixed loopback-only disposable fixture, no credentials, no redirects. nosemgrep: typescript.react.security.react-insecure-request.react-insecure-request
   try{const res=await fetch(base+"/login",{signal:AbortSignal.timeout(1000),redirect:"manual"});ready=res.ok;await res.body?.cancel();if(ready)break;}catch{}
   await sleep(500);
  }

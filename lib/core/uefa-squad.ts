@@ -65,10 +65,17 @@ export function readUefaSquad(html: string, now = new Date()) {
 export function discoverUefaClub(html: string, query: string, tournament: Tournament): string | null {
   const text = normalize(query).replace(/\bfener(?:in)?\b/gu, "fenerbahce");
   const matches = new Set<string>();
-  const pattern = new RegExp(`href="/${tournament}/clubs/(\\d{2,9}--[a-z0-9-]{2,70})/"`, "g");
-  for (const [, club] of html.matchAll(pattern)) {
+  const pattern = /href="\/(uefachampionsleague|uefaeuropaleague|uefaconferenceleague)\/clubs\/(\d{2,9}--[a-z0-9-]{2,70})\/"/g;
+  for (const [, competition, club] of html.matchAll(pattern)) {
+    if(competition!==tournament)continue;
     const name = club.split("--")[1].replaceAll("-", " ");
-    if (new RegExp(`\\b${name}(?:['’]?(?:nin|nun|in|un))?\\b`, "u").test(text)) matches.add(club);
+    // Preserve the original ASCII word-boundary and Turkish possessive suffix
+    // matching without compiling a pattern derived from remote HTML.
+    for(let offset=text.indexOf(name);offset>=0;offset=text.indexOf(name,offset+name.length)){
+      if(offset>0&&/\w/.test(text[offset-1]))continue;
+      const tail=text.slice(offset+name.length);
+      if(!/^\w/.test(tail)||/^['’]?(?:nin|nun|in|un)(?!\w)/u.test(tail)){matches.add(club);break;}
+    }
   }
   return matches.size === 1 ? [...matches][0] : null;
 }

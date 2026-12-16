@@ -12,7 +12,13 @@ function plain(html:string){
 export function productPageEvidence(html:string,marker:RegExp):string{
  const region=html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1]||html.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i)?.[1]||html.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i)?.[1]||"";
  const body=plain(region);
- const matches=[...body.matchAll(new RegExp(marker.source,marker.flags.includes("g")?marker.flags:marker.flags+"g"))];
+ // Callers use fixed developer-authored global expressions. No query or page
+ // content is compiled as a pattern. Reset the cursor without mutating callers.
+ if(!marker.global)return "";
+ const previousIndex=marker.lastIndex;
+ let matches:RegExpMatchArray[];
+ try{marker.lastIndex=0;matches=[...body.matchAll(marker)];}
+ finally{marker.lastIndex=previousIndex;}
  if(!matches.length)return "";
  const unique=new Set<string>(),excerpts:string[]=[];
  for(const m of matches){
