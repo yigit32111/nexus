@@ -854,7 +854,8 @@ try {
   assert.equal(semanticRequests,1);
   assert.equal(durable.starts,beforeImageTurn+1);
   assert.equal(generated,3);
-  assert.equal(await page.getByText(typoImagePrompt,{exact:true}).count(),1);
+  // Count actual user messages, not titles, accessibility labels or other chrome.
+  assert.equal(await page.locator(".message-row.user .message-content").getByText(typoImagePrompt,{exact:true}).count(),1);
   assert.equal(unexpectedTextRequests,0);
   durable.replyWith(null);
   await page.unroute(base+"/api/image/generate");
