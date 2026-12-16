@@ -7,7 +7,7 @@ import {validTurnId,validTurnChatId} from "../lib/chat/resumable-turn.ts";
 // Reuse the production parser for the inference response, but do not claim that
 // this mock verifies the database RPCs or an authenticated production session.
 export function createDurableBrowserFixture(account,chats){
- let handler=null,latest={job:null,chat:null},terminal=null,starts=0,reads=0;
+ let handler=null,latest={job:null,chat:null},terminal=null,starts=0,reads=0,held=false;
  const persist=chat=>{
   const i=chats.findIndex(row=>row.id===chat.id&&row.user_id===account);
   if(i<0)chats.push(chat);else chats[i]=chat;
@@ -15,10 +15,12 @@ export function createDurableBrowserFixture(account,chats){
  return {
   get starts(){return starts;},
   get reads(){return reads;},
+  holdCompletion(){held=true;},
+  releaseCompletion(){held=false;},
   replyWith(next){handler=next;},
   read(){
    reads++;
-   if(terminal){latest=terminal;terminal=null;persist(latest.chat);}
+   if(terminal&&!held){latest=terminal;terminal=null;persist(latest.chat);}
    return latest;
   },
   async start(body){

@@ -161,7 +161,8 @@ try {
   assert.equal(await page.getByLabel("Sayısal kod",{exact:true}).inputValue(),"print(6*7)");
   console.log("OK separate JavaScript runtime, disabled host APIs, memory and time limits, bounded output and stop");
 
-  await page.route(base + "/", route => fulfillNonceDocument(route,home));
+  // Work mode is restored from the query string after a document reload.
+  await page.route(url=>url.origin===new URL(base).origin&&url.pathname==="/",route=>fulfillNonceDocument(route,home));
   const chats = ["visible", "archived"].map((id, index) => ({
     id, user_id:user.id, title:id, archived: Boolean(index), updated_at:new Date().toISOString(),
     messages:[{id,role:"user",content:"fixture-" + id,createdAt:1}],
@@ -589,6 +590,38 @@ try {
   assert.equal(await streamRow.getByRole("link",{name:/Akış kaynak örneği/}).getAttribute("href"),"https://example.com/test");
   durable.replyWith(null);
   console.log("OK durable SSE-derived checkpoint, UTF-8 content, sources and usage metrics");
+
+  // Keep a server-owned turn running across a real document reload.
+  // Only the synthetic completion is held; the browser must reconnect via GET.
+  const beforeReloadStarts=durable.starts;
+  const beforeReloadReads=durable.reads;
+  durable.holdCompletion();
+  durable.replyWith(request=>{
+    assert.equal(request.messages.at(-1).content,"Yenileme kurtarma denetimi");
+    return Response.json({model:"fixture/flash:free",reply:"Yenileme sonrası aynı yanıt"});
+  });
+  try{
+    await page.locator(".composer-box textarea").fill("Yenileme kurtarma denetimi");
+    const accepted=page.waitForResponse(response=>response.url()===base+"/api/chat/turns"&&response.request().method()==="POST");
+    await page.getByTitle("Gönder",{exact:true}).click();
+    const acceptedResponse=await accepted;
+    assert.equal(acceptedResponse.status(),202);
+    const original=await acceptedResponse.json();
+    assert.equal(original.job.status,"running");
+    assert.equal(durable.starts,beforeReloadStarts+1);
+    const resumed=page.waitForResponse(response=>new URL(response.url()).pathname==="/api/chat/turns"&&response.request().method()==="GET");
+    await page.reload();
+    const snapshot=await (await resumed).json();
+    assert.equal(snapshot.job.id,original.job.id);
+    assert.equal(snapshot.job.status,"running");
+    await page.getByText("Devam eden yanıt yeniden bağlandı.",{exact:true}).waitFor();
+    durable.releaseCompletion();
+    await page.getByText("Yenileme sonrası aynı yanıt",{exact:true}).waitFor();
+    assert.equal(durable.starts,beforeReloadStarts+1);
+    assert.ok(durable.reads>beforeReloadReads);
+    assert.equal(await page.getByText("Yenileme kurtarma denetimi",{exact:true}).count(),1);
+  }finally{durable.releaseCompletion();durable.replyWith(null);}
+  console.log("OK document reload reconnects to the same durable turn without a second POST");
 
 
   console.log("OK deleting the last visible chat opens a fresh conversation");
