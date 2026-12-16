@@ -785,14 +785,24 @@ try {
   await page.reload();
   const imageDraft=page.locator(".composer-box textarea");
   await imageDraft.waitFor();
+  const imageArea=page.getByRole("group",{name:"Çalışma alanı seçimi"});
+  const beforeImageTurn=durable.starts;
   await imageDraft.fill("Bana elinde muz tutan maymun üret");
+  await page.getByTitle("Gönder",{exact:true}).click();
+  await page.getByText("Dosya analizi ve görsel üretimi için Çalışma moduna geç.",{exact:true}).first().waitFor();
+  assert.equal(generated,0);
+  assert.equal(durable.starts,beforeImageTurn);
+  await imageArea.getByRole("button",{name:"Çalışma",exact:true}).click();
+  assert.equal(await imageDraft.inputValue(),"Bana elinde muz tutan maymun üret");
   await page.getByTitle("Gönder",{exact:true}).click();
   await page.getByText("Bu hesapta görsel oluşturma erişimi etkin değil.",{exact:true}).first().waitFor();
   assert.equal(generated,0);
+  assert.equal(durable.starts,beforeImageTurn);
   await page.unroute(base+"/api/status");
   await page.route(base+"/api/status",route=>route.fulfill({json:{model:"auto",provider:"OPENROUTER",configured:true,accountId:user.id,plan:"free",imageHistoryEnabled:true,imageStudioEnabled:true}}));
   await page.reload();
   await imageDraft.waitFor();
+  assert.equal(await imageArea.getByRole("button",{name:"Çalışma",exact:true}).getAttribute("aria-pressed"),"true");
   await imageDraft.fill("Bana elinde muz tutan maymun üret");
   await page.getByText(/Görsel oluşturulacak ·/).waitFor();
   await page.getByTitle("Gönder",{exact:true}).click();
@@ -809,6 +819,7 @@ try {
   await page.getByTitle("Gönder",{exact:true}).click();
   await page.waitForFunction(()=>document.querySelectorAll(".generated-image-card img").length>=2);
   assert.equal(semanticRequests,1);
+  assert.equal(durable.starts,beforeImageTurn+1);
   assert.equal(generated,3);
   assert.equal(await page.getByText(typoImagePrompt,{exact:true}).count(),1);
   assert.equal(unexpectedTextRequests,0);
@@ -822,10 +833,11 @@ try {
     '<img src="/canvas-fixture.png" alt="Örnek görsel"><a href="/canvas-fixture">Örnek bağlantı</a>',
     '<svg viewBox="0 0 8 8"><rect width="8" height="8"/></svg></body></html>', "```"].join("\n");
   chats.unshift({id:"canvas-fixture-chat",user_id:user.id,title:"Canvas kontrolü",archived:false,
-    updated_at:new Date(Date.now()+1000).toISOString(),messages:[{id:"canvas-fixture-message",role:"assistant",content:previewFixture,createdAt:1}]});
+    updated_at:new Date(Date.now()+1000).toISOString(),messages:[{id:"canvas-fixture-message",role:"assistant",content:previewFixture,createdAt:1,workspaceArea:"work"}]});
   let previewRequests=0;
   await page.route(base+"/canvas-fixture*",route=>{previewRequests++;return route.fulfill({status:404});});
   await page.reload();
+  await page.locator(".chat-select").filter({hasText:"Canvas kontrolü"}).click();
   await page.getByTitle("Canvas çalışma alanında aç",{exact:true}).click();
   await page.getByLabel("Canvas dosya adı",{exact:true}).fill("Canvas örneği");
   const canvasDownload=page.waitForEvent("download");
@@ -901,6 +913,7 @@ try {
   await page.unroute(base+"/api/status");
   await page.route(base+"/api/status",route=>route.fulfill({json:{model:"auto",provider:"OPENROUTER",configured:true,accountId:imageStatusAccount,plan:"free",imageHistoryEnabled:true,imageStudioEnabled:false}}));
   console.log("OK Canvas cloud manual save, reload, stale-device conflict, restore and deletion (simulated server)");
+  await imageArea.getByRole("button",{name:"Sohbet",exact:true}).click();
 
 
   const firstPage = Array.from({length:100}, (_, index) => ({
