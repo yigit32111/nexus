@@ -1,5 +1,5 @@
 import {InterfaceText,LanguageSwitch} from "../../components/InterfaceLanguage";
-import Link from "next/link";
+// Public and authentication routes cross fresh document CSP nonce boundaries.
 import {NexusWordmark} from "../../components/NexusBrand";
 import {ArrowLeft, Check, ShieldCheck, Wallet} from "lucide-react";
 import {BillingButton} from "../../components/ProPaymentPreview";
@@ -84,6 +84,6 @@ export default async function PlansPage(){
     <details><summary><InterfaceText text="Aylık hakkım yenileniyor mu?"/></summary><p><InterfaceText text="Abonelik aylık otomatik yenilenir. Dönem sonunda kullanılmayan aylık hak sona erer."/></p></details>
     <details><summary><InterfaceText text="Üyeliğimi nasıl yönetebilirim?"/></summary><p><InterfaceText text="Üyelik etkin olduğunda hesap bölümündeki abonelik yönetiminden faturalarına ve iptal seçeneklerine erişebilirsin."/></p></details>
   </section>
-  <footer className="plans-footer"><ShieldCheck size={16}/> <InterfaceText text="NEXUS AI · Üyelik ve kredi yönetimi ·"/> <Link href="/help"><InterfaceText text="Yardım merkezi"/></Link></footer>
+  <footer className="plans-footer"><ShieldCheck size={16}/> <InterfaceText text="NEXUS AI · Üyelik ve kredi yönetimi ·"/> <a href="/help"><InterfaceText text="Yardım merkezi"/></a></footer>
  </div></main>;
 }
