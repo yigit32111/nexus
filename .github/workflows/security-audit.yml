@@ -53,6 +53,35 @@ jobs:
             if [ "$status" -ne 0 ]; then overall=1; fi
           done
           exit "$overall"
+  dependency-repair-preview:
+    name: Generate and validate non-forced dependency repair
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: "22"
+      - name: Resolve compatible fixes and verify locked dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm audit fix --package-lock-only --ignore-scripts --no-fund --audit-level=moderate
+          npm audit --audit-level=moderate
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run lint
+          npm test
+          git diff --check -- package.json package-lock.json
+          git diff -- package.json package-lock.json > "$RUNNER_TEMP/nexus-dependency-repair.patch"
+      - name: Retain verified dependency-only patch
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-repair-patch
+          path: ${{ runner.temp }}/nexus-dependency-repair.patch
+          if-no-files-found: error
+          retention-days: 3
   secrets:
     name: Gitleaks tracked history and current files
     runs-on: ubuntu-24.04
@@ -110,6 +139,17 @@ jobs:
           if not isinstance(report.get("results"), list) or not isinstance(report.get("errors"), list):
               raise SystemExit("Incomplete scanner report")
           print("Findings:", len(report["results"]), "Scanner errors:", len(report["errors"]))
+          # Public diagnostic output contains aggregate rule IDs and counts only.
+          import re
+          from collections import Counter
+          rules = Counter()
+          for finding in report["results"]:
+              rule = finding.get("check_id", "")
+              if isinstance(rule, str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,240}", rule):
+                  rules[rule] += 1
+              else:
+                  rules["unclassified"] += 1
+          print("Rule counts:", json.dumps(dict(sorted(rules.items())), sort_keys=True))
           if report["errors"]:
               raise SystemExit(2)
           PY
