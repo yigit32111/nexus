@@ -16,16 +16,17 @@ test("explicit chat image intent dispatches directly to the existing image endpo
 test("chat preview stays in the session and requires the authorized account and explicit action",()=>{
  const page=read("app/ChatWorkspace.tsx"),route=read("app/api/image/generate/route.ts");
  const fn=page.slice(page.indexOf("async function generateChatImage("),page.indexOf("const openMessageCanvas"));
+ const projection=read("lib/chat/workspace-projection.ts"), hook=read("lib/chat/use-workspace-projection.ts");
  assert.match(fn,/imageStudioAccountId!==userId/);
  assert.match(fn,/abortRef\.current/);
  assert.match(fn,/URL\.createObjectURL\(blob\)/);
  assert.match(fn,/while\(next\.length>6\)/);
  assert.doesNotMatch(fn,/imageUrl:/);
- assert.match(page,/preview\.accountId===userId&&preview\.chatId===activeChatId&&!index\.has\(preview\.messageId\)/);
- assert.match(page,/const activeChatId=activeChat\?\.id/);
- assert.match(page,/index\.set\(preview\.messageId,preview\)/);
- assert.match(page,/\[imagePreviews,userId,activeChatId\]/);
- assert.match(page,/const preview=previewByMessage\.get\(m\.id\)/);
+ assert.match(projection,/preview\.accountId===userId&&preview\.chatId===activeChatId&&!index\.has\(preview\.messageId\)/);
+ assert.match(hook,/const activeChatId=activeChat\?\.id/);
+ assert.match(projection,/index\.set\(preview\.messageId,preview\)/);
+ assert.match(hook,/\[imagePreviews,userId,activeChatId\]/);
+ assert.match(projection,/const preview=previewByMessage\.get\(m\.id\)/);
  assert.match(route,/!isCoreOwnerId\(user.id\)/);
  assert.match(route,/!ownerImageQuotaDisabled\(provider\)/);
  assert.match(route,/reserveRequest\(user.id,"image"/);

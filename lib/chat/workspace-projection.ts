@@ -1,0 +1,40 @@
+import type {Chat} from "../../types/nexus";
+import {conversationArea,type ConversationArea} from "./conversation-area.ts";
+import {imageAssetUrl} from "../providers/image-assets.ts";
+
+export type ChatImagePreview={accountId:string;chatId:string;messageId:string;url:string};
+
+// Keep first-match precedence, never borrow previews across accounts or chats.
+export function indexChatPreviews(imagePreviews:readonly ChatImagePreview[],userId:string,activeChatId:string|undefined){
+    const index=new Map<string,ChatImagePreview>();
+    for(const preview of imagePreviews){
+      if(preview.accountId===userId&&preview.chatId===activeChatId&&!index.has(preview.messageId))index.set(preview.messageId,preview);
+    }
+    return index;
+}
+
+export function projectChatImages(activeChat:Chat|null,previewByMessage:ReadonlyMap<string,ChatImagePreview>,userId:string,imageHistoryAccountId:string){
+    if(!activeChat)return null;
+    if(!previewByMessage.size&&(!userId||imageHistoryAccountId!==userId))return activeChat;
+    let changed=false;
+    const messages=activeChat.messages.map(m=>{
+      const preview=previewByMessage.get(m.id);
+      const assetUrl=userId&&imageHistoryAccountId===userId&&m.role==="assistant"?imageAssetUrl(m.imageAssetId):undefined;
+      const url=preview?.url??assetUrl;
+      if(!url||url===m.imageUrl)return m;
+      changed=true;
+      return preview?{...m,imageUrl:preview.url}:{...m,imageUrl:assetUrl};
+    });
+    return changed?{...activeChat,messages}:activeChat;
+}
+
+export function selectVisibleChats(chats:readonly Chat[],area:ConversationArea,archiveView:boolean,search:string,projectFilter:string){
+      const needle=search.toLocaleLowerCase("tr-TR");
+      return chats
+        .filter(
+          (c) =>
+            conversationArea(c)===area && Boolean(c.archived) === archiveView && (!projectFilter || c.projectId === projectFilter) &&
+            (!needle || c.title.toLocaleLowerCase("tr-TR").includes(needle))
+        )
+        .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || b.updatedAt - a.updatedAt);
+}

@@ -1,7 +1,9 @@
 "use client";
+import {useChatDisplay,useVisibleChats} from "../lib/chat/use-workspace-projection";
+import {recordChatUsage} from "../lib/chat/usage-counters";
 import {usePreferenceSync} from "../lib/chat/use-preference-sync";
 import {addMemoryRecord} from "../lib/workspace/memory-records";
-import {imageAssetId,imageAssetUrl} from "../lib/providers/image-assets";
+import {imageAssetId} from "../lib/providers/image-assets";
 import {initializeCanvasVersions,canvasHasUnsavedChanges} from "../lib/workspace/canvas-versions";
 import {readCanvasDraft,writeCanvasDraft} from "../lib/workspace/canvas-draft";
 import {normalizeAppearance} from "../lib/core/appearance";
@@ -24,7 +26,6 @@ import {
   CanvasDoc,
   Chat,
   DEFAULT_PREFS,
-  EMPTY_USAGE_STATS,
   Gem,
   MemoryCategory,
   Message,
@@ -155,29 +156,7 @@ export default function ChatWorkspace() {
     });
 
   const activeChat = useMemo(()=>chats.find(c=>c.id===activeId&&conversationArea(c)===area)||null,[chats,activeId,area]);
-  const activeChatId=activeChat?.id;
-  // Preserve first-match precedence and scope previews to the current account and chat.
-  const previewByMessage=useMemo(()=>{
-    const index=new Map<string,(typeof imagePreviews)[number]>();
-    for(const preview of imagePreviews){
-      if(preview.accountId===userId&&preview.chatId===activeChatId&&!index.has(preview.messageId))index.set(preview.messageId,preview);
-    }
-    return index;
-  },[imagePreviews,userId,activeChatId]);
-  const displayChat=useMemo(()=>{
-    if(!activeChat)return null;
-    if(!previewByMessage.size&&(!userId||imageHistoryAccountId!==userId))return activeChat;
-    let changed=false;
-    const messages=activeChat.messages.map(m=>{
-      const preview=previewByMessage.get(m.id);
-      const assetUrl=userId&&imageHistoryAccountId===userId&&m.role==="assistant"?imageAssetUrl(m.imageAssetId):undefined;
-      const url=preview?.url??assetUrl;
-      if(!url||url===m.imageUrl)return m;
-      changed=true;
-      return preview?{...m,imageUrl:preview.url}:{...m,imageUrl:assetUrl};
-    });
-    return changed?{...activeChat,messages}:activeChat;
-  },[activeChat,previewByMessage,userId,imageHistoryAccountId]);
+  const displayChat=useChatDisplay(activeChat,imagePreviews,userId,imageHistoryAccountId);
   useEffect(()=>{
     if(loading||!userId)return;
     if(activeChat){areaSelection.current[area]=activeChat.id;return;}
@@ -199,19 +178,7 @@ export default function ChatWorkspace() {
     [allGems, activeChat?.gemId]
   );
 
-  const visibleChats = useMemo(
-    () => {
-      const needle=search.toLocaleLowerCase("tr-TR");
-      return chats
-        .filter(
-          (c) =>
-            conversationArea(c)===area && Boolean(c.archived) === archiveView && (!projectFilter || c.projectId === projectFilter) &&
-            (!needle || c.title.toLocaleLowerCase("tr-TR").includes(needle))
-        )
-        .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || b.updatedAt - a.updatedAt);
-    },
-    [chats, area, archiveView, search, projectFilter]
-  );
+  const visibleChats=useVisibleChats(chats,area,archiveView,search,projectFilter);
 
   const approvedMemory = useMemo(
     () => prefs.memoryItems.filter((m) => m.approved),
@@ -402,32 +369,9 @@ export default function ChatWorkspace() {
     });
   }
 
-  function recordUsage(model: string, promptTokens: number, completionTokens: number) {
+  function recordUsage(model:string,promptTokens:number,completionTokens:number) {
     const today = new Date().toISOString().slice(0, 10);
-    setPrefs((p) => {
-      const prev = p.usageStats || EMPTY_USAGE_STATS;
-      const modelPrev = prev.byModel?.[model] || { messages: 0, tokens: 0 };
-      return {
-        ...p,
-        usageStats: {
-          totalMessages: prev.totalMessages + 1,
-          totalPromptTokens: prev.totalPromptTokens + promptTokens,
-          totalCompletionTokens: prev.totalCompletionTokens + completionTokens,
-          totalImages: prev.totalImages,
-          byModel: {
-            ...prev.byModel,
-            [model]: {
-              messages: modelPrev.messages + 1,
-              tokens: modelPrev.tokens + promptTokens + completionTokens,
-            },
-          },
-          daily: {
-            ...prev.daily,
-            [today]: (prev.daily?.[today] || 0) + 1,
-          },
-        },
-      };
-    });
+    setPrefs(p=>recordChatUsage(p,model,promptTokens,completionTokens,today));
   }
 
   const {fileRef,handleFiles,attachmentReadRef}=useFileInput({userId,activeChat,busy,files,models,
