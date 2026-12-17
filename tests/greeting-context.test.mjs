@@ -34,7 +34,7 @@ test("empty cancelled assistant placeholders are hidden and not forwarded",()=>{
  assert.match(ui,/if\(m.id===streamingMessageId\)return true/);
  assert.match(ui,/cleanContent.replace/);
  assert.match(ui,/thinking && !simpleGreeting/);
- assert.match(page,/messages:wireChatMessages\(outgoing\)/);
+ assert.match(readFileSync(new URL("../lib/chat/chat-request.ts",import.meta.url),"utf8"),/messages:wireChatMessages\(outgoing\)/);
  assert.deepEqual(wireChatMessages([{id:"intro",role:"assistant",content:"Welcome",createdAt:0},{id:"u",role:"user",content:"Selam",createdAt:1},{id:"a",role:"assistant",content:" ",createdAt:2}]),[{role:"user",content:"Selam"}]);
  assert.match(page,/messages:c.messages.filter\(m=>m.id!==assistantId\)/);
 });

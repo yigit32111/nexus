@@ -24,7 +24,7 @@ test("routes derive scope from verified account and never from caller-supplied i
  assert.match(memory,/\.eq\("user_id",user.id\)/);
  assert.match(memory,/p_user:user.id,p_expected:snapshot.revision/);
  assert.match(chat,/matchesMemoryAccount\(user.id,preferences.cloudMemoryAccountId\)/);
- assert.match(page,/cloudMemoryAccountId: userId/);
+ assert.match(read("lib/chat/chat-request.ts"),/cloudMemoryAccountId: userId/);
  assert.match(page,/showSettings && !loading && prefsLoaded && userId/);
  assert.match(read("app/api/admin/memory-readiness/route.ts"),/!user\|\|!isCoreOwnerId\(user.id\)/);
 });
