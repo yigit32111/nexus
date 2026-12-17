@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {parseJobStart,decodeServerTask,expiredJob,jobEnd,TASK_LEASE_MS,TASK_STAGE_TIMEOUT_MS,TASK_CHECKPOINT_RESERVE_MS,taskStageCanStart,watchTaskCancellation} from "../lib/workspace/server-task-state.ts";
+import {parseJobStart,decodeServerTask,expiredJob,jobEnd,expiredWorkStatus,TASK_LEASE_MS,TASK_STAGE_TIMEOUT_MS,TASK_CHECKPOINT_RESERVE_MS,taskStageCanStart,watchTaskCancellation} from "../lib/workspace/server-task-state.ts";
 const id="44e0ab20-5e0b-45bb-9553-0b9e0f022b5a",task={id,topic:"Example task",output:"docx",updatedAt:1,steps:[{instruction:"Plan",reply:"Outline",model:"test"},{instruction:"Draft"}]};
 test("job start accepts only bounded, incomplete plans and matching job IDs",()=>{
  const start={id,previous:null,mode:"remaining",task};
@@ -62,4 +62,23 @@ test("completed stage stops ownership monitoring and aborts outstanding checks",
   await Promise.resolve();
   assert.equal(watch.signal.aborted,false);
  }finally{watch.stop();}
+});
+
+test("expired tasks distinguish a proven safe checkpoint from uncertain dispatch",()=>{
+ assert.equal(expiredWorkStatus("ready",1,task),"paused");
+ for(const [phase,cursor] of [["legacy",null],["dispatching",1],["ready",0],["ready",2],[undefined,1]])assert.equal(expiredWorkStatus(phase,cursor,task),"interrupted");
+ assert.equal(expiredWorkStatus("ready",1,{...task,steps:[task.steps[0]]}),"interrupted");
+});
+test("stage claim fences inference and atomic checkpoint advances the cursor",()=>{
+ const route=readFileSync(new URL("../app/api/work/jobs/route.ts",import.meta.url),"utf8");
+ const claim=route.indexOf('await update({dispatch_phase:"dispatching"},"ready",i,');
+ const dispatch=route.indexOf("await chatPost(");
+ const commit=route.indexOf('dispatch_phase:"ready",dispatch_cursor:i+1},"dispatching",i)');
+ assert.ok(claim>=0&&claim<dispatch&&dispatch<commit);
+ assert.match(route,/\.eq\("dispatch_phase",phase\)\.eq\("dispatch_cursor",cursor\)/);
+ assert.match(route,/if\(ownedStage!==undefined\)try\{await update\(\{status:"failed"\},"dispatching",ownedStage\)/);
+ const sql=readFileSync(new URL("../docs/database/work-task-dispatch-claims.sql",import.meta.url),"utf8");
+ assert.match(sql,/default 'legacy'/);
+ assert.match(sql,/dispatch_cursor between 0 and 4/);
+ assert.doesNotMatch(sql,/grant.*(?:anon|authenticated)/i);
 });

@@ -1,4 +1,5 @@
 import {waitForAdvisoryRefresh} from "./advisory-refresh";
+import {prepareRoutingCatalog} from "./routing-preparation";
 import "server-only";
 import {modelHealth} from "./model-health";
 import {PlannerHealth} from "./planner-health";
@@ -64,12 +65,14 @@ export async function getPremiumCatalog(base:string,key:string){
 }
 export async function routeModel(args:{base:string;key:string;requested:string;defaultId:string;query:string;images:number;nativeVideo?:boolean;inputTokens:number;maxCompletionTokens:number;budget?:number;web:boolean;freeOnly?:boolean;exclude?:string;purpose?:"answer"|"planner";preferModelCapacity?:boolean;accountBudgetApproved?:boolean;isolatedSocial?:boolean;onTiming?:(stage:"catalog"|"health",ms:number)=>void}){
  if(args.web||args.nativeVideo&&args.freeOnly!==true)throw new Error("CORE_PAID_DISABLED");
- if(args.requested==="auto"){
-  await autoHealth.refresh();
-  if(autoHealth.blocked("account"))throw new Error("CORE_COOLDOWN");
- }
  async function timed<T>(stage:"catalog"|"health",work:()=>Promise<T>){const started=Date.now();try{return await work();}finally{args.onTiming?.(stage,Date.now()-started);}}
- const [free]=await Promise.all([timed("catalog",()=>getFreeCatalog(args.base,args.key)).catch(()=>{throw new Error("CORE_CATALOG");}),args.requested==="auto"?timed("health",()=>waitForAdvisoryRefresh(refreshPersistentHealth,250)):Promise.resolve()]);
+ const free=await prepareRoutingCatalog({
+  automatic:args.requested==="auto",
+  blocked:()=>autoHealth.blocked("account"),
+  refreshCooldowns:()=>autoHealth.refresh(),
+  loadCatalog:()=>timed("catalog",()=>getFreeCatalog(args.base,args.key)).catch(()=>{throw new Error("CORE_CATALOG");}),
+  refreshAdvisory:()=>timed("health",()=>waitForAdvisoryRefresh(refreshPersistentHealth,250)),
+ });
  const catalog=args.freeOnly===false && args.requested!=="auto" ? [...free,...await getPremiumCatalog(args.base,args.key)] : free;
  const candidates=catalog.filter(m=>(!args.nativeVideo||m.nativeVideo===true&&m.prompt===0&&m.completion===0&&m.request===0&&m.image===0)&&m.id!==args.exclude&&((args.freeOnly===false&&args.requested!=="auto")||costSafe(m.id))&&(args.requested!=="auto"||(availableFree(m.id)&&modelHealth.available(m.id))));
  const eligible=args.purpose==="planner"?candidates.filter(m=>availablePlanner(m.id)):candidates;

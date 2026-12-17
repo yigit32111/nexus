@@ -10,8 +10,14 @@ const feeds=[
 ];
 const trusted=["bbc.com","bbc.co.uk","reuters.com","apnews.com","techcrunch.com","theguardian.com","theverge.com","arstechnica.com","technologyreview.com","wired.com","cnbc.com","ft.com","bloomberg.com","nytimes.com","washingtonpost.com","euronews.com","engadget.com","tomshardware.com","zdnet.com"];
 const allowed=(host:string,domains:readonly string[])=>domains.some(d=>host===d||host.endsWith("."+d));
-function xmlText(item:string,tag:string){
- const raw=item.match(new RegExp("<"+tag+"(?:\\s[^>]*)?>([\\s\\S]*?)<\\/"+tag+">","i"))?.[1]??"";
+const feedTags={
+ link:/<link(?:\s[^>]*)?>([\s\S]*?)<\/link>/i,
+ title:/<title(?:\s[^>]*)?>([\s\S]*?)<\/title>/i,
+ pubDate:/<pubDate(?:\s[^>]*)?>([\s\S]*?)<\/pubDate>/i,
+ description:/<description(?:\s[^>]*)?>([\s\S]*?)<\/description>/i,
+} as const;
+function xmlText(item:string,tag:keyof typeof feedTags){
+ const raw=item.match(feedTags[tag])?.[1]??"";
  return raw.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,"$1").replace(/<[^>]*>/g," ").replace(/&(?:amp|lt|gt|quot|apos|#39|nbsp);/g,e=>({"&amp;":"&","&lt;":"<","&gt;":">","&quot;":'"',"&apos;":"'","&#39;":"'","&nbsp;":" "}[e]??" ")).replace(/\s+/g," ").trim();
 }
 export function parsePublisherFeed(xml:string,domains:readonly string[],now=new Date()):SearchResult[]{

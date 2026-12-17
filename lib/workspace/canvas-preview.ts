@@ -27,8 +27,10 @@ const raster = /^data:image\/(?:png|jpe?g|gif|webp|avif);base64,[a-z\d+/]+={0,2}
 const policy = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'";
 
 type PreviewNode = DefaultTreeAdapterMap["childNode"];
-const escapeText = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-const escapeAttribute = (text: string) => escapeText(text).replaceAll('"', "&quot;");
+// Encode each original character once, with separate text/attribute contexts.
+const entities:Record<string,string>={"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"};
+const escapeText=(text:string)=>text.replace(/[&<>]/g,ch=>entities[ch]);
+const escapeAttribute=(text:string)=>text.replace(/[&<>"]/g,ch=>entities[ch]);
 
 export function canvasPreviewKind(language: string, source: string): "static" | "react" | null {
   const lang = language.trim().toLowerCase();

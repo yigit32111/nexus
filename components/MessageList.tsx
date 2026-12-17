@@ -4,7 +4,7 @@ import type { WorkspaceArea } from "../lib/workspace/student-workspace";
 
 import {canContinue} from "../lib/chat/completion-state";
 
-import { RefObject, useLayoutEffect, useRef, useState } from "react";
+import { RefObject, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {isAwayFromLatest} from "../lib/chat/scroll-position";
 import {
   ArrowDown,
@@ -134,8 +134,9 @@ export function MessageList({
     const el=scrollRef.current;
     if(el&&followsLatest.current)el.scrollTop=el.scrollHeight;
   });
-  const visibleMessages =
-    activeChat?.messages.filter(
+  const messages=activeChat?.messages;
+  const visibleMessages=useMemo(()=>
+    messages?.filter(
       (m, i) => {
         if(m.role!=="assistant")return true;
         if(m.id==="intro"||(i===0&&m.content===INTRO_MESSAGE.content))return false;
@@ -143,7 +144,20 @@ export function MessageList({
         const {cleanContent}=extractThinkingTags(m.content,m.reasoning||"");
         return Boolean(cleanContent.replace(/[\u200B-\u200D\uFEFF]/g,"").trim()||m.imageUrl||m.imageAssetId||m.ragSources?.length||m.webSources?.length);
       }
-    ) || [];
+    ) || [],[messages,streamingMessageId]);
+  // Typing, settings changes and jump-button state do not change message content.
+  // Derive citations once for the current message snapshot, not on every render.
+  const presentation=useMemo(()=>visibleMessages.map(message=>{
+    const isStreaming=streamingMessageId===message.id;
+    const {thinking,cleanContent:rawContent,isThinkingOpen}=message.role==="assistant"
+      ?extractThinkingTags(message.content,message.reasoning||"")
+      :{thinking:"",cleanContent:message.content,isThinkingOpen:false};
+    const sourceRows=sanitizeWebSources(message.webSources);
+    const cleanContent=message.role==="assistant"?resolveWebCitations(withoutInlineWebCitations(rawContent,sourceRows.length),sourceRows):rawContent;
+    const citationAudit=!isStreaming&&message.role==="assistant"&&sourceRows.length?auditWebCitations(rawContent,sourceRows):null;
+    const quantityAudit=citationAudit?.markers?auditCitedQuantities(rawContent,sourceRows):null;
+    return {thinking,rawContent,isThinkingOpen,sourceRows,cleanContent,citationAudit,quantityAudit};
+  }),[visibleMessages,streamingMessageId]);
 
   return (
     <div className="conversation-viewport">
@@ -183,14 +197,7 @@ export function MessageList({
           const previous=arr[index-1];
           const simpleGreeting=message.role==="assistant"&&!activeGem&&!activeChat?.projectId&&previous?.role==="user"&&!previous.attachments?.length&&standaloneGreeting(previous.content)&&message.metrics?.thinkingMode==="fast";
 
-          const { thinking, cleanContent: rawContent, isThinkingOpen } =
-            message.role === "assistant"
-              ? extractThinkingTags(message.content, message.reasoning || "")
-              : { thinking: "", cleanContent: message.content, isThinkingOpen: false };
-          const sourceRows=sanitizeWebSources(message.webSources);
-          const cleanContent=message.role==="assistant"?resolveWebCitations(withoutInlineWebCitations(rawContent,sourceRows.length),sourceRows):rawContent;
-          const citationAudit=!isStreaming&&message.role==="assistant"&&sourceRows.length?auditWebCitations(rawContent,sourceRows):null;
-          const quantityAudit=citationAudit?.markers?auditCitedQuantities(rawContent,sourceRows):null;
+          const {thinking,rawContent,isThinkingOpen,sourceRows,cleanContent,citationAudit,quantityAudit}=presentation[index];
 
           return (
             <article className={`message-row ${message.role}`} key={message.id}>
@@ -299,7 +306,7 @@ export function MessageList({
 
                     {sourceRows.length > 0 && (
                       <details className="web-source-panel">
-                        <summary><Globe size={13} aria-hidden="true" /><span>{t("Web kaynakları")} ({sanitizeWebSources(message.webSources).length})</span><ChevronDown size={13} className="web-source-chevron" aria-hidden="true" /></summary>
+                        <summary><Globe size={13} aria-hidden="true" /><span>{t("Web kaynakları")} ({sourceRows.length})</span><ChevronDown size={13} className="web-source-chevron" aria-hidden="true" /></summary>
                         {citationAudit&&citationAudit.markers===0&&<small role="status">{t("Kaynaklar getirildi. Yanıttaki iddialar için açık bir web atfı bulunamadı.")}</small>}
                         {citationAudit&&citationAudit.unresolved>0&&<small role="status">{t("Bazı atıflar getirilen kaynaklarla eşleşmedi. İlgili iddiaları ayrıca kontrol edin.")}</small>}
                          {quantityAudit&&quantityAudit.unmatchedClaims>0&&<small role="status">{t("Bazı yüzde veya para tutarları atıf yapılan alıntılarda aynen bulunamadı. Bu bir yanlış bilgi kararı değildir; birim dönüşümleri veya eksik alıntılar nedeniyle de olabilir.")}</small>}
@@ -310,7 +317,7 @@ export function MessageList({
                             {src.excerpt?<blockquote>{src.excerpt}</blockquote>:<small>{t("Bu kaynak için alıntı bulunmuyor.")}</small>}
                           </li>
                         ))}</ol>
-                        <button type="button" className="web-source-copy" onClick={()=>onCopyText(sanitizeWebSources(message.webSources).map((s,i)=>`[${i+1}] ${s.title}\n${s.url}`).join("\n\n"))}>{t("Kaynakları kopyala")}</button>
+                        <button type="button" className="web-source-copy" onClick={()=>onCopyText(sourceRows.map((s,i)=>`[${i+1}] ${s.title}\n${s.url}`).join("\n\n"))}>{t("Kaynakları kopyala")}</button>
                       </details>
                     )}
 

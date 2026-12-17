@@ -63,3 +63,27 @@ export function cachedChatResponse(reply:string,model:string,stream:boolean,late
  if(!stream)return Response.json({reply,model,usage},{headers});
  return new Response("data: "+JSON.stringify({type:"content",text:reply})+"\n\ndata: "+JSON.stringify({type:"usage",usage})+"\n\ndata: [DONE]\n\n",{headers:{...headers,"Content-Type":"text/event-stream; charset=utf-8"}});
 }
+
+type OptionalResponseCache={
+ get():Promise<string|undefined>;
+ put(reply:string):Promise<boolean>;
+};
+/** Initialize request-scoped optional storage only on a local miss or an
+ * eligible write. A local hit must not derive remote encryption keys,
+ * normalize remote configuration, or evaluate the narrower shared policy.
+ * Do not promote remote hits into a fresh local TTL or share request signals. */
+export function lazyResponseCache(create:()=>OptionalResponseCache|undefined):OptionalResponseCache{
+ let initialized=false;
+ let cache:OptionalResponseCache|undefined;
+ function resolve(){
+  if(!initialized){
+   initialized=true;
+   cache=create();
+  }
+  return cache;
+ }
+ return {
+  async get(){return resolve()?.get();},
+  async put(reply){return await resolve()?.put(reply)??false;},
+ };
+}

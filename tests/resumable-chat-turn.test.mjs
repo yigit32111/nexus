@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {decodeTurnSnapshot,cloudSupersedesTurnDraft,followChatTurn,turnMessage} from "../lib/chat/resumable-turn.ts";
+import {decodeTurnSnapshot,cloudSupersedesTurnDraft,followChatTurn,turnMessage,validTurnVersion,turnPollDelay} from "../lib/chat/resumable-turn.ts";
 import {planChatWrites} from "../lib/chat/sync-state.ts";
 const id="44e0ab20-5e0b-45bb-9553-0b9e0f022b5a",account="test-account";
 const user={id:"u",role:"user",content:"Question",createdAt:1},pending={id,role:"assistant",content:"",serverTurnId:id,pendingTurn:true,createdAt:2};
@@ -40,4 +40,20 @@ test("server claim is atomic, private and tied to the existing chat; polling is 
  assert.match(route,/after\(\(\)=>execute\(uid,id,body\)\)/);
  assert.match(route,/if\(data==="existing"\)return accountJson/);
  assert.match(route,/if\(await account\(\)!==uid\)/);
+});
+
+test("poll interval backs off only for unchanged accepted turns and resets on progress",()=>{
+ assert.deepEqual([0,1,2,4,5,100].map(n=>turnPollDelay(true,n)),[1500,1500,2500,2500,3500,3500]);
+ assert.equal(turnPollDelay(false,100),800);
+});
+test("conditional snapshot timestamps retain exact database precision and reject filter syntax",()=>{
+ for(const value of ["2026-12-15T10:00:00Z","2026-12-15T10:00:00.123456+00:00"])assert.equal(validTurnVersion(value),true);
+ for(const value of [null,"","not-a-date","2026-12-15T10:00:00Z,or.foo","2026-12-15","2026-12-15T10:00:00.1234567Z"])assert.equal(validTurnVersion(value),false);
+});
+test("running snapshots filter versions in the database and terminal reads are unconditional",()=>{
+ const route=readFileSync(new URL("../app/api/chat/turns/route.ts",import.meta.url),"utf8");
+ assert.match(route,/conditional=job.status==="running"&&validTurnVersion\(since\)/);
+ assert.match(route,/query=query\.neq\("updated_at",since\)/);
+ assert.match(route,/if\(!chat.data\)return conditional\?\{job,chat:null\}:\{job:null,chat:null\}/);
+ assert.match(route,/\.eq\("user_id",uid\)\.eq\("id",id\)\.eq\("status","running"\)/);
 });

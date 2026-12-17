@@ -18,7 +18,7 @@ export function readStoredChats(storage:Reader,key:string,{decode,uid,now=Date.n
    id:String(row.id||uid()),title:String(row.title||"Yeni sohbet"),messages:decode(row.messages),
    area:validConversationArea(row.area)?row.area:messageConversationArea(row.messages)??(row.projectId?"work":"chat"),
    updatedAt:localChatTime(row.updatedAt,now()),
-   cloudVersion:typeof row.cloudVersion==="string"||row.cloudVersion===null?row.cloudVersion:undefined,
+   cloudVersion:row.localReason==="recovered"?undefined:typeof row.cloudVersion==="string"||row.cloudVersion===null?row.cloudVersion:undefined,
    localReason:row.localReason==="conflict"||row.localReason==="recovered"?row.localReason:undefined,
    pinned:Boolean(row.pinned),archived:Boolean(row.archived),
    gemId:typeof row.gemId==="string"?row.gemId:undefined,projectId:typeof row.projectId==="string"?row.projectId:undefined,

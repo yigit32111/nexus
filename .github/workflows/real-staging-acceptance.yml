@@ -43,11 +43,11 @@ jobs:
             real_ai) test "$ZERO_SPEND_CONFIRMED" = true ;;
             *) exit 1 ;;
           esac
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
       - run: npm ci --ignore-scripts --no-audit --no-fund
@@ -66,7 +66,7 @@ jobs:
         run: npm run test:full:stage:provision
       - name: Upload sanitized acceptance report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: real-staging-acceptance
           path: |
@@ -80,18 +80,18 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
       - name: Read public model catalog only
         run: node --experimental-strip-types scripts/full-system-luna-preflight.mjs
       - name: Upload catalog-only report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: luna-catalog-preflight
           path: test-results/full-system-luna-preflight.json
@@ -103,11 +103,11 @@ jobs:
     timeout-minutes: 3
     environment: nexus-staging
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
       - name: Read authenticated model availability and key budget (GET only)
@@ -116,7 +116,7 @@ jobs:
         run: node --experimental-strip-types scripts/full-system-luna-account.mjs
       - name: Upload sanitized account availability report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: luna-account-preflight
           path: test-results/full-system-luna-account.json

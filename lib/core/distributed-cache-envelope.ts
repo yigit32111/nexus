@@ -33,7 +33,7 @@ export class DistributedCacheEnvelope{
   if(!this.validKey(key)||!Number.isSafeInteger(now)||now<0||now>Number.MAX_SAFE_INTEGER-ttlMs||
    typeof reply!=="string"||!reply.trim()||Buffer.byteLength(reply)>maxReplyBytes)return undefined;
   const nonce=randomBytes(12);
-  const cipher=createCipheriv("aes-256-gcm",this.key,nonce);
+  const cipher=createCipheriv("aes-256-gcm",this.key,nonce,{authTagLength:16});
   cipher.setAAD(Buffer.from(key,"utf8"));
   const data=Buffer.concat([cipher.update(JSON.stringify({until:now+ttlMs,reply}),"utf8"),cipher.final()]);
   const envelope=Buffer.concat([nonce,cipher.getAuthTag(),data]).toString("base64url");
@@ -45,7 +45,7 @@ export class DistributedCacheEnvelope{
   try{
    const data=Buffer.from(envelope,"base64url");
    if(data.length<29||data.toString("base64url")!==envelope)return undefined;
-   const decipher=createDecipheriv("aes-256-gcm",this.key,data.subarray(0,12));
+   const decipher=createDecipheriv("aes-256-gcm",this.key,data.subarray(0,12),{authTagLength:16});
    decipher.setAAD(Buffer.from(key,"utf8"));decipher.setAuthTag(data.subarray(12,28));
    const decoded=new TextDecoder("utf-8",{fatal:true}).decode(Buffer.concat([decipher.update(data.subarray(28)),decipher.final()]));
    const value=JSON.parse(decoded);

@@ -154,7 +154,30 @@ export default function ChatWorkspace() {
       supabase,userId,loading,busy,canvasAccountRef,setNotice,setSyncStatus
     });
 
-  const activeChat = chats.find(c=>c.id===activeId&&conversationArea(c)===area)||null;
+  const activeChat = useMemo(()=>chats.find(c=>c.id===activeId&&conversationArea(c)===area)||null,[chats,activeId,area]);
+  const activeChatId=activeChat?.id;
+  // Preserve first-match precedence and scope previews to the current account and chat.
+  const previewByMessage=useMemo(()=>{
+    const index=new Map<string,(typeof imagePreviews)[number]>();
+    for(const preview of imagePreviews){
+      if(preview.accountId===userId&&preview.chatId===activeChatId&&!index.has(preview.messageId))index.set(preview.messageId,preview);
+    }
+    return index;
+  },[imagePreviews,userId,activeChatId]);
+  const displayChat=useMemo(()=>{
+    if(!activeChat)return null;
+    if(!previewByMessage.size&&(!userId||imageHistoryAccountId!==userId))return activeChat;
+    let changed=false;
+    const messages=activeChat.messages.map(m=>{
+      const preview=previewByMessage.get(m.id);
+      const assetUrl=userId&&imageHistoryAccountId===userId&&m.role==="assistant"?imageAssetUrl(m.imageAssetId):undefined;
+      const url=preview?.url??assetUrl;
+      if(!url||url===m.imageUrl)return m;
+      changed=true;
+      return preview?{...m,imageUrl:preview.url}:{...m,imageUrl:assetUrl};
+    });
+    return changed?{...activeChat,messages}:activeChat;
+  },[activeChat,previewByMessage,userId,imageHistoryAccountId]);
   useEffect(()=>{
     if(loading||!userId)return;
     if(activeChat){areaSelection.current[area]=activeChat.id;return;}
@@ -1017,11 +1040,7 @@ export default function ChatWorkspace() {
           <MessageList
             area={area}
             imageEnabled={Boolean(area==="work"&&userId&&imageStudioAccountId===userId)}
-            activeChat={activeChat?{...activeChat,messages:activeChat.messages.map(m=>{
-              const preview=imagePreviews.find(p=>p.accountId===userId&&p.chatId===activeChat.id&&p.messageId===m.id);
-              const assetUrl=userId&&imageHistoryAccountId===userId&&m.role==="assistant"?imageAssetUrl(m.imageAssetId):undefined;
-              return preview?{...m,imageUrl:preview.url}:assetUrl?{...m,imageUrl:assetUrl}:m;
-            })}:null}
+            activeChat={displayChat}
             activeGem={activeGem}
             email={email}
             busy={busy}

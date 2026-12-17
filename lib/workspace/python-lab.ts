@@ -14,6 +14,9 @@ export function runPython(source:string,stdin:string,packages:PythonPackage[],si
   frame.setAttribute("sandbox","allow-scripts");frame.setAttribute("title","Python sandbox");frame.setAttribute("aria-hidden","true");frame.hidden=true;frame.src="/api/python-sandbox";
   let settled=false,ready=false,dispatched=false,timer:ReturnType<typeof setTimeout>;
   let probe:ReturnType<typeof setInterval>|undefined;
+  // Opaque sandbox origin cannot be a targetOrigin. This sends only a request ID
+  // to this specific iframe window; replies require exact source, null origin and ID.
+  // nosemgrep: javascript.browser.security.wildcard-postmessage-configuration.wildcard-postmessage-configuration
   const ping=()=>{if(!settled&&!dispatched)frame.contentWindow?.postMessage({type:"nexus-python-ping",id},"*");};
   const stopProbe=()=>{if(probe!==undefined){clearInterval(probe);probe=undefined;}};
   const stop=()=>finish({ok:false,reason:"stopped"});
@@ -21,6 +24,8 @@ export function runPython(source:string,stdin:string,packages:PythonPackage[],si
   function receive(event:MessageEvent){
    if(event.source!==frame.contentWindow||event.origin!=="null"||event.data?.id!==id)return;
    const data=event.data;
+   // Only after the matching opaque-frame handshake; no cookies or provider keys.
+   // nosemgrep: javascript.browser.security.wildcard-postmessage-configuration.wildcard-postmessage-configuration
    if(data.type==="frame-ready"&&!dispatched){dispatched=true;stopProbe();clearTimeout(timer);timer=setTimeout(()=>finish({ok:false,reason:"unavailable"}),90000);frame.contentWindow?.postMessage({type:"nexus-python-run",id,source,stdin,packages:[...new Set(packages)],file},"*");return;}
    if(!dispatched)return;
    if(data.type==="loading"&&!ready){if(data.stage==="worker"||data.stage==="interpreter"||data.stage==="packages")onProgress?.(data.stage);return;}

@@ -64,3 +64,17 @@ test("user Python fetch rejects off-policy URLs before the native browser reques
  assert.equal(messages.at(-1).ok,true,messages.at(-1).text);
  assert.equal(calls.length,2);
 });
+
+test("selected plotting and data packages initialize before ready without executing user code",async()=>{
+ const events=[];
+ const context={URL,Request,Uint8Array,location:{href:"blob:null/test"},postMessage:m=>events.push(m.type==="loading"?m.stage:m.type),fetch:async()=>{},importScripts(){}};
+ context.self=context;
+ context.loadPyodide=async()=>({
+  async loadPackage(packages){assert.deepEqual(Array.from(packages),["numpy","pandas","matplotlib"]);events.push("loaded");},
+  runPython(source){if(source.includes("__import__('numpy')"))events.push("numpy");else if(source.includes("__import__('pandas')"))events.push("pandas");else if(source.includes("__import__('matplotlib.pyplot')"))events.push("pyplot");else events.push("capture");},
+  setStdin(){},async runPythonAsync(source){assert.equal(source,"print(42)");events.push("user-code");},FS:{readFile(){throw Error("no plot")}}
+ });
+ vm.runInNewContext(PYTHON_WORKER_SOURCE,context);
+ await context.onmessage({data:{source:"print(42)",stdin:"",packages:["numpy","pandas","matplotlib"]}});
+ assert.deepEqual(events,["interpreter","packages","loaded","numpy","pandas","pyplot","ready","user-code","capture","result"]);
+});

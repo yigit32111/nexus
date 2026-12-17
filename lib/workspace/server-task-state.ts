@@ -50,3 +50,10 @@ export function watchTaskCancellation(check:(signal:AbortSignal)=>Promise<boolea
   if(timer!==undefined)clearTimeout(timer);
  }};
 }
+
+/** Only a verified, undispatched next stage may be described as a safe pause.
+ * Legacy and in-flight records remain ambiguous after expiry. Neither is replayed. */
+export function expiredWorkStatus(phase:unknown,cursor:unknown,task:TaskCheckpoint):JobStatus{
+ const next=task.steps.findIndex(s=>s.reply===undefined);
+ return phase==="ready"&&next>=0&&cursor===next?"paused":"interrupted";
+}

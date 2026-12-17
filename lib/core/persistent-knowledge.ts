@@ -87,7 +87,18 @@ export async function persistentKnowledge(args:{userId:string;gemId:string;query
   if(error||!Array.isArray(data))return finish(args.signal.aborted?"aborted":deadline.aborted?"timeout":"vector_query");
   // Only passages present in the authenticated read, with matching content version.
   const {accepted,diagnostics}=rankPassageHits(query,data,scope);
-  Object.assign(metrics,diagnostics);
+  // Explicit fields from locally computed diagnostics, never merge RPC keys.
+  metrics.rpcRows=diagnostics.rpcRows;
+  metrics.rejectedScope=diagnostics.rejectedScope;
+  metrics.rejectedVersion=diagnostics.rejectedVersion;
+  metrics.rejectedInvalid=diagnostics.rejectedInvalid;
+  metrics.rejectedLowScore=diagnostics.rejectedLowScore;
+  metrics.rawBestSimilarity=diagnostics.rawBestSimilarity;
+  metrics.vectorThreshold=diagnostics.vectorThreshold;
+  metrics.weakThreshold=diagnostics.weakThreshold;
+  metrics.lexicalThreshold=diagnostics.lexicalThreshold;
+  metrics.weakAccepted=diagnostics.weakAccepted;
+  metrics.lexicalSupported=diagnostics.lexicalSupported;
   const matches=accepted.flatMap(({doc:d,similarity})=>{
    metrics.bestSimilarity=Math.max(metrics.bestSimilarity??0,similarity);
    return [{docId:d.id,fileName:d.fileName,content:d.context}];

@@ -28,6 +28,7 @@ import { extractPdfText, extractPdfPages, PDF_PAGE_LIMIT } from "../../../lib/co
 import { asksForDeveloper, DEVELOPER_CREDIT, developerCreditResponse } from "../../../lib/core/developer-credit";
 import { createPdfOcrExtractor } from "../../../lib/core/pdf-ocr";
 import { selectPdfContext } from "../../../lib/core/pdf-context";
+import {pdfContextNotice} from "../../../lib/chat/pdf-context-notice";
 import {matchDetailFollowup} from "../../../lib/core/chat-web-research";
 import {reviewResearchAnswer,evidenceInstruction} from "../../../lib/core/research-grounding";
 import { integratedResearchRequest, researchContext, MANUAL_WEB_INSTRUCTION, manualWebEvidence } from "../../../lib/core/integrated-web-search";
@@ -45,7 +46,7 @@ import { writeUsageLog } from "../../../utils/supabase/admin";
 import {distributedDefinitionAllowed} from "../../../lib/core/distributed-cache-envelope";
 import {distributedResearchCache,sharedResearchAllowed} from "../../../lib/core/distributed-research-cache";
 import {distributedResponseCache} from "../../../lib/core/distributed-response-cache";
-import {privateResponseCache,privatePlannerCache,responseCacheEligible,cachedChatResponse} from "../../../lib/core/private-response-cache";
+import {privateResponseCache,privatePlannerCache,responseCacheEligible,cachedChatResponse,lazyResponseCache} from "../../../lib/core/private-response-cache";
 import {rankKnowledge} from "../../../lib/core/knowledge-ranker";
 import {persistentKnowledge} from "../../../lib/core/persistent-knowledge";
 import {newKnowledgeMetrics,noteLexical,elapsed,type KnowledgeMetrics} from "../../../lib/core/knowledge-metrics";
@@ -500,19 +501,7 @@ export async function POST(req: NextRequest) {
       else lastMessage.content += pdfContext.appendix;
     }
     const responseHeaders = new Headers({ "Cache-Control": "no-store" });
-    if (pdfs.length) {
-      const count = pdfContext.totalBlocks
-        ? `${pdfContext.totalBlocks} metin bloğundan ${pdfContext.selectedBlocks} tanesi modele gönderildi.`
-        : "PDF’de okunabilir metin bulunamadı.";
-      const extraction = pdfContext.limitedExtraction ? " Çok uzun sayfa metinleri de sınırlandırıldı." : "";
-      const coverage=pdfContext.pageCoverage.map((p,i)=>`#${pdfs[i].attachmentNumber??i+1}: ${p.parsedPages??"?"}/${p.totalPages??"?"} sayfa okundu, ${p.selectedPages} sayfadan alıntı seçildi`).join("; ");
-      const ocrCount=pdfs.reduce((n,doc)=>n+(doc.pages?.filter(p=>p.ocr).length??0),0);
-      const blankCount=pdfs.reduce((n,doc)=>n+(doc.pages?.filter(p=>!p.text.trim()).length??0),0);
-      const ocrNotice=` OCR: ${ocrCount} sayfa; metin çıkarılamayan ${blankCount} sayfa.`;
-      responseHeaders.set("X-Nexus-Pdf-Notice", encodeURIComponent(
-        `Her PDF’nin ilk ${PDF_PAGE_LIMIT} sayfasına kadar bakıldı. ${count}${extraction} ${coverage}.${ocrNotice}`,
-      ));
-    }
+    if(pdfs.length)responseHeaders.set("X-Nexus-Pdf-Notice",pdfContextNotice(pdfs,pdfContext,PDF_PAGE_LIMIT));
     const textOnly = pdfContext.appendix?serializedText():originalText;
     const promptTokensEst = estimateTokens(textOnly);
     const automatic = comparison || model === "auto";
@@ -585,7 +574,7 @@ export async function POST(req: NextRequest) {
     const responseCacheKey=cacheEligible?privateResponseCache.key(user.id,JSON.stringify([first.model.id,equivalentPayload(textOnly,latestUserQuery),temperature,first.maxCompletionTokens])):undefined;
     // Shared cache is narrower than the existing local cache: explicitly opted in,
     // no anonymous accounts, only isolated public textbook questions.
-    const sharedCache=responseCacheKey&&user.is_anonymous!==true&&preferences.responseCache===true&&preferences.codeExecution!==true&&preferences.thinkingMode!=="deep"&&distributedDefinitionAllowed(latestUserQuery,body.messages)?distributedResponseCache(process.env,user.id,responseCacheKey,req.signal):undefined;
+    const sharedCache=responseCacheKey&&user.is_anonymous!==true&&preferences.responseCache===true&&preferences.codeExecution!==true&&preferences.thinkingMode!=="deep"?lazyResponseCache(()=>distributedDefinitionAllowed(latestUserQuery,body.messages)?distributedResponseCache(process.env,user.id,responseCacheKey,req.signal):undefined):undefined;
     if(responseCacheKey){
       const hit=privateResponseCache.get(responseCacheKey)??await sharedCache?.get();
       if(hit!==undefined){

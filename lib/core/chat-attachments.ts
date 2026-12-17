@@ -1,4 +1,5 @@
 import {parseClipTimeline,type ClipReference} from "./clip-timeline.ts";
+import {decodedBase64Length,isCanonicalBase64} from "./attachment-base64.ts";
 import {parseNativeClip,MAX_NATIVE_CLIP_BYTES,type NativeClipPart} from "./clip-input.ts";
 import {pptxPreview} from "./pptx-preview.ts";
 import {xlsxPreview} from "./xlsx-preview.ts";
@@ -56,7 +57,26 @@ export async function prepareChatAttachments(attachments:readonly Attachment[],e
       if (!match || match[1] !== file.type) return invalid(`Dosya biçimi geçersiz: ${file.name}`);
       const timeline=file.clipTimeline===undefined?null:parseClipTimeline(file.clipTimeline);
       if(file.clipTimeline!==undefined&&(!timeline||file.type!=="image/jpeg"||!file.name.endsWith(" [4 video karesi].jpg")))return invalid("Video kare bilgisi geçersiz.");
-      const buffer = Buffer.from(match[2], "base64");
+      // The regular expression above guarantees the standard Base64 alphabet
+      // and at most two trailing padding characters. Check decoded size before
+      // allocating a potentially oversized Buffer.
+      const encoded=match[2];
+      const decodedBytes=decodedBase64Length(encoded);
+      if(!decodedBytes)return invalid(`Dosya boş: ${file.name}`);
+      const video=file.type==="video/mp4"||file.type==="video/webm";
+      if(video){
+        if(attachments.length!==1||decodedBytes>MAX_NATIVE_CLIP_BYTES)return invalid("Doğrudan video için tek bir video ve en fazla 2 MB gerekir.",413);
+      }else if(file.type==="application/pdf"){
+        if(decodedBytes>MAX_PDF_SIZE)return invalid("PDF dosyaları en fazla 8 MB olabilir.",413);
+      }else if(IMAGE_TYPES.includes(file.type)){
+        if(decodedBytes>MAX_IMAGE_SIZE)return invalid("Görseller en fazla 5 MB olabilir.",413);
+      }else{
+        const label=({ "application/vnd.openxmlformats-officedocument.presentationml.presentation":"PPTX","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":"XLSX","application/vnd.openxmlformats-officedocument.wordprocessingml.document":"DOCX","text/csv":"CSV","text/plain":"TXT"} as Record<string,string>)[file.type];
+        // Explicit own-property lookup prevents inherited object keys being accepted.
+        if(!["PPTX","XLSX","DOCX","CSV","TXT"].includes(label))return invalid(`Desteklenmeyen dosya türü: ${file.name}`);
+        if(decodedBytes>MAX_TEXT_SIZE)return invalid(`${label} dosyaları en fazla 2 MB olabilir.`,413);
+      }
+      const buffer = Buffer.from(encoded, "base64");
       if (!buffer.length) return invalid(`Dosya boş: ${file.name}`);
 
       if(file.type==="video/mp4"||file.type==="video/webm"){
@@ -120,7 +140,7 @@ export async function prepareChatAttachments(attachments:readonly Attachment[],e
         if(timeline)clipReferences.push({attachment:attachmentIndex+1,image:imageParts.length+1,timeline});
         imageParts.push({
           type: "image_url",
-          image_url: { url: `data:${file.type};base64,${buffer.toString("base64")}` },
+          image_url: { url: `data:${file.type};base64,${isCanonicalBase64(encoded,buffer.length)?encoded:buffer.toString("base64")}` },
         });
       } else {
         return invalid(`Desteklenmeyen dosya türü: ${file.name}`);

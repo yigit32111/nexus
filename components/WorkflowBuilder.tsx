@@ -40,7 +40,7 @@ export function WorkflowBuilder({exportText,initialRequest,account}:{exportText:
   setBusy(job?.status==="running");
   if(!job||!restore)return;
   setTopic(job.task.topic);setOutput(job.task.output);setSteps(job.task.steps);
-  setStatus(job.status==="running"?"Görev sunucuda çalışıyor.":job.status==="completed"?"Tüm aşamalar tamamlandı.":job.status==="paused"?"Aşama tamamlandı.":job.status==="cancelled"?"Durduruldu. Tamamlanan aşamalar korundu.":"Görev durdu. Tamamlanan aşamalar korundu; yeniden çalıştırmak için onay gerekli.");
+  setStatus(job.status==="running"?"Görev sunucuda çalışıyor.":job.status==="completed"?"Tüm aşamalar tamamlandı.":job.status==="paused"?"Görev güvenli bir aşama sınırında duraklatıldı. Tamamlanan aşamalar korundu.":job.status==="cancelled"?"Durduruldu. Tamamlanan aşamalar korundu.":"Görev durdu. Tamamlanan aşamalar korundu; yeniden çalıştırmak için onay gerekli.");
  }
  useEffect(()=>{
   let active=true;let reading=false;const controller=new AbortController();

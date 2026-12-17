@@ -1,6 +1,6 @@
-# NEXUS AI 7.0 RC.4
+# NEXUS AI 7.0 RC.5
 
-![Version](https://img.shields.io/badge/version-7.0.0--rc.4-6366f1) ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Supabase](https://img.shields.io/badge/database-Supabase-3ecf8e) ![OpenRouter](https://img.shields.io/badge/AI-OpenRouter-purple) [![Release CI](https://github.com/yigit32111/nexus/actions/workflows/alpha-ci.yml/badge.svg)](https://github.com/yigit32111/nexus/actions)
+![Version](https://img.shields.io/badge/version-7.0.0--rc.5-6366f1) ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Supabase](https://img.shields.io/badge/database-Supabase-3ecf8e) ![OpenRouter](https://img.shields.io/badge/AI-OpenRouter-purple) [![Release CI](https://github.com/yigit32111/nexus/actions/workflows/alpha-ci.yml/badge.svg)](https://github.com/yigit32111/nexus/actions)
 
 NEXUS is an AI workspace that combines Turkish and English interface options, chat, source-backed research, personal memory, document generation and voice conversations in one account.
 
@@ -23,6 +23,10 @@ npm install @nexus-ai1/intelligence@0.1.0 @nexus-ai1/research@0.1.0 @nexus-ai1/r
 **[Run the quickstart](packages/examples/README.md)** · [SDK reference](packages/README.md) · [SDK CI](https://github.com/yigit32111/nexus/actions/workflows/sdk-ci.yml)
 
 Download badges reflect registry-reported downloads, not unique developers or production adoption. These packages do not perform model inference or live research.
+
+## 7.0.0-rc.5 · Integrated stabilization
+
+Candidate integrating PRs #433–#444 and follow-up fixes. Includes adaptive durable-chat polling, model health optimization, cache and request bounds, Work dispatch claims, runtime readiness, and updated browser regression coverage. Candidate verification and hosted acceptance are separate from the currently deployed RC.4 hotfix; see [release gates](docs/7.0-release-readiness.md). No Stable certification or expanded paid access is implied.
 
 ## 7.0.0-rc.4 · Work and runtime stabilization
 
@@ -180,7 +184,7 @@ Depending on request scope, the AI planner may be skipped or served from cache. 
 
 ## Installation and setup
 
-NEXUS is a Next.js 16 / React / TypeScript web application backed by Supabase/PostgreSQL and OpenRouter. This repository is private; cloning requires GitHub access. Version 7.0.0-rc.4 is a release candidate, not a Stable release.
+NEXUS is a Next.js 16 / React / TypeScript web application backed by Supabase/PostgreSQL and OpenRouter. This repository is private; cloning requires GitHub access. Version 7.0.0-rc.5 is a release candidate, not a Stable release.
 
 ### 1. Prerequisites
 

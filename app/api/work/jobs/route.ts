@@ -5,12 +5,12 @@ import {accountJson} from "../../../../lib/core/account-http";
 import {readJsonLimited} from "../../../../lib/core/request-guard";
 import {workflowPrompt} from "../../../../lib/workspace/agent-engine";
 import {validateCheckpoint} from "../../../../lib/workspace/task-checkpoints";
-import {parseJobStart,decodeServerTask,expiredJob,jobEnd,validJobId,TASK_LEASE_MS,TASK_STAGE_TIMEOUT_MS,taskStageCanStart,watchTaskCancellation,type ServerTask} from "../../../../lib/workspace/server-task-state";
+import {parseJobStart,decodeServerTask,expiredJob,jobEnd,validJobId,TASK_LEASE_MS,TASK_STAGE_TIMEOUT_MS,TASK_CHECKPOINT_RESERVE_MS,expiredWorkStatus,taskStageCanStart,watchTaskCancellation,type ServerTask} from "../../../../lib/workspace/server-task-state";
 import {POST as chatPost} from "../../chat/route";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 export const maxDuration=250;
-const columns="id,task,status,expires_at,mode";
+const columns="id,task,status,expires_at,mode,dispatch_phase,dispatch_cursor";
 async function account(){const db=await createClient();const {data:{user},error}=await db.auth.getUser();return error||!user?null:user.id;}
 async function current(uid:string){
  const db=createAdminClient();
@@ -19,10 +19,10 @@ async function current(uid:string){
  if(!data)return null;
  const job=decodeServerTask(data);if(!job)throw Error("invalid-job");
  if(expiredJob(job)){
-  const result=await db.from("nexus_work_jobs").update({status:"interrupted"}).eq("user_id",uid).eq("id",job.id).eq("status","running").lt("expires_at",new Date().toISOString()).select(columns).maybeSingle();
+  const result=await db.from("nexus_work_jobs").update({status:expiredWorkStatus(data.dispatch_phase,data.dispatch_cursor,job.task)}).eq("user_id",uid).eq("id",job.id).eq("status","running").eq("dispatch_phase",data.dispatch_phase).lt("expires_at",new Date().toISOString()).select(columns).abortSignal(AbortSignal.timeout(5000)).maybeSingle();
   if(result.error)throw Error("jobs-unavailable");
   if(result.data)return decodeServerTask(result.data);
-  const latest=await db.from("nexus_work_jobs").select(columns).eq("user_id",uid).maybeSingle();
+  const latest=await db.from("nexus_work_jobs").select(columns).eq("user_id",uid).abortSignal(AbortSignal.timeout(5000)).maybeSingle();
   if(latest.error)throw Error("jobs-unavailable");
   return latest.data?decodeServerTask(latest.data):null;
  }
@@ -31,8 +31,11 @@ async function current(uid:string){
 async function execute(uid:string,job:ServerTask){
  const db=createAdminClient();
  let task=job.task;
- const update=async(values:object)=>{
-  const {data,error}=await db.from("nexus_work_jobs").update(values).eq("user_id",uid).eq("id",job.id).eq("status","running").gt("expires_at",new Date().toISOString()).select("id").abortSignal(AbortSignal.timeout(8000)).maybeSingle();
+ let ownedStage:number|undefined;
+ // A durable compare-and-set fence: only the process that wins this stage
+ // may call the model or publish the matching checkpoint.
+ const update=async(values:object,phase:"ready"|"dispatching",cursor:number,minRemaining=0)=>{
+  const {data,error}=await db.from("nexus_work_jobs").update(values).eq("user_id",uid).eq("id",job.id).eq("status","running").eq("dispatch_phase",phase).eq("dispatch_cursor",cursor).gt("expires_at",new Date(Date.now()+minRemaining).toISOString()).select("id").abortSignal(AbortSignal.timeout(8000)).maybeSingle();
   if(error)throw Error("checkpoint-write");return !!data;
  };
  try{
@@ -41,14 +44,16 @@ async function execute(uid:string,job:ServerTask){
    if(await account()!==uid)throw Error("session-expired");
    // Never dispatch a full stage when its execution and checkpoint cannot fit inside the lease.
    if(!taskStageCanStart(latest)){
-    await update({status:"paused",task});
+    await update({status:"paused",task},"ready",i);
     return;
    }
    const content=workflowPrompt(task.topic,task.steps,i);
+   if(!await update({dispatch_phase:"dispatching"},"ready",i,TASK_STAGE_TIMEOUT_MS+TASK_CHECKPOINT_RESERVE_MS))return;
+   ownedStage=i;
    // Reuse the authenticated chat pipeline; no provider credentials or cookies are stored.
    // This fresh request has its own deadline, not the browser's disconnect signal.
    const ownership=watchTaskCancellation(async signal=>{
-    const {data,error}=await db.from("nexus_work_jobs").select("id").eq("user_id",uid).eq("id",job.id).eq("status","running").gt("expires_at",new Date().toISOString()).abortSignal(AbortSignal.any([signal,AbortSignal.timeout(5000)])).maybeSingle();
+    const {data,error}=await db.from("nexus_work_jobs").select("id").eq("user_id",uid).eq("id",job.id).eq("status","running").eq("dispatch_phase","dispatching").eq("dispatch_cursor",i).gt("expires_at",new Date().toISOString()).abortSignal(AbortSignal.any([signal,AbortSignal.timeout(5000)])).maybeSingle();
     if(error)throw Error("ownership-check");
     return !!data;
    });
@@ -64,12 +69,15 @@ async function execute(uid:string,job:ServerTask){
    const next=validateCheckpoint({...task,updatedAt:Date.now(),steps:task.steps.map((s,j)=>j===i?{...s,reply:result.reply.slice(0,12000),model:result.model.slice(0,180)}:s)});
    if(!next)throw Error("stage-invalid");
    task=next;const done=job.mode==="single"||i===task.steps.length-1;
-   if(!await update({task,status:done?jobEnd(task):"running"}))return;
+   if(!await update({task,status:done?jobEnd(task):"running",dispatch_phase:"ready",dispatch_cursor:i+1},"dispatching",i))return;
+   ownedStage=undefined;
    if(done)return;
   }
  }catch{
   // Never replay an uncertain provider request automatically (it may have consumed quota).
-  try{await update({status:"failed",task});}catch{console.error("NEXUS WORK CHECKPOINT FAILED");}
+  // No claim means no ownership: an ambiguous claim response or a duplicate
+  // callback must not overwrite another worker's checkpoint.
+  if(ownedStage!==undefined)try{await update({status:"failed"},"dispatching",ownedStage);}catch{console.error("NEXUS WORK CHECKPOINT FAILED");}
  }
 }
 export async function GET(){
@@ -92,7 +100,8 @@ export async function POST(req:NextRequest){
   if(existing?.id===start.id)return accountJson({job:existing});
   if(existing?.status==="running"||(existing?.id??null)!==start.previous)return accountJson({error:"Başka bir görev var. Önce mevcut görevi kontrol et.",job:existing},409);
   const job:ServerTask={id:start.id,task:{...start.task,updatedAt:Date.now()},status:"running",mode:start.mode,expires_at:new Date(Date.now()+TASK_LEASE_MS).toISOString()};
-  const write=existing?await db.from("nexus_work_jobs").update(job).eq("user_id",uid).eq("id",existing.id).neq("status","running").select("id").maybeSingle():await db.from("nexus_work_jobs").insert({...job,user_id:uid}).select("id").maybeSingle();
+  const stored={...job,dispatch_phase:"ready",dispatch_cursor:job.task.steps.findIndex(s=>s.reply===undefined)};
+  const write=existing?await db.from("nexus_work_jobs").update(stored).eq("user_id",uid).eq("id",existing.id).neq("status","running").select("id").abortSignal(AbortSignal.timeout(8000)).maybeSingle():await db.from("nexus_work_jobs").insert({...stored,user_id:uid}).select("id").abortSignal(AbortSignal.timeout(8000)).maybeSingle();
   if(write.error||!write.data)return accountJson({error:"Görev zaten değişti veya başlatılamadı.",job:await current(uid)},409);
   after(()=>execute(uid,job));
   return accountJson({job},202);

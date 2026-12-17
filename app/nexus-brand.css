@@ -37,7 +37,17 @@
 .nexus-app .brand-home .welcome-panel{max-width:820px;margin:0 auto;text-align:center;padding:clamp(12px,3vh,34px) 8px 0}
 .nexus-app .brand-home .welcome-panel h1{font-size:clamp(15px,2vw,23px);letter-spacing:0;font-weight:500;margin:14px auto;color:var(--text)}
 .nexus-app .brand-home .welcome-panel>p{font-size:13px;color:var(--muted);margin:0 auto}
-.nexus-app .brand-home .welcome-panel .prompt-grid,.nexus-app .brand-home .welcome-foot{display:none}
+.nexus-app .brand-home .welcome-panel .prompt-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:clamp(8px,2vh,20px) auto 0;width:min(100%,720px);max-width:720px}
+.nexus-app .brand-home .welcome-panel .prompt-grid button{min-width:0;min-height:48px;padding:8px 10px;overflow-wrap:anywhere}
+.nexus-app .brand-home .welcome-foot{margin:10px auto 0}
+@media(max-width:820px){
+ .nexus-app .brand-home .welcome-panel .prompt-grid{gap:6px}
+ .nexus-app .brand-home .welcome-panel .prompt-grid button{flex-direction:column;justify-content:center;text-align:center;gap:5px;padding:6px 4px;min-height:54px}
+ .nexus-app .brand-home .welcome-panel .prompt-grid small{display:none}
+}
+@media(min-width:821px) and (max-height:480px){
+ .nexus-app .brand-home .welcome-panel .prompt-grid{margin-top:8px}
+}
 .nexus-app .brand-home{overflow:auto;display:flex;min-height:0}
 .nexus-app .brand-home .conversation-scroll{flex:0 0 auto;overflow:visible;padding:18px 20px 12px}
 .nexus-app .brand-home .composer-zone{width:min(850px,calc(100% - 42px));padding:12px 0 8px}
