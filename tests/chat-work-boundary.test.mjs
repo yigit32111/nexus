@@ -7,7 +7,7 @@ test("chat does not dispatch Work requests or paid image tools",()=>{
  assert.match(chat,/area==="chat"&&!editingMessageId&&input\.trim\(\)&&routeWorkRequest\(input\)/);
  assert.match(chat,/semanticImageRouting=area==="work"&&/);
  assert.match(chat,/if\(area==="work"&&imagePrompt/);
- assert.match(chat,/webAccess: area==="work"&&prefs\.webAccess!==false/);
+ assert.match(read("lib/chat/chat-request.ts"),/webAccess: area==="work"&&prefs\.webAccess!==false/);
 });
 test("conversation and Work controls are mode-specific",()=>{
  const composer=read("components/Composer.tsx"),chat=read("app/ChatWorkspace.tsx"),messages=read("components/MessageList.tsx");

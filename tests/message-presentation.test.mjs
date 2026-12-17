@@ -3,14 +3,15 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
 test("message projection is memoized and preview indexing retains account and chat scope",()=>{
- const source=read("app/ChatWorkspace.tsx");
- assert.match(source,/activeChat = useMemo\(/);
+ const page=read("app/ChatWorkspace.tsx"), source=read("lib/chat/workspace-projection.ts"), hook=read("lib/chat/use-workspace-projection.ts");
+ assert.match(page,/activeChat = useMemo\(/);
  assert.match(source,/preview\.accountId===userId&&preview\.chatId===activeChatId&&!index\.has\(preview\.messageId\)/);
- assert.match(source,/\[imagePreviews,userId,activeChatId\]/);
+ assert.match(hook,/\[imagePreviews,userId,activeChatId\]/);
  assert.match(source,/const preview=previewByMessage\.get\(m\.id\)/);
  assert.match(source,/return changed\?\{\.\.\.activeChat,messages\}:activeChat/);
- assert.match(source,/\[activeChat,previewByMessage,userId,imageHistoryAccountId\]/);
- assert.match(source,/activeChat=\{displayChat\}/);
+ assert.match(hook,/\[activeChat,previewByMessage,userId,imageHistoryAccountId\]/);
+ assert.match(page,/useChatDisplay\(activeChat,imagePreviews,userId,imageHistoryAccountId\)/);
+ assert.match(page,/activeChat=\{displayChat\}/);
 });
 test("citation presentation changes with messages and streaming state, not unrelated input",()=>{
  const source=read("components/MessageList.tsx");

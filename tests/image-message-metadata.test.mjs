@@ -13,11 +13,11 @@ test("persisted image metadata accepts opaque UUIDs, not external URLs",()=>{
  assert.match(read("lib/nexus-utils.ts"),/imageAssetId: m.role==="assistant"\?imageAssetId\(m.imageAssetId\):undefined/);
 });
 test("chat stores asset identifier separately from transient object URL",()=>{
- const page=read("app/ChatWorkspace.tsx");
+ const page=read("app/ChatWorkspace.tsx"), projection=read("lib/chat/workspace-projection.ts");
  assert.match(page,/imageAssetId\(response.headers.get\("X-Nexus-Image-Asset"\)\)/);
  assert.match(page,/imageAssetId:assetId/);
- assert.match(page,/imageHistoryAccountId===userId&&m.role==="assistant"\?imageAssetUrl\(m.imageAssetId\)/);
- assert.match(page,/return preview\?\{...m,imageUrl:preview.url\}/);
+ assert.match(projection,/imageHistoryAccountId===userId&&m.role==="assistant"\?imageAssetUrl\(m.imageAssetId\)/);
+ assert.match(projection,/return preview\?\{...m,imageUrl:preview.url\}/);
  assert.match(page,/setImageHistoryAccountId\(status.imageHistoryAccountId\)/);
  assert.equal(normalizeAccountStatus({accountId:"owner",imageHistoryEnabled:true},"owner").imageHistoryAccountId,"owner");
  assert.equal(normalizeAccountStatus({accountId:"other",imageHistoryEnabled:true},"owner").imageHistoryAccountId,"");
