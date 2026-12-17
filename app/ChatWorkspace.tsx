@@ -40,7 +40,7 @@ import {
   titleFrom,
   uid,
 } from "../lib/nexus-utils";
-import type {VoiceLanguage} from "../lib/core/speech";
+import {buildChatRequest,type ChatSendOptions} from "../lib/chat/chat-request";
 import {useDictation} from "../lib/chat/use-dictation";
 import {withoutInlineWebCitations} from "../lib/core/inline-web-citations";
 import {serializeChatMarkdown,serializeAccountBackup,downloadChatFile} from "../lib/chat/chat-export";
@@ -50,7 +50,7 @@ import { TopBar } from "../components/TopBar";
 import { MessageList } from "../components/MessageList";
 import {createStreamBatcher} from "../lib/core/stream-batcher";
 import {AutoUnavailableError,newChatResponseState,consumeChatResponse} from "../lib/chat/response-transport";
-import {prepareOutgoingTurn,streamMessagePatch,wireChatMessages} from "../lib/chat/stream-message-state";
+import {prepareOutgoingTurn,streamMessagePatch} from "../lib/chat/stream-message-state";
 import {decodeTurnSnapshot,fetchTurn,followChatTurn,pauseTurnPoll,turnMessage,validTurnId,validTurnChatId,type TurnSnapshot} from "../lib/chat/resumable-turn";
 import {watchAccount} from "../lib/chat/account-session";
 import {useChatHistory,storeChatDrafts} from "../lib/chat/use-chat-history";
@@ -406,7 +406,7 @@ export default function ChatWorkspace() {
 
   async function send(
     text?: string,
-    opts?: { regenerateFrom?: Message[]; editIndex?: number; liveVoice?: boolean; voiceLanguage?: VoiceLanguage; signal?: AbortSignal; onVoiceProgress?:(text:string)=>void; quickRefine?: boolean; continuationModel?:string }
+    opts?: ChatSendOptions
   ): Promise<string> {
     if(attachmentReadRef.current){setNotice("Dosya hazırlanıyor.");return "";}
     if(!turnReady){setNotice("Önce sunucu yanıt durumu doğrulanıyor.");return "";}
@@ -493,48 +493,7 @@ export default function ChatWorkspace() {
     });
 
     try {
-      const supportsTemp =
-        !requestModelInfo?.supportedParameters?.length ||
-        requestModelInfo.supportedParameters.includes("temperature");
-
-      const requestBody={
-          stream: true,
-          semanticImageRouting,
-          messages:wireChatMessages(outgoing),
-          memory: prefs.cloudMemory!==true && prefs.memoryMode !== "off" && !activeChat.projectId ? approvedMemory.map((m) => `• [${m.category}] ${m.text}`).join("\n") : "",
-          projectId: area==="work"?activeChat.projectId:undefined,
-          chatId: activeChat.id,
-          model: requestModel || undefined,
-          useExtra: Boolean(requestModelInfo&&!requestModelInfo.free&&planStatus?.accountId===userId&&planStatus.hasExtraCredits&&extraAccount===userId),
-          modelSupportsVision:
-            requestModelInfo?.vision === true,
-          modelSupportsTemperature: supportsTemp,
-          preferences: {
-            chatSpendingPreference:spendingChoice,
-            thinkingMode: prefs.thinkingMode,
-            style: prefs.style,
-            tone: prefs.tone,
-            temperature: prefs.temperature,
-            memoryMode: prefs.memoryMode,
-            cloudMemory: prefs.cloudMemory===true,
-            cloudMemoryAccountId: userId,
-            openaiMemory: prefs.openaiMemory===true,
-            historyRecall: prefs.historyRecall === true,
-            workspaceArea:area,
-            smartContext: prefs.smartContext !== false,
-            semanticEmbeddings: prefs.semanticEmbeddings===true,
-            systemPrompt: prefs.systemPrompt,
-            gemId: activeGem?.id || "",
-            gemInstruction: activeGem?.instruction || "",
-            webSearch: false, // Server detects explicit research intent; no persistent composer toggle.
-             webAccess: area==="work"&&prefs.webAccess!==false,
-             skipResponseCache: Boolean(opts?.regenerateFrom || opts?.quickRefine),
-            codeExecution: false,
-            liveVoice: opts?.liveVoice === true,
-            voiceLanguage: opts?.liveVoice ? opts.voiceLanguage : undefined,
-          },
-          attachments: selectedFiles,
-      };
+      const requestBody=buildChatRequest({activeChat,prefs,outgoing,approvedMemory,area,userId,requestModel,requestModelInfo,spendingChoice,planStatus,extraAccount,activeGem,semanticImageRouting,selectedFiles,opts});
       if(serverTurn){
         // Let any earlier history write settle before the atomic server claim.
         await chatWrites.current;
