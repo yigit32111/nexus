@@ -53,9 +53,9 @@ export const GoldThreads=memo(function GoldThreads({large=false}:{large?:boolean
     <stop offset=".45" stopColor="#fff6bb"/><stop offset=".62" stopColor="#b27b00"/>
     <stop offset=".84" stopColor="#ffdd31"/><stop offset="1" stopColor="#ffe794"/>
    </linearGradient></defs>
-   {[0,1].map(layer=><g key={layer} stroke={"url(#"+id+")"} transform={layer?(large?"rotate(-18 300 248)":"rotate(180 500 92)"):""} opacity={layer?.36:.96}>
+   {[0,1].map(layer=><g key={layer} stroke={"url(#"+id+")"} transform={layer?(large?"rotate(-18 300 248)":"rotate(180 500 92)"):""} opacity={layer ? 0.36 : 0.96}>
     {Array.from({length:large?65:29},(_,i)=><path key={i} d={large?loop(i):wave(i)}
-      strokeWidth={large?1.25:1} opacity={i%7===0?1:large?.68:.54}/>)}
+      strokeWidth={large?1.25:1} opacity={i % 7 === 0 ? 1 : large ? 0.68 : 0.54}/>)}
    </g>)}
   </svg>
  </div>;

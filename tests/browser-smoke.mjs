@@ -36,7 +36,12 @@ for(const mode of modes){
   await page.getByRole("heading",{name:"Öğrenmeden inovasyona.",exact:true}).waitFor();
   console.log("OK Turkish and English preference, reload and public navigation",mode.name);
   await page.getByRole("link",{name:"Yardım merkezine git"}).waitFor();
-  assert.equal(await page.locator(".nexus-hero-mark img").getAttribute("src"),"/icon.svg");
+  const brand=page.locator('header .nexus-wordmark img');
+  await brand.waitFor({state:"visible"});
+  assert.equal(await brand.getAttribute("src"),"/icon.svg");
+  const artwork=page.locator('main[data-nexus-page="public-welcome"] section').first().locator('svg:has(linearGradient)');
+  await artwork.waitFor({state:"visible"});
+  assert.ok(await artwork.locator("g path").count()>0,mode.name+" landing artwork");
   await page.getByRole("link",{name:"NEXUS\u0027u kullanmaya başla",exact:true}).click();
   await page.waitForURL(base+"/login");
   console.log("OK public landing and sign-in navigation",mode.name);
