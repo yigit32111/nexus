@@ -51,7 +51,9 @@ import { MessageList } from "../components/MessageList";
 import {createStreamBatcher} from "../lib/core/stream-batcher";
 import {AutoUnavailableError,newChatResponseState,consumeChatResponse} from "../lib/chat/response-transport";
 import {prepareOutgoingTurn,streamMessagePatch} from "../lib/chat/stream-message-state";
-import {decodeTurnSnapshot,fetchTurn,followChatTurn,pauseTurnPoll,turnMessage,validTurnId,validTurnChatId,type TurnSnapshot} from "../lib/chat/resumable-turn";
+import {useTurnRecovery,type ServerTurn} from "../lib/chat/use-turn-recovery";
+import {RecoveryUnavailable} from "../lib/chat/recovery";
+import {decodeTurnSnapshot,followChatTurn,turnMessage,validTurnId,validTurnChatId,type TurnSnapshot} from "../lib/chat/resumable-turn";
 import {watchAccount} from "../lib/chat/account-session";
 import {useChatHistory,storeChatDrafts} from "../lib/chat/use-chat-history";
 import {useFileInput} from "../lib/chat/use-file-input";
@@ -147,7 +149,9 @@ export default function ChatWorkspace() {
   const endRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
-  const serverTurnRef=useRef<{id:string;account:string;chatId:string;accepted:boolean;stopRequested:boolean;cancelling:boolean}|null>(null);
+  const serverTurnRef=useRef<ServerTurn|null>(null);
+  const [reconnect,setReconnect]=useState(false);
+  const [recoveryAttempt,setRecoveryAttempt]=useState(0);
   const [turnReady,setTurnReady]=useState(false);
   const {isRecording,toggleDictate,cancelDictation}=useDictation({input,onInput:setInput,onNotice:setNotice,textareaRef});
   const {chats,setChats,activeId,setActiveId,markDirty,updateChat,patchMessages,restoreHistory,
@@ -285,48 +289,9 @@ export default function ChatWorkspace() {
   usePreferenceSync({prefs, userId, loading, prefsLoaded, supabase, initialPrefs, setSavedSpendingChoice, setSyncStatus});
   useEffect(()=>{if(loading||!userId)return;try{const raw=sessionStorage.getItem(WORK_REQUEST_KEY);if(!raw)return;const handoff=decodeWorkHandoff(raw,userId);sessionStorage.removeItem(WORK_REQUEST_KEY);if(handoff?.tool==="chat"){setArea("work");setInput(handoff.request)}}catch{/* Storage unavailable. */}},[loading,userId]);
 
-  // Recover only the existing server turn. A reload never submits another model request.
-  useEffect(()=>{
-    if(loading||!userId){setTurnReady(false);return;}
-    const controller=new AbortController();
-    let ownsTurn=false;
-    async function recover(){
-      let snapshot:TurnSnapshot|undefined;
-      while(!controller.signal.aborted){
-        try{snapshot=await fetchTurn(userId,controller.signal);break;}
-        catch{if(controller.signal.aborted)return;setNotice("Sunucu yanıt durumu kontrol ediliyor. Mevcut istek tekrar gönderilmiyor.");await pauseTurnPoll(controller.signal,2500).catch(()=>{});}
-      }
-      if(controller.signal.aborted||canvasAccountRef.current!==userId)return;
-      if(!snapshot||!snapshot.job){if(chats.some(c=>c.messages.some(m=>m.pendingTurn)))setNotice("Önceki isteğin sunucu kaydı bulunamadı. Otomatik olarak yeniden gönderilmedi.");setTurnReady(true);return;}
-      const initial=snapshot,job=snapshot.job;
-      if(job.status!=="running"){
-        if(initial.chat){
-          const local=chats.find(c=>c.id===job.chat_id);
-          if(local?.messages.some(m=>m.id===job.id&&m.pendingTurn===true))adoptServerChat(initial.chat,job.id,userId);
-        }
-        setTurnReady(true);return;
-      }
-      if(abortRef.current)return;
-      ownsTurn=true;
-      const turn={id:job.id,account:userId,chatId:job.chat_id,accepted:true,stopRequested:false,cancelling:false};
-      serverTurnRef.current=turn;abortRef.current=controller;setBusy(true);setStreamingMessageId(job.id);setTurnReady(true);
-      if(initial.chat){
-        adoptServerChat(initial.chat,job.id,userId);
-        const next=conversationArea({messages:Array.isArray(initial.chat.messages)?initial.chat.messages:[],projectId:initial.chat.project_id??undefined});
-        areaSelection.current[next]=job.chat_id;setArea(next);setActiveId(job.chat_id);
-        const url=new URL(window.location.href);if(next==="work")url.searchParams.set("mode","work");else url.searchParams.delete("mode");window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash);
-      }
-      setNotice("Devam eden yanıt yeniden bağlandı.");
-      try{
-        const final=await followChatTurn({account:userId,id:job.id,signal:controller.signal,initial,observe:s=>{if(s.chat)adoptServerChat(s.chat,job.id,userId);},onConnectionLost:()=>setNotice("Bağlantı kesildi; sunucu yanıtı tekrar kontrol ediliyor.")});
-        if(!controller.signal.aborted&&canvasAccountRef.current===userId){if(final.chat)adoptServerChat(final.chat,job.id,userId);setNotice(turnMessage(final)?.turnNotice|| (final.job?.status==="completed"?"Yanıt geri yüklendi.":final.job?.status==="cancelled"?"Yanıt durduruldu.":"Sunucuda kaydedilen yanıt geri yüklendi."));}
-      }catch(e){if(!controller.signal.aborted)setNotice(e instanceof Error?e.message:"Yanıt durumuna ulaşılamadı.");}
-      finally{if(abortRef.current===controller){abortRef.current=null;serverTurnRef.current=null;setBusy(false);setStreamingMessageId(null);}}
-    }
-    void recover().catch(()=>{if(!controller.signal.aborted)setNotice("Yanıt durumuna ulaşılamadı.");});
-    return()=>{controller.abort();if(ownsTurn&&abortRef.current===controller){abortRef.current=null;serverTurnRef.current=null;}};
-    // Recovery is scoped to account initialization, never to individual chat renders.
-  },[loading,userId,adoptServerChat,setActiveId]);
+  useTurnRecovery({loading,userId,chats,recoveryAttempt,canvasAccountRef,abortRef,serverTurnRef,
+    areaSelection,setArea,setActiveId,setBusy,setStreamingMessageId,setTurnReady,setReconnect,
+    setNotice,adoptServerChat});
 
   async function cancelServerTurn(turn:NonNullable<typeof serverTurnRef.current>){
     turn.stopRequested=true;if(!turn.accepted||turn.cancelling)return;
@@ -584,7 +549,8 @@ export default function ChatWorkspace() {
     } catch (error: any) {
       if(serverTurn){
         if(!controller.signal.aborted&&canvasAccountRef.current===userId){
-          if(!serverTurn.accepted){
+          if(error instanceof RecoveryUnavailable){setTurnReady(false);setReconnect(true);}
+          else if(!serverTurn.accepted){
             // No confirmed claim: restore the previous conversation and keep the prompt for a deliberate retry.
             const version=currentWriteVersion(activeChat);
             setChats(prev=>prev.map(c=>c.id===targetChatId?{...activeChat,cloudVersion:version}:c));
@@ -994,6 +960,12 @@ export default function ChatWorkspace() {
             onOpenCanvas={openMessageCanvas}
           />
 
+          {reconnect&&!busy&&<div role="status" style={{padding:8,textAlign:"center"}}>
+            Yanıt durumu doğrulanamadı.{" "}
+            <button type="button" onClick={()=>{setNotice("");setReconnect(false);setRecoveryAttempt(n=>n+1);}}>
+              Yeniden bağlan
+            </button>
+          </div>}
           <Composer
             area={area}
             input={input}

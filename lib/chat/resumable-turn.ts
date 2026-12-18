@@ -1,3 +1,4 @@
+import {readTurnStatus} from "./recovery.ts";
 import type {CloudChat} from "./cloud-history";
 import type {Chat,Message} from "../../types/nexus";
 export type TurnStatus="running"|"completed"|"failed"|"cancelled"|"interrupted"|"image";
@@ -73,8 +74,10 @@ export async function followChatTurn(args:{account:string;id:string;signal:Abort
    if(Date.now()>=claimDeadline)throw Error("İsteğin sunucu kaydı doğrulanamadı. Otomatik olarak tekrar gönderilmedi.");
   }
   await pauseTurnPoll(args.signal,turnPollDelay(accepted,unchanged));
-  try{current=await fetchTurn(args.account,args.signal,lastChat?.updated_at??undefined);}
-  catch(e){if(args.signal.aborted)throw e;args.onConnectionLost();current=undefined;unchanged=0;await pauseTurnPoll(args.signal,2500);}
+  current=await readTurnStatus(args.signal,
+   signal=>fetchTurn(args.account,signal,lastChat?.updated_at??undefined),
+   pauseTurnPoll,args.onConnectionLost);
+
  }
  throw args.signal.reason??Error("Bağlantı kapandı.");
 }

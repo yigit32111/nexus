@@ -1,0 +1,79 @@
+"use client";
+import {useEffect,type Dispatch,type RefObject,type SetStateAction} from "react";
+import type {Chat} from "../../types/nexus";
+import type {WorkspaceArea} from "../workspace/student-workspace";
+import type {CloudChat} from "./cloud-history";
+import {conversationArea} from "./conversation-area";
+import {readTurnStatus} from "./recovery";
+import {fetchTurn,followChatTurn,pauseTurnPoll,turnMessage} from "./resumable-turn";
+
+export type ServerTurn={
+  id:string;account:string;chatId:string;accepted:boolean;stopRequested:boolean;cancelling:boolean;
+};
+type Options={
+  loading:boolean;
+  userId:string;
+  chats:Chat[];
+  recoveryAttempt:number;
+  canvasAccountRef:RefObject<string>;
+  abortRef:RefObject<AbortController|null>;
+  serverTurnRef:RefObject<ServerTurn|null>;
+  areaSelection:RefObject<Record<WorkspaceArea,string>>;
+  setArea:(area:WorkspaceArea)=>void;
+  setActiveId:(id:string)=>void;
+  setBusy:(value:boolean)=>void;
+  setStreamingMessageId:(id:string|null)=>void;
+  setTurnReady:(value:boolean)=>void;
+  setReconnect:(value:boolean)=>void;
+  setNotice:Dispatch<SetStateAction<string>>;
+  adoptServerChat:(row:CloudChat,id:string,account:string)=>void;
+};
+
+export function useTurnRecovery({loading,userId,chats,recoveryAttempt,canvasAccountRef,abortRef,
+  serverTurnRef,areaSelection,setArea,setActiveId,setBusy,setStreamingMessageId,setTurnReady,
+  setReconnect,setNotice,adoptServerChat}:Options){
+  // Recover only the existing server turn. A reload never submits another model request.
+  useEffect(()=>{
+    setReconnect(false);
+    setTurnReady(false);
+    if(loading||!userId)return;
+    const controller=new AbortController();
+    let ownsTurn=false;
+    async function recover(){
+      const snapshot=await readTurnStatus(controller.signal,
+        signal=>fetchTurn(userId,signal),pauseTurnPoll,
+        ()=>setNotice("Sunucu yanıt durumu kontrol ediliyor. Mevcut istek tekrar gönderilmiyor."));
+      if(controller.signal.aborted||canvasAccountRef.current!==userId)return;
+      setNotice(previous=>previous.startsWith("Sunucu yanıt durumu kontrol ediliyor.")?"":previous);
+      if(!snapshot||!snapshot.job){if(chats.some(c=>c.messages.some(m=>m.pendingTurn)))setNotice("Önceki isteğin sunucu kaydı bulunamadı. Otomatik olarak yeniden gönderilmedi.");setTurnReady(true);return;}
+      const initial=snapshot,job=snapshot.job;
+      if(job.status!=="running"){
+        if(initial.chat){
+          const local=chats.find(c=>c.id===job.chat_id);
+          if(local?.messages.some(m=>m.id===job.id&&m.pendingTurn===true))adoptServerChat(initial.chat,job.id,userId);
+        }
+        setTurnReady(true);return;
+      }
+      if(abortRef.current)return;
+      ownsTurn=true;
+      const turn={id:job.id,account:userId,chatId:job.chat_id,accepted:true,stopRequested:false,cancelling:false};
+      serverTurnRef.current=turn;abortRef.current=controller;setBusy(true);setStreamingMessageId(job.id);setTurnReady(true);
+      if(initial.chat){
+        adoptServerChat(initial.chat,job.id,userId);
+        const next=conversationArea({messages:Array.isArray(initial.chat.messages)?initial.chat.messages:[],projectId:initial.chat.project_id??undefined});
+        areaSelection.current[next]=job.chat_id;setArea(next);setActiveId(job.chat_id);
+        const url=new URL(window.location.href);if(next==="work")url.searchParams.set("mode","work");else url.searchParams.delete("mode");window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash);
+      }
+      setNotice("Devam eden yanıt yeniden bağlandı.");
+      try{
+        const final=await followChatTurn({account:userId,id:job.id,signal:controller.signal,initial,observe:s=>{if(s.chat)adoptServerChat(s.chat,job.id,userId);},onConnectionLost:()=>setNotice("Bağlantı kesildi; sunucu yanıtı tekrar kontrol ediliyor.")});
+        if(!controller.signal.aborted&&canvasAccountRef.current===userId){if(final.chat)adoptServerChat(final.chat,job.id,userId);setNotice(turnMessage(final)?.turnNotice|| (final.job?.status==="completed"?"Yanıt geri yüklendi.":final.job?.status==="cancelled"?"Yanıt durduruldu.":"Sunucuda kaydedilen yanıt geri yüklendi."));}
+      }catch(e){if(!controller.signal.aborted){setTurnReady(false);setReconnect(true);setNotice(e instanceof Error?e.message:"Yanıt durumuna ulaşılamadı.");}}
+      finally{if(abortRef.current===controller){abortRef.current=null;serverTurnRef.current=null;setBusy(false);setStreamingMessageId(null);}}
+    }
+    void recover().catch(()=>{if(!controller.signal.aborted){setReconnect(true);setNotice("Yanıt durumuna ulaşılamadı.");}});
+    return()=>{controller.abort();if(ownsTurn&&abortRef.current===controller){abortRef.current=null;serverTurnRef.current=null;}};
+    // Recovery is scoped to account initialization, never to individual chat renders.
+  },[loading,userId,adoptServerChat,setActiveId,recoveryAttempt]);
+
+}

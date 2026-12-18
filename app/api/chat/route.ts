@@ -8,7 +8,7 @@ import {providerRejection,inspectProviderRateLimit,canRetryAutoRejection,incompa
 import {isContinuationPrompt} from "../../../lib/chat/completion-state";
 import {classifyChatCompletion} from "../../../lib/chat/completion-policy";
 import {loadChatContext} from "../../../lib/chat/context-loader";
-import {semanticMemory} from "../../../lib/providers/openai-memory";
+import {cloudRecall,hybridRecall} from "../../../lib/chat/memory-service";
 import {isCoreOwnerId} from "../../../lib/core/permissions";
 import {parseChatTarget} from "../../../lib/chat/request-target";
 import {createChatTimings} from "../../../lib/chat/timings";
@@ -70,7 +70,7 @@ import {isCoreAdminId} from "../../../lib/core/permissions";
 import {createAdminClient} from "../../../utils/supabase/admin";
 import { reserveRequest, reportedCost, hasOwnerChatAccess, reserveOwnerChat } from "../../../lib/core/budget";
 import {relevantMemory,summarizeHistory,recallChats} from "../../../lib/workspace/intelligence";
-import {allowCloudRecall,recallCloudMemory} from "../../../lib/workspace/cloud-memory-recall";
+import {allowCloudRecall} from "../../../lib/workspace/cloud-memory-recall";
 import {memoryAccessAllowed,matchesMemoryAccount} from "../../../lib/workspace/memory-access";
 
 export const runtime = "nodejs";
@@ -87,7 +87,8 @@ function fail(message: string, status = 400, code?: string) {
 
 export async function POST(req: NextRequest) {
   const requestStarted=Date.now();
-  const {stageMs,addStage,timed}=createChatTimings();
+  const requestId = crypto.randomUUID();
+  const {stageMs,addStage,timed,failureStage}=createChatTimings();
   try {
     const supabase = await createClient();
     const {
@@ -313,24 +314,14 @@ export async function POST(req: NextRequest) {
     let memory =
       !cloudSelected && !greeting && !projectId && memoryMode === "on" && typeof body.memory === "string" ? relevantMemory(body.memory,latestUserQuery) : "";
     if(allowCloudRecall({selected:cloudSelected,off:memoryMode==="off",greeting,project:Boolean(projectId),gem:Boolean(gemId||gemInstruction),attachments:attachments.length>0,research:Boolean(research||linkRequest),live:isLiveVoice,comparison:body.comparison===true})&&user.is_anonymous!==true&&memoryAccessAllowed(process.env,user.id,isCoreOwnerId(user.id))&&matchesMemoryAccount(user.id,preferences.cloudMemoryAccountId)&&!req.signal.aborted){
-      const deadline=AbortSignal.timeout(3000);
-      let outcome="no_match";
-      try{
-        const {data,error}=await createAdminClient().from("nexus_memory_snapshots").select("revision,records").eq("user_id",user.id).abortSignal(AbortSignal.any([req.signal,deadline])).maybeSingle();
-        if(error)outcome="read_error";
-        else if(data)memory=recallCloudMemory(data,latestUserQuery,contextBudget(intelligence.thinking).referenceBytes);
-        if(memory)outcome="matched";
-      }catch{outcome="read_error";}
-      if(!req.signal.aborted)console.info("NEXUS MEMORY RECALL",{outcome:deadline.aborted?"timeout":outcome});
+      memory=await timed("memoryRead",()=>cloudRecall({user,query:latestUserQuery,
+        signal:req.signal,bytes:contextBudget(intelligence.thinking).referenceBytes}));
     }
     // Separate paid memory opt-in. No document, project, Gem, web or live-voice context is transmitted.
     if(!cloudSelected&&!greeting&&!projectId&&!gemId&&!preferences.gemInstruction&&!attachments.length&&!research&&!linkRequest&&!isLiveVoice&&body.comparison!==true&&preferences.memoryMode==="hybrid"&&preferences.openaiMemory===true&&isCoreOwnerId(user.id)&&process.env.NEXUS_MEMORY_ENABLED==="true"&&process.env.NEXUS_OPENAI_SPECIAL_ENABLED==="true"&&process.env.OPENAI_API_KEY?.trim()&&typeof body.memory==="string"&&body.memory.trim()&&latestUserQuery.length<=400&&!req.signal.aborted){
-      try{
-        const {data,error}=await supabase.from("nexus_user_settings").select("prefs").eq("user_id",user.id).abortSignal(AbortSignal.any([req.signal,AbortSignal.timeout(3000)])).maybeSingle();
-        if(!error&&data?.prefs?.memoryMode==="hybrid"&&data.prefs.openaiMemory===true){
-          memory=await semanticMemory({saved:data.prefs.memoryItems,current:body.memory,query:latestUserQuery,key:process.env.OPENAI_API_KEY.trim(),signal:AbortSignal.any([req.signal,AbortSignal.timeout(6000)]),reserve:cost=>reserveRequest(user.id,"chat",cost)});
-        }
-      }catch{/* Optional memory ranking must never block normal chat. */}
+      const key=process.env.OPENAI_API_KEY.trim();
+      memory=await timed("memoryRank",()=>hybridRecall({user,query:latestUserQuery,
+        signal:req.signal,supabase,current:body.memory,key,fallback:memory}));
     }
     let projectContext="";
     if(projectId&&projectResult?.data){
@@ -425,7 +416,6 @@ export async function POST(req: NextRequest) {
     }
     addStage("billingAccess",Date.now()-billingAccessStarted);
     const wantStream = body.stream !== false && (!paidChoice || process.env.NEXUS_PAID_STREAMING_ENABLED === "true");
-    const requestId = crypto.randomUUID();
     const {settle,checkUnexpectedCost,costWarning,reservations}=createCompletionLedger({
       userId:user.id,requestId,paidChoice,giftChoice,complimentary,paidBudget,useExtra:body.useExtra===true,addStage
     });
@@ -759,7 +749,10 @@ export async function POST(req: NextRequest) {
     }, { headers: responseHeaders });
   } catch (error: any) {
     if(error?.message==="CORE_CANCELLED_BEFORE_DISPATCH")return fail("İstek iptal edildi.",499);
-    console.error("NEXUS CHAT ERROR");
+    console.error("NEXUS CHAT ERROR",{
+      requestId,stage:failureStage(error),durationMs:Date.now()-requestStarted,
+      code:error?.name==="TimeoutError"?"timeout":error?.name==="AbortError"?"aborted":"unexpected"
+    });
     if (error?.name === "TimeoutError" || error?.name === "AbortError") {
       return fail("İstek zaman aşımına uğradı.", 504);
     }

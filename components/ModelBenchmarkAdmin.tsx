@@ -1,4 +1,5 @@
 "use client";
+import {benchmarkSummary} from "../lib/core/benchmark-summary";
 import {useState} from "react";
 import {MODEL_BENCHMARK_CASES} from "../lib/core/model-benchmark";
 type Result={caseId:string;model:string|null;measured:boolean;passed:boolean;elapsedMs:number;firstTokenMs:number|null;totalMs:number|null;tokenRate:number|null;promptTokens:number|null;completionTokens:number|null;costMicrousd:number|null;plannerMode:string|null};
@@ -6,6 +7,7 @@ const labels={chat:"Sohbet",math:"Matematik",logic:"Mantık",code:"Kodlama",cont
 const seconds=(v:number|null)=>v==null?"—":(v/1000).toFixed(2)+" sn";
 export function ModelBenchmarkAdmin(){
  const [caseId,setCaseId]=useState(MODEL_BENCHMARK_CASES[0].id),[busy,setBusy]=useState(false),[error,setError]=useState(""),[results,setResults]=useState<Result[]>([]);
+ const summary=benchmarkSummary(results);
  async function run(){
   if(busy)return;setBusy(true);setError("");
   try{
@@ -22,6 +24,14 @@ export function ModelBenchmarkAdmin(){
    <button type="button" className="done-button" disabled={busy} onClick={run}>{busy?"Test çalışıyor…":"Auto testini çalıştır"}</button>
    {error&&<p role="alert">{error}</p>}
    <p>Ölçülen doğru yanıt: {results.filter(x=>x.measured&&x.passed).length} / {results.filter(x=>x.measured).length} · Bu oturumdaki ölçümler</p>
+   {results.length>0&&<section aria-label="Oturum performansı" aria-live="polite">
+     <h3>Son {results.length} testin özeti</h3>
+     <p>İlk görünür yanıt ({summary.first.count} ölçüm) · p50 {seconds(summary.first.p50)} · p95 {seconds(summary.first.p95)}</p>
+     <p>Sunucu süresi ({summary.total.count} ölçüm) · p50 {seconds(summary.total.p50)} · p95 {seconds(summary.total.p95)}</p>
+     <p>Eksik ölçüm {summary.missing} · Bildirilen maliyet {summary.knownCost===null?"bilinmiyor":"$"+(summary.knownCost/1e6).toFixed(6)} ({summary.costCount}/{results.length} test)</p>
+     {summary.groups.map(g=><div key={g.model+":"+g.category}>{g.model} · {labels[g.category]} · {g.passed}/{g.count} doğru</div>)}
+     <small>Tekrarlanan sorular ayrı sayılır. Az sayıda ölçümle p95 en uzun süreyi gösterebilir.</small>
+   </section>}
    {results.map((r,i)=><div className="system-info-row" key={r.caseId+"-"+i} style={{display:"grid",gap:6}}>
     <strong>{r.caseId} · {r.model??"Model doğrulanamadı"} · {r.measured?(r.passed?"Doğru":"Yanlış"):"Ölçüm eksik"}</strong>
     <span>İlk görünür yanıt: {seconds(r.firstTokenMs)} · Sunucu: {seconds(r.totalMs)} · Benchmark toplamı: {seconds(r.elapsedMs)}</span>

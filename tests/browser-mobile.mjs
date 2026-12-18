@@ -66,7 +66,9 @@ export async function checkMobile(browser, base, { cookie, user, renderHome }) {
     assert.ok(await dialog.locator("video").evaluate(el => el.muted && el.playsInline));
     await page.waitForFunction(() => ["playing", "fallback"].includes(document.querySelector(".nexus-startup-intro").dataset.intro));
     console.log("OK", engine, "standalone startup:", await dialog.getAttribute("data-intro"));
-    await skip.click();
+    // WebKit can wait for animation stability beyond the short fallback lifetime.
+    if(engine==="webkit")await skip.press("Enter");
+    else await skip.click();
     await dialog.waitFor({ state: "hidden" });
     await input.waitFor();
     await page.locator(".topbar").getByRole("button",{name:"English",exact:true}).click();

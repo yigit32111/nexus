@@ -201,8 +201,13 @@ try {
     {id:"anthropic/claude-opus-5.5",name:"Claude Opus 5.5",free:false,available:false}
   ],total:4}}));
   const durable=createDurableBrowserFixture(user.id,chats);
+  let outageReads=0,turnWrites=0;
   await page.route(url=>url.origin===new URL(base).origin&&url.pathname==="/api/chat/turns",async route=>{
-    if(route.request().method()==="GET")return route.fulfill({json:durable.read()});
+    if(route.request().method()==="GET"){
+      if(++outageReads<=4)return route.fulfill({status:503,json:{}});
+      return route.fulfill({json:durable.read()});
+    }
+    turnWrites++;
     if(route.request().method()==="POST")return route.fulfill({status:202,json:await durable.start(route.request().postDataJSON())});
     throw Error("Unexpected durable fixture method");
   });
@@ -224,6 +229,18 @@ try {
   } finally { releaseChatRead(); releaseStatus(); }
   await page.getByText("fixture-visible", {exact:true}).waitFor();
   assert.equal(await page.getByText("foreign-chat-marker", {exact:true}).count(), 0);
+  const reconnect=page.getByRole("button",{name:"Yeniden bağlan",exact:true});
+  await reconnect.waitFor({timeout:15000});
+  assert.equal(outageReads,4);
+  const draftBox=page.locator(".composer-box textarea");
+  await draftBox.fill("Kesintide yazılan taslak");
+  const reconnected=page.waitForResponse(response=>response.url()===base+"/api/chat/turns"&&response.ok());
+  await reconnect.click();
+  await reconnected;
+  assert.equal(await draftBox.inputValue(),"Kesintide yazılan taslak");
+  assert.equal(turnWrites,0);
+  await draftBox.fill("");
+  console.log("OK bounded status reads, manual reconnect, preserved draft and no resubmission");
   const math=page.locator(".rich-text math");
   await math.waitFor();
   assert.equal(await math.locator("mfrac").count(),1);

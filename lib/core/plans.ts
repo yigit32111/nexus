@@ -38,6 +38,14 @@ export function routingTask(query:string,images:number,inputTokens=0):"vision"|"
  const programming=/\b(?:kod\w*|code|python|typescript|javascript|debug|programla\w*|yazilim\w*|algoritma\w*)\b/u.test(q);
  if(codeBlock||errorTrace||technical.test(q)&&(implementation.test(q)||/\b(?:css|html) ile\b/u.test(q))
   ||programming&&(!referenceLookup||implementation.test(q)))return "code";
+ // Multi-premise logic and ordering questions in Turkish. A single time
+ // reference or a casual quantifier is insufficient to change the model.
+ if(q.length<=600){
+  const ordering=q.match(/\b[a-z]+['’]?[dt][ae]n\s+(?:once|sonra)\b/gu);
+  if(ordering&&ordering.length>=2&&/\b(?:ilk|son|sirala\w*|kacinci|kim|hangisi)\b/u.test(q))return "reasoning";
+  const premises=q.match(/\b(?:tum|butun|bazi|hicbir|her)\s+[a-z]+/gu);
+  if(premises&&premises.length>=2&&/\b(?:mutlaka|zorunlu\w*|kesin\w*|cikarim\w*|sonuc\w*)\b/u.test(q))return "reasoning";
+ }
  // Recognize short numeric problems and common reasoning requests without requiring the word "math".
  const equation=/^(?:\s*[\d.,()+*×÷/%−a-z -]+\s*=\s*[\d.,()+*×÷/%−a-z -]+)(?:\s*(?:x|y|z|[a-z])\s*(?:kac|nedir|\?))?[?.!\s]*$/u;
  const shortEquation=q.length<=120&&/\d/.test(q)&&/[=]/.test(q)&&equation.test(q);

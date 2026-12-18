@@ -25,6 +25,7 @@ test("chat uses verified account and excludes alternate recall when cloud select
  assert.match(src,/!cloudSelected&&!greeting&&preferences.memoryMode/);
  assert.match(src,/!cloudSelected && !greeting/);
  assert.match(src,/!cloudSelected&&!greeting&&!projectId&&!gemId/);
- assert.match(src,/nexus_memory_snapshots"\)\.select\("revision,records"\)\.eq\("user_id",user.id\)/);
+ assert.match(src,/timed\("memoryRead",\(\)=>cloudRecall/);
+ assert.match(readFileSync(new URL("../lib/chat/memory-service.ts",import.meta.url),"utf8"),/nexus_memory_snapshots"\)\.select\("revision,records"\)\.eq\("user_id",user.id\)/);
  assert.match(src,/user.is_anonymous!==true&&memoryAccessAllowed\(process.env,user.id,isCoreOwnerId\(user.id\)\)&&matchesMemoryAccount\(user.id,preferences.cloudMemoryAccountId\)/);
 });
