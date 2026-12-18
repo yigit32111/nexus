@@ -1,0 +1,89 @@
+/* Shared contrast and depth across chat, work and both themes. */
+.nexus-app .brand-home{background:radial-gradient(ellipse at 50% 37%,color-mix(in srgb,var(--accent) 4%,transparent),transparent 56%),var(--bg)}
+.nexus-app .brand-home::before{content:none}
+.nexus-app .brand-home .welcome-panel{width:100%;padding:0 10px;max-width:800px}
+.nexus-app .brand-home .nexus-welcome-logo{position:relative;isolation:isolate;margin:0 auto clamp(14px,3dvh,33px)}
+.nexus-app .brand-home .nexus-hero-mark{display:flex;justify-content:center;gap:0}
+.nexus-app .brand-home .nexus-hero-mark span{position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
+.nexus-app .brand-home .nexus-hero-mark img{width:clamp(60px,10dvh,92px);height:auto;filter:drop-shadow(0 4px 20px #ffcc0030);border-radius:23%}
+.nexus-app .brand-home .welcome-panel h1{font-size:clamp(34px,5.8dvh,58px);line-height:1.13;letter-spacing:-.055em;font-weight:650;margin:0 auto 9px}
+.nexus-app .brand-home .welcome-panel>p{font-size:16px;line-height:1.55}
+.nexus-app .brand-home .welcome-panel .prompt-grid{gap:12px;margin-top:clamp(16px,4dvh,42px);width:min(100%,736px);max-width:none}
+.nexus-app .brand-home .welcome-panel .prompt-grid button{
+ position:relative;background:linear-gradient(125deg,var(--nx-surface),var(--panel));border:1px solid var(--nx-edge);
+ border-radius:18px;padding:17px;display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:13px;
+}
+.nexus-app .prompt-grid button>svg{color:var(--accent);width:21px;height:21px}
+.nexus-app .prompt-grid button>svg.starter-direction{position:absolute;right:15px;top:17px;width:17px;height:17px;color:var(--muted)}
+.nexus-app .prompt-grid b{display:block;font-size:14px;color:var(--text)}
+.nexus-app .prompt-grid small{font-size:12px;color:var(--muted);line-height:1.4}
+.nexus-app .brand-home .welcome-panel .prompt-grid button:is(:hover,:focus-visible){background:var(--wash);border-color:var(--trim)}
+.nexus-app .prompt-grid button:hover .starter-direction{color:var(--accent);transform:translate(2px,-2px)}
+.nexus-app .sidebar{background:color-mix(in srgb,var(--panel) 92%,var(--bg));border-color:var(--line-soft)}
+.nexus-app .sidebar .new-chat-button{border-radius:14px;font-weight:700;box-shadow:none}
+.nexus-app .sidebar .sidebar-workspace{border-radius:12px;gap:12px}
+.nexus-app .sidebar .sidebar-workspace:hover{background:var(--nx-surface)}
+.nexus-app .sidebar .chat-list-item.active{box-shadow:inset 3px 0 var(--accent);background:var(--wash)}
+.nexus-app .sidebar .sidebar-pro{border:1px solid var(--trim);background:linear-gradient(105deg,var(--wash),transparent)}
+.nexus-app .sidebar-search,.nexus-app .model-switcher-btn{border-radius:100px}
+.nexus-app .composer-box{border-radius:25px;padding:12px 16px;background:linear-gradient(115deg,var(--panel-2),var(--panel));border:1px solid var(--nx-edge);box-shadow:0 9px 32px #0001}
+.nexus-app .composer-box:focus-within{border-color:color-mix(in srgb,var(--accent) 65%,var(--line));box-shadow:0 0 0 3px var(--wash)}
+.nexus-app .composer-send button:not(:disabled,.stop-button){background:var(--accent);color:#141414}
+.nexus-app .message-row.user .message-bubble{border-radius:21px 21px 5px 21px;background:var(--nx-selection);border:1px solid var(--trim)}
+.nexus-app .message-row.assistant .message-bubble{line-height:1.72}
+@media(prefers-reduced-motion:no-preference){
+ .nexus-app:not([data-motion="reduced"]) :is(.prompt-grid button,.starter-direction,.composer-box,.sidebar-workspace){transition:background-color .2s,border-color .2s,box-shadow .2s,transform .25s var(--nx-ease)}
+ .nexus-app:not([data-motion="reduced"]) .prompt-grid button:hover{transform:translateY(-4px)}
+}
+@media(max-width:820px){
+ .nexus-app .brand-home .welcome-panel h1{font-size:clamp(28px,8.8vw,42px)}
+ .nexus-app .brand-home .welcome-panel>p{font-size:14px}
+ .nexus-app .brand-home .welcome-panel .prompt-grid{gap:7px;margin-top:24px}
+ .nexus-app .brand-home .welcome-panel .prompt-grid button{padding:14px 4px;align-items:center;text-align:center;gap:9px;border-radius:15px}
+ .nexus-app .prompt-grid button .starter-direction{display:none}
+ .nexus-app .prompt-grid b{font-size:12px}
+ .nexus-app .composer-box{padding:8px 10px;border-radius:21px}
+}
+@media(max-height:700px){
+ .nexus-app .brand-home .nexus-hero-mark img{width:52px}
+ .nexus-app .brand-home .welcome-panel h1{font-size:28px}
+ .nexus-app .brand-home .welcome-panel .prompt-grid{margin-top:14px}
+ .nexus-app .brand-home .welcome-panel .prompt-grid button{padding:10px;gap:6px}
+}
+@media(max-height:560px){
+ .nexus-app .brand-home .nexus-hero-mark img{width:36px}
+ .nexus-app .brand-home .nexus-welcome-logo{margin-bottom:8px}
+ .nexus-app .brand-home .welcome-panel h1{font-size:21px}
+ .nexus-app .brand-home .welcome-panel .prompt-grid button{padding:6px 3px}
+}
+
+.auth-shell.nexus-auth-redesign{background:radial-gradient(ellipse at 28% 40%,#ffd5000c,transparent 46%),#080808;padding-block:32px}
+.auth-shell.nexus-auth-redesign::before,.auth-shell.nexus-auth-redesign::after{content:none}
+.auth-ribbon{width:100%;isolation:isolate;position:relative;margin-bottom:12px}
+.auth-ribbon>div{width:58vw;max-width:920px}
+.auth-ribbon .nexus-hero-mark{display:flex;align-items:center;justify-content:center;gap:0}
+.auth-ribbon .nexus-hero-mark img{width:92px}
+.auth-ribbon .nexus-hero-mark span{position:absolute;clip-path:inset(100%)}
+.auth-showcase h2{font-size:clamp(32px,3.6vw,62px);letter-spacing:-.052em;line-height:1.08}
+.auth-showcase-links a{background:transparent;border-radius:99px;border-color:#343434}
+.nexus-auth-redesign .auth-card{max-width:480px;padding:clamp(20px,3vw,40px);border-color:#343434;background:linear-gradient(140deg,#171717,#0e0e0e);border-radius:28px}
+.nexus-auth-redesign .auth-brand{display:flex;align-items:center;gap:10px;margin:18px 0}
+.nexus-auth-redesign .auth-brand .auth-orb,.nexus-auth-redesign .auth-brand img{width:40px;height:40px;margin:0}
+.nexus-auth-redesign .auth-brand h1{font-size:19px;letter-spacing:.04em;margin:0}
+.nexus-auth-redesign .auth-brand p,.nexus-auth-redesign .auth-kicker{display:none}
+.nexus-auth-redesign .auth-heading{text-align:left}
+.nexus-auth-redesign .auth-heading h2{font-size:clamp(25px,2.4vw,34px);letter-spacing:-.045em;margin:0 0 8px}
+.nexus-auth-redesign .auth-input{background:#101010;border-color:#383838}
+.nexus-auth-redesign .auth-input:focus-within{border-color:#ffd500}
+.nexus-auth-redesign .auth-input input{min-width:0}
+.password-toggle{flex:none;display:grid;place-items:center;color:#ccc;width:42px;height:44px;background:none;border:0;cursor:pointer}
+.password-toggle:hover,.password-toggle:focus-visible{color:#ffd500}
+.nexus-auth-redesign .auth-submit{box-shadow:none;border-radius:99px}
+@media(max-width:950px){.auth-shell.nexus-auth-redesign{padding-block:16px}}
+@media(hover:hover) and (pointer:fine) and (min-width:821px){
+ .nexus-app .sidebar .chat-list-item{position:relative;display:flex}
+ .nexus-app .sidebar .chat-select{min-width:0;flex:1}
+ .nexus-app .sidebar .chat-actions{position:absolute;right:2px;top:50%;transform:translateY(-50%);border-radius:9px;background:var(--panel-2)}
+ .nexus-app .sidebar .chat-list-item:not(:hover,:focus-within) .chat-actions{pointer-events:none;opacity:0}
+ .nexus-app .sidebar .chat-list-item:is(:hover,:focus-within) .chat-actions{opacity:1}
+}

@@ -7,3 +7,10 @@
 .actions a{text-decoration:none;white-space:nowrap}
 .switcher button:focus-visible,.actions select:focus-visible,.actions a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 @media(max-width:540px){.bar{gap:6px;padding:6px 8px}.switcher button{padding:6px 10px}.actions select{max-width:155px}}
+.bar{border:0;padding:12px 10px 4px}
+.switcher{position:relative;isolation:isolate;display:grid;grid-template-columns:1fr 1fr;gap:0;border-radius:100px;padding:4px;background:var(--panel)}
+.switcher::before{content:"";position:absolute;inset:4px auto 4px 4px;width:calc(50% - 4px);border-radius:inherit;background:var(--accent);z-index:-1}
+.switcher:has(button:last-child[aria-pressed=true])::before{transform:translateX(100%)}
+.switcher button,.switcher button[aria-pressed=true]{border-radius:99px;background:transparent;font-size:14px;font-weight:650;justify-content:center;min-height:38px;padding:6px 18px}
+@media(prefers-reduced-motion:no-preference){:global(.nexus-app:not([data-motion="reduced"])) .switcher::before{transition:transform .3s cubic-bezier(.22,.78,.25,1)}}
+@media(max-height:580px){.bar{padding-block:2px}.switcher button,.switcher button[aria-pressed=true]{min-height:32px}}

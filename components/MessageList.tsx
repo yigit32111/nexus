@@ -1,7 +1,7 @@
 "use client";
 import {useInterfaceLanguage} from "./InterfaceLanguage";
 import type { WorkspaceArea } from "../lib/workspace/student-workspace";
-
+import {GoldThreads} from "./GoldThreads";
 import {canContinue} from "../lib/chat/completion-state";
 
 import { RefObject, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -180,7 +180,7 @@ export function MessageList({
             </div>
           ) : (
             <>
-              <div className="nexus-welcome-logo"><NexusWordmark hero size={140}/></div>
+              <div className="nexus-welcome-logo"><GoldThreads/><NexusWordmark hero size={140}/></div>
               <h1>{area==="work"?(language==="en"?"Learn. Research. Create.":"Öğren. Araştır. Üret."):(language==="en"?"Let’s talk.":"Sohbet edelim.")}</h1>
               <p>{area==="work"?(language==="en"?"Your AI workspace for studying and building projects.":"Derslerin ve projelerin için yapay zekâ çalışma alanı."):t("Bugün ne üzerinde çalışalım?")}</p>
             </>

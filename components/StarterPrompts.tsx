@@ -1,5 +1,5 @@
 import {useInterfaceLanguage} from "./InterfaceLanguage";
-import { BookOpen, Code2, Sparkles, Globe, FileText, ShieldCheck, MessageCircle, Languages, ImageIcon, Calculator, CalendarDays, Presentation, ClipboardList, Layers } from "lucide-react";
+import { ArrowUpRight, BookOpen, Code2, Sparkles, Globe, FileText, ShieldCheck, MessageCircle, Languages, ImageIcon, Calculator, CalendarDays, Presentation, ClipboardList, Layers } from "lucide-react";
 import { areaStarters, type WorkspaceArea } from "../lib/workspace/student-workspace";
 type Props = {
   onSelectStarterPrompt: (prompt: string) => void;
@@ -15,7 +15,7 @@ export function StarterPrompts({onSelectStarterPrompt,onTriggerFileUpload,area="
  const items=areaStarters(area,language,imageEnabled);
  return <>
   <div className="prompt-grid">
-   {items.map(({id,title,description,prompt,action})=>{const Icon=icons[id]??Sparkles;return <button key={id} type="button" onClick={()=>{onSelectStarterPrompt(prompt);if(action==="file")onTriggerFileUpload();}}><Icon size={17}/><span><b>{title}</b><small>{description}</small></span></button>;})}
+   {items.map(({id,title,description,prompt,action})=>{const Icon=icons[id]??Sparkles;return <button key={id} type="button" onClick={()=>{onSelectStarterPrompt(prompt);if(action==="file")onTriggerFileUpload();}}><Icon size={17}/><span><b>{title}</b><small>{description}</small></span><ArrowUpRight aria-hidden="true" className="starter-direction" size={16}/></button>;})}
   </div>
   <div className="welcome-foot"><ShieldCheck size={14}/>{t("Sohbetlerin ve hafızan hesabına özel saklanır.")}</div>
  </>;

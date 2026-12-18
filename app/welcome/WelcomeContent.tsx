@@ -4,6 +4,7 @@ import {useInterfaceLanguage,LanguageSwitch} from "../../components/InterfaceLan
 // Public and authentication routes cross fresh document CSP nonce boundaries.
 import {ArrowRight,ArrowUpRight,Brain,FileText,Globe,Layers,Mic,ShieldCheck,Sparkles,Code2,Check,Zap,BookOpen,HelpCircle,BarChart3} from "lucide-react";
 import {NexusLogo,NexusWordmark} from "../../components/NexusBrand";
+import {GoldThreads} from "../../components/GoldThreads";
 import {useState} from "react";
 import s from "./landing.module.css";
 const features=[
@@ -33,12 +34,12 @@ export function WelcomeContent(){
    <nav className={s.links} aria-label={t("Ana menü")}><a href="/welcome" className={s.active}>{t("Ana sayfa")}</a><a href="#ozellikler">{t("Özellikler")}</a><a href="/plans">{t("Planlar")}</a><a href="/help">{t("Yardım")}</a></nav>
    <LanguageSwitch/><a href="/login" className={s.navCta}>{t("Giriş yap")} <ArrowUpRight size={16}/></a>
   </header>
-  <section className={s.hero+" nexus-gold-atmosphere"}><div className={s.heroBody}><div className={s.heroMark}><NexusWordmark hero size={150}/></div>
+  <section className={s.hero+" nexus-gold-atmosphere"}><div className={s.heroBody}>
    <h1>{lang?"From learning to innovation.":"Öğrenmeden inovasyona."}</h1><p>{lang?"An AI workspace for students and young builders. Learn, research, code and turn ideas into real projects.":"Öğrenciler ve genç geliştiriciler için yapay zekâ çalışma alanı. Öğren, araştır, kodla ve fikirlerini gerçek projelere dönüştür."}</p>
    <div className={s.actions}><a className={s.primary} href="/login"><Zap size={21}/> {t("NEXUS'u kullanmaya başla")} <ArrowRight size={20}/></a><a className={s.secondary} href="/plans"><Layers size={21}/> {t("Planları gör")} <ArrowRight size={19}/></a></div>
    <div className={s.trust}><span><Zap size={16}/> {t("Ücretsiz başlangıç")}</span><span><Check size={17}/> {t("Esnek planlar")}</span><span><ShieldCheck size={17}/> {t("Hesap ve veri kontrolü")}</span></div>
    <p className={s.micro}>{t("Kullanım kotaları ve model erişim koşulları geçerlidir.")}</p>
-  </div></section>
+  </div><GoldThreads large/></section>
   <section className={s.showcase} aria-labelledby="showcase-title">
    <div className={s.showcaseIntro}>
     <div className={s.eyebrow}><span/> NEXUS AI · WORKSPACE</div>

@@ -8,7 +8,8 @@ import { createClient } from "../../utils/supabase/client";
 // Public and authentication routes cross fresh document CSP nonce boundaries.
 import { NexusLogo, NexusSplash, NexusWordmark } from "../../components/NexusBrand";
 import { safeInternalPath } from "../../lib/core/navigation";
-import { Mail, Lock, ArrowRight, Zap, Layers, HelpCircle } from "lucide-react";
+import {GoldThreads} from "../../components/GoldThreads";
+import { Eye, EyeOff, Mail, Lock, ArrowRight, Zap, Layers, HelpCircle } from "lucide-react";
 
 function getSiteUrl() {
   const configuredUrl = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, "");
@@ -18,7 +19,8 @@ function getSiteUrl() {
 }
 
 function LoginForm() {
- const {t}=useInterfaceLanguage();
+ const {t,language}=useInterfaceLanguage();
+ const [revealed,setRevealed]=useState(false);
   const searchParams = useSearchParams();
   const supabase = useMemo(() => createClient(), []);
 
@@ -108,7 +110,7 @@ function LoginForm() {
 
   return (
     <main className="auth-shell nexus-auth-redesign nexus-gold-atmosphere">
-      <div className="auth-showcase"><NexusWordmark hero size={150}/><h2>{t("Tek bir yapay zekâ platformu.")}<span>{t("Sonsuz olasılık.")}</span></h2><p>{t("Yapay zekâyla düşün, araştır, öğren ve üret. NEXUS çalışma alanına katıl.")}</p><div className="auth-showcase-links"><a href="/welcome"><Zap size={20}/> {t("NEXUS’u keşfet")}</a><a href="/plans"><Layers size={20}/> {t("Planlar")}</a><a href="/help"><HelpCircle size={20}/> {t("Yardım merkezi")}</a></div></div>
+      <div className="auth-showcase"><div className="auth-ribbon"><GoldThreads/><NexusWordmark hero size={150}/></div><h2>{t("Tek bir yapay zekâ platformu.")}<span>{t("Sonsuz olasılık.")}</span></h2><p>{t("Yapay zekâyla düşün, araştır, öğren ve üret. NEXUS çalışma alanına katıl.")}</p><div className="auth-showcase-links"><a href="/welcome"><Zap size={20}/> {t("NEXUS’u keşfet")}</a><a href="/plans"><Layers size={20}/> {t("Planlar")}</a><a href="/help"><HelpCircle size={20}/> {t("Yardım merkezi")}</a></div></div>
 
       <section className="auth-card"><LanguageSwitch/>
         <div className="auth-brand">
@@ -150,13 +152,18 @@ function LoginForm() {
             <Lock size={17} />
             <input
               id="auth-password"
-              type="password"
+              type={revealed?"text":"password"}
               autoComplete={mode === "login" ? "current-password" : "new-password"}
               placeholder={mode === "login" ? t("Şifrenizi girin") : t("En az 6 karakter")}
               ref={passwordInput}
               minLength={6}
               required
             />
+            <button type="button" className="password-toggle" aria-controls="auth-password"
+              aria-label={language==="en"?(revealed?"Hide password":"Show password"):(revealed?"Şifreyi gizle":"Şifreyi göster")}
+              onClick={()=>setRevealed(value=>!value)}>
+              {revealed?<EyeOff size={18}/>:<Eye size={18}/>}
+            </button>
           </div>
 
           {message && <div className="auth-message" role="status">{t(message)}</div>}
@@ -177,6 +184,7 @@ function LoginForm() {
           <button
             type="button"
             onClick={() => {
+              setRevealed(false);
               setMode(mode === "login" ? "register" : "login");
               setMessage("");
             }}

@@ -10,6 +10,7 @@ import "./nexus-tool-menu.css";
 import "./nexus-chat.css";
 import "./nexus-intro.css";
 import "./nexus-workspace-motion.css";
+import "./nexus-studio.css";
 
 export const metadata: Metadata = {
   title: "NEXUS AI 7.0 RC.5",

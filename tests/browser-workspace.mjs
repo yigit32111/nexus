@@ -299,6 +299,7 @@ try {
   assert.ok(await page.locator('input[type="file"]').count()>0);
   console.log("OK image generation UI removed; file input retained");
   page.once("dialog", dialog => dialog.accept());
+  await page.locator(".chat-list-item").filter({hasText:"visible"}).first().hover();
   await page.getByTitle("Sil", {exact:true}).click();
   await page.getByText("fixture-visible", {exact:true}).waitFor({state:"detached"});
   assert.equal(await page.getByText("fixture-archived",{exact:true}).count(),0);
