@@ -80,10 +80,3 @@
 .password-toggle:hover,.password-toggle:focus-visible{color:#ffd500}
 .nexus-auth-redesign .auth-submit{box-shadow:none;border-radius:99px}
 @media(max-width:950px){.auth-shell.nexus-auth-redesign{padding-block:16px}}
-@media(hover:hover) and (pointer:fine) and (min-width:821px){
- .nexus-app .sidebar .chat-list-item{position:relative;display:flex}
- .nexus-app .sidebar .chat-select{min-width:0;flex:1}
- .nexus-app .sidebar .chat-actions{position:absolute;right:2px;top:50%;transform:translateY(-50%);border-radius:9px;background:var(--panel-2)}
- .nexus-app .sidebar .chat-list-item:not(:hover,:focus-within) .chat-actions{pointer-events:none;opacity:0}
- .nexus-app .sidebar .chat-list-item:is(:hover,:focus-within) .chat-actions{opacity:1}
-}
