@@ -1,3 +1,4 @@
+import {turnOutput,turnDeadline,withJobDeadline} from "../../../../lib/chat/job-limits";
 import {after,NextRequest} from "next/server";
 import {createClient} from "../../../../utils/supabase/server";
 import {createAdminClient} from "../../../../utils/supabase/admin";
@@ -51,9 +52,10 @@ async function snapshot(uid:string,since?:string){
 }
 async function execute(uid:string,id:string,body:Record<string,unknown>){
  const controller=new AbortController();controllers.set(id,controller);
- const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(220000)]);
+
  const state=newChatResponseState();let lastWrite=0,notice="",writing:Promise<boolean>|null=null,valid=true;
- const patch=(final=false):Partial<Message>=>({...streamMessagePatch(state,final),content:state.content.slice(0,80000),reasoning:state.reasoning.slice(0,40000),...(final&&notice?{turnNotice:notice}:{}),id,role:"assistant",serverTurnId:id});
+ const patch=(final=false):Partial<Message>=>({...streamMessagePatch(state,final),...(final&&notice?{turnNotice:notice}:{}),...turnOutput(state.content,state.reasoning,final),id,role:"assistant",serverTurnId:id});
+ let signal:AbortSignal=controller.signal;
  const queue=()=>{
   if(!valid||writing||signal.aborted||Date.now()-lastWrite<1500)return;
   lastWrite=Date.now();const message=patch();
@@ -63,8 +65,11 @@ async function execute(uid:string,id:string,body:Record<string,unknown>){
   if(await account()!==uid)throw Error("Oturum doğrulanamadı.");
   const {data:owned,error:ownershipError}=await createAdminClient().from("nexus_chat_turns").select(fields).eq("user_id",uid).eq("id",id).eq("status","running").gt("expires_at",new Date().toISOString()).abortSignal(AbortSignal.timeout(5000)).maybeSingle();
   if(ownershipError)throw Error("turn-store");
-  if(!decodeTurn(owned))return;
-  const response=await chatPost(new NextRequest("http://localhost/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},signal,body:JSON.stringify(body)}));
+  const active=decodeTurn(owned);if(!active)return;
+  const now=Date.now(),deadline=turnDeadline(active.expires_at,now);
+  if(deadline<=now)throw Error("Yanıt için yeterli süre kalmadı.");
+  signal=AbortSignal.any([controller.signal,AbortSignal.timeout(deadline-now)]);
+  const response=await chatPost(withJobDeadline(new NextRequest("http://localhost/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},signal,body:JSON.stringify(body)}),deadline));
   if(response.status===204&&response.headers.get("X-Nexus-Tool-Intent")==="image"&&response.headers.get("X-Nexus-Tool-Dispatch")==="client_image"){
    await checkpoint(uid,id,"image",{content:"Görsel oluşturmak için isteği Çalışma modunda yeniden gönder.",completionStatus:"interrupted"});return;
   }
@@ -72,7 +77,7 @@ async function execute(uid:string,id:string,body:Record<string,unknown>){
   if(writing)await writing;
   if(!valid)return;
   const final=patch(true);if(!state.content.trim()){final.content="Yanıt alınamadı. Tekrar denemeyi seçebilirsin.";final.completionStatus="interrupted";}
-  await checkpoint(uid,id,final.completionStatus==="interrupted"?"interrupted":"completed",final);
+  await checkpoint(uid,id,final.completionStatus==="complete"?"completed":"interrupted",final);
  }catch(e){
   if(writing)await writing;
   if(!valid)return;

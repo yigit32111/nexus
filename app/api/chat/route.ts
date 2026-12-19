@@ -1,3 +1,4 @@
+import {remainingTime} from "../../../lib/chat/job-limits";
 import {clipTimelineInstruction} from "../../../lib/core/clip-timeline";
 import {imageCreationPrompt,possibleIncompleteImageRequest,imageHandoffResponse} from "../../../lib/chat/tool-intent";
 import {recordImageDispatch} from "../../../lib/providers/image-dispatch-telemetry";
@@ -527,7 +528,7 @@ export async function POST(req: NextRequest) {
     let effectiveRoute=first;
     const outputDiagnostics=(finishReason:unknown)=>({allocatedTokens:effectiveRoute.maxCompletionTokens,
       reservedMicrousd:effectiveRoute.reserve,limitReason:effectiveRoute.limitReason,
-      deadlineMs:providerCompletionTimeout(effectiveRoute.maxCompletionTokens),finishReason});
+      deadlineMs:Math.min(providerCompletionTimeout(effectiveRoute.maxCompletionTokens),remainingTime(req,providerStarted)),finishReason});
     async function complete(route: Awaited<ReturnType<typeof routeModel>>,retry=false) {
       if(req.signal.aborted)throw new Error("CORE_CANCELLED_BEFORE_DISPATCH");
       // Independent last check: never reserve or dispatch a model request over the cap.
@@ -539,14 +540,18 @@ export async function POST(req: NextRequest) {
       addStage("completionReserve",Date.now()-reservationStarted);
       if(!reserved)return null;
       // The provider has not been called for this reservation. Only here is zero cost certain.
-      if(req.signal.aborted){
+      if(req.signal.aborted||remainingTime(req,Date.now())<=0){
         if(paidChoice)await settle(0);
         throw new Error("CORE_CANCELLED_BEFORE_DISPATCH");
       }
       effectiveModel = route.model.id;
       effectiveRoute=route;
       providerStarted=Date.now();
-      const completionTimeout=providerCompletionTimeout(route.maxCompletionTokens);
+      const completionTimeout=Math.min(providerCompletionTimeout(route.maxCompletionTokens),remainingTime(req,providerStarted));
+      if(completionTimeout<=0){
+        if(paidChoice)await settle(0);
+        throw new Error("CORE_CANCELLED_BEFORE_DISPATCH");
+      }
       const providerResponse=await requestProviderCompletion({
         base,key,referer:process.env.NEXT_PUBLIC_APP_URL||"https://nexus-ifn5.onrender.com",
         route,messages:[systemMessage,...messages],temperature,stream:wantStream,
