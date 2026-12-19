@@ -1,3 +1,4 @@
+import {fail} from "../../../lib/chat/route-error";
 import {remainingTime} from "../../../lib/chat/job-limits";
 import {clipTimelineInstruction} from "../../../lib/core/clip-timeline";
 import {imageCreationPrompt,possibleIncompleteImageRequest,imageHandoffResponse} from "../../../lib/chat/tool-intent";
@@ -10,7 +11,7 @@ import {isContinuationPrompt} from "../../../lib/chat/completion-state";
 import {classifyChatCompletion} from "../../../lib/chat/completion-policy";
 import {loadChatContext} from "../../../lib/chat/context-loader";
 import {cloudRecall,hybridRecall} from "../../../lib/chat/memory-service";
-import {isCoreOwnerId} from "../../../lib/core/permissions";
+import {isCoreOwnerId,isCoreAdminId} from "../../../lib/core/permissions";
 import {parseChatTarget} from "../../../lib/chat/request-target";
 import {createChatTimings} from "../../../lib/chat/timings";
 import {parseChatHistory} from "../../../lib/chat/request-history";
@@ -43,7 +44,7 @@ import { productIntent,productAnswer } from "../../../lib/core/product-knowledge
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "../../../utils/supabase/server";
 import {persistStreamEffects} from "../../../lib/chat/stream-finalization";
-import { writeUsageLog } from "../../../utils/supabase/admin";
+import { createAdminClient,writeUsageLog } from "../../../utils/supabase/admin";
 import {distributedDefinitionAllowed} from "../../../lib/core/distributed-cache-envelope";
 import {distributedResearchCache,sharedResearchAllowed} from "../../../lib/core/distributed-research-cache";
 import {distributedResponseCache} from "../../../lib/core/distributed-response-cache";
@@ -67,8 +68,6 @@ import {capChatRequestBudget,MAX_CHAT_REQUEST_MICROUSD} from "../../../lib/core/
 import {accountBudgetChoiceConfirmed,subscriptionChatBudget,paidChatUsesModelCapacity} from "../../../lib/core/chat-spending";
 import {giftStatus,giftAvailability,inactiveGift} from "../../../lib/billing/gift-pro";
 import {createRequestBillingReader} from "../../../lib/billing/server";
-import {isCoreAdminId} from "../../../lib/core/permissions";
-import {createAdminClient} from "../../../utils/supabase/admin";
 import { reserveRequest, reportedCost, hasOwnerChatAccess, reserveOwnerChat } from "../../../lib/core/budget";
 import {relevantMemory,summarizeHistory,recallChats} from "../../../lib/workspace/intelligence";
 import {allowCloudRecall} from "../../../lib/workspace/cloud-memory-recall";
@@ -80,11 +79,6 @@ export const dynamic = "force-dynamic";
 type SafeMessage = { role: "user" | "assistant"; content: string | any[] };
 
 const rateGate = new FixedWindowRateGate();
-
-
-function fail(message: string, status = 400, code?: string) {
-  return NextResponse.json({ error: message, code }, { status });
-}
 
 export async function POST(req: NextRequest) {
   const requestStarted=Date.now();
@@ -540,7 +534,7 @@ export async function POST(req: NextRequest) {
       addStage("completionReserve",Date.now()-reservationStarted);
       if(!reserved)return null;
       // The provider has not been called for this reservation. Only here is zero cost certain.
-      if(req.signal.aborted||remainingTime(req,Date.now())<=0){
+      if(req.signal.aborted){
         if(paidChoice)await settle(0);
         throw new Error("CORE_CANCELLED_BEFORE_DISPATCH");
       }
