@@ -1,3 +1,5 @@
+import {fail} from "../../../lib/chat/route-error";
+import {remainingTime} from "../../../lib/chat/job-limits";
 import {clipTimelineInstruction} from "../../../lib/core/clip-timeline";
 import {imageCreationPrompt,possibleIncompleteImageRequest,imageHandoffResponse} from "../../../lib/chat/tool-intent";
 import {recordImageDispatch} from "../../../lib/providers/image-dispatch-telemetry";
@@ -9,7 +11,7 @@ import {isContinuationPrompt} from "../../../lib/chat/completion-state";
 import {classifyChatCompletion} from "../../../lib/chat/completion-policy";
 import {loadChatContext} from "../../../lib/chat/context-loader";
 import {cloudRecall,hybridRecall} from "../../../lib/chat/memory-service";
-import {isCoreOwnerId} from "../../../lib/core/permissions";
+import {isCoreOwnerId,isCoreAdminId} from "../../../lib/core/permissions";
 import {parseChatTarget} from "../../../lib/chat/request-target";
 import {createChatTimings} from "../../../lib/chat/timings";
 import {parseChatHistory} from "../../../lib/chat/request-history";
@@ -42,7 +44,7 @@ import { productIntent,productAnswer } from "../../../lib/core/product-knowledge
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "../../../utils/supabase/server";
 import {persistStreamEffects} from "../../../lib/chat/stream-finalization";
-import { writeUsageLog } from "../../../utils/supabase/admin";
+import { createAdminClient,writeUsageLog } from "../../../utils/supabase/admin";
 import {distributedDefinitionAllowed} from "../../../lib/core/distributed-cache-envelope";
 import {distributedResearchCache,sharedResearchAllowed} from "../../../lib/core/distributed-research-cache";
 import {distributedResponseCache} from "../../../lib/core/distributed-response-cache";
@@ -66,8 +68,6 @@ import {capChatRequestBudget,MAX_CHAT_REQUEST_MICROUSD} from "../../../lib/core/
 import {accountBudgetChoiceConfirmed,subscriptionChatBudget,paidChatUsesModelCapacity} from "../../../lib/core/chat-spending";
 import {giftStatus,giftAvailability,inactiveGift} from "../../../lib/billing/gift-pro";
 import {createRequestBillingReader} from "../../../lib/billing/server";
-import {isCoreAdminId} from "../../../lib/core/permissions";
-import {createAdminClient} from "../../../utils/supabase/admin";
 import { reserveRequest, reportedCost, hasOwnerChatAccess, reserveOwnerChat } from "../../../lib/core/budget";
 import {relevantMemory,summarizeHistory,recallChats} from "../../../lib/workspace/intelligence";
 import {allowCloudRecall} from "../../../lib/workspace/cloud-memory-recall";
@@ -79,11 +79,6 @@ export const dynamic = "force-dynamic";
 type SafeMessage = { role: "user" | "assistant"; content: string | any[] };
 
 const rateGate = new FixedWindowRateGate();
-
-
-function fail(message: string, status = 400, code?: string) {
-  return NextResponse.json({ error: message, code }, { status });
-}
 
 export async function POST(req: NextRequest) {
   const requestStarted=Date.now();
@@ -527,7 +522,7 @@ export async function POST(req: NextRequest) {
     let effectiveRoute=first;
     const outputDiagnostics=(finishReason:unknown)=>({allocatedTokens:effectiveRoute.maxCompletionTokens,
       reservedMicrousd:effectiveRoute.reserve,limitReason:effectiveRoute.limitReason,
-      deadlineMs:providerCompletionTimeout(effectiveRoute.maxCompletionTokens),finishReason});
+      deadlineMs:Math.min(providerCompletionTimeout(effectiveRoute.maxCompletionTokens),remainingTime(req,providerStarted)),finishReason});
     async function complete(route: Awaited<ReturnType<typeof routeModel>>,retry=false) {
       if(req.signal.aborted)throw new Error("CORE_CANCELLED_BEFORE_DISPATCH");
       // Independent last check: never reserve or dispatch a model request over the cap.
@@ -546,7 +541,11 @@ export async function POST(req: NextRequest) {
       effectiveModel = route.model.id;
       effectiveRoute=route;
       providerStarted=Date.now();
-      const completionTimeout=providerCompletionTimeout(route.maxCompletionTokens);
+      const completionTimeout=Math.min(providerCompletionTimeout(route.maxCompletionTokens),remainingTime(req,providerStarted));
+      if(completionTimeout<=0){
+        if(paidChoice)await settle(0);
+        throw new Error("CORE_CANCELLED_BEFORE_DISPATCH");
+      }
       const providerResponse=await requestProviderCompletion({
         base,key,referer:process.env.NEXT_PUBLIC_APP_URL||"https://nexus-ifn5.onrender.com",
         route,messages:[systemMessage,...messages],temperature,stream:wantStream,

@@ -1,3 +1,4 @@
+import {workReplyFits,withJobDeadline} from "../../../../lib/chat/job-limits";
 import {after,NextRequest} from "next/server";
 import {createClient} from "../../../../utils/supabase/server";
 import {createAdminClient} from "../../../../utils/supabase/admin";
@@ -47,7 +48,7 @@ async function execute(uid:string,job:ServerTask){
     await update({status:"paused",task},"ready",i);
     return;
    }
-   const content=workflowPrompt(task.topic,task.steps,i);
+   const content="Bu aşamanın yanıtını 12.000 karakteri aşmadan tamamla.\n"+workflowPrompt(task.topic,task.steps,i);
    if(!await update({dispatch_phase:"dispatching"},"ready",i,TASK_STAGE_TIMEOUT_MS+TASK_CHECKPOINT_RESERVE_MS))return;
    ownedStage=i;
    // Reuse the authenticated chat pipeline; no provider credentials or cookies are stored.
@@ -59,14 +60,19 @@ async function execute(uid:string,job:ServerTask){
    });
    const {response,result}=await (async()=>{
     try{
-     const response=await chatPost(new NextRequest("http://localhost/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},signal:AbortSignal.any([ownership.signal,AbortSignal.timeout(TASK_STAGE_TIMEOUT_MS)]),body:JSON.stringify({comparison:true,stream:false,model:"auto",preferences:{memoryMode:"off",historyRecall:false,webAccess:false,webSearch:false,skipResponseCache:true,workspaceArea:"work"},messages:[{role:"user",content}]})}));
+     const deadline=Date.now()+TASK_STAGE_TIMEOUT_MS;
+     const response=await chatPost(withJobDeadline(new NextRequest("http://localhost/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},signal:AbortSignal.any([ownership.signal,AbortSignal.timeout(TASK_STAGE_TIMEOUT_MS)]),body:JSON.stringify({comparison:true,stream:false,model:"auto",preferences:{memoryMode:"off",historyRecall:false,webAccess:false,webSearch:false,skipResponseCache:true,workspaceArea:"work"},messages:[{role:"user",content}]})}),deadline));
      const result=await response.json();
      if(ownership.signal.aborted)throw Error("ownership-lost");
      return {response,result};
     }finally{ownership.stop();}
    })();
    if(!response.ok||result.completionNotice||typeof result.reply!=="string"||!result.reply.trim()||typeof result.model!=="string"||!result.model.trim())throw Error("stage-failed");
-   const next=validateCheckpoint({...task,updatedAt:Date.now(),steps:task.steps.map((s,j)=>j===i?{...s,reply:result.reply.slice(0,12000),model:result.model.slice(0,180)}:s)});
+   if(!workReplyFits(result.reply)){
+    await update({status:"interrupted"},"dispatching",i);
+    return;
+   }
+   const next=validateCheckpoint({...task,updatedAt:Date.now(),steps:task.steps.map((s,j)=>j===i?{...s,reply:result.reply,model:result.model.slice(0,180)}:s)});
    if(!next)throw Error("stage-invalid");
    task=next;const done=job.mode==="single"||i===task.steps.length-1;
    if(!await update({task,status:done?jobEnd(task):"running",dispatch_phase:"ready",dispatch_cursor:i+1},"dispatching",i))return;
