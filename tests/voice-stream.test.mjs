@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {voiceReply} from "../lib/core/speech.ts";
 import {voiceSegments,createVoiceSpeechQueue,voicePlaybackTimeout} from "../lib/core/voice-stream.ts";
 
 test("progressive voice only commits complete plain sentences and flushes remainder once",()=>{
@@ -61,4 +62,15 @@ test("speech watchdog uses bounded duration and handles invalid rates",()=>{
  assert.ok(voicePlaybackTimeout("x".repeat(200),.7)>voicePlaybackTimeout("x".repeat(200),1.4));
  assert.equal(voicePlaybackTimeout("x".repeat(5000),.7),180000);
  assert.equal(voicePlaybackTimeout("x".repeat(200),NaN),voicePlaybackTimeout("x".repeat(200),1));
+});
+
+test("reasoning stays out of progressive speech, final playback and the caption fallback", () => {
+  const open = "<think>Bu yalnızca gizli bir ara adımdır. Henüz bitmedi.";
+  assert.deepEqual(voiceReply(open), {spoken:"", caption:""});
+  assert.deepEqual(voiceSegments(open, 0).segments, []);
+  const answer = open + "</think>İstanbul AI atölyesi<think>özel";
+  assert.deepEqual(voiceSegments(answer, 0, true).segments, ["İstanbul AI atölyesi"]);
+  assert.deepEqual(voiceReply(answer), {spoken:"İstanbul AI atölyesi", caption:"İstanbul AI atölyesi"});
+  const code = "\x60\x60\x60js\nprint(42)\n\x60\x60\x60";
+  assert.deepEqual(voiceReply("<think>hidden</think>" + code), {spoken:"", caption:code});
 });

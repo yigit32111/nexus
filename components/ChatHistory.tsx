@@ -1,6 +1,7 @@
 import {useInterfaceLanguage} from "./InterfaceLanguage";
 import { Archive, ArchiveRestore, ArrowLeftRight, MessageSquare, Pencil, Pin, Trash2 } from "lucide-react";
 import type { Chat } from "../types/nexus";
+import type { HistoryRow } from "../lib/chat/history-search";
 
 type HistoryProps = {
   area?:"chat"|"work";
@@ -8,9 +9,9 @@ type HistoryProps = {
   searching: boolean;
   archiveView: boolean;
   onToggleArchiveView: () => void;
-  visibleChats: Chat[];
+  visibleChats: HistoryRow[];
   activeId: string;
-  onSelectChat: (id: string) => void;
+  onSelectChat: (id: string, messageId?: string) => void;
   onRenameChat: (chat: Chat) => void;
   onToggleChatFlag: (id: string, key: "pinned" | "archived") => void;
   onDeleteChat: (id: string) => void;
@@ -31,21 +32,24 @@ export function ChatHistory({
         </button>
       </div>
 
-      {searching && <div className="sidebar-search-summary" role="status">{visibleChats.length} {t("sohbet bulundu ·")} {archiveView ? t("Arşiv") : t("Sohbetler")}</div>}
+      {searching && <div className="sidebar-search-summary" role="status">{t("Arama sonuçları")} ({visibleChats.length}) · {archiveView ? t("Arşiv") : t(area==="work"?"Çalışmalar":"Sohbetler")}</div>}
       <div className="chat-list">
-        {visibleChats.map((chat) => (
+        {visibleChats.map(({chat, hit}) => (
           <div
-            className={`chat-list-item ${chat.id === activeId ? "active" : ""}`}
+            className={`chat-list-item ${chat.id === activeId ? "active" : ""}${hit ? " has-hit" : ""}`}
             key={chat.id}
           >
             <button
               type="button"
               className="chat-select"
               aria-current={chat.id === activeId ? "true" : undefined}
-              onClick={() => onSelectChat(chat.id)}
+              onClick={() => onSelectChat(chat.id, hit?.messageId)}
             >
               <MessageSquare size={15} />
-              <span title={chat.title}>{chat.title}</span>
+              <span className="history-label">
+                <span title={chat.title}>{chat.title}</span>
+                {hit && <small className="history-excerpt">{hit.before}<mark>{hit.match}</mark>{hit.after}</small>}
+              </span>
               {chat.pinned && <Pin size={12} className="pin-indicator" />}
             </button>
             <div className="chat-actions">

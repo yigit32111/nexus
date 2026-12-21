@@ -37,11 +37,6 @@ export function newChat(gemId?: string,area: "chat"|"work"="chat"): Chat {
   };
 }
 
-export function titleFrom(text: string): string {
-  const clean = text.replace(/\s+/g, " ").trim();
-  return clean.length > 42 ? `${clean.slice(0, 42)}…` : clean || "Yeni sohbet";
-}
-
 export function bytesLabel(n = 0): string {
   return n < 1024 * 1024
     ? `${Math.max(1, Math.round(n / 1024))} KB`
@@ -92,36 +87,6 @@ export function safeMessageList(value: unknown): Message[] {
         : [],
     }));
   return parsed.length ? parsed : [{ ...INTRO_MESSAGE, id: "intro" }];
-}
-
-export function extractThinkingTags(
-  raw: string,
-  explicitReasoning = ""
-): {
-  thinking: string;
-  cleanContent: string;
-  isThinkingOpen: boolean;
-} {
-  let thinking = explicitReasoning.trim();
-  let text = raw;
-  let isThinkingOpen = false;
-
-  const closedMatch = text.match(/<think>([\s\S]*?)<\/think>/i);
-  if (closedMatch) {
-    const extracted = closedMatch[1].trim();
-    thinking = thinking ? `${thinking}\n\n${extracted}` : extracted;
-    text = text.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
-  } else {
-    const openIdx = text.search(/<think>/i);
-    if (openIdx !== -1) {
-      isThinkingOpen = true;
-      const extracted = text.slice(openIdx + 7).trim();
-      thinking = thinking ? `${thinking}\n\n${extracted}` : extracted;
-      text = text.slice(0, openIdx).trim();
-    }
-  }
-
-  return { thinking, cleanContent: text, isThinkingOpen };
 }
 
 /**

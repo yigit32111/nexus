@@ -1,3 +1,5 @@
+import {extractThinkingTags} from "../chat/message-content.ts";
+
 export const VOICE_LANGUAGES = { "tr-TR": "Türkçe", "en-US": "İngilizce", "de-DE": "Almanca" } as const;
 export type VoiceLanguage = keyof typeof VOICE_LANGUAGES;
 
@@ -22,13 +24,20 @@ export function speechText(results: ArrayLike<{isFinal?: boolean; 0?: {transcrip
   return Array.from(results, result => finalOnly && result.isFinal !== true ? "" : result[0]?.transcript?.trim() || "")
     .filter(Boolean).join(" ");
 }
-export function spokenReply(text: string) {
-  return text.replace(/```[\s\S]*?(?:```|$)/g, " ")
+export function voiceReply(text: string) {
+  const {cleanContent} = extractThinkingTags(text);
+  const spoken = cleanContent.replace(/```[\s\S]*?(?:```|$)/g, " ")
     .replace(/!?\[([^\]\n]+)\]\(https?:\/\/[^\s)]+\)/g, "$1")
     .replace(/^[ \t]{0,3}(?:#{1,6}|>)[ \t]+/gm, "")
     .replace(/(\*\*|__)(\S[^\n]*?)\1/g, "$2")
     .replace(/`([^`\n]+)`/g, "$1")
     .replace(/\s+/g, " ").trim();
+  // A code-only reply can still be read on screen. Never fall back to raw reasoning.
+  return { spoken, caption: spoken || cleanContent };
+}
+
+export function spokenReply(text: string) {
+  return voiceReply(text).spoken;
 }
 
 export const VOICE_FINAL_PAUSE_MS=1000;

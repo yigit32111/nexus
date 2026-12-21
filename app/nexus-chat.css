@@ -228,3 +228,35 @@
   .nexus-app .nexus-action-chips > button { min-height: 36px; flex-direction: row; }
   .nexus-app .composer-disclaimer { padding-block: 2px; }
 }
+
+/* Message search shares the history list and never changes the message body. */
+.nexus-app .history-label > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nexus-app .chat-list-item.has-hit { flex-direction: column; align-items: stretch; }
+.nexus-app .has-hit .chat-select { align-items: flex-start; }
+.nexus-app .has-hit .chat-actions { align-self: flex-end; margin: -4px 5px 4px; opacity: 1; }
+.nexus-app .history-excerpt {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  margin-top: 3px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.nexus-app .history-excerpt mark {
+  background: color-mix(in srgb, var(--accent) 25%, transparent);
+  color: var(--text);
+  border-radius: 3px;
+}
+.nexus-app .message-row[tabindex]:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: 12px;
+}

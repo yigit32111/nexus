@@ -35,7 +35,7 @@ test("long assistant history preserves beginning and final code instead of clipp
 });
 test("hydration no longer silently drops messages after the first 500",()=>{
  const src=readFileSync(new URL("../lib/nexus-utils.ts",import.meta.url),"utf8");
- const fn=src.slice(src.indexOf("export function safeMessageList"),src.indexOf("export function extractThinkingTags"));
+ const fn=src.slice(src.indexOf("export function safeMessageList"),src.indexOf("export function detectMemoryCandidates"));
  assert.doesNotMatch(fn,/\.slice\(0,\s*500\)/);
  assert.match(fn,/sanitizeCompletionStatus/);
 });

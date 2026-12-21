@@ -1,5 +1,6 @@
 "use client";
 import {useChatDisplay,useVisibleChats} from "../lib/chat/use-workspace-projection";
+import type {SearchTarget} from "../lib/chat/use-conversation-scroll";
 import {recordChatUsage} from "../lib/chat/usage-counters";
 import {usePreferenceSync} from "../lib/chat/use-preference-sync";
 import {addMemoryRecord} from "../lib/workspace/memory-records";
@@ -37,11 +38,12 @@ import {
   buildEnhancedPrompt,
   detectMemoryCandidates,
   newChat,
-  titleFrom,
   uid,
 } from "../lib/nexus-utils";
+import {titleForTurn,titleFrom} from "../lib/chat/chat-title";
 import {buildChatRequest,type ChatSendOptions} from "../lib/chat/chat-request";
 import {useDictation} from "../lib/chat/use-dictation";
+import {spokenReply} from "../lib/core/speech";
 import {withoutInlineWebCitations} from "../lib/core/inline-web-citations";
 import {serializeChatMarkdown,serializeAccountBackup,downloadChatFile} from "../lib/chat/chat-export";
 import {copyMessageText} from "../lib/chat/clipboard";
@@ -73,6 +75,16 @@ const GemModal=dynamic(()=>import("../components/GemModal").then(m=>m.GemModal),
 const SettingsModal=dynamic(()=>import("../components/SettingsModal").then(m=>m.SettingsModal),{ssr:false});
 
 
+function speakReply(content:string, sourceCount:number) {
+  if (!("speechSynthesis" in window)) return;
+  const text=spokenReply(withoutInlineWebCitations(content,sourceCount));
+  if (!text) return;
+  window.speechSynthesis.cancel();
+  const utterance=new SpeechSynthesisUtterance(text);
+  utterance.lang="tr-TR";
+  window.speechSynthesis.speak(utterance);
+}
+
 export default function ChatWorkspace() {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
@@ -100,6 +112,7 @@ export default function ChatWorkspace() {
     return () => desktop.removeEventListener("change", closeDrawer);
   }, []);
   const [search, setSearch] = useState("");
+  const [searchTarget,setSearchTarget]=useState<SearchTarget>();
   const [archiveView, setArchiveView] = useState(false);
 
   const [showSettings, setShowSettings] = useState(false);
@@ -124,6 +137,14 @@ export default function ChatWorkspace() {
   const [imageReservation,setImageReservation]=useState("$0.25");
   const imagePreviewsRef=useRef<{accountId:string;chatId:string;messageId:string;url:string}[]>([]);
   const [imagePreviews,setImagePreviews]=useState<typeof imagePreviewsRef.current>([]);
+  function releasePreviews(chatId?:string){
+    imagePreviewsRef.current=imagePreviewsRef.current.filter(preview=>{
+      if(chatId!==undefined&&preview.chatId!==chatId)return true;
+      URL.revokeObjectURL(preview.url);
+      return false;
+    });
+    setImagePreviews(imagePreviewsRef.current);
+  }
   useEffect(()=>()=>{for(const preview of imagePreviewsRef.current)URL.revokeObjectURL(preview.url);imagePreviewsRef.current=[];},[]);
   const [planStatus, setPlanStatus] = useState<AccountPlan|null>(null);
   const [projects, setProjects] = useState<{id:string;name:string}[]>([]);
@@ -154,7 +175,7 @@ export default function ChatWorkspace() {
   const [recoveryAttempt,setRecoveryAttempt]=useState(0);
   const [turnReady,setTurnReady]=useState(false);
   const {isRecording,toggleDictate,cancelDictation}=useDictation({input,onInput:setInput,onNotice:setNotice,textareaRef});
-  const {chats,setChats,activeId,setActiveId,markDirty,updateChat,patchMessages,restoreHistory,
+  const {chats,setChats,activeId,setActiveId,markDirty,updateChat,patchMessages,restoreHistory,deleteChat,importChatBackup,
     removedIds,dirtyChatIdsRef,chatWrites,pendingChatDrafts,adoptServerChat,currentWriteVersion}=useChatHistory({
       supabase,userId,loading,busy,canvasAccountRef,setNotice,setSyncStatus
     });
@@ -214,12 +235,13 @@ export default function ChatWorkspace() {
       attachmentTargetRef.current={account:"",chat:""};
       setFiles([]);
       setUserId("");
+      setSearch("");
+      setSearchTarget(undefined);
       setSavedSpendingChoice(null);
       setShowSpendingChoice(false);
       setImageHistoryAccountId("");
       setCanvasCloudAccountId("");
-      for(const preview of imagePreviewsRef.current)URL.revokeObjectURL(preview.url);
-      imagePreviewsRef.current=[];setImagePreviews([]);
+      releasePreviews();
       setChats([]);areaSelection.current={chat:"",work:""};areaDrafts.current={chat:"",work:""};forwardWorkDraft.current=false;setInput("");
       const canvasAccount=canvasAccountRef.current;
       canvasAccountRef.current="";
@@ -318,6 +340,7 @@ export default function ChatWorkspace() {
       setFiles([]);
       setEditingMessageId(null);
       setArchiveView(false);
+      setSearch("");
       if (window.innerWidth <= 820) {
         setMobileMenu(false);
       }
@@ -464,7 +487,7 @@ export default function ChatWorkspace() {
         await chatWrites.current;
         if(controller.signal.aborted||canvasAccountRef.current!==userId)return "";
         const expected=currentWriteVersion(activeChat);
-        const pending={id:targetChatId,title:["Yeni sohbet","Yeni çalışma"].includes(activeChat.title)?titleFrom(userText):activeChat.title,
+        const pending={id:targetChatId,title:titleForTurn(activeChat.title,userText),
           messages:persistConversationArea([...outgoing,initialAssistant],area),projectId:area==="work"?activeChat.projectId:undefined,pinned:activeChat.pinned,archived:activeChat.archived};
         let initial:TurnSnapshot|undefined;
         let rejected=false;
@@ -489,9 +512,7 @@ export default function ChatWorkspace() {
         else if(final.job?.status==="cancelled")setNotice("Yanıt durduruldu.");
         else if(final.job?.status==="completed")setNotice("");
         else setNotice("Yanıt sunucuda kaydedildi; tamamlanma durumunu kontrol et.");
-        if(message?.content&&prefs.voiceResponses&&"speechSynthesis" in window&&!serverTurn.stopRequested){
-          window.speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(withoutInlineWebCitations(message.content,message.webSources?.length??0));utterance.lang="tr-TR";window.speechSynthesis.speak(utterance);
-        }
+        if(message?.content&&prefs.voiceResponses&&!serverTurn.stopRequested)speakReply(message.content,message.webSources?.length??0);
         return message?.content||"";
       }
       const res=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},signal:controller.signal,body:JSON.stringify(requestBody)});
@@ -526,7 +547,7 @@ export default function ChatWorkspace() {
 
       updateChat(targetChatId, (c) => ({
         ...c,
-        title: c.title === "Yeni sohbet" ? titleFrom(userText) : c.title,
+        title: titleForTurn(c.title,userText),
         updatedAt: Date.now(),
         messages: c.messages.map((m) =>
           m.id === assistantId
@@ -538,12 +559,7 @@ export default function ChatWorkspace() {
         ),
       }));
 
-      if (prefs.voiceResponses && !opts?.liveVoice && "speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-        const utterance = new SpeechSynthesisUtterance(withoutInlineWebCitations(state.content,state.webSources.length));
-        utterance.lang = "tr-TR";
-        window.speechSynthesis.speak(utterance);
-      }
+      if (prefs.voiceResponses && !opts?.liveVoice) speakReply(state.content,state.webSources.length);
 
       return opts?.liveVoice&&state.completionStatus==="interrupted"?"":state.content;
     } catch (error: any) {
@@ -626,7 +642,7 @@ export default function ChatWorkspace() {
         {id:assistantId,role:"assistant",content:"Görsel oluşturuluyor…",createdAt:Date.now()}]);
     }
     function finish(content:string,assetId?:string){
-      updateChat(targetChatId,c=>({...c,title:c.title==="Yeni sohbet"?titleFrom(prompt):c.title,updatedAt:Date.now(),
+      updateChat(targetChatId,c=>({...c,title:titleForTurn(c.title,prompt),updatedAt:Date.now(),
         messages:c.messages.map(m=>m.id===assistantId?{...m,content,imageAssetId:assetId}:m)}));
     }
     try{
@@ -759,8 +775,9 @@ export default function ChatWorkspace() {
         onToggleArchiveView={() => setArchiveView((v) => !v)}
         visibleChats={visibleChats}
         activeId={activeId}
-        onSelectChat={(id) => {
+        onSelectChat={(id,messageId) => {
           if(!chats.some(c=>c.id===id&&conversationArea(c)===area))return;
+          setSearchTarget(messageId ? {chatId:id,messageId} : undefined);
           if(id!==activeId){attachmentEpochRef.current++;attachmentTargetRef.current={account:userId,chat:id};setFiles([]);setInput("");setEditingMessageId(null);}
           setActiveId(id);
           if (window.innerWidth <= 820) setMobileMenu(false);
@@ -782,46 +799,27 @@ export default function ChatWorkspace() {
           updateChat(id, (c) => ({ ...c, [key]: !c[key], updatedAt: Date.now() }));
         }}
         onDeleteChat={(id) => {
-          if(serverTurnRef.current?.chatId===id){setNotice("Önce devam eden yanıtı durdur.");return;}
+          const chat=chats.find(c=>c.id===id);
+          if(!chat||removedIds.current.has(id))return;
+          if(serverTurnRef.current?.chatId===id||chat.messages.some(m=>m.id===streamingMessageId)){setNotice("Önce devam eden yanıtı durdur.");return;}
           if (!window.confirm("Bu sohbet silinsin mi?")) return;
-          removedIds.current.add(id);
-          const draft = pendingChatDrafts.current.get(id);
-          if (pendingChatDrafts.current.delete(id)) storeChatDrafts(userId, pendingChatDrafts.current);
-          for(const preview of imagePreviewsRef.current.filter(p=>p.chatId===id))URL.revokeObjectURL(preview.url);
-          imagePreviewsRef.current=imagePreviewsRef.current.filter(p=>p.chatId!==id);setImagePreviews(imagePreviewsRef.current);
-          chatWrites.current = chatWrites.current.then(async () => {
-            const deleted=await deleteCloudChats(supabase,userId,{kind:"single",id});
-            if (!deleted) {
-              removedIds.current.delete(id);
-              const original = chats.find(c => c.id === id);
-              if (draft) {
-                pendingChatDrafts.current.set(id, draft);
-                if(!draft.localReason)dirtyChatIdsRef.current.add(id);
-                storeChatDrafts(userId, pendingChatDrafts.current);
-              }
-              if (original) setChats(current => current.some(c => c.id === id) ? current : [...current, original]);
-              setNotice("Sohbet buluttan silinemedi. Tekrar deneyebilirsin.");
-            }
-          });
-          const remaining = chats.filter(c => !removedIds.current.has(c.id));
-          const visible = visibleChats.find(c => !removedIds.current.has(c.id));
-          if(activeId===id){attachmentEpochRef.current++;attachmentTargetRef.current={account:userId,chat:""};setFiles([]);setInput("");setEditingMessageId(null);}
-          if (activeId === id && !visible) {
-            const fresh = newChat(undefined,area);
-            fresh.projectId = projectFilter || undefined;
-            remaining.unshift(fresh);
-            setActiveId(fresh.id);
-            setArchiveView(false);
-            setSearch("");
-            setFiles([]);
-            setInput("");
-            setEditingMessageId(null);
-          } else if (activeId === id && visible) setActiveId(visible.id);
-          setChats(remaining);
-          chatWrites.current = chatWrites.current.then(async () => {
-            const { error } = await supabase.from("nexus_chats").delete().eq("id", id).eq("user_id", userId);
-            if (error) setNotice("Sohbet buluttan silinemedi. Bağlantını kontrol et.");
-          });
+          deleteChat(chat,()=>releasePreviews(id));
+          if(activeId!==id)return;
+          attachmentEpochRef.current++;
+          attachmentTargetRef.current={account:userId,chat:""};
+          setFiles([]);
+          setInput("");
+          setEditingMessageId(null);
+          const visible = visibleChats.find(({chat}) => !removedIds.current.has(chat.id))?.chat;
+          if(visible){setActiveId(visible.id);return;}
+          setArchiveView(false);
+          setSearch("");
+          const next=chooseAreaChat(chats.filter(c=>!removedIds.current.has(c.id)&&(!projectFilter||c.projectId===projectFilter)),area);
+          if(next){setActiveId(next.id);return;}
+          const fresh = newChat(undefined,area);
+          fresh.projectId = projectFilter || undefined;
+          setChats(current=>[fresh,...current]);
+          setActiveId(fresh.id);
         }}
         gems={allGems}
         activeGemId={activeChat?.gemId}
@@ -908,6 +906,7 @@ export default function ChatWorkspace() {
           )}
           <MessageList
             area={area}
+            searchTarget={searchTarget}
             imageEnabled={Boolean(area==="work"&&userId&&imageStudioAccountId===userId)}
             activeChat={displayChat}
             activeGem={activeGem}
@@ -1071,30 +1070,18 @@ export default function ChatWorkspace() {
           email={email}
           importRef={importRef}
           onExportAll={()=>downloadChatFile(serializeAccountBackup(userId,chats,prefs),"application/json","nexus-6.1-yedek.json")}
-          onImportBackup={async (file) => {
-            if (!file) return;
-            try {
-              const parsed = JSON.parse(await file.text());
-              if (parsed?.accountId && parsed.accountId !== userId) {
-                setNotice("Bu yedek başka bir hesaba ait.");
-                return;
-              }
-              if (!Array.isArray(parsed?.chats)) throw new Error();
-              setChats((prev) => [...parsed.chats, ...prev]);
-              setNotice("Yedek içe aktarıldı.");
-            } catch {
-              setNotice("Sohbet yedeği okunamadı.");
-            }
-          }}
+          onImportBackup={importChatBackup}
           onClearAllChats={async () => {
-            if(serverTurnRef.current){setNotice("Önce devam eden yanıtı durdur.");return;}
+            if(busy||serverTurnRef.current){setNotice("Önce devam eden yanıtı durdur.");return;}
             if (!window.confirm("Tüm sohbetler silinsin mi?")) return;
             chats.forEach(c => removedIds.current.add(c.id));
             const drafts = pendingChatDrafts.current;
             pendingChatDrafts.current = new Map();
             storeChatDrafts(userId, pendingChatDrafts.current);
             await chatWrites.current;
+            if(canvasAccountRef.current!==userId)return;
             const deleted=await deleteCloudChats(supabase,userId,{kind:"all"});
+            if(canvasAccountRef.current!==userId)return;
             if(!deleted){
               chats.forEach(c=>removedIds.current.delete(c.id));
               for (const [id,draft] of drafts){
@@ -1105,6 +1092,7 @@ export default function ChatWorkspace() {
               setNotice("Sohbetler silinemedi.");
               return;
             }
+            releasePreviews();
             attachmentEpochRef.current++;attachmentTargetRef.current={account:userId,chat:""};
             setArchiveView(false); setProjectFilter(""); setSearch(""); setInput(""); setFiles([]); setEditingMessageId(null);
             areaSelection.current={chat:"",work:""};areaDrafts.current={chat:"",work:""};

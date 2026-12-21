@@ -1,5 +1,6 @@
 import type {Chat} from "../../types/nexus";
 import {conversationArea,type ConversationArea} from "./conversation-area.ts";
+import { latestMessageHit, searchText, type HistoryRow, type HistoryTextCache } from "./history-search.ts";
 import {imageAssetUrl} from "../providers/image-assets.ts";
 
 export type ChatImagePreview={accountId:string;chatId:string;messageId:string;url:string};
@@ -28,13 +29,22 @@ export function projectChatImages(activeChat:Chat|null,previewByMessage:Readonly
     return changed?{...activeChat,messages}:activeChat;
 }
 
-export function selectVisibleChats(chats:readonly Chat[],area:ConversationArea,archiveView:boolean,search:string,projectFilter:string){
-      const needle=search.toLocaleLowerCase("tr-TR");
-      return chats
-        .filter(
-          (c) =>
-            conversationArea(c)===area && Boolean(c.archived) === archiveView && (!projectFilter || c.projectId === projectFilter) &&
-            (!needle || c.title.toLocaleLowerCase("tr-TR").includes(needle))
-        )
-        .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || b.updatedAt - a.updatedAt);
+export function selectVisibleChats(
+  chats: readonly Chat[], area: ConversationArea, archiveView: boolean,
+  search: string, projectFilter: string, cache?: HistoryTextCache,
+): HistoryRow[] {
+  const needle = searchText(search).folded;
+  const rows: HistoryRow[] = [];
+  for (const chat of chats) {
+    if (conversationArea(chat) !== area || Boolean(chat.archived) !== archiveView ||
+      (projectFilter && chat.projectId !== projectFilter)) continue;
+    if (!needle || searchText(chat.title).folded.includes(needle)) {
+      rows.push({ chat });
+      continue;
+    }
+    const hit = latestMessageHit(chat, needle, cache);
+    if (hit) rows.push({ chat, hit });
+  }
+  return rows.sort(({chat: a}, {chat: b}) =>
+    Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || b.updatedAt - a.updatedAt);
 }

@@ -5,11 +5,12 @@ import type {Chat,Message} from "../../types/nexus";
 import {uid,newChat,safeMessageList} from "../nexus-utils";
 import {readCloudChatHistory,writeCloudChat,type CloudChat} from "./cloud-history";
 import {readCloudChatChanges} from "./cloud-changes";
+import {deleteCloudChats} from "./cloud-delete";
 import {confirmedMissingChats,removeConfirmedChats,recoverConflictChat} from "./history-deletion";
 import {cloudSupersedesTurnDraft} from "./resumable-turn";
 import {createHistoryRefreshGate,HISTORY_REFRESH_INTERVAL_MS} from "./history-refresh";
 import {planChatWrites,resolveChatWriteVersion,acknowledgeChatDraft,mergeRemoteChatRows,type ChatWriteAcknowledgement} from "./sync-state";
-import {chatStorageKey,draftStorageKey,readStoredChats,storeChatDrafts as persistChatDrafts,readCloudChat as decodeCloudChat} from "./browser-storage";
+import {chatStorageKey,draftStorageKey,readStoredChats,storeChatDrafts as persistChatDrafts,readCloudChat as decodeCloudChat,decodeChatBackup,mergeChatBackup} from "./browser-storage";
 
 const chatDecodeOptions={decode:safeMessageList,uid};
 const readCloudChat=(row:CloudChat,gemId?:string)=>decodeCloudChat(row,safeMessageList,gemId);
@@ -238,6 +239,50 @@ export function useChatHistory({supabase,userId,loading,busy,canvasAccountRef,se
   },[canvasAccountRef]);
   const currentWriteVersion=useCallback((chat:Chat)=>resolveChatWriteVersion(chat.cloudVersion,chatWriteVersions.current.get(chat.id)),[]);
 
+  // Hide the row immediately, but keep the draft and preview until the one
+  // account-scoped delete settles. Never issue a second request on failure.
+  function deleteChat(chat:Chat, onDeleted:()=>void) {
+    const {id}=chat;
+    const ownsHistory=()=>Boolean(userId) && canvasAccountRef.current===userId;
+    if(!ownsHistory() || removedIds.current.has(id))return;
+    removedIds.current.add(id);
+    pendingCloudWrites.current++;
+    setChats(current=>current.filter(c=>c.id!==id));
+    chatWrites.current=chatWrites.current.then(async()=>{
+      if(!ownsHistory())return;
+      const deleted=await deleteCloudChats(supabase,userId,{kind:"single",id});
+      if(!ownsHistory())return;
+      if(!deleted){
+        removedIds.current.delete(id);
+        const draft=pendingChatDrafts.current.get(id);
+        if(draft && !draft.localReason)markDirty(id);
+        setChats(current=>current.some(c=>c.id===id)?current:[...current,chat]);
+        setNotice("Sohbet buluttan silinemedi. Tekrar deneyebilirsin.");
+        return;
+      }
+      dirtyChatIdsRef.current.delete(id);
+      chatWriteVersions.current.delete(id);
+      chatWriteConflicts.current.delete(id);
+      if(pendingChatDrafts.current.delete(id))storeChatDrafts(userId,pendingChatDrafts.current);
+      onDeleted();
+    }).finally(()=>{pendingCloudWrites.current--;});
+  }
+
+  async function importChatBackup(file?:File|null) {
+    if(!file||!userId)return;
+    try{
+      const raw=await file.text();
+      if(canvasAccountRef.current!==userId)return;
+      const backup=decodeChatBackup(JSON.parse(raw),userId,chatDecodeOptions);
+      if(backup.error){setNotice("Bu yedek başka bir hesaba ait.");return;}
+      const removed=new Set(removedIds.current);
+      setChats(current=>mergeChatBackup(current,backup.chats,removed));
+      setNotice("Yedek okundu. Mevcut ve silinmiş sohbetler değiştirilmedi.");
+    }catch{
+      if(canvasAccountRef.current===userId)setNotice("Sohbet yedeği okunamadı.");
+    }
+  }
+
   function updateChat(id: string, updater: (chat: Chat) => Chat) {
     markDirty(id);
     setChats((prev) => prev.map((c) => (c.id === id ? updater(c) : c)));
@@ -246,6 +291,6 @@ export function useChatHistory({supabase,userId,loading,busy,canvasAccountRef,se
   function patchMessages(id: string, messages: Message[]) {
     updateChat(id, (c) => ({ ...c, messages, updatedAt: Date.now() }));
   }
-  return {chats,setChats,activeId,setActiveId,markDirty,updateChat,patchMessages,restoreHistory,
+  return {chats,setChats,activeId,setActiveId,markDirty,updateChat,patchMessages,restoreHistory,deleteChat,importChatBackup,
     removedIds,dirtyChatIdsRef,chatWrites,pendingChatDrafts,adoptServerChat,currentWriteVersion};
 }

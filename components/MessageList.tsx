@@ -4,8 +4,8 @@ import type { WorkspaceArea } from "../lib/workspace/student-workspace";
 import {GoldThreads} from "./GoldThreads";
 import {canContinue} from "../lib/chat/completion-state";
 
-import { RefObject, useLayoutEffect, useMemo, useRef, useState } from "react";
-import {isAwayFromLatest} from "../lib/chat/scroll-position";
+import { RefObject, useMemo, useState } from "react";
+import {useConversationScroll, type SearchTarget} from "../lib/chat/use-conversation-scroll";
 import {
   ArrowDown,
   Globe,
@@ -24,10 +24,10 @@ import {
   Sparkles,
   Volume2,
 } from "lucide-react";
-import { CanvasDoc, Chat, Gem, INTRO_MESSAGE, Message } from "../types/nexus";
+import { CanvasDoc, Chat, Gem, Message } from "../types/nexus";
 import {standaloneGreeting} from "../lib/core/greeting-context";
 import {withoutInlineWebCitations,resolveWebCitations,auditWebCitations,auditCitedQuantities} from "../lib/core/inline-web-citations";
-import { extractThinkingTags } from "../lib/nexus-utils";
+import { extractThinkingTags, isVisibleMessage } from "../lib/chat/message-content";
 import {streamedTokenRate,stageTimingRows} from "../lib/core/response-metrics";
 import {sanitizeWebSources} from "../lib/core/web-source";
 import {downloadChatFile,serializeChatMarkdown} from "../lib/chat/chat-export";
@@ -51,6 +51,7 @@ function GeneratedImageCard({url,caption}:{url:string;caption:string}){
 
 type MessageListProps = {
   activeChat: Chat | null;
+  searchTarget?: SearchTarget;
   area?: WorkspaceArea;
   imageEnabled?: boolean;
   activeGem?: Gem;
@@ -73,6 +74,7 @@ type MessageListProps = {
 
 export function MessageList({
   activeChat,
+  searchTarget,
   area="chat",
   imageEnabled=false,
   activeGem,
@@ -93,58 +95,12 @@ export function MessageList({
   onOpenCanvas,
 }: MessageListProps) {
  const {t,language}=useInterfaceLanguage();
-  const scrollRef=useRef<HTMLDivElement>(null);
-  const contentRef=useRef<HTMLDivElement>(null);
-  const followsLatest=useRef(true);
-  const [showJump,setShowJump]=useState(false);
   const chatId=activeChat?.id;
-  function jumpToLatest(){
-    const el=scrollRef.current;if(!el)return;
-    followsLatest.current=true;
-    el.scrollTop=el.scrollHeight;
-    // The button disappears after activation; keep keyboard focus in the conversation.
-    el.focus({preventScroll:true});
-    setShowJump(false);
-  }
-  function onConversationScroll(){
-    const el=scrollRef.current;if(!el)return;
-    const away=isAwayFromLatest(el);
-    followsLatest.current=!away;
-    setShowJump(away);
-  }
-  // New conversations start at their own latest message, not the old scroll offset.
-  useLayoutEffect(()=>{
-    const el=scrollRef.current,content=contentRef.current;
-    if(!el||!content)return;
-    followsLatest.current=true;
-    el.scrollTop=el.scrollHeight;
-    setShowJump(false);
-    // Keep streaming text, loaded images and composer/viewport resizing pinned only
-    // when the reader has not intentionally scrolled back.
-    if(typeof ResizeObserver==="undefined")return;
-    const observer=new ResizeObserver(()=>{
-      if(followsLatest.current)el.scrollTop=el.scrollHeight;
-      else if(!isAwayFromLatest(el)){followsLatest.current=true;el.scrollTop=el.scrollHeight;setShowJump(false);}
-    });
-    observer.observe(el);observer.observe(content);
-    return ()=>observer.disconnect();
-  },[chatId]);
-  // Fallback for browsers without ResizeObserver, and synchronous updates while pinned.
-  useLayoutEffect(()=>{
-    const el=scrollRef.current;
-    if(el&&followsLatest.current)el.scrollTop=el.scrollHeight;
-  });
+  const {scrollRef,contentRef,targetRef,onConversationScroll,showJump,jumpToLatest}=useConversationScroll(chatId,searchTarget);
   const messages=activeChat?.messages;
   const visibleMessages=useMemo(()=>
-    messages?.filter(
-      (m, i) => {
-        if(m.role!=="assistant")return true;
-        if(m.id==="intro"||(i===0&&m.content===INTRO_MESSAGE.content))return false;
-        if(m.id===streamingMessageId)return true;
-        const {cleanContent}=extractThinkingTags(m.content,m.reasoning||"");
-        return Boolean(cleanContent.replace(/[\u200B-\u200D\uFEFF]/g,"").trim()||m.imageUrl||m.imageAssetId||m.ragSources?.length||m.webSources?.length);
-      }
-    ) || [],[messages,streamingMessageId]);
+    messages?.filter((message,index)=>isVisibleMessage(message,index,streamingMessageId)) || [],
+  [messages,streamingMessageId]);
   // Typing, settings changes and jump-button state do not change message content.
   // Derive citations once for the current message snapshot, not on every render.
   const presentation=useMemo(()=>visibleMessages.map(message=>{
@@ -199,8 +155,10 @@ export function MessageList({
 
           const {thinking,rawContent,isThinkingOpen,sourceRows,cleanContent,citationAudit,quantityAudit}=presentation[index];
 
+          const isTarget=searchTarget?.chatId===chatId&&searchTarget?.messageId===message.id;
           return (
-            <article className={`message-row ${message.role}`} key={message.id}>
+            <article className={`message-row ${message.role}`} key={message.id}
+              tabIndex={isTarget ? -1 : undefined} ref={isTarget ? targetRef : undefined}>
               <div
                 className={`message-avatar ${
                   message.role === "assistant" ? "nexus-avatar" : "user-avatar-small"

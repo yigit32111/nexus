@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {chatStorageKey,draftStorageKey,readStoredChats,storeChatDrafts,readCloudChat} from "../lib/chat/browser-storage.ts";
+import {decodeChatBackup,mergeChatBackup,chatStorageKey,draftStorageKey,readStoredChats,storeChatDrafts,readCloudChat} from "../lib/chat/browser-storage.ts";
 function memoryStorage(){
  const entries=new Map();
  return {getItem:key=>entries.get(key)??null,setItem:(key,value)=>entries.set(key,value),removeItem:key=>entries.delete(key)};
@@ -43,4 +43,30 @@ test("unserializable local timestamps recover without dropping the chat contents
  assert.deepEqual(chats.map(c=>c.updatedAt),[100,100,100,100,100,100,55,70]);
  assert.equal(chats.length,8);
  assert.ok(chats.every(c=>c.messages[0].content==="draft"));
+});
+
+test("backup import rejects malformed or ambiguous records before they can break search",()=>{
+ const message={id:"m",role:"user",content:"notlar",createdAt:1};
+ const chat={id:"c",title:"ders",messages:[message],updatedAt:5};
+ for(const invalid of [
+   null, {title:"missing messages"}, {...chat, title:1}, {...chat, messages:null},
+   {...chat, messages:[{id:"missing",role:"user"}]}, {...chat,messages:[message,message]},
+   {...chat, messages:[{...message,role:"system"}]},
+ ]){
+   assert.throws(()=>decodeChatBackup({chats:[{...chat,id:"valid"},invalid]},"a",options));
+ }
+ assert.throws(()=>decodeChatBackup({chats:[chat,chat]},"a",options));
+ assert.deepEqual(decodeChatBackup({accountId:"b",chats:[chat]},"a",options),{error:"account"});
+ assert.deepEqual(decodeChatBackup({chats:[chat]},"a",options).chats[0].messages,[message]);
+});
+
+test("backup import preserves current edits, skips removed IDs and is repeatable",()=>{
+ const existing={id:"a",title:"Edited",messages:[],updatedAt:10};
+ const backup={accountId:"owner",chats:["a","b","c"].map(id=>({id,title:"Old",messages:[],updatedAt:1}))};
+ const {chats}=decodeChatBackup(backup,"owner",options);
+ const removed=new Set(["b"]);
+ const merged=mergeChatBackup([existing],chats,removed);
+ assert.deepEqual(merged.map(c=>c.id),["c","a"]);
+ assert.equal(merged[1],existing);
+ assert.equal(mergeChatBackup(merged,chats,removed),merged);
 });

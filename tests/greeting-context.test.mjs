@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {wireChatMessages} from "../lib/chat/stream-message-state.ts";
+import {isVisibleMessage} from "../lib/chat/message-content.ts";
 import {standaloneGreeting,isolateGreeting,skipGreetingPlanner,GREETING_INSTRUCTION} from "../lib/core/greeting-context.ts";
 const scope={attachments:false,comparison:false,live:false,project:false,gem:false,custom:false,web:false,deep:false,lastUser:true};
 test("exact Turkish and English greetings isolate irrelevant conversation context",()=>{
@@ -31,8 +32,12 @@ test("greeting route preserves model execution and suppresses only irrelevant co
 test("empty cancelled assistant placeholders are hidden and not forwarded",()=>{
  const ui=readFileSync(new URL("../components/MessageList.tsx",import.meta.url),"utf8");
  const page=readFileSync(new URL("../app/ChatWorkspace.tsx",import.meta.url),"utf8");
- assert.match(ui,/if\(m.id===streamingMessageId\)return true/);
- assert.match(ui,/cleanContent.replace/);
+ assert.match(ui,/isVisibleMessage\(message,index,streamingMessageId\)/);
+ const placeholder={id:"a",role:"assistant",content:" \u200b ",createdAt:2};
+ assert.equal(isVisibleMessage(placeholder,2,"a"),true);
+ assert.equal(isVisibleMessage(placeholder,2,null),false);
+ assert.equal(isVisibleMessage({...placeholder,content:"<think>pending"},2,"b"),false);
+ assert.equal(isVisibleMessage({...placeholder,content:"text"},2,null),true);
  assert.match(ui,/thinking && !simpleGreeting/);
  assert.match(readFileSync(new URL("../lib/chat/chat-request.ts",import.meta.url),"utf8"),/messages:wireChatMessages\(outgoing\)/);
  assert.deepEqual(wireChatMessages([{id:"intro",role:"assistant",content:"Welcome",createdAt:0},{id:"u",role:"user",content:"Selam",createdAt:1},{id:"a",role:"assistant",content:" ",createdAt:2}]),[{role:"user",content:"Selam"}]);

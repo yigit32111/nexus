@@ -1,5 +1,6 @@
 import type {Message,AttachmentMeta} from "../../types/nexus";
 import type {ChatResponseState} from "./response-transport";
+import {hasMessageText,isIntroduction,messageText} from "./message-content.ts";
 export const ATTACHMENT_PROMPT="Eklediğim dosyaları incele ve açıkla.";
 type OutgoingInput={history:Message[];regenerateFrom?:Message[];editIndex?:number;rawContent:string;attachments:AttachmentMeta[];uid:()=>string;now:()=>number};
 export function prepareOutgoingTurn(input:OutgoingInput){
@@ -20,5 +21,12 @@ export function streamMessagePatch(state:ChatResponseState,final=false):Partial<
  };
 }
 export function wireChatMessages(messages:readonly Message[]){
- return messages.filter(m=>m.role==="user"||(m.id!=="intro"&&m.content.replace(/[\u200B-\u200D\uFEFF]/g,"").trim().length>0)).slice(-50).map(m=>({role:m.role,content:m.content}));
+ const rows:Pick<Message,"role"|"content">[]=[];
+ for(let index=messages.length-1;index>=0 && rows.length<50;index--){
+  const message=messages[index];
+  if(isIntroduction(message,index))continue;
+  const content=messageText(message);
+  if(message.role==="user"||hasMessageText(content))rows.push({role:message.role,content});
+ }
+ return rows.reverse();
 }

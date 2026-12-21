@@ -14,17 +14,19 @@ test("jump control is visible only when the reader is above the latest messages"
 });
 test("conversation handles its own scroll, exposes a conditional accessible button and drops unconditional page scrolling",()=>{
  const list=readFileSync(new URL("../components/MessageList.tsx",import.meta.url),"utf8");
+ const scroll=readFileSync(new URL("../lib/chat/use-conversation-scroll.ts",import.meta.url),"utf8");
  const page=readFileSync(new URL("../app/ChatWorkspace.tsx",import.meta.url),"utf8");
  assert.match(list,/chatId&&showJump&&<button/);
  assert.match(list,/aria-label=\{t\("En yeni mesaja dön"\)\}/);
  assert.match(list,/onClick=\{jumpToLatest\}/);
  assert.match(list,/onScroll=\{onConversationScroll\}/);
- assert.match(list,/if\(followsLatest.current\)el.scrollTop=el.scrollHeight/);
+ assert.match(scroll,/if\(followsLatest.current\)el.scrollTop=el.scrollHeight/);
  assert.doesNotMatch(page,/endRef.current\?\.scrollIntoView/);
 });
 test("jump activation preserves focus and viewport changes restore the true bottom",()=>{
  const list=readFileSync(new URL("../components/MessageList.tsx",import.meta.url),"utf8");
- assert.match(list,/el\.focus\(\{preventScroll:true\}\)/);
+ const scroll=readFileSync(new URL("../lib/chat/use-conversation-scroll.ts",import.meta.url),"utf8");
+ assert.match(scroll,/el\.focus\(\{preventScroll:true\}\)/);
  assert.match(list,/tabIndex=\{-1\} role="region" aria-label=\{t\("Sohbet mesajları"\)\}/);
- assert.match(list,/else if\(!isAwayFromLatest\(el\)\)\{followsLatest.current=true;el.scrollTop=el.scrollHeight;setShowJump\(false\);\}/);
+ assert.match(scroll,/else if\(!isAwayFromLatest\(el\)\)\{followsLatest.current=true;el.scrollTop=el.scrollHeight;setShowJump\(false\);\}/);
 });

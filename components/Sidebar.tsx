@@ -32,6 +32,7 @@ import {
   X,
 } from "lucide-react";
 import { Chat, Gem } from "../types/nexus";
+import type { HistoryRow } from "../lib/chat/history-search";
 
 type SidebarProps = {
   area?:WorkspaceArea;
@@ -44,9 +45,9 @@ type SidebarProps = {
   onSearchChange: (val: string) => void;
   archiveView: boolean;
   onToggleArchiveView: () => void;
-  visibleChats: Chat[];
+  visibleChats: HistoryRow[];
   activeId: string;
-  onSelectChat: (id: string) => void;
+  onSelectChat: (id: string, messageId?: string) => void;
   onRenameChat: (chat: Chat) => void;
   onMoveChat: (chat: Chat) => void;
   onToggleChatFlag: (id: string, key: "pinned" | "archived") => void;
@@ -111,9 +112,13 @@ export function Sidebar({
   useEffect(() => {
     if (!mobileMenu) return;
     const previous = document.activeElement;
-    drawer.current?.querySelector<HTMLButtonElement>(".sidebar-close")?.focus();
+    const panel = drawer.current;
+    panel?.querySelector<HTMLButtonElement>(".sidebar-close")?.focus();
     return () => {
-      if (previous instanceof HTMLElement) previous.focus({ preventScroll: true });
+      // Selecting a search result deliberately transfers focus to the message.
+      if (previous instanceof HTMLElement && (document.activeElement === document.body || panel?.contains(document.activeElement))) {
+        previous.focus({ preventScroll: true });
+      }
     };
   }, [mobileMenu]);
 
@@ -210,7 +215,7 @@ export function Sidebar({
                   clearSearch();
                 }
               }}
-              placeholder={t("Sohbetlerde ara…")}
+              placeholder={t("Başlık veya mesaj ara…")}
             />
             {search && (
               <button type="button" className="sidebar-search-clear" aria-label={t("Aramayı temizle")} title={t("Aramayı temizle")} onClick={clearSearch}>

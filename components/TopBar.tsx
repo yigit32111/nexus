@@ -53,7 +53,11 @@ export function TopBar({
         )}
       </div>
 
-      <label className="topbar-search"><Search size={15}/><input aria-label={t("Sohbetlerde ara (üst menü)")} placeholder={t("NEXUS’ta ara...")} value={search} onChange={e=>onSearchChange(e.target.value)}/></label>
+      <label className="topbar-search">
+        <Search size={15}/>
+        <input type="search" aria-label={t("Sohbetlerde ara (üst menü)")} placeholder={t("Başlık veya mesaj ara…")}
+          value={search} onChange={e=>onSearchChange(e.target.value)}/>
+      </label>
       <div className="topbar-right">
         <ModelPicker {...modelPicker}/>
         <LanguageSwitch/>

@@ -7,7 +7,7 @@ import {NexusLogo} from "./NexusBrand";
 import {createVoiceSpeechQueue,voicePlaybackTimeout} from "../lib/core/voice-stream";
 import {chooseLocalVoice,localVoicesForLanguage,voicePause,type VoicePause} from "../lib/core/voice-preferences";
 
-import {speechError, speechLanguage, speechText, spokenReply, speechCanAutoFinish, VOICE_START_TIMEOUT_MS, VOICE_LISTEN_TIMEOUT_MS, VOICE_FINISH_TIMEOUT_MS, type VoiceLanguage} from "../lib/core/speech";
+import {speechError, speechLanguage, speechText, voiceReply, speechCanAutoFinish, VOICE_START_TIMEOUT_MS, VOICE_LISTEN_TIMEOUT_MS, VOICE_FINISH_TIMEOUT_MS, type VoiceLanguage} from "../lib/core/speech";
 
 type LiveVoiceModalProps = {
   open: boolean;
@@ -213,19 +213,19 @@ export function LiveVoiceModal({ open, onClose, onSendVoiceMessage }: LiveVoiceM
       try {
         const reply=await sendRef.current(clean,turnLanguage,controller.signal,text=>{
           if(!isCurrent())return;
-          setAiResponse(spokenReply(text)||text);
+          setAiResponse(voiceReply(text).caption);
           playback.push(text);
         });
         if(!isCurrent())return;
-        if(!reply.trim()){
+        const {spoken,caption}=voiceReply(reply);
+        if(!caption.trim()){
           playback.cancel();window.clearTimeout(playbackTimer.current);playbackTimer.current=undefined;window.speechSynthesis?.cancel();
           setStatus("muted");
           setAiResponse(previous=>previous?previous+"\nYanıt tamamlanamadı.":"Yanıt alınamadı. Tekrar konuşmak için mikrofonu aç.");
           return;
         }
-        const spoken={text:spokenReply(reply),language:turnLanguage};
-        setLastReply(spoken.text?spoken:null);
-        setAiResponse(spoken.text||reply);
+        setLastReply(spoken?{text:spoken,language:turnLanguage}:null);
+        setAiResponse(caption);
         networkFinished=true;
         playback.finish(reply);
         if(audioFailed)setStatus("muted");

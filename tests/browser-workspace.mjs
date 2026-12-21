@@ -1,4 +1,5 @@
 import { checkMobile } from "./browser-mobile.mjs";
+import { checkChatDeletion, checkHistorySearch, historyFixture } from "./browser-history.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { chromium, webkit } from "playwright";
@@ -169,6 +170,8 @@ try {
   }));
   chats[0].messages.push({id:"math-fixture",role:"assistant",createdAt:2,content:"\\[\\frac{x^2+\\sqrt{9}}{2}\\]\n6CO₂ + 6H₂O \\xrightarrow{ışık, klorofil} C₆H₁₂O₆ + 6O₂\n\`\\xrightarrow{literal}\`"});
   chats.push({ ...chats[0], id:"foreign", user_id:"00000000-0000-4000-8000-000000000002", title:"foreign-chat-marker" });
+  const deleteTarget = historyFixture(user.id);
+  chats.push(deleteTarget);
   let releaseChatRead;
   const chatReadGate = new Promise(resolve => { releaseChatRead = resolve; });
   await page.route("**/rest/v1/nexus_chats*", async route => {
@@ -298,6 +301,9 @@ try {
   assert.equal(await page.getByTitle("Görsel üretim modunu aç/kapat").count(),0);
   assert.ok(await page.locator('input[type="file"]').count()>0);
   console.log("OK image generation UI removed; file input retained");
+  await checkHistorySearch(page, chats[0]);
+  await checkChatDeletion(page, deleteTarget, chats[0]);
+  chats.splice(chats.indexOf(deleteTarget), 1);
   page.once("dialog", dialog => dialog.accept());
   await page.getByTitle("Sil", {exact:true}).click();
   await page.getByText("fixture-visible", {exact:true}).waitFor({state:"detached"});
@@ -447,7 +453,7 @@ try {
       return route.fulfill({json:{reply:"Stale voice response"}}).catch(()=>{});
     }
     assert.equal(transcript,"First complete phrase");
-    return route.fulfill({json:{model:"fixture/flash:free",reply:"## Hello\n**Read** [the guide](https://example.invalid/guide)."}});
+    return route.fulfill({json:{model:"fixture/flash:free",reply:"<think>hidden voice marker</think>## Hello\n**Read** [the guide](https://example.invalid/guide)."}});
   });
   await page.evaluate(()=>{
     window.testUtterances=[];

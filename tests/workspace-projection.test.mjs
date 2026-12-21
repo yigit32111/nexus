@@ -29,9 +29,9 @@ test("persisted asset projection requires matching account and assistant role",(
 });
 test("history list preserves Turkish search, area, archive, project and pinned ordering",()=>{
  const all=[chat("recent",{title:"İSTANBUL",projectId:"p",updatedAt:5}),chat("pinned",{title:"İstanbul",projectId:"p",pinned:true}),chat("work",{area:"work",title:"İstanbul",projectId:"p"}),chat("archive",{archived:true,title:"İstanbul",projectId:"p"}),chat("other",{title:"İstanbul",projectId:"q"})];
- assert.deepEqual(selectVisibleChats(all,"chat",false,"istanbul","p").map(x=>x.id),["pinned","recent"]);
- assert.deepEqual(selectVisibleChats(all,"chat",true,"istanbul","p").map(x=>x.id),["archive"]);
- assert.deepEqual(selectVisibleChats(all,"work",false,"istanbul","p").map(x=>x.id),["work"]);
+ assert.deepEqual(selectVisibleChats(all,"chat",false,"istanbul","p").map(({chat})=>chat.id),["pinned","recent"]);
+ assert.deepEqual(selectVisibleChats(all,"chat",true,"istanbul","p").map(({chat})=>chat.id),["archive"]);
+ assert.deepEqual(selectVisibleChats(all,"work",false,"istanbul","p").map(({chat})=>chat.id),["work"]);
  assert.equal(all[0].id,"recent");
 });
 test("local usage preserves prior totals and does not mutate input",()=>{
