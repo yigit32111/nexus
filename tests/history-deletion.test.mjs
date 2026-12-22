@@ -11,12 +11,12 @@ test("only previously cloud-backed conversations missing from confirmed complete
  assert.deepEqual(removeConfirmedChats(all,missing),[newDraft,present]);
  assert.equal(removeConfirmedChats(all,new Set(["draft"])),all);
 });
-test("complete empty index proves deletion, capped or malformed indexes do not",()=>{
+test("only exact counts with valid unique rows can prove deletion",()=>{
  const r={id:"a",user_id:"owner",updated_at:"2026-12-14T00:00:00Z"};
- assert.deepEqual([...validCompleteChatIndex([],"owner",1000)],[]);
- assert.deepEqual([...validCompleteChatIndex([r],"owner",1000)],["a"]);
- for(const bad of [[r,r],[{...r,user_id:"other"}],[{...r,updated_at:"bad"}],[null]])assert.equal(validCompleteChatIndex(bad,"owner",1000),null);
- assert.equal(validCompleteChatIndex([r],"owner",1),null);
+ assert.deepEqual([...validCompleteChatIndex([],"owner",0)],[]);
+ assert.deepEqual([...validCompleteChatIndex([r],"owner",1)],["a"]);
+ for(const bad of [[r,r],[{...r,user_id:"other"}],[{...r,updated_at:"bad"}],[null]])assert.equal(validCompleteChatIndex(bad,"owner",bad.length),null);
+ assert.equal(validCompleteChatIndex([r],"owner",2),null);
 });
 
 test("recovered conflict copies lose the source cloud identity and survive complete history reloads",()=>{

@@ -8,7 +8,7 @@ function fixture(results){
  const client={from(table){
   const call={table,filters:[]};calls.push(call);
   const q={then(resolve,reject){const value=results[i++];return Promise.resolve().then(()=>typeof value==="function"?value():value).then(resolve,reject);}};
-  for(const name of ["select","eq","order","limit","in","abortSignal"])q[name]=(...args)=>{call.filters.push([name,...args]);return q;};
+  for(const name of ["select","eq","order","limit","gt","in","abortSignal"])q[name]=(...args)=>{call.filters.push([name,...args]);return q;};
   return q;
  }};
  return {client,calls};
@@ -60,4 +60,40 @@ test("missing exact count or incomplete payload read cannot confirm deletion",as
   await readCloudChatChanges(f.client,account,[],new AbortController().signal,()=>{called=true});
   assert.equal(called,false);
  }
+});
+
+const indexed=n=>Array.from({length:n},(_,i)=>row(String(i).padStart(5,"0")));
+const version=r=>({id:r.id,updatedAt:2000});
+const refresh=(f,local,receive)=>readCloudChatChanges(f.client,account,local,new AbortController().signal,receive);
+test("exact indexes at and above 1,000 confirm remote deletion without downloading unchanged messages",async()=>{
+ for(const n of [999,1000,1001,2000,2001]){
+  const rows=indexed(n), responses=[];
+  for(let i=0;i<n;i+=1000)responses.push({...ok(rows.slice(i,i+1000)),count:n-i});
+  const f=fixture(responses);
+  let ids;
+  assert.deepEqual(await refresh(f,[...rows.map(version),version(row("deleted"))],set=>{ids=set}),[]);
+  assert.equal(ids.size,n);
+  assert.equal(ids.has("deleted"),false);
+  assert.equal(f.calls.length,Math.ceil(n/1000));
+  for(const [i,call] of f.calls.entries()){
+   assert.deepEqual(call.filters.find(v=>v[0]==="order"),["order","id",{ascending:true}]);
+   if(i)assert.deepEqual(call.filters.find(v=>v[0]==="gt"),["gt","id",rows[i*1000-1].id]);
+  }
+ }
+});
+test("index gaps, overlaps, failed reads or a changing exact count cannot delete local history",async()=>{
+ const first={...ok([row("a")]),count:2};
+ for(const last of [{error:"offline",data:null},{...ok([]),count:0},{...ok([row("a")]),count:1},
+  {...ok([row("b")]),count:2},{...ok([row("b",{user_id:"other"})]),count:1},{...ok([]),count:1}]){
+  let called=false;
+  assert.equal(await refresh(fixture([first,last]),[],()=>{called=true}),null);
+  assert.equal(called,false);
+ }
+});
+test("fetches a changed chat beyond the first index page",async()=>{
+ const rows=indexed(1001),last=rows.at(-1);
+ const f=fixture([{...ok(rows.slice(0,1000)),count:1001},{...ok([last]),count:1},ok([last])]);
+ const result=await refresh(f,rows.slice(0,1000).map(version),()=>{});
+ assert.deepEqual(result,[last]);
+ assert.deepEqual(f.calls[2].filters.find(v=>v[0]==="in"),["in","id",[last.id]]);
 });

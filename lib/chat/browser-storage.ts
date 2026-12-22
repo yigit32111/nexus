@@ -1,6 +1,8 @@
-import type {Chat} from "../../types/nexus";
+import type {Chat,Prefs} from "../../types/nexus";
 import type {CloudChat} from "./cloud-history";
 import {conversationArea,messageConversationArea,validConversationArea} from "./conversation-area.ts";
+import {messageText} from "./message-content.ts";
+import {normalizeAppearance} from "../core/appearance.ts";
 import {localChatTime,remoteChatTime} from "./chat-timestamps.ts";
 type Reader=Pick<Storage,"getItem">;
 type Writer=Pick<Storage,"setItem"|"removeItem">;
@@ -23,6 +25,7 @@ function decodeStoredChat(row:Record<string,unknown>,{decode,uid,now=Date.now}:O
    id:String(row.id||uid()),title:String(row.title||"Yeni sohbet"),messages:decode(row.messages),
    area:validConversationArea(row.area)?row.area:messageConversationArea(row.messages)??(row.projectId?"work":"chat"),
    updatedAt:localChatTime(row.updatedAt,now()),
+   pendingImport:row.pendingImport===true && row.cloudVersion===undefined && !row.localReason?true:undefined,
    cloudVersion:row.localReason==="recovered"?undefined:typeof row.cloudVersion==="string"||row.cloudVersion===null?row.cloudVersion:undefined,
    localReason:row.localReason==="conflict"||row.localReason==="recovered"?row.localReason:undefined,
    pinned:Boolean(row.pinned),archived:Boolean(row.archived),
@@ -31,6 +34,23 @@ function decodeStoredChat(row:Record<string,unknown>,{decode,uid,now=Date.now}:O
 }
 
 const record=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==="object"&&!Array.isArray(value);
+
+// Only display settings can be restored from a file. Never apply spending,
+// model, memory, provider or tool permissions from backup data.
+export function backupAppearance(value:unknown):Pick<Partial<Prefs>,"theme"|"appearance">{
+  if(!record(value))return {};
+  const theme=value.theme==="dark"||value.theme==="light"?value.theme:undefined;
+  const appearance=record(value.appearance)?normalizeAppearance(value.appearance):undefined;
+  return {...(theme?{theme}:{}),...(appearance?{appearance}:{})};
+}
+
+export function portableMessage(message:Chat["messages"][number]){
+  const copy={...message,content:messageText(message)};
+  delete copy.reasoning;
+  delete copy.pendingTurn;
+  delete copy.serverTurnId;
+  return copy;
+}
 
 // Validate the entire file before changing history. Legacy exports can omit
 // accountId, but a supplied account must always match the active session.
@@ -49,9 +69,14 @@ export function decodeChatBackup(value:unknown,account:string,options:Options){
          !message.id.trim()||ids.has(message.id))throw Error("Invalid message");
       ids.add(message.id);
     }
-    return decodeStoredChat(row,options);
+    // Treat every addition as an insert. A historical revision must never
+    // authorize an update, or make a missing remote row look like a deletion.
+    const chat=decodeStoredChat(row,options);
+    return {...chat,cloudVersion:undefined,localReason:undefined,pendingImport:true as const,
+      messages:chat.messages.map(portableMessage)};
+
   });
-  return {chats} as const;
+  return {chats,appearance:backupAppearance(value.prefs)} as const;
 }
 
 export function mergeChatBackup(current:Chat[],incoming:Chat[],removed:ReadonlySet<string>){

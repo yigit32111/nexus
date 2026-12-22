@@ -47,6 +47,7 @@ export type Chat = {
   messages: Message[];
   updatedAt: number;
   cloudVersion?: string | null;
+  pendingImport?: true;
   localReason?: "conflict" | "recovered";
   pinned?: boolean;
   archived?: boolean;

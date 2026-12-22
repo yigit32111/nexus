@@ -13,7 +13,7 @@ test("reasoning blocks are separate from visible text, even across multiple or i
   assert.equal(extractThinkingTags("   literal \n").cleanContent, "   literal \n");
 });
 
-test("Markdown and model history omit hidden assistant text, preserve literal user text and leave backups intact", () => {
+test("Markdown, backup and model history omit hidden assistant text and preserve literal user text", () => {
   const literal = "What does <think>mean</think>?";
   const messages = [
     { ...INTRO_MESSAGE, id:"copy" },
@@ -25,7 +25,11 @@ test("Markdown and model history omit hidden assistant text, preserve literal us
   assert.equal(serializeChatMarkdown(messages), "## Sen\n\n" + literal + "\n\n---\n\n## NEXUS\n\nResult");
   assert.deepEqual(wireChatMessages(messages), [{ role:"user", content:literal }, { role:"assistant", content:"Result" }]);
   assert.deepEqual(messages, snapshot);
-  assert.deepEqual(JSON.parse(serializeAccountBackup("owner", [{messages}], {})).chats[0].messages, snapshot);
+  const saved = JSON.parse(serializeAccountBackup("owner", [{messages}], {})).chats[0].messages;
+  assert.equal(saved[1].content, literal);
+  assert.equal(saved[3].content, "Result");
+  assert.doesNotMatch(JSON.stringify(saved), /internal|unfinished|private/);
+  assert.deepEqual(messages, snapshot);
   assert.deepEqual(messages.filter((m,i) => isVisibleMessage(m,i,null)).map(m=>m.id), ["question", "answer"]);
   assert.equal(isVisibleMessage(messages[2],2,"hidden"), true);
   assert.equal(isVisibleMessage({...messages[2], imageAssetId:"asset"},2,null), true);

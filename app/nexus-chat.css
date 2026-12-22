@@ -260,3 +260,19 @@
   outline-offset: -2px;
   border-radius: 12px;
 }
+
+.account-actions .backup-info,
+.account-actions .backup-appearance {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.account-actions .backup-appearance {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  cursor: pointer;
+  color: var(--text);
+}
+.account-actions .backup-appearance input { width: 16px; height: 16px; }

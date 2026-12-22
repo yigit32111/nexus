@@ -1,7 +1,7 @@
 "use client";
 import {useCallback,useEffect,useRef,useState,type RefObject} from "react";
 import type {SupabaseClient} from "@supabase/supabase-js";
-import type {Chat,Message} from "../../types/nexus";
+import type {Chat,Message,Prefs} from "../../types/nexus";
 import {uid,newChat,safeMessageList} from "../nexus-utils";
 import {readCloudChatHistory,writeCloudChat,type CloudChat} from "./cloud-history";
 import {readCloudChatChanges} from "./cloud-changes";
@@ -44,6 +44,11 @@ export function useChatHistory({supabase,userId,loading,busy,canvasAccountRef,se
     const stored = new Map(loadBrowserChats("localStorage",chatStorageKey(id)).map(chat => [chat.id, chat]));
     const drafts = new Map(loadBrowserChats("sessionStorage",draftStorageKey(id)).map(chat => [chat.id, chat]));
     const remoteIds=new Set(cloudChatResult.data.map(row=>row.id));
+    // A tab may close before the debounce or while offline. The local import
+    // marker outlives sessionStorage until the insert has been acknowledged.
+    for(const chat of stored.values()){
+      if(chat.pendingImport&&!drafts.has(chat.id)&&!remoteIds.has(chat.id))drafts.set(chat.id,chat);
+    }
     const missing=confirmedMissingChats([...stored.values(),...drafts.values()],remoteIds,cloudChatResult.complete);
     for(const deletedId of missing){stored.delete(deletedId);drafts.delete(deletedId);removedIds.current.add(deletedId);dirtyChatIdsRef.current.delete(deletedId);}
     for (const [draftId, draft] of drafts) {
@@ -89,6 +94,7 @@ export function useChatHistory({supabase,userId,loading,busy,canvasAccountRef,se
     const drafts = pendingChatDrafts.current;
     for (const chat of chats) {
       if (removedIds.current.has(chat.id)) continue;
+      if (chat.pendingImport && !drafts.has(chat.id)) dirtyChatIdsRef.current.add(chat.id);
       if ((dirtyChatIdsRef.current.has(chat.id) && !chat.localReason) || chat.localReason === "conflict") {
         drafts.set(chat.id, chat);
       }
@@ -146,11 +152,11 @@ export function useChatHistory({supabase,userId,loading,busy,canvasAccountRef,se
             if(pending)drafts.set(id,pending);
             else drafts.delete(id);
             storeChatDrafts(userId, drafts);
-            setChats(current => current.map(chat => chat.id === id ? { ...chat, cloudVersion: result.version } : chat));
+            setChats(current => current.map(chat => chat.id === id ? { ...chat, pendingImport:undefined, cloudVersion: result.version } : chat));
             saved = true;
           } else if (result.status === "conflict") {
             chatWriteConflicts.current.add(id);
-            setChats(current => current.map(chat => chat.id === id ? { ...chat, localReason: "conflict" } : chat));
+            setChats(current => current.map(chat => chat.id === id ? { ...chat, pendingImport:undefined, localReason: "conflict" } : chat));
             conflicted = true;
           } else {
             dirtyChatIdsRef.current.add(id);
@@ -268,7 +274,7 @@ export function useChatHistory({supabase,userId,loading,busy,canvasAccountRef,se
     }).finally(()=>{pendingCloudWrites.current--;});
   }
 
-  async function importChatBackup(file?:File|null) {
+  async function importChatBackup(file:File,restoreAppearance?:(prefs:Pick<Partial<Prefs>,"theme"|"appearance">)=>void) {
     if(!file||!userId)return;
     try{
       const raw=await file.text();
@@ -277,7 +283,8 @@ export function useChatHistory({supabase,userId,loading,busy,canvasAccountRef,se
       if(backup.error){setNotice("Bu yedek başka bir hesaba ait.");return;}
       const removed=new Set(removedIds.current);
       setChats(current=>mergeChatBackup(current,backup.chats,removed));
-      setNotice("Yedek okundu. Mevcut ve silinmiş sohbetler değiştirilmedi.");
+      if(restoreAppearance&&Object.keys(backup.appearance).length)restoreAppearance(backup.appearance);
+      setNotice("Yedek okundu. Eklenen sohbetler bulutla eşitlenecek.");
     }catch{
       if(canvasAccountRef.current===userId)setNotice("Sohbet yedeği okunamadı.");
     }

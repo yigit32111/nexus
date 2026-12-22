@@ -23,7 +23,7 @@ export function resolveChatWriteVersion(expected:string|null|undefined,acknowled
 }
 export function acknowledgeChatDraft(draft:Chat|undefined,snapshot:Chat,version:string):Chat|undefined{
  if(!draft||sameLocalDraft(draft,snapshot))return undefined;
- return {...draft,cloudVersion:version};
+ return {...draft,...(draft.pendingImport?{pendingImport:undefined}:{}),cloudVersion:version};
 }
 type MergeScope={
  accountId:string;removed:ReadonlySet<string>;dirty:ReadonlySet<string>;conflicts:ReadonlySet<string>;

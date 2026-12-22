@@ -1,3 +1,5 @@
+import pkg from "../../package.json" with {type:"json"};
+import {backupAppearance,portableMessage} from "./browser-storage.ts";
 import type {Chat,Message,Prefs} from "../../types/nexus";
 import {withoutInlineWebCitations,resolveWebCitations} from "../core/inline-web-citations.ts";
 import {sanitizeWebSources} from "../core/web-source.ts";
@@ -13,8 +15,16 @@ export function serializeChatMarkdown(messages:readonly Message[]):string{
   return `## ${m.role==="user"?"Sen":"NEXUS"}\n\n${body}${bibliography}`;
  }).join("\n\n---\n\n");
 }
+export const backupFilename = `nexus-${pkg.version}-yedek.json`;
 export function serializeAccountBackup(accountId:string,chats:readonly Chat[],prefs:Prefs):string{
- return JSON.stringify({app:"NEXUS AI",version:"6.5.0",accountId,chats,prefs},null,2);
+ const history=chats.map(chat=>{
+  const copy={...chat,messages:chat.messages.map(portableMessage)};
+  delete copy.cloudVersion;
+  delete copy.localReason;
+  delete copy.pendingImport;
+  return copy;
+ });
+ return JSON.stringify({app:"NEXUS AI",version:pkg.version,accountId,chats:history,prefs:backupAppearance(prefs)},null,2);
 }
 export function downloadChatFile(content:string,type:string,filename:string){
  const url=URL.createObjectURL(new Blob([content],{type}));

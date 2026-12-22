@@ -14,8 +14,8 @@ export function removeConfirmedChats(chats:Chat[],missing:ReadonlySet<string>):C
  const next=chats.filter(c=>!missing.has(c.id)||c.cloudVersion===undefined||c.localReason==="recovered");
  return next.length===chats.length?chats:next;
 }
-export function validCompleteChatIndex(rows:readonly unknown[],account:string,limit:number){
- if(rows.length>=limit)return null;
+export function validCompleteChatIndex(rows:readonly unknown[],account:string,exactCount:number){
+ if(rows.length!==exactCount)return null;
  const ids=new Set<string>();
  for(const value of rows){
   if(!value||typeof value!=="object")return null;

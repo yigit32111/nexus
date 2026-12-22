@@ -45,7 +45,7 @@ import {buildChatRequest,type ChatSendOptions} from "../lib/chat/chat-request";
 import {useDictation} from "../lib/chat/use-dictation";
 import {spokenReply} from "../lib/core/speech";
 import {withoutInlineWebCitations} from "../lib/core/inline-web-citations";
-import {serializeChatMarkdown,serializeAccountBackup,downloadChatFile} from "../lib/chat/chat-export";
+import {serializeChatMarkdown,serializeAccountBackup,backupFilename,downloadChatFile} from "../lib/chat/chat-export";
 import {copyMessageText} from "../lib/chat/clipboard";
 import { Sidebar } from "../components/Sidebar";
 import { TopBar } from "../components/TopBar";
@@ -166,7 +166,6 @@ export default function ChatWorkspace() {
     open: false,
   });
 
-  const importRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -1068,8 +1067,7 @@ export default function ChatWorkspace() {
           configured={configured}
           chatsCount={chats.length}
           email={email}
-          importRef={importRef}
-          onExportAll={()=>downloadChatFile(serializeAccountBackup(userId,chats,prefs),"application/json","nexus-6.1-yedek.json")}
+          onExportAll={()=>downloadChatFile(serializeAccountBackup(userId,chats,prefs),"application/json",backupFilename)}
           onImportBackup={importChatBackup}
           onClearAllChats={async () => {
             if(busy||serverTurnRef.current){setNotice("Önce devam eden yanıtı durdur.");return;}

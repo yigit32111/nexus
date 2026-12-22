@@ -70,3 +70,21 @@ test("backup import preserves current edits, skips removed IDs and is repeatable
  assert.equal(merged[1],existing);
  assert.equal(mergeChatBackup(merged,chats,removed),merged);
 });
+
+test("old cloud revisions and pending turns import as new, retryable inserts without restoring permissions",async()=>{
+ const {planChatWrites}=await import("../lib/chat/sync-state.ts");
+ const source={id:"c",title:"saved",cloudVersion:"obsolete",localReason:"conflict",messages:[
+  {id:"m",role:"assistant",pendingTurn:true,serverTurnId:"m",content:"<think>redacted</think>Hello",reasoning:"redacted"}
+ ]};
+ const {chats,appearance}=decodeChatBackup({chats:[source],prefs:{theme:"light",model:"old",chatSpendingPreference:"account",webAccess:true}},"owner",options);
+ assert.deepEqual(appearance,{theme:"light"});
+ const storage=memoryStorage();
+ storage.setItem("cache",JSON.stringify(chats));
+ const [restored]=readStoredChats(storage,"cache",options);
+ assert.equal(restored.pendingImport,true);
+ const [write]=planChatWrites([restored],new Set(["c"]),"owner");
+ assert.equal(write.expected,undefined);
+ assert.equal(write.values.user_id,"owner");
+ assert.deepEqual(write.values.messages,[{id:"m",role:"assistant",content:"Hello",workspaceArea:"chat"}]);
+ assert.equal(source.messages[0].pendingTurn,true);
+});

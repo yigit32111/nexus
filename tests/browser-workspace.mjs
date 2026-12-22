@@ -1,3 +1,4 @@
+import {checkBackup} from "./browser-backup.mjs";
 import { checkMobile } from "./browser-mobile.mjs";
 import { checkChatDeletion, checkHistorySearch, historyFixture } from "./browser-history.mjs";
 import assert from "node:assert/strict";
@@ -26,6 +27,7 @@ try {
   const cookie = { name: "sb-example-auth-token", value: "base64-" + Buffer.from(JSON.stringify(session)).toString("base64url"), url: base };
   const home = await readFile(".next/server/app/index.html", "utf8");
   await checkMobile(browser, base, { cookie, user, renderHome: route => fulfillNonceDocument(route, home) });
+  await checkBackup(browser, base, { cookie, user, renderHome: route => fulfillNonceDocument(route, home) });
   await context.addCookies([cookie]);
   const page = await context.newPage();
   // Render the production client bundle with a fake session. The HTTP smoke suite tests the real middleware separately.
@@ -1008,7 +1010,7 @@ try {
       return route.fulfill({json:[]});
     }
     if (request.method() !== "GET") return route.fulfill({json:[]});
-    if(query.get("order")!=="id.asc"){
+    if(query.get("order")!=="id.asc" || query.get("select")==="id,user_id,updated_at"){
       const requested=query.get("id");
       const all=[...firstPage,remoteOlderChat,...(includeRecoveredChat?[recoveredChat]:[])];
       const rows=requested?.startsWith("in.(")?all.filter(row=>requested.slice(4,-1).split(",").includes(row.id)):all;

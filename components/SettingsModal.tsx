@@ -1,22 +1,21 @@
 "use client";
 import {useInterfaceLanguage} from "./InterfaceLanguage";
 
+import {BackupActions,type ImportBackup} from "./BackupActions";
 import { GeneralSettings } from "./GeneralSettings";
-import { type RefObject, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import {
   Activity,
   BarChart3,
   Brain,
   CheckCheck,
   CircleHelp,
-  Download,
   LogOut,
   ShieldCheck,
   SlidersHorizontal,
   ChevronRight,
   Settings2,
   Trash2,
-  Upload,
   X,
 } from "lucide-react";
 
@@ -39,9 +38,8 @@ type SettingsModalProps = {
   configured: boolean;
   chatsCount: number;
   email: string;
-  importRef: RefObject<HTMLInputElement | null>;
   onExportAll: () => void;
-  onImportBackup: (file?: File) => void;
+  onImportBackup: ImportBackup;
   onClearAllChats: () => void;
   onLogout: () => void;
   onAddMemory: (text: string, category: MemoryCategory, approved?: boolean) => void;
@@ -62,7 +60,6 @@ export function SettingsModal({
   configured,
   chatsCount,
   email,
-  importRef,
   onExportAll,
   onImportBackup,
   onClearAllChats,
@@ -226,19 +223,7 @@ export function SettingsModal({
                 <div className="system-info-row"><span>{t("Hesap planı")}</span><b>{accountPlan === null ? t("Doğrulanamadı") : accountPlan==="pro"?"Pro":"Free"}</b></div>
                 <div className="account-actions">
                   <button type="button" onClick={()=>window.location.assign("/plans")}> <ShieldCheck size={15}/> {t("Üyelik ve kullanım")}</button>
-                  <button type="button" onClick={onExportAll}>
-                    <Download size={15} /> {t("Tüm verilerimi yedekle (.json)")}
-                  </button>
-                  <button type="button" onClick={() => importRef.current?.click()}>
-                    <Upload size={15} /> {t("Yedek dosyasını içe aktar")}
-                  </button>
-                  <input
-                    hidden
-                    ref={importRef}
-                    type="file"
-                    accept="application/json,.json"
-                    onChange={(e) => onImportBackup(e.target.files?.[0])}
-                  />
+                  <BackupActions key={accountId} onExport={onExportAll} onImport={onImportBackup} onUpdatePrefs={onUpdatePrefs}/>
                   <button type="button" onClick={onClearAllChats}>
                     <Trash2 size={15} /> {t("Tüm sohbetleri sil")}
                   </button>
@@ -267,7 +252,7 @@ export function SettingsModal({
                 </div>
 
                 {[
-                  [t("Uygulama sürümü"), "NEXUS AI 7.0 RC.5"],
+                  [t("Uygulama sürümü"), "NEXUS AI 7.0 RC.6"],
                   [t("Hesap oturumu"), t("Aktif")],
                   [t("Hafıza kayıtları"), String(prefs.memoryItems.length)],
                   [t("Özel Gem sayısı"), String(prefs.gems.length)],
