@@ -8,7 +8,7 @@ const months=new Map<string,number>();
  .forEach((v,i)=>v.split(" ").forEach(s=>months.set(s,i+1)));
 const named=/\b(?:(\d{1,2})\s+([a-z]{3,10})\.?|([a-z]{3,10})\.?\s+(\d{1,2}),?)\s+((?:19|20)\d{2})\b/gu;
 const numeric=/\b(?:(\d{4})-(\d{1,2})-(\d{1,2})|(\d{1,2})\.(\d{1,2})\.(\d{4}))\b/gu;
-function dates(value:string){
+export function evidenceDates(value:string){
  const text=foldIntent(value).replace(/[*_]/g,"");
  const out=new Set<string>();
  const add=(y:string,m:string,d:string)=>out.add(y+"-"+m.padStart(2,"0")+"-"+d.padStart(2,"0"));
@@ -35,11 +35,11 @@ function measures(text:string){
 export function indexEvidence(rows:readonly WebSource[]){
  return rows.map(r=>{
   const body=r.title+" "+(r.excerpt??"");
-  return {dates:dates(body),measures:measures(body)};
+  return {dates:evidenceDates(body),measures:measures(body)};
  });
 }
 export function unsupportedClaim(clause:string,ids:readonly number[],index:ReturnType<typeof indexEvidence>){
- for(const date of dates(clause))if(!validPublicationDay(date)||!ids.some(i=>index[i]?.dates.has(date)))return true;
+ for(const date of evidenceDates(clause))if(!validPublicationDay(date)||!ids.some(i=>index[i]?.dates.has(date)))return true;
  for(const amount of measures(clause))if(!ids.some(i=>index[i]?.measures.has(amount)))return true;
  return false;
 }

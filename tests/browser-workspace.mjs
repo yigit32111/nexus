@@ -1,3 +1,4 @@
+import {checkCitationReview} from "./browser-citation-review.mjs";
 import {checkWorkRecovery} from "./browser-work-recovery.mjs";
 import {checkBackup} from "./browser-backup.mjs";
 import { checkMobile } from "./browser-mobile.mjs";
@@ -580,6 +581,7 @@ try {
   await page.getByText("Ayrıntılı araştırma açıklaması",{exact:true}).waitFor();
   assert.equal(await page.getByRole("button",{name:"Web ara",exact:true}).count(),0);
   console.log("OK automatic web request and source links");
+  await checkCitationReview(page,durable);
 
   // Feed real NEXUS SSE wire frames through the production response parser
   // before exposing the resulting durable checkpoint to the browser.

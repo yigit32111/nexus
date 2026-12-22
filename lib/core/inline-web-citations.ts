@@ -3,7 +3,8 @@ import {sanitizeWebSources} from "./web-source.ts";
  * Presentation-only cleanup of numbered web citations. Raw stored model answers
  * and source records remain unchanged. Protect code, math, links and array indices.
  */
-const protectedParts=/(\x60{3}[\s\S]*?(?:\x60{3}|$)|~~~[\s\S]*?(?:~~~|$)|\x60+[^\x60\n]*\x60+|\$\$[\s\S]*?\$\$|\$[^\n$]+\$|\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]|\[[^\]\n]*\]\([^\n)]*\)|https?:\/\/[^\s<>]+)/g;
+// A dollar sign opening another price cannot close inline math.
+const protectedParts=/(\x60{3}[\s\S]*?(?:\x60{3}|$)|~~~[\s\S]*?(?:~~~|$)|\x60+[^\x60\n]*\x60+|\$\$[\s\S]*?\$\$|\$[^\n$]+\$(?!\d)|\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]|\[[^\]\n]*\]\([^\n)]*\)|https?:\/\/[^\s<>]+)/g;
 export function withoutInlineWebCitations(text:string,sourceCount:number):string{
  if(!Number.isSafeInteger(sourceCount)||sourceCount<1||sourceCount>6)return text;
 
@@ -51,42 +52,60 @@ export function auditWebCitations(text:string,sources:unknown){
 
 /** Compare explicit percentages and currency amounts with cited excerpts.
  * Skip ambiguous thousands and bare numbers. This is not semantic verification. */
-function quantityAnchors(text:string){
- const result=new Set<string>();
- const expression=/(?<![\p{L}\p{N}.,])(?:(%|USD|EUR|TRY|[$€₺])\s*(\d{1,12}(?:[.,]\d{1,6})?)(?![.,]\d|\p{N})|(\d{1,12}(?:[.,]\d{1,6})?)\s*(%|USD|EUR|TRY|TL|dolar|euro|lira)(?!\p{L}|\p{N}))/giu;
+export function quantityAnchors(text:string){
+ const result=new Map<string,string>();
+ const expression=/(?<![\p{L}\p{N}.,])([-−]?)(?:(%|USD|EUR|TRY|[$€₺])\s*([-−]?\d{1,12}(?:[.,]\d{1,6})?)(?![.,]\d|\p{N})|(\d{1,12}(?:[.,]\d{1,6})?)\s*(%|USD|EUR|TRY|TL|dolar|euro|lira)(?!\p{L}|\p{N}))/giu;
  const units:Record<string,string>={"%":"percent","$":"usd",usd:"usd",dolar:"usd","€":"eur",eur:"eur",euro:"eur","₺":"try",try:"try",tl:"try",lira:"try"};
  for(const match of text.slice(0,4000).matchAll(expression)){
-  const unit=units[(match[1]||match[4]).toLowerCase()];
-  const raw=match[2]||match[3];
+  const unit=units[(match[2]||match[5]).toLowerCase()];
+  const amount=match[3]||match[4];
+  const raw=amount.replace(/^[-−]/u,"");
   if(/^[1-9]\d*[.,]\d{3}$/u.test(raw))continue;
-  const n=Number(raw.replace(",","."));
-  if(unit&&Number.isFinite(n))result.add(unit+":"+String(n));
+  const [whole,decimal=""]=raw.split(/[.,]/u);
+  const fraction=decimal.replace(/0+$/u,"");
+  const sign=(match[1]||amount!==raw)?"-":"";
+  const key=unit+":"+sign+Number(whole)+(fraction?"."+fraction:"");
+  if(unit&&!result.has(key))result.set(key,match[0]);
   if(result.size>=16)break;
  }
  return result;
 }
-export function auditCitedQuantities(text:string,sources:unknown){
- const rows=sanitizeWebSources(sources);
- const anchors=rows.map(row=>quantityAnchors(row.excerpt??""));
- const out={checkedClaims:0,unmatchedClaims:0,unmatchedValues:0};
- if(!rows.length)return out;
- for(const [i,part] of text.slice(0,32000).split(protectedParts).entries()){
+/** Keep the review UI and numeric audit on the same sentence and marker boundaries.
+ * References are one-based, just like the list shown beside the answer. */
+export const CITATION_TEXT_LIMIT=32000;
+export function* citedStatements(text:string,sourceCount:number){
+ for(const [i,part] of text.slice(0,CITATION_TEXT_LIMIT).split(protectedParts).entries()){
   if(i%2===1)continue;
   let previousEnd=0;
   for(const group of part.matchAll(/(?:\[web[ \t]+[0-9]{1,6}\][ \t]*)+/giu)){
    const at=group.index??0;
    const clause=part.slice(Math.max(previousEnd,at-400),at).trim().replace(/[.!?;]+$/u,"");
    previousEnd=at+group[0].length;
-   const statement=clause.split(/[\n;]|[.!?](?=\s)/u).at(-1)??"";
+   const statement=clause.split(/[\n;]|[.!?](?=\s)/u).at(-1)?.trim()??"";
+   const ids=new Set<number>();
+   let unresolved=false;
+   for(const marker of group[0].matchAll(/\[web[ \t]+([0-9]{1,6})\]/giu)){
+    const id=Number(marker[1]);
+    if(id>0&&id<=sourceCount&&String(id)===marker[1])ids.add(id);
+    else unresolved=true;
+   }
+   yield {statement,ids:[...ids],unresolved};
+  }
+ }
+}
+
+export function auditCitedQuantities(text:string,sources:unknown){
+ const rows=sanitizeWebSources(sources);
+ const anchors=rows.map(row=>quantityAnchors(row.excerpt??""));
+ const out={checkedClaims:0,unmatchedClaims:0,unmatchedValues:0};
+ if(!rows.length)return out;
+ for(const {statement,ids} of citedStatements(text,rows.length)){
    const values=quantityAnchors(statement);
-   const ids=[...new Set([...group[0].matchAll(/\[web[ \t]+([0-9]{1,6})\]/giu)].map(m=>m[1]))].filter(id=>String(Number(id))===id&&rows[Number(id)-1]);
    if(!values.size||!ids.length)continue;
-   const seen=new Set(ids.flatMap(id=>[...anchors[Number(id)-1]]));
-   const missing=[...values].filter(v=>!seen.has(v)).length;
+   const missing=[...values.keys()].filter(v=>!ids.some(id=>anchors[id-1].has(v))).length;
    out.checkedClaims++;
    if(missing){out.unmatchedClaims++;out.unmatchedValues+=missing;}
-   if(out.checkedClaims>=64)return out;
-  }
+   if(out.checkedClaims>=64)break;
  }
  return out;
 }
