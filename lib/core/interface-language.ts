@@ -2,6 +2,12 @@ export const INTERFACE_LANGUAGE_KEY = "nexus-interface-language";
 export type InterfaceLanguage = "tr" | "en";
 export function normalizeInterfaceLanguage(value:unknown):InterfaceLanguage {return value==="en"?"en":"tr";}
 const english:Readonly<Record<string,string>>={
+  "Bu sohbette ara": "Find in this chat",
+  "Sonuç yok": "No matches",
+  "Önceki eşleşme": "Previous match",
+  "Sonraki eşleşme": "Next match",
+  "Aramayı kapat": "Close search",
+  "İlk 500 eşleşme gösteriliyor": "Showing the first 500 matches",
   "NEXUS ana sayfa": "NEXUS home",
   "Ana menü": "Main navigation",
   "Ana sayfa": "Home",
@@ -359,6 +365,12 @@ const english:Readonly<Record<string,string>>={
   "Düzenle": "Edit",
   "Kaynaklar:": "Sources:",
   "Kaydedilmiş görsel şu anda görüntülenemiyor.": "The saved image is currently unavailable.",
+  "Atıf eşleştirme": "Citation mapping",
+  "kaynak": "sources",
+  "eşleşmeyen işaret (iddia doğrulaması değil)": "unresolved markers (does not assess accuracy)",
+  "Sayısal alıntı kontrolü": "Excerpt value check",
+  "atıflı ifade": "cited statements",
+  "bulunamayan yüzde/para tutarı": "unmatched percentages or amounts",
   "Web kaynakları": "Web sources",
   "Kaynaklar getirildi. Yanıttaki iddialar için açık bir web atfı bulunamadı.": "Sources were retrieved. No explicit web citation was found for claims in the response.",
   "Bazı atıflar getirilen kaynaklarla eşleşmedi. İlgili iddiaları ayrıca kontrol edin.": "Some citations did not match the retrieved sources. Check the relevant claims independently.",

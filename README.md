@@ -1,6 +1,6 @@
-# NEXUS AI 7.1.0
+# NEXUS AI 7.2.0
 
-![Version](https://img.shields.io/badge/version-7.1.0-6366f1) ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Supabase](https://img.shields.io/badge/database-Supabase-3ecf8e) ![OpenRouter](https://img.shields.io/badge/AI-OpenRouter-purple) [![Release CI](https://github.com/yigit32111/nexus/actions/workflows/alpha-ci.yml/badge.svg)](https://github.com/yigit32111/nexus/actions)
+![Version](https://img.shields.io/badge/version-7.2.0-6366f1) ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Supabase](https://img.shields.io/badge/database-Supabase-3ecf8e) ![OpenRouter](https://img.shields.io/badge/AI-OpenRouter-purple) [![Release CI](https://github.com/yigit32111/nexus/actions/workflows/alpha-ci.yml/badge.svg)](https://github.com/yigit32111/nexus/actions)
 
 NEXUS is an AI workspace that combines Turkish and English interface options, chat, source-backed research, personal memory, document generation and voice conversations in one account.
 
@@ -23,6 +23,12 @@ npm install @nexus-ai1/intelligence@0.1.0 @nexus-ai1/research@0.1.0 @nexus-ai1/r
 **[Run the quickstart](packages/examples/README.md)** · [SDK reference](packages/README.md) · [SDK CI](https://github.com/yigit32111/nexus/actions/workflows/sdk-ci.yml)
 
 Download badges reflect registry-reported downloads, not unique developers or production adoption. These packages do not perform model inference or live research.
+
+## 7.2.0
+
+Use **Find in this chat** in the top bar to navigate matching text in the current conversation. Enter and Shift+Enter move between matches, and Escape closes search. Search runs locally on rendered paragraphs, list items, table cells and code blocks. The first 500 matches are available. The search excludes reasoning, source panels and controls.
+
+Inline references and Markdown exports follow the interface language. Citation review distinguishes grouped currency amounts and named scales in Turkish and English. See [citation review and limits](docs/7.0-research-citation-integrity.md).
 
 ## 7.1.0
 

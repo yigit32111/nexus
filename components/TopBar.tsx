@@ -2,7 +2,7 @@
 import {useInterfaceLanguage,LanguageSwitch} from "./InterfaceLanguage";
 
 
-import { Download, Menu, Moon, PanelRight, Search, Sun } from "lucide-react";
+import { Download, Menu, Moon, PanelRight, Search, TextSearch, Sun } from "lucide-react";
 import type { Gem } from "../types/nexus";
 import { ModelPicker, type ModelPickerProps } from "./ModelPicker";
 import { renderGemIcon } from "./Sidebar";
@@ -10,6 +10,8 @@ import {NexusWordmark} from "./NexusBrand";
 
 type TopBarProps = ModelPickerProps & {
   chatTitle: string;
+  findOpen: boolean;
+  onToggleFind?:()=>void;
   search: string;
   onSearchChange: (value:string)=>void;
   activeGem?: Gem;
@@ -18,12 +20,13 @@ type TopBarProps = ModelPickerProps & {
   canvasOpen: boolean;
   showCanvas?: boolean;
   onToggleCanvas: () => void;
-  onExportChat: () => void;
+  onExportChat: (language:"tr"|"en") => void;
   onMenuToggle: () => void;
 };
 
 export function TopBar({
   chatTitle,
+  findOpen, onToggleFind,
   search,onSearchChange,
   activeGem,
   theme,
@@ -35,7 +38,7 @@ export function TopBar({
   onMenuToggle,
   ...modelPicker
 }: TopBarProps) {
- const {t}=useInterfaceLanguage();
+ const {t,language}=useInterfaceLanguage();
   return (
     <header className="topbar">
       <button type="button" className="icon-button" onClick={onMenuToggle} aria-label={t("Menü")} title={t("Menü")}>
@@ -61,6 +64,11 @@ export function TopBar({
       <div className="topbar-right">
         <ModelPicker {...modelPicker}/>
         <LanguageSwitch/>
+        {onToggleFind&&<button id="conversation-find-toggle" type="button" className="icon-button"
+          aria-label={t("Bu sohbette ara")} title={t("Bu sohbette ara")} aria-expanded={findOpen}
+          aria-controls={findOpen?"conversation-find":undefined} onClick={onToggleFind}>
+          <TextSearch size={18} aria-hidden="true"/>
+        </button>}
 
         {(showCanvas||canvasOpen)&&<button
           type="button"
@@ -84,7 +92,7 @@ export function TopBar({
         <button
           type="button"
           className="icon-button"
-          onClick={onExportChat}
+          onClick={()=>onExportChat(language)}
           aria-label={t("Sohbeti dışa aktar")} title={t("Sohbeti dışa aktar")}
         >
           <Download size={17} />

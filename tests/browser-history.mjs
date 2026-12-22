@@ -7,6 +7,7 @@ export function historyFixture(account) {
     messages: [
       { id: "question", role: "user", content: "Nasıl çalışır?", createdAt: 1 },
       { id: "answer", role: "assistant", content: "<think>private-marker</think>İstanbul AI atölyesi", createdAt: 2 },
+      { id: "several", role: "assistant", content: "İyi **fikir** ve iyi fikir.\n\n```js\nconst local = 2026;\n```", createdAt: 3 },
       ...Array.from({ length: 16 }, (_, i) => ({ id: "next-" + i, role: "user", content: "Sıradaki adım " + i, createdAt: 3+i })),
     ],
   };
@@ -37,6 +38,7 @@ export async function checkHistorySearch(page, retained) {
   assert.equal(await page.locator(".sidebar-search-summary").count(), 0);
   await select();
   assert.ok(await target.evaluate(el => document.activeElement === el));
+  await checkFind(page);
   await latest.click();
   await latest.waitFor({ state: "hidden" });
   await page.setViewportSize({ width: 320, height: 740 });
@@ -45,10 +47,13 @@ export async function checkHistorySearch(page, retained) {
   await select();
   await page.locator(".sidebar.mobile-open").waitFor({ state: "detached" });
   assert.ok(await target.evaluate(el => document.activeElement === el));
+  await checkFind(page,true);
   await page.setViewportSize({ width: 1280, height: 740 });
   await search.press("Escape");
   assert.equal(await search.inputValue(), "");
   await page.locator(".chat-select").getByText(retained.title, { exact: true }).click();
+  await page.locator(".conversation-find").waitFor({state:"detached"});
+  assert.ok(await page.evaluate(()=>!CSS.highlights?.has("nexus-find-current")));
   console.log("OK history search: hidden text, Turkish/English match, desktop and mobile message jump");
 }
 
@@ -129,4 +134,70 @@ export async function checkChatDeletion(page, target, retained) {
     releaseFailure();
     await page.unroute(endpoint, intercept);
   }
+}
+
+async function checkFind(page,mobile=false){
+  const toggle=page.getByRole("button",{name:"Bu sohbette ara",exact:true});
+  const find=page.locator(".conversation-find");
+  const input=find.getByRole("textbox");
+  const count=find.getByRole("status");
+  const draft=page.locator(".composer-box textarea");
+  const activeText=()=>page.evaluate(()=>{
+    const ranges=CSS.highlights?.get("nexus-find-current");
+    if(!ranges)return document.querySelector("[data-find-current]")?.textContent;
+    const range=Array.from(ranges)[0];
+    const rect=range.getBoundingClientRect();
+    const pane=document.querySelector(".conversation-scroll").getBoundingClientRect();
+    if(rect.top+1<pane.top || rect.bottom>pane.bottom+1)return "outside viewport";
+    return range.toString();
+  });
+  const content=await page.locator(".messages-area .message-content").allTextContents();
+  await draft.fill("Taslak korunmalı");
+  await toggle.click();
+  await input.waitFor();
+  assert.equal(await input.evaluate(el=>document.activeElement===el),true);
+  await input.fill("private-marker");
+  assert.equal(await count.innerText(),"Sonuç yok");
+  await input.fill("iyi   fikir");
+  assert.equal(await count.innerText(),"1 / 2");
+  assert.match(await activeText(),/^İyi fikir/);
+  await input.press("Enter");
+  assert.equal(await count.innerText(),"2 / 2");
+  if(await page.evaluate(()=>Boolean(CSS.highlights)))assert.equal(await activeText(),"iyi fikir");
+  await input.press("Shift+Enter");
+  assert.equal(await count.innerText(),"1 / 2");
+  await input.fill("local = 2026;");
+  assert.equal(await count.innerText(),"1 / 1");
+  await input.fill("sıradaki adim");
+  await find.getByTitle("Önceki eşleşme").click();
+  assert.equal(await count.innerText(),"16 / 16");
+  assert.match(await activeText(),/^Sıradaki adım/);
+  await find.getByTitle("Sonraki eşleşme").click();
+  assert.equal(await count.innerText(),"1 / 16");
+  assert.match(await activeText(),/^Sıradaki adım/);
+  assert.equal(await draft.inputValue(),"Taslak korunmalı");
+  await draft.fill("");
+  assert.deepEqual(await page.locator(".messages-area .message-content").allTextContents(),content);
+  assert.ok(await find.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  assert.ok(await page.locator(".topbar").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  const toolbar=page.locator(".message-row.assistant").filter({hasText:"const local"}).locator(".message-toolbar");
+  assert.ok(await toolbar.evaluate(el=>{
+    const bottom=el.getBoundingClientRect().bottom;
+    const next=el.closest(".message-row").nextElementSibling.getBoundingClientRect().top;
+    return bottom<=next && Array.from(el.querySelectorAll("button")).every(button=>button.getBoundingClientRect().bottom<=bottom+1);
+  }),"wrapped action buttons must fit above the next message");
+  if(mobile){
+    await find.getByTitle("Aramayı kapat").click();
+  }else{
+    await input.press("Escape");
+  }
+  await find.waitFor({state:"detached"});
+  assert.ok(await toggle.evaluate(el=>document.activeElement===el));
+  assert.ok(await page.evaluate(()=>!CSS.highlights?.has("nexus-find")));
+  if(mobile){
+    await toggle.click();
+    assert.equal(await input.inputValue(),"");
+    await input.fill("istanbul");
+  }
+  console.log("OK conversation find: "+(mobile?"mobile":"desktop")+", repeated matches, formatting, code, privacy, draft and focus");
 }

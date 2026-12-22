@@ -64,3 +64,49 @@ test("bounded review explicitly reports truncation and leaves the input untouche
  assert.deepEqual(reviewCitations("No references.",sources),{claims:[],limited:false});
  assert.deepEqual(sources,original);
 });
+
+test("prices next to math keep both citations and leave formula markers untouched",()=>{
+ const answer="Ücret $10 [web 2]. Formül $x [web 9]$. Yeni ücret $ 20 [web 1].";
+ assert.deepEqual(auditWebCitations(answer,sources),{markers:2,linkedSources:2,unresolved:0});
+ assert.ok(resolveWebCitations(answer,sources).includes("$x [web 9]$"));
+ const formulas="$ x [web 9] $ and $2x [web 7]$";
+ assert.equal(resolveWebCitations(formulas,sources),formulas);
+ assert.deepEqual(reviewCitations(answer,sources).claims.map(c=>c.values),[
+   [{label:"$10",foundIn:[2]}],[{label:"$ 20",foundIn:[1]}],
+ ]);
+ assert.deepEqual(auditCitedQuantities("Price $10 [web 2]. Fee $ 20 [web 1].",sources),
+   {checkedClaims:2,unmatchedClaims:0,unmatchedValues:0});
+});
+
+test("mixed Turkish and English grouping is exact and never matches just a trailing group",()=>{
+ const rows=[{...sources[0],excerpt:"TRY 1500.5, €2,345,678.90, 1 500 dollars, 500 TL."}];
+ const [a,b,c]=reviewCitations("₺1.500,50 ve 2.345.678,90 € [web 1]. 1\u202f500 USD [web 1]. 1 500 TL [web 1].",rows).claims;
+ assert.deepEqual(a.values,[{label:"₺1.500,50",foundIn:[1]},{label:"2.345.678,90 €",foundIn:[1]}]);
+ assert.deepEqual(b.values,[{label:"1\u202f500 USD",foundIn:[1]}]);
+ assert.deepEqual(c.values,[{label:"1 500 TL",foundIn:[]}]);
+ const [bad]=reviewCitations("1,500 USD, 2.300, 1.23.500 TL, ₺1,200,50 ve $5M [web 1].",rows).claims;
+ assert.deepEqual(bad.values,[]);
+});
+
+test("scales and signs must match and a range hyphen does not negate an amount",()=>{
+ const rows=[{...sources[0],excerpt:"$10, $20 million, -1.500,25 ₺, 3% to 5%."}];
+ const text="$10 million ve 20 milyon dolar [web 1]. ₺−1,500.25 ve 1500,25 TL [web 1]. %3 - %5 [web 1].";
+ const [a,b,c]=reviewCitations(text,rows).claims;
+ assert.deepEqual(a.values,[{label:"$10 million",foundIn:[]},{label:"20 milyon dolar",foundIn:[1]}]);
+ assert.deepEqual(b.values,[{label:"₺−1,500.25",foundIn:[1]},{label:"1500,25 TL",foundIn:[]}]);
+ assert.deepEqual(c.values,[{label:"%3",foundIn:[1]},{label:"%5",foundIn:[1]}]);
+ assert.deepEqual(auditCitedQuantities(text,rows),{checkedClaims:3,unmatchedClaims:2,unmatchedValues:2});
+});
+
+test("an inline omission does not hide earlier prose, expose protected values or separate an abbreviated date",()=>{
+ const text="On Jan. 12, 2025, $10 per [report](https://example.org/) or \x60$88\x60 or $x [web 3]$ was due [web 1].";
+ const [claim]=reviewCitations(text,sources).claims;
+ assert.deepEqual(claim.values,[{label:"$10",foundIn:[]},{label:"2025-01-12",foundIn:[]}]);
+ assert.deepEqual(claim.ids,[1]);
+ assert.doesNotMatch(claim.statement,/example|88|web 3/u);
+ const [tr]=reviewCitations("1.500,00 TL 12 Mayıs 2025'te ödendi [web 1].",sources).claims;
+ assert.deepEqual(tr.values.map(v=>v.label),["1.500,00 TL","2025-05-12"]);
+ const [en]=reviewCitations("It was $99 in May. Try 5 exercises [web 1].",sources).claims;
+ assert.equal(en.statement,"Try 5 exercises");
+ assert.deepEqual(en.values,[]);
+});

@@ -1,6 +1,7 @@
 "use client";
 import {useInterfaceLanguage} from "./InterfaceLanguage";
 import type { WorkspaceArea } from "../lib/workspace/student-workspace";
+import {ConversationFind} from "./ConversationFind";
 import {WebSourcePanel} from "./WebSourcePanel";
 import {GoldThreads} from "./GoldThreads";
 import {canContinue} from "../lib/chat/completion-state";
@@ -52,6 +53,7 @@ function GeneratedImageCard({url,caption}:{url:string;caption:string}){
 type MessageListProps = {
   activeChat: Chat | null;
   searchTarget?: SearchTarget;
+  onCloseFind?:()=>void;
   area?: WorkspaceArea;
   imageEnabled?: boolean;
   activeGem?: Gem;
@@ -75,6 +77,7 @@ type MessageListProps = {
 export function MessageList({
   activeChat,
   searchTarget,
+  onCloseFind,
   area="chat",
   imageEnabled=false,
   activeGem,
@@ -109,14 +112,16 @@ export function MessageList({
       ?extractThinkingTags(message.content,message.reasoning||"")
       :{thinking:"",cleanContent:message.content,isThinkingOpen:false};
     const sourceRows=sanitizeWebSources(message.webSources);
-    const cleanContent=message.role==="assistant"?resolveWebCitations(withoutInlineWebCitations(rawContent,sourceRows.length),sourceRows):rawContent;
+    const cleanContent=message.role==="assistant"?resolveWebCitations(withoutInlineWebCitations(rawContent,sourceRows.length),sourceRows,language):rawContent;
     const citationAudit=!isStreaming&&message.role==="assistant"&&sourceRows.length?auditWebCitations(rawContent,sourceRows):null;
     const quantityAudit=citationAudit?.markers?auditCitedQuantities(rawContent,sourceRows):null;
     return {thinking,rawContent,isThinkingOpen,sourceRows,cleanContent,citationAudit,quantityAudit};
-  }),[visibleMessages,streamingMessageId]);
+  }),[visibleMessages,streamingMessageId,language]);
 
   return (
     <div className="conversation-viewport">
+    {onCloseFind&&chatId&&<ConversationFind key={chatId} messages={visibleMessages}
+      scrollRef={scrollRef} onClose={onCloseFind}/>}
     <div className="conversation-scroll" ref={scrollRef} onScroll={onConversationScroll} tabIndex={-1} role="region" aria-label={t("Sohbet mesajları")}>
       {activeChat && visibleMessages.length === 0 && (
         <section className="welcome-panel">
@@ -276,8 +281,8 @@ export function MessageList({
                           {message.metrics.plannerMode&&<div>Karar motoru: {message.metrics.plannerMode==="model"?"AI planlayıcı":message.metrics.plannerMode==="fallback"?"Yedek karar motoru":message.metrics.plannerMode==="cached"?"Önbellekteki AI kararı":"Doğrudan işlem"}{message.metrics.plannerModel?" · "+message.metrics.plannerModel:""}{message.metrics.plannerMs!==undefined&&message.metrics.plannerMs>0?" · "+message.metrics.plannerMs+" ms":""}</div>}
                           {message.metrics.thinkingMode&&<div>Yanıt profili: {message.metrics.thinkingMode==="deep"?"Derin analiz":message.metrics.thinkingMode==="fast"?"Hızlı":"Dengeli"}</div>}
                           {message.metrics.researchPasses!==undefined&&message.metrics.researchPasses>0&&<div>Web araştırması: {message.metrics.researchPasses} aşama</div>}
-                           {citationAudit&&<div>Atıf eşleştirme: {citationAudit.linkedSources}/{sourceRows.length} kaynak · {citationAudit.unresolved} eşleşmeyen işaret (iddia doğrulaması değil)</div>}
-                           {quantityAudit&&quantityAudit.checkedClaims>0&&<div>Sayısal alıntı kontrolü: {quantityAudit.checkedClaims} atıflı ifade · {quantityAudit.unmatchedValues} bulunamayan yüzde/para tutarı</div>}
+                           {citationAudit&&<div>{t("Atıf eşleştirme")} · {citationAudit.linkedSources}/{sourceRows.length} {t("kaynak")} · {citationAudit.unresolved} {t("eşleşmeyen işaret (iddia doğrulaması değil)")}</div>}
+                           {quantityAudit&&quantityAudit.checkedClaims>0&&<div>{t("Sayısal alıntı kontrolü")} · {quantityAudit.checkedClaims} {t("atıflı ifade")} · {quantityAudit.unmatchedValues} {t("bulunamayan yüzde/para tutarı")}</div>}
                           {message.metrics.searchMode&&<div>Web araması: {message.metrics.searchMode==="manual"?"Kullanıcı tarafından etkinleştirildi":"Sistem tarafından seçildi"}</div>}
                           {message.metrics.costAnomaly&&<div role="alert">Sağlayıcının bildirdiği maliyet beklenen sınırı aştı. Kullanım kaydı incelenmeli.</div>}
                           {message.metrics.sourceCacheHit&&<div>Kaynaklar kısa süreli önbellekten alındı</div>}
@@ -318,7 +323,7 @@ export function MessageList({
                           <button type="button" disabled={!cleanContent.trim()} onClick={() => onSpeakText(cleanContent)}>
                             <Volume2 size={13} /> {t("Sesli oku")}
                           </button>
-                          {!message.imageUrl&&!message.imageAssetId&&cleanContent.trim()&&<button type="button" title={t("Yanıtı Markdown olarak indir")} onClick={()=>downloadChatFile(serializeChatMarkdown([{...message,content:rawContent,reasoning:undefined}]),"text/markdown;charset=utf-8","nexus-yanit.md")}>
+                          {!message.imageUrl&&!message.imageAssetId&&cleanContent.trim()&&<button type="button" title={t("Yanıtı Markdown olarak indir")} onClick={()=>downloadChatFile(serializeChatMarkdown([{...message,content:rawContent,reasoning:undefined}],language),"text/markdown;charset=utf-8","nexus-yanit.md")}>
                             <Download size={13}/> {t("İndir")}
                           </button>}
                           {area==="work"&&!message.imageUrl&&!message.imageAssetId&&cleanContent.trim() && (

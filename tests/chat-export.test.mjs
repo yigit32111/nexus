@@ -32,3 +32,13 @@ test("backup excludes sync state and sensitive preferences while preserving appe
  assert.deepEqual(backup.chats,[{id:"a",messages:[{id:"turn",role:"assistant",content:"Response"}]}]);
  assert.equal(chats[0].messages[0].pendingTurn,true);
 });
+
+test("English Markdown localizes headings and reference labels without translating the original content",()=>{
+ const messages=[
+  {role:"user",content:"Oran?"},
+  {role:"assistant",content:"%5 [web 1]. [web 9]. `[web 1]`",webSources:[{title:"Rapor",url:"https://example.org/r"}]},
+ ];
+ const exported=serializeChatMarkdown(messages,"en");
+ assert.equal(exported,"## You\n\nOran?\n\n---\n\n## NEXUS\n\n%5 [Source 1](https://example.org/r). (unresolved source). `[web 1]`\n\n### Web sources\n[1] Rapor — https://example.org/r");
+ assert.match(serializeChatMarkdown(messages),/Kaynak 1/);
+});

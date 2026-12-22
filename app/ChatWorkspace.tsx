@@ -5,7 +5,7 @@ import {recordChatUsage} from "../lib/chat/usage-counters";
 import {usePreferenceSync} from "../lib/chat/use-preference-sync";
 import {addMemoryRecord} from "../lib/workspace/memory-records";
 import {imageAssetId} from "../lib/providers/image-assets";
-import {initializeCanvasVersions,canvasHasUnsavedChanges} from "../lib/workspace/canvas-versions";
+import {initializeCanvasVersions,canvasHasUnsavedChanges,starterCanvas} from "../lib/workspace/canvas-versions";
 import {readCanvasDraft,writeCanvasDraft} from "../lib/workspace/canvas-draft";
 import {normalizeAppearance} from "../lib/core/appearance";
 import {normalizeChatSpendingPreference,type ChatSpendingPreference} from "../lib/core/chat-spending";
@@ -112,6 +112,7 @@ export default function ChatWorkspace() {
     return () => desktop.removeEventListener("change", closeDrawer);
   }, []);
   const [search, setSearch] = useState("");
+  const [findOpen,setFindOpen]=useState(false);
   const [searchTarget,setSearchTarget]=useState<SearchTarget>();
   const [archiveView, setArchiveView] = useState(false);
 
@@ -189,6 +190,7 @@ export default function ChatWorkspace() {
     const fresh=newChat(undefined,area);markDirty(fresh.id);setChats(prev=>[fresh,...prev]);setActiveId(fresh.id);
   },[loading,userId,area,activeChat,chats,markDirty,setChats,setActiveId]);
   useEffect(()=>{
+    setFindOpen(false);
     const target={account:userId??"",chat:activeId};
     if(target.account!==attachmentTargetRef.current.account||target.chat!==attachmentTargetRef.current.chat){
       attachmentEpochRef.current++;
@@ -776,6 +778,7 @@ export default function ChatWorkspace() {
         activeId={activeId}
         onSelectChat={(id,messageId) => {
           if(!chats.some(c=>c.id===id&&conversationArea(c)===area))return;
+          setFindOpen(false);
           setSearchTarget(messageId ? {chatId:id,messageId} : undefined);
           if(id!==activeId){attachmentEpochRef.current++;attachmentTargetRef.current={account:userId,chat:id};setFiles([]);setInput("");setEditingMessageId(null);}
           setActiveId(id);
@@ -845,6 +848,8 @@ export default function ChatWorkspace() {
           <TopBar
             dropdownOpen={modelPickerOpen} setDropdownOpen={setModelPickerOpen}
             chatTitle={activeChat?.title || "NEXUS"}
+            findOpen={findOpen}
+            onToggleFind={activeChat&&!brandHome?()=>setFindOpen(value=>!value):undefined}
             search={search}
             onSearchChange={(value)=>{setSearch(value);setSidebarOpen(true);}}
             activeGem={activeGem}
@@ -878,14 +883,9 @@ export default function ChatWorkspace() {
             canvasOpen={area==="work"&&Boolean(canvasDoc)}
             onToggleCanvas={() => {
               if(canvasDoc){if(confirmCanvasReplacement())changeCanvas(null);return;}
-              changeCanvas(initializeCanvasVersions({
-                      title: "App.jsx",
-                      language: "jsx",
-                      content:
-                        "export default function App() {\n  const [count, setCount] = useState(0);\n  return (\n    <div className=\"p-8 text-center\">\n      <h1 className=\"text-2xl font-bold mb-4\">NEXUS Canvas 2.0</h1>\n      <button onClick={() => setCount(c => c + 1)} className=\"px-4 py-2 bg-blue-600 text-white rounded-lg\">\n        Tıklandı: {count}\n      </button>\n    </div>\n  );\n}",
-                    },uid()));
+              changeCanvas(starterCanvas(uid()));
             }}
-            onExportChat={()=>{if(activeChat)downloadChatFile(serializeChatMarkdown(activeChat.messages),"text/plain;charset=utf-8","nexus-sohbet.md");}}
+            onExportChat={language=>{if(activeChat)downloadChatFile(serializeChatMarkdown(activeChat.messages,language),"text/markdown;charset=utf-8","nexus-sohbet.md");}}
             onMenuToggle={() => {
               if (window.innerWidth <= 820) setMobileMenu((v) => !v);
               else setSidebarOpen((v) => !v);
@@ -906,6 +906,7 @@ export default function ChatWorkspace() {
           <MessageList
             area={area}
             searchTarget={searchTarget}
+            onCloseFind={findOpen?()=>setFindOpen(false):undefined}
             imageEnabled={Boolean(area==="work"&&userId&&imageStudioAccountId===userId)}
             activeChat={displayChat}
             activeGem={activeGem}

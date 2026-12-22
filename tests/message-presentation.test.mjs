@@ -18,7 +18,7 @@ test("citation presentation changes with messages and streaming state, not unrel
  assert.match(source,/const visibleMessages=useMemo\(/);
  assert.match(source,/\[messages,streamingMessageId\]/);
  assert.match(source,/const presentation=useMemo\(\(\)=>visibleMessages\.map/);
- assert.match(source,/\[visibleMessages,streamingMessageId\]/);
+ assert.match(source,/\[visibleMessages,streamingMessageId,language\]/);
  assert.match(source,/=presentation\[index\]/);
  assert.equal((source.match(/sanitizeWebSources\(message\.webSources\)/g)||[]).length,1);
  assert.match(source,/!isStreaming&&message\.role==="assistant"&&sourceRows\.length\?auditWebCitations/);

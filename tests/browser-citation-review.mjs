@@ -36,6 +36,17 @@ export async function checkCitationReview(page,durable){
   assert.equal(await panel.locator("li a").count(),2);
   await panel.locator("summary").click();
   await page.setViewportSize({width:1280,height:740});
+  await page.locator(".topbar").getByRole("button",{name:"English",exact:true}).click();
+  await row.locator(".message-content").getByText("Source 1",{exact:true}).waitFor();
+  await page.getByRole("button",{name:"Find in this chat"}).click();
+  const find=page.locator(".conversation-find");
+  await find.getByRole("textbox").fill("Source 2");
+  assert.equal(await find.getByRole("status").innerText(),"1 / 2");
+  await find.getByRole("textbox").fill("Ücret çizelgesi");
+  assert.equal(await find.getByRole("status").innerText(),"No matches");
+  await find.getByTitle("Close search").click();
+  await page.locator(".topbar").getByRole("button",{name:"Türkçe",exact:true}).click();
+  await row.locator(".message-content").getByText("Kaynak 1",{exact:true}).waitFor();
   assert.equal(durable.starts,initial+1);
   console.log("OK citation review maps values and excerpts, filters missing amounts at 320px without a second request");
 }

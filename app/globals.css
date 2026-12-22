@@ -1367,12 +1367,12 @@ dialog.gem-backdrop::backdrop { background: transparent; }
   transition: background-color 0.15s ease, border-color 0.15s ease !important;
 }
 
-/* Araç çubuğu yüksekliğini sabit tut (display:none yerine opacity kullan) */
+/* Görünürlük değişince yerleşim sabit kalır, sarmalanan düğmeler için alan ayrılır. */
 .message-row .message-toolbar {
   display: flex !important;
   align-items: center;
   gap: 4px;
-  height: 28px;
+  height: auto;
   min-height: 28px;
   margin-top: 4px;
   opacity: 0;

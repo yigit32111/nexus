@@ -23,3 +23,12 @@ export function switchCanvasVersion(doc:CanvasDoc,index:number,discardUnsaved=fa
  if(canvasHasUnsavedChanges(doc)&&!discardUnsaved)return doc;
  return {...doc,content:doc.versions[index].content,activeVersionIndex:index};
 }
+
+export function starterCanvas(id:string):CanvasDoc{
+  return initializeCanvasVersions({
+    title: "App.jsx",
+    language: "jsx",
+    content:
+      "export default function App() {\n  const [count, setCount] = useState(0);\n  return (\n    <div className=\"p-8 text-center\">\n      <h1 className=\"text-2xl font-bold mb-4\">NEXUS Canvas 2.0</h1>\n      <button onClick={() => setCount(c => c + 1)} className=\"px-4 py-2 bg-blue-600 text-white rounded-lg\">\n        Tıklandı: {count}\n      </button>\n    </div>\n  );\n}",
+  },id);
+}

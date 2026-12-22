@@ -319,3 +319,65 @@
   .citation-views button, .citation-pager button, .web-source-copy { min-height: 44px; }
   .citation-pager button { min-width: 44px; }
 }
+
+/* Keep navigation outside the scrollable text, including with a mobile keyboard. */
+.nexus-app #conversation-find-toggle[aria-expanded="true"] {
+  background: var(--wash);
+  color: var(--accent);
+}
+.nexus-app .conversation-find {
+  flex: none;
+  align-self: center;
+  width: min(740px, calc(100% - 24px));
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 6px auto;
+  padding: 3px 4px 3px 12px;
+  background: var(--panel-2);
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.nexus-app .conversation-find:focus-within { border-color: var(--accent); }
+.nexus-app .conversation-find input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px;
+  background: transparent;
+  color: var(--text);
+  border: none;
+  outline: none;
+  font: inherit;
+  font-size: 14px;
+}
+.nexus-app .conversation-find span {
+  white-space: nowrap;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  margin-inline-end: 4px;
+}
+.nexus-app .conversation-find button {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  color: var(--text);
+}
+.nexus-app .conversation-find button:disabled { opacity: .38; cursor: default; }
+.nexus-app .conversation-find button:enabled:hover { background: var(--panel-3); }
+.nexus-app .conversation-find button:focus-visible { outline: 2px solid var(--accent); }
+::highlight(nexus-find) { background-color: #ffe89d; color: #1e1b10; }
+::highlight(nexus-find-current) { background-color: #ff9c32; color: #15120b; }
+.nexus-app [data-find-current] { outline: 2px solid var(--accent); }
+@media (max-width: 820px) {
+  .nexus-app .conversation-find { gap: 0; margin: 4px auto; padding-block: 0; }
+  .nexus-app .conversation-find input { font-size: 16px; }
+  .nexus-app .conversation-find button { width: 40px; height: 44px; }
+}
+@media (max-width: 420px) {
+  .nexus-app .conversation-find { padding-inline-start: 4px; }
+  .nexus-app .conversation-find > svg { display: none; }
+}
