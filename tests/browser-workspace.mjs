@@ -1,3 +1,4 @@
+import {checkWorkRecovery} from "./browser-work-recovery.mjs";
 import {checkBackup} from "./browser-backup.mjs";
 import { checkMobile } from "./browser-mobile.mjs";
 import { checkChatDeletion, checkHistorySearch, historyFixture } from "./browser-history.mjs";
@@ -29,6 +30,7 @@ try {
   await checkMobile(browser, base, { cookie, user, renderHome: route => fulfillNonceDocument(route, home) });
   await checkBackup(browser, base, { cookie, user, renderHome: route => fulfillNonceDocument(route, home) });
   await context.addCookies([cookie]);
+  await checkWorkRecovery(context, base, user, route => fulfillNonceDocument(route, html));
   const page = await context.newPage();
   // Render the production client bundle with a fake session. The HTTP smoke suite tests the real middleware separately.
   await page.route(base + "/workspace", route => fulfillNonceDocument(route,html));

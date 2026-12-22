@@ -770,6 +770,8 @@ const english:Readonly<Record<string,string>>={
   "İkinci bir ücretsiz model yanıt veremedi.": "A second free model could not respond.",
   "İşlem durduruldu.": "Operation stopped.",
   "En fazla 4 metin aşaması. Aşamaları ayrı ayrı çalıştırabilir veya kalan aşamaların tamamını tek onayla sıraya alabilirsin. Her aşama normal Auto kotasına tabidir; sağlayıcı hatalarında mevcut yeniden deneme kuralları geçerlidir. Harici eylem, web araması ve hafıza kapalıdır.": "Up to four text stages. Run stages separately or queue remaining stages with one approval. Each stage uses the normal Auto quota; existing retry rules apply to provider errors. External actions, web search and memory are disabled.",
+  "Görev değişti. Güncel kaydı kontrol et.": "The task changed. Review the latest saved version.",
+  "Başlatma doğrulanamadı. Düzenlemelerin korundu.": "Could not confirm the start. Your edits are preserved.",
   "Aşama": "Stage",
   "talimatı": "instruction",
   "Aşama ekle": "Add stage",

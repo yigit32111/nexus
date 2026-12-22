@@ -17,7 +17,7 @@ test("server snapshot preserves completed stages and expired execution cannot si
 });
 test("job route uses response-independent execution and owner-scoped server writes",()=>{
  const route=readFileSync(new URL("../app/api/work/jobs/route.ts",import.meta.url),"utf8");
- const client=readFileSync(new URL("../components/WorkflowBuilder.tsx",import.meta.url),"utf8");
+ const client=readFileSync(new URL("../lib/workspace/use-work-job.ts",import.meta.url),"utf8");
  const sql=readFileSync(new URL("../docs/database/work-task-jobs.sql",import.meta.url),"utf8");
  assert.match(route,/after\(\(\)=>execute\(uid,job\)\)/);
  assert.match(route,/\.eq\("user_id",uid\)\.eq\("id",job\.id\)\.eq\("status","running"\)/);
