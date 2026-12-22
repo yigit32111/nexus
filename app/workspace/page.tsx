@@ -1,4 +1,5 @@
 "use client";
+import {APP_VERSION} from "../../lib/core/app-version";
 import {useInterfaceLanguage,LanguageSwitch} from "../../components/InterfaceLanguage";
 
 import {useEffect,useMemo,useState} from "react";
@@ -119,7 +120,7 @@ export default function Workspace(){
  <header className="nx-workspace-header nx-no-print">
   <Link href="/?mode=work" className="nx-workspace-back"><ArrowLeft size={18}/> {t("Çalışma sohbetine dön")}</Link>
   <NexusWordmark size={34}/>
-  <LanguageSwitch/><span className="nx-workspace-version">NEXUS Workspace 7.0 RC.7</span>
+  <LanguageSwitch/><span className="nx-workspace-version">NEXUS Workspace {APP_VERSION}</span>
  </header>
  <div className="nx-workspace-intro nx-no-print"><div><span>{t("NEXUS AI · ÇALIŞMA ALANI")}</span><h1>{t("Fikirlerini hayata geçir.")}</h1><p>{t("Projelerden araştırmaya, koddan belgelere tüm çalışma araçların tek bir yerde.")}</p></div><span className="nx-workspace-count">{workspaceTools.length} {t("araç")}</span></div>
  <div className="nx-workspace-layout nx-workspace-request-first">

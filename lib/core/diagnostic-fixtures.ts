@@ -1,8 +1,9 @@
+import {APP_VERSION} from "./app-version.ts";
 import {EMBEDDING_MODEL,EMBEDDING_DIMENSIONS,parsePersistentEmbeddings} from "./embedding-compat.ts";
 import {passageScope,rankPassageHits} from "./passage-retrieval.ts";
 import {cosine} from "./semantic-retrieval.ts";
 
-export const DIAGNOSTIC_VERSION="6.5.0";
+export {APP_VERSION as DIAGNOSTIC_VERSION};
 /** Fixed, fictional examples. Never read user documents or accept externally supplied test prompts. */
 export const diagnosticDocs=[
  {id:"budget",fileName:"budget-fixture.txt",content:"LUMEN şirketinin yıllık araştırma bütçesi 17 milyon TL'dir."},
@@ -55,5 +56,5 @@ export function retrievalFixture(){
 export function diagnosticFixtureReport(){
  const embedding=embeddingFixture(),retrieval=retrievalFixture();
  const checks=[...embedding.checks,...retrieval.checks];
- return {mode:"synthetic_fixture",version:DIAGNOSTIC_VERSION,passed:checks.filter(x=>x.pass).length,total:checks.length,embedding,retrieval,liveProviderTested:false,liveDatabaseTested:false};
+ return {mode:"synthetic_fixture",version:APP_VERSION,passed:checks.filter(x=>x.pass).length,total:checks.length,embedding,retrieval,liveProviderTested:false,liveDatabaseTested:false};
 }

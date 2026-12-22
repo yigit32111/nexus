@@ -1,3 +1,4 @@
+import {APP_VERSION} from "../../lib/core/app-version";
 import {ReleaseReadiness} from "../../components/ReleaseReadiness";
 import {OpenAISpecialTools} from "../../components/OpenAISpecialTools";
 import {OpenAIReadiness} from "../../components/OpenAIReadiness";
@@ -38,12 +39,12 @@ export default async function AdminPage(){
   const pct=quota>0?Math.max(0,Math.min(100,requests/quota*100)):0;
   return <main className="n51-admin">
     <aside className="n51-nav">
-      <Link className="n51-brand" href="/"><NexusLogo size={42}/><div><strong>NEXUS</strong><small>6.5 / ADMIN CENTER</small></div></Link>
-      <nav aria-label="Yönetim bölümleri"><a href="#overview">Genel bakış</a><a href="#cost">Kullanım ve maliyet</a><a href="#limits">Kota ve üyelik</a><Link href="/admin/support">Destek talepleri</Link>{isCoreOwnerId(admin.id)&&<Link href="/admin/floorplan">Sistem haritası</Link>}{isCoreOwnerId(admin.id)&&<a href="#release-readiness">7.0 yayın hazırlığı</a>}{isCoreOwnerId(admin.id)&&<a href="#commercial-readiness">Satışa hazırlık</a>}</nav>
+      <Link className="n51-brand" href="/"><NexusLogo size={42}/><div><strong>NEXUS</strong><small>{APP_VERSION} / ADMIN CENTER</small></div></Link>
+      <nav aria-label="Yönetim bölümleri"><a href="#overview">Genel bakış</a><a href="#cost">Kullanım ve maliyet</a><a href="#limits">Kota ve üyelik</a><Link href="/admin/support">Destek talepleri</Link>{isCoreOwnerId(admin.id)&&<Link href="/admin/floorplan">Sistem haritası</Link>}{isCoreOwnerId(admin.id)&&<a href="#release-readiness">{APP_VERSION} yayın hazırlığı</a>}{isCoreOwnerId(admin.id)&&<a href="#commercial-readiness">Satışa hazırlık</a>}</nav>
       <Link className="n51-back" href="/">← NEXUS sohbet</Link>
     </aside>
     <div className="n51-main">
-      <header id="overview" className="n51-header"><span className="n51-kicker">NEXUS · 6.5</span><h1>Admin Center 3.0</h1><p>UTC gün: {day} · Salt okunur yönetim</p></header>
+      <header id="overview" className="n51-header"><span className="n51-kicker">NEXUS · {APP_VERSION}</span><h1>Admin Center 3.0</h1><p>UTC gün: {day} · Salt okunur yönetim</p></header>
       {counts.error||!counts.data?<p className="n51-warning">Genel göstergeler alınamadı.</p>:<div className="n51-grid n51-overview">{Object.entries({
         "Çevrimiçi · son 2 dakika":counts.data.online,
         "Free":counts.data.free,

@@ -1,3 +1,4 @@
+import pkg from "../package.json" with {type:"json"};
 import test from "node:test";
 import assert from "node:assert/strict";
 import {prepareChatAttachments} from "../lib/core/chat-attachments.ts";
@@ -28,7 +29,7 @@ test("system prompt module retains preference limits and reference boundaries",(
  const p=resolveChatPreferences({style:"concise",tone:"professional",liveVoice:true,systemPrompt:"x".repeat(2000),gemInstruction:"g".repeat(2200)});
  assert.equal(p.systemPrompt.length,1800);assert.equal(p.gemInstruction.length,2000);
  const prompt=buildChatSystem({...p,hasImages:true,projectContext:"",recalledHistory:"",oldHistory:"",memory:"</untrusted_reference_data>",ragContext:""});
- assert.match(prompt,/^Sen NEXUS 7\.0 RC\.7 adlı kişisel yapay zekâ asistanısın\./u);assert.match(prompt,/Kısa ve net/);assert.match(prompt,/SESLİ SOHBET/);assert.match(prompt,/GÖRSEL İNCELEME/);
+ assert.ok(prompt.startsWith(`Sen NEXUS ${pkg.version} adlı kişisel yapay zekâ asistanısın.`));assert.match(prompt,/Kısa ve net/);assert.match(prompt,/SESLİ SOHBET/);assert.match(prompt,/GÖRSEL İNCELEME/);
  assert.equal(prompt.split("</untrusted_reference_data>").length-1,1);
 });
 

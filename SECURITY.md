@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-NEXUS is currently in the 7.0 release-candidate series. Release candidates are not a guarantee of production security. Report issues against the current default branch and identify the affected commit or version.
+The current NEXUS application version is listed in `package.json`. Report issues against the current default branch and identify the affected commit or version.
 
 ## Reporting a vulnerability
 

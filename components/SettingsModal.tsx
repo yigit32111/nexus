@@ -1,4 +1,5 @@
 "use client";
+import {APP_TITLE} from "../lib/core/app-version";
 import {useInterfaceLanguage} from "./InterfaceLanguage";
 
 import {BackupActions,type ImportBackup} from "./BackupActions";
@@ -252,7 +253,7 @@ export function SettingsModal({
                 </div>
 
                 {[
-                  [t("Uygulama sürümü"), "NEXUS AI 7.0 RC.7"],
+                  [t("Uygulama sürümü"), APP_TITLE],
                   [t("Hesap oturumu"), t("Aktif")],
                   [t("Hafıza kayıtları"), String(prefs.memoryItems.length)],
                   [t("Özel Gem sayısı"), String(prefs.gems.length)],

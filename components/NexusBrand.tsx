@@ -1,3 +1,4 @@
+import {APP_VERSION} from "../lib/core/app-version";
 import Image from "next/image";
 
 export function NexusLogo({size=64,className="",decorative=false}:{size?:number;className?:string;decorative?:boolean}) {
@@ -17,7 +18,7 @@ export function NexusSplash() {
         <h1>Hoş geldin.</h1>
         <p>Çalışma alanın hazırlanıyor…</p>
         <div className="nexus-progress" aria-hidden="true"><span/></div>
-        <small className="nexus-splash-version">7.0.0-rc.7</small>
+        <small className="nexus-splash-version">{APP_VERSION}</small>
       </div>
     </main>
   );
