@@ -10,9 +10,10 @@ type Props = {
   scrollRef:RefObject<HTMLDivElement|null>;
   messages:readonly Message[];
   onClose:()=>void;
+  onReveal:()=>void;
 };
 
-export function ConversationFind({scrollRef,messages,onClose}:Props){
+export function ConversationFind({scrollRef,messages,onClose,onReveal}:Props){
   const {t,language}=useInterfaceLanguage();
   const [query,setQuery]=useState("");
   const [position,setPosition]=useState(0);
@@ -52,17 +53,17 @@ export function ConversationFind({scrollRef,messages,onClose}:Props){
     // reader back to a result they have intentionally scrolled away from.
     if(reveal.current){
       reveal.current=false;
-      revealMatch(root,active);
+      revealMatch(root,active,onReveal);
     }
     return ()=>{
       if(supportsHighlights)CSS.highlights.delete("nexus-find-current");
       else delete block.dataset.findCurrent;
     };
-  },[active,query,result.query,scrollRef]);
+  },[active,query,result.query,scrollRef,onReveal]);
 
   function move(step:number){
     if(!total)return;
-    if(total===1 && scrollRef.current)return revealMatch(scrollRef.current,active);
+    if(total===1 && scrollRef.current)return revealMatch(scrollRef.current,active,onReveal);
     reveal.current=true;
     setPosition((index+step+total)%total);
   }
@@ -89,12 +90,15 @@ export function ConversationFind({scrollRef,messages,onClose}:Props){
   </div>;
 }
 
-function revealMatch(root:HTMLElement,{range,block}:{range:Range;block:HTMLElement}){
+function revealMatch(root:HTMLElement,{range,block}:{range:Range;block:HTMLElement},onReveal:()=>void){
   const bounds=root.getBoundingClientRect();
   const rect=range.getClientRects()[0]??block.getBoundingClientRect();
   if(rect.top<bounds.top+8 || rect.bottom>bounds.bottom-8){
     root.scrollTop+=rect.top-bounds.top-(root.clientHeight-rect.height)/2;
   }
+  // A composer resize can run layout effects before the browser emits scroll.
+  // Record the new reading position now so it survives that render.
+  onReveal();
   const inner=block.closest<HTMLElement>(".rich-table-wrap,pre");
   if(inner){
     const view=inner.getBoundingClientRect();

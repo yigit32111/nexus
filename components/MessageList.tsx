@@ -121,7 +121,7 @@ export function MessageList({
   return (
     <div className="conversation-viewport">
     {onCloseFind&&chatId&&<ConversationFind key={chatId} messages={visibleMessages}
-      scrollRef={scrollRef} onClose={onCloseFind}/>}
+      scrollRef={scrollRef} onReveal={onConversationScroll} onClose={onCloseFind}/>}
     <div className="conversation-scroll" ref={scrollRef} onScroll={onConversationScroll} tabIndex={-1} role="region" aria-label={t("Sohbet mesajları")}>
       {activeChat && visibleMessages.length === 0 && (
         <section className="welcome-panel">

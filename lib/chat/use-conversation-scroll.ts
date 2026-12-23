@@ -1,5 +1,5 @@
 "use client";
-import {useLayoutEffect, useRef, useState} from "react";
+import {useCallback, useLayoutEffect, useRef, useState} from "react";
 import {isAwayFromLatest} from "./scroll-position";
 
 export type SearchTarget = {chatId:string; messageId:string};
@@ -18,12 +18,12 @@ export function useConversationScroll(chatId:string|undefined, searchTarget?:Sea
     el.focus({preventScroll:true});
     setShowJump(false);
   }
-  function onConversationScroll(){
+  const onConversationScroll=useCallback(()=>{
     const el=scrollRef.current;if(!el)return;
     const away=isAwayFromLatest(el);
     followsLatest.current=!away;
     setShowJump(away);
-  }
+  },[]);
   // New conversations start at their own latest message, not the old scroll offset.
   useLayoutEffect(()=>{
     const el=scrollRef.current,content=contentRef.current;
@@ -58,7 +58,7 @@ export function useConversationScroll(chatId:string|undefined, searchTarget?:Sea
     el.scrollTop+=box.top-el.getBoundingClientRect().top-inset;
     row.focus({preventScroll:true});
     onConversationScroll();
-  },[searchTarget]);
+  },[searchTarget,onConversationScroll]);
 
   return {scrollRef,contentRef,targetRef,onConversationScroll,showJump,jumpToLatest};
 }

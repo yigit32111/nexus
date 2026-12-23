@@ -172,11 +172,25 @@ async function checkFind(page,mobile=false){
   await find.getByTitle("Önceki eşleşme").click();
   assert.equal(await count.innerText(),"16 / 16");
   assert.match(await activeText(),/^Sıradaki adım/);
-  await find.getByTitle("Sonraki eşleşme").click();
-  assert.equal(await count.innerText(),"1 / 16");
-  assert.match(await activeText(),/^Sıradaki adım/);
-  assert.equal(await draft.inputValue(),"Taslak korunmalı");
-  await draft.fill("");
+  // Wrap from the last match with bottom-follow active. Hold the native
+  // scroll notification until the draft has resized the conversation.
+  const latest=page.getByRole("button",{name:"En yeni mesaja dön"});
+  await latest.waitFor({state:"hidden"});
+  const pane=page.locator(".conversation-scroll");
+  await pane.evaluate(el=>{
+    const hold=event=>{if(event.target===el)event.stopImmediatePropagation()};
+    document.addEventListener("scroll",hold,true);
+    el.resumeScrollEvents=()=>{document.removeEventListener("scroll",hold,true);delete el.resumeScrollEvents};
+  });
+  try{
+    await find.getByTitle("Sonraki eşleşme").click();
+    assert.equal(await count.innerText(),"1 / 16");
+    assert.match(await activeText(),/^Sıradaki adım/);
+    assert.equal(await draft.inputValue(),"Taslak korunmalı");
+    await draft.fill("");
+    assert.match(await activeText(),/^Sıradaki adım/);
+    assert.ok(await latest.isVisible(),"resizing the composer must preserve the selected earlier match");
+  }finally{await pane.evaluate(el=>el.resumeScrollEvents())}
   assert.deepEqual(await page.locator(".messages-area .message-content").allTextContents(),content);
   assert.ok(await find.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   assert.ok(await page.locator(".topbar").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
