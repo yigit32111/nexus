@@ -5,7 +5,7 @@ import type {WorkspaceArea} from "../workspace/student-workspace";
 import type {CloudChat} from "./cloud-history";
 import {conversationArea} from "./conversation-area";
 import {readTurnStatus} from "./recovery";
-import {fetchTurn,followChatTurn,pauseTurnPoll,turnMessage} from "./resumable-turn";
+import {decodeTurnSnapshot,fetchTurn,followChatTurn,pauseTurnPoll,turnMessage} from "./resumable-turn";
 
 export type ServerTurn={
   id:string;account:string;chatId:string;accepted:boolean;stopRequested:boolean;cancelling:boolean;
@@ -76,4 +76,19 @@ export function useTurnRecovery({loading,userId,chats,recoveryAttempt,canvasAcco
     // Recovery is scoped to account initialization, never to individual chat renders.
   },[loading,userId,adoptServerChat,setActiveId,recoveryAttempt]);
 
+
+  async function cancelServerTurn(turn:ServerTurn){
+    turn.stopRequested=true;if(!turn.accepted||turn.cancelling)return;
+    turn.cancelling=true;
+    try{
+      const r=await fetch("/api/chat/turns",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"cancel",id:turn.id}),signal:AbortSignal.timeout(12000)});
+      if(!r.ok)throw Error();
+      const snapshot=decodeTurnSnapshot(await r.json(),turn.account);
+      if(snapshot.job?.id===turn.id&&snapshot.chat)adoptServerChat(snapshot.chat,turn.id,turn.account);
+      setNotice("Durdurma isteği işlendi.");
+    }catch{setNotice("Durdurma doğrulanamadı. Yanıt durumu yeniden kontrol ediliyor.");}
+    finally{turn.cancelling=false;}
+  }
+
+  return cancelServerTurn;
 }

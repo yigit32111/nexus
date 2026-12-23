@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {readCanvasCloud,writeCanvasCloud} from "../lib/workspace/canvas-cloud-client.ts";
+import {matchesCanvasCopy,readCanvasCloud,writeCanvasCloud} from "../lib/workspace/canvas-cloud-client.ts";
 import {initializeCanvasVersions} from "../lib/workspace/canvas-versions.ts";
 const signal=()=>new AbortController().signal;
 const doc=initializeCanvasVersions({title:"sample.txt",language:"text",content:"fixture"},"first",1);
@@ -34,4 +34,33 @@ test("invalid draft or cancelled operation never triggers a request",async()=>{
  const c=new AbortController();c.abort();
  assert.deepEqual(await readCanvasCloud("a",c.signal,f),{ok:false,reason:"unavailable"});
  assert.equal(calls,0);
+});
+
+test("a delayed acknowledgement covers the submitted snapshot, never intervening edits",async()=>{
+ let release;
+ const pending=new Promise(resolve=>{release=resolve});
+ let copy;
+ const saving=writeCanvasCloud("account-a",2,doc,signal(),async(_url,init)=>{
+  copy=JSON.parse(init.body).doc;
+  await pending;
+  return Response.json({revision:3});
+ });
+ const edited={...doc,content:"edited while uploading"};
+ release();
+ assert.deepEqual(await saving,{ok:true,value:3});
+ assert.equal(matchesCanvasCopy(edited,copy),false);
+ assert.equal(matchesCanvasCopy({...edited,content:doc.content},copy),true);
+});
+
+test("cloud comparison includes the filename, language, version history and selected version",()=>{
+ const second={id:"second",label:"v2",content:"next",createdAt:2};
+ const copy={...doc,versions:[...doc.versions,second]};
+ assert.equal(matchesCanvasCopy(copy,structuredClone(copy)),true);
+ assert.equal(matchesCanvasCopy(doc,copy),false);
+ for(const changes of [{title:"other"},{language:"html"},{content:"other"},{activeVersionIndex:1}]){
+  assert.equal(matchesCanvasCopy({...copy,...changes},copy),false);
+ }
+ for(const changes of [{id:"other"},{createdAt:3},{content:"other"}]){
+  assert.equal(matchesCanvasCopy({...copy,versions:[...doc.versions,{...second,...changes}]},copy),false);
+ }
 });

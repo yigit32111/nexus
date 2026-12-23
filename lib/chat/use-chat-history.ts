@@ -2,6 +2,8 @@
 import {useCallback,useEffect,useRef,useState,type RefObject} from "react";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import type {Chat,Message,Prefs} from "../../types/nexus";
+import {retainUnsentShell} from "./composer-drafts";
+import {useComposerDrafts} from "./use-composer-drafts";
 import {uid,newChat,safeMessageList} from "../nexus-utils";
 import {readCloudChatHistory,writeCloudChat,type CloudChat} from "./cloud-history";
 import {readCloudChatChanges} from "./cloud-changes";
@@ -31,6 +33,8 @@ export function useChatHistory({supabase,userId,loading,busy,canvasAccountRef,se
   const refreshSnapshot=useRef<Chat[]>([]);
   useEffect(()=>{refreshSnapshot.current=chats;},[chats]);
   const [activeId, setActiveId] = useState("");
+  const composer=useComposerDrafts(userId,activeId);
+  const {load:loadComposers,forget:forgetComposers}=composer;
   const chatWrites = useRef(Promise.resolve());
   const pendingCloudWrites = useRef(0);
   const pendingChatDrafts = useRef(new Map<string, Chat>());
@@ -41,6 +45,7 @@ export function useChatHistory({supabase,userId,loading,busy,canvasAccountRef,se
   const removedIds = useRef(new Set<string>());
   const dirtyChatIdsRef = useRef<Set<string>>(new Set());
   const restoreHistory=useCallback((id:string,cloudChatResult:Awaited<ReturnType<typeof readCloudChatHistory>>)=>{
+    const composers=loadComposers(id);
     const stored = new Map(loadBrowserChats("localStorage",chatStorageKey(id)).map(chat => [chat.id, chat]));
     const drafts = new Map(loadBrowserChats("sessionStorage",draftStorageKey(id)).map(chat => [chat.id, chat]));
     const remoteIds=new Set(cloudChatResult.data.map(row=>row.id));
@@ -65,7 +70,7 @@ export function useChatHistory({supabase,userId,loading,busy,canvasAccountRef,se
     pendingChatDrafts.current = drafts;
 
     const localById = new Map(localChats.map(chat => [chat.id, chat]));
-    const loadedById = cloudChatResult.complete ? new Map(localChats.filter(chat => chat.localReason).map(chat => [chat.id, chat])) : localById;
+    const loadedById = cloudChatResult.complete ? new Map(localChats.filter(chat => chat.localReason||retainUnsentShell(chat,composers.entries)).map(chat => [chat.id, chat])) : localById;
     for (const row of cloudChatResult.data) {
       const local = localById.get(row.id);
       const cloud = readCloudChat(row, local?.gemId);
@@ -79,6 +84,9 @@ export function useChatHistory({supabase,userId,loading,busy,canvasAccountRef,se
       loadedById.set(draft.id, draft);
       if (!draft.localReason) dirtyChatIdsRef.current.add(draft.id);
     }
+    if(cloudChatResult.complete){
+      forgetComposers(new Set([...composers.entries.keys()].filter(chatId=>!loadedById.has(chatId))));
+    }
     storeChatDrafts(id,drafts);
     const loadedChats = [...loadedById.values()].sort((a, b) => b.updatedAt - a.updatedAt);
     historyIncomplete.current = !cloudChatResult.complete;
@@ -86,8 +94,9 @@ export function useChatHistory({supabase,userId,loading,busy,canvasAccountRef,se
     else setSyncStatus(loadedChats.length ? "Buluttan yüklendi" : "Hazır");
     if (!loadedChats.some(c => !c.archived)) loadedChats.unshift(newChat());
     setChats(loadedChats);
-    setActiveId(loadedChats.find(c => !c.archived)!.id);
-  },[setSyncStatus]);
+    const focused=loadedChats.find(c=>c.id===composers.focused&&!c.archived);
+    setActiveId(focused?.id??loadedChats.find(c => !c.archived)!.id);
+  },[setSyncStatus,loadComposers,forgetComposers]);
 
   useEffect(() => {
     if (!userId || loading) return;
@@ -198,6 +207,7 @@ export function useChatHistory({supabase,userId,loading,busy,canvasAccountRef,se
         const missing=new Set(completeIds?confirmedMissingChats(snapshot,completeIds,true):[]);
         // A deleted cloud-backed conversation must not become a resurrected local draft.
         if(missing.size){
+          forgetComposers(missing);
           for(const id of missing){removedIds.current.add(id);dirtyChatIdsRef.current.delete(id);pendingChatDrafts.current.delete(id);chatWriteConflicts.current.delete(id);chatWriteVersions.current.delete(id);}
           storeChatDrafts(userId,pendingChatDrafts.current);
         }
@@ -221,7 +231,7 @@ export function useChatHistory({supabase,userId,loading,busy,canvasAccountRef,se
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [userId, loading, busy, supabase,setSyncStatus,canvasAccountRef]);
+  }, [userId, loading, busy, supabase,setSyncStatus,canvasAccountRef,forgetComposers]);
 
 
   const markDirty = useCallback((id: string) => {
@@ -270,6 +280,7 @@ export function useChatHistory({supabase,userId,loading,busy,canvasAccountRef,se
       chatWriteVersions.current.delete(id);
       chatWriteConflicts.current.delete(id);
       if(pendingChatDrafts.current.delete(id))storeChatDrafts(userId,pendingChatDrafts.current);
+      forgetComposers(new Set([id]));
       onDeleted();
     }).finally(()=>{pendingCloudWrites.current--;});
   }
@@ -298,6 +309,6 @@ export function useChatHistory({supabase,userId,loading,busy,canvasAccountRef,se
   function patchMessages(id: string, messages: Message[]) {
     updateChat(id, (c) => ({ ...c, messages, updatedAt: Date.now() }));
   }
-  return {chats,setChats,activeId,setActiveId,markDirty,updateChat,patchMessages,restoreHistory,deleteChat,importChatBackup,
+  return {composer,chats,setChats,activeId,setActiveId,markDirty,updateChat,patchMessages,restoreHistory,deleteChat,importChatBackup,
     removedIds,dirtyChatIdsRef,chatWrites,pendingChatDrafts,adoptServerChat,currentWriteVersion};
 }

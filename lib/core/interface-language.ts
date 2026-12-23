@@ -2,6 +2,17 @@ export const INTERFACE_LANGUAGE_KEY = "nexus-interface-language";
 export type InterfaceLanguage = "tr" | "en";
 export function normalizeInterfaceLanguage(value:unknown):InterfaceLanguage {return value==="en"?"en":"tr";}
 const english:Readonly<Record<string,string>>={
+  "Taslaklar": "Drafts",
+  "Taslak": "Draft",
+  "Filtrele": "Filter",
+  "Tümünü göster": "Show all",
+  "Taslak · Bu sekme": "Draft · This tab",
+  "Yazdığın taslak metni silinsin mi?": "Discard the draft text?",
+  "Mevcut taslak bu örnekle değiştirilsin mi?": "Replace your current draft with this example?",
+  "Metni temizle": "Clear text",
+  "Dosyalar taslakta saklanmaz. Göndermeden önce tekrar ekle.": "Drafts do not store files. Reattach them before sending.",
+  "Dosyasız devam et": "Continue without files",
+  "Bazı taslaklar sekmeye kaydedilemedi. Yenilemeden önce metni kopyala.": "Some drafts could not be saved in this tab. Copy your text before reloading.",
   "Bu sohbette ara": "Find in this chat",
   "Sonuç yok": "No matches",
   "Önceki eşleşme": "Previous match",

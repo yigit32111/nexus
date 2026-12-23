@@ -1,5 +1,21 @@
 import {parseCanvasCloudSnapshot,type CanvasCloudSnapshot} from "./canvas-cloud.ts";
 import type {CanvasDoc} from "../../types/nexus";
+
+/** Compare exactly the persisted fields. A matching editor string alone
+ * cannot establish that a rename or newly saved version reached the cloud. */
+export function matchesCanvasCopy(doc:CanvasDoc,copy:CanvasDoc):boolean {
+ if(doc===copy)return true;
+ if(doc.title!==copy.title||doc.language!==copy.language||doc.content!==copy.content||
+    doc.activeVersionIndex!==copy.activeVersionIndex)return false;
+ if(doc.versions===copy.versions)return true;
+ const history=copy.versions;
+ if(!doc.versions||!history||doc.versions.length!==history.length)return false;
+ return doc.versions.every((v,i)=>{
+  const saved=history[i];
+  return v.id===saved.id&&v.label===saved.label&&v.createdAt===saved.createdAt&&v.content===saved.content;
+ });
+}
+
 type Result<T>={ok:true;value:T}|{ok:false;reason:"conflict"|"disabled"|"unavailable"|"invalid"};
 const failure=async(r:Response):Promise<Result<never>>=>{
  const body=await r.json().catch(()=>null);

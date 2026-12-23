@@ -23,6 +23,9 @@ import {imageCreationPrompt} from "../lib/chat/tool-intent";
 
 type ComposerProps = {
   input: string;
+  draftFailed:boolean;
+  missingFiles:boolean;
+  onDismissMissingFiles:()=>void;
   area?: WorkspaceArea;
   onInputChange: (val: string) => void;
   onSubmit: () => void;
@@ -52,6 +55,7 @@ type ComposerProps = {
 export function Composer({
   input,
   area="work",
+  draftFailed, missingFiles, onDismissMissingFiles,
   onInputChange,
   onSubmit,
   imageEnabled=false,
@@ -107,6 +111,13 @@ export function Composer({
         </div>
       )}
 
+      {missingFiles&&<div className="draft-file-alert" role="status">
+        <span>{t("Dosyalar taslakta saklanmaz. Göndermeden önce tekrar ekle.")}</span>
+        <button type="button" onClick={onDismissMissingFiles}>{t("Dosyasız devam et")}</button>
+      </div>}
+      {draftFailed&&<div className="draft-file-alert" role="status">
+        {t("Bazı taslaklar sekmeye kaydedilemedi. Yenilemeden önce metni kopyala.")}
+      </div>}
       {editingMessageId && (
         <div className="edit-indicator">
           <Pencil size={13} /> {t("Önceki mesaj düzenleniyor")}
@@ -141,6 +152,14 @@ export function Composer({
           </label>
         )}
         {area==="work"&&!busy&&!files.length&&!editingMessageId&&imageCreationPrompt(input)&&<div className="edit-indicator" role="status"><ImageIcon size={15}/> {imageEnabled?<>{t("Görsel oluşturulacak · Uygunsa hesabına özel sohbet geçmişine kaydedilir ·")} {imageReservation?`${imageReservation} bütçe rezervi`:t("OpenRouter kredisi kullanılır")}</>:t("Bu hesapta görsel oluşturma erişimi etkin değil.")}</div>}
+        {input.trim()&&!editingMessageId&&!busy&&<div className="composer-draft-row">
+          <span><Pencil size={12} aria-hidden="true"/>{draftFailed?t("Taslak"):t("Taslak · Bu sekme")}</span>
+          <button type="button" onClick={()=>{
+            if(window.confirm(t("Yazdığın taslak metni silinsin mi?"))){
+              onInputChange("");textareaRef.current?.focus();
+            }
+          }}>{t("Metni temizle")}</button>
+        </div>}
         <textarea
           ref={textareaRef}
           value={input}
@@ -235,7 +254,7 @@ export function Composer({
               <button
                 type="button"
                 onClick={onSubmit}
-                disabled={!input.trim() && !files.length}
+                disabled={missingFiles||(!input.trim() && !files.length)}
                 aria-label={t("Gönder")}
               title={t("Gönder")}
               >

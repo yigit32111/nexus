@@ -1,6 +1,6 @@
-# NEXUS AI 7.2.0
+# NEXUS AI 7.3.0
 
-![Version](https://img.shields.io/badge/version-7.2.0-6366f1) ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Supabase](https://img.shields.io/badge/database-Supabase-3ecf8e) ![OpenRouter](https://img.shields.io/badge/AI-OpenRouter-purple) [![Release CI](https://github.com/yigit32111/nexus/actions/workflows/alpha-ci.yml/badge.svg)](https://github.com/yigit32111/nexus/actions)
+![Version](https://img.shields.io/badge/version-7.3.0-6366f1) ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Supabase](https://img.shields.io/badge/database-Supabase-3ecf8e) ![OpenRouter](https://img.shields.io/badge/AI-OpenRouter-purple) [![Release CI](https://github.com/yigit32111/nexus/actions/workflows/alpha-ci.yml/badge.svg)](https://github.com/yigit32111/nexus/actions)
 
 NEXUS is an AI workspace that combines Turkish and English interface options, chat, source-backed research, personal memory, document generation and voice conversations in one account.
 
@@ -23,6 +23,12 @@ npm install @nexus-ai1/intelligence@0.1.0 @nexus-ai1/research@0.1.0 @nexus-ai1/r
 **[Run the quickstart](packages/examples/README.md)** · [SDK reference](packages/README.md) · [SDK CI](https://github.com/yigit32111/nexus/actions/workflows/sdk-ci.yml)
 
 Download badges reflect registry-reported downloads, not unique developers or production adoption. These packages do not perform model inference or live research.
+
+## 7.3.0
+
+**Drafts** filters the history list to conversations with unsent text in this tab. Switching chats or reloading restores the matching draft without sending it. Reattach files manually after leaving a conversation. Editing a previous message keeps the original draft separate.
+
+Canvas now distinguishes the last confirmed cloud copy from edits made during an upload. A failed tab save stays visible with a retry action. See [draft storage and recovery](docs/7.3-draft-recovery.md).
 
 ## 7.2.0
 

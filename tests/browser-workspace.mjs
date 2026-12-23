@@ -1,3 +1,5 @@
+import {checkComposerDrafts} from "./browser-composer-drafts.mjs";
+import {checkCanvasSync} from "./browser-canvas-sync.mjs";
 import {checkCitationReview} from "./browser-citation-review.mjs";
 import {checkWorkRecovery} from "./browser-work-recovery.mjs";
 import {checkBackup} from "./browser-backup.mjs";
@@ -29,6 +31,7 @@ try {
   const cookie = { name: "sb-example-auth-token", value: "base64-" + Buffer.from(JSON.stringify(session)).toString("base64url"), url: base };
   const home = await readFile(".next/server/app/index.html", "utf8");
   await checkMobile(browser, base, { cookie, user, renderHome: route => fulfillNonceDocument(route, home) });
+  await checkComposerDrafts(browser,base,{cookie,user,renderHome:route=>fulfillNonceDocument(route,home)});
   await checkBackup(browser, base, { cookie, user, renderHome: route => fulfillNonceDocument(route, home) });
   await context.addCookies([cookie]);
   await checkWorkRecovery(context, base, user, route => fulfillNonceDocument(route, html));
@@ -953,6 +956,7 @@ try {
   await cloudButton("Buluta kaydet").click();
   await cloudGroup.getByText("Bulut kopyası mevcut",{exact:true}).waitFor();
   assert.equal(canvasCloudRow.doc.content,"<h2>Bulut taslak A</h2>");
+  await checkCanvasSync(page,base,cloudEditor,cloudGroup);
   // A simulated second device advanced the revision.
   canvasCloudRow={revision:canvasCloudRow.revision+1,doc:{...canvasCloudRow.doc,content:"<h2>Diğer cihaz</h2>"}};
   await cloudEditor.fill("<h2>Yerel taslak B</h2>");

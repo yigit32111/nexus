@@ -46,6 +46,7 @@ type SidebarProps = {
   archiveView: boolean;
   onToggleArchiveView: () => void;
   visibleChats: HistoryRow[];
+  draftIds?: Pick<ReadonlySet<string>,"has">;
   activeId: string;
   onSelectChat: (id: string, messageId?: string) => void;
   onRenameChat: (chat: Chat) => void;
@@ -89,7 +90,7 @@ export function Sidebar({
   onSearchChange,
   archiveView,
   onToggleArchiveView,
-  visibleChats,
+  visibleChats, draftIds,
   activeId,
   onSelectChat,
   onRenameChat,
@@ -263,6 +264,8 @@ export function Sidebar({
           </div>
 
           <ChatHistory
+            key={area+String(archiveView)}
+            draftIds={draftIds}
             area={area}
             onMoveChat={onMoveChat}
             searching={searching}

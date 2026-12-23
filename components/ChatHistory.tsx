@@ -1,3 +1,4 @@
+import {useEffect,useState} from "react";
 import {useInterfaceLanguage} from "./InterfaceLanguage";
 import { Archive, ArchiveRestore, ArrowLeftRight, MessageSquare, Pencil, Pin, Trash2 } from "lucide-react";
 import type { Chat } from "../types/nexus";
@@ -10,6 +11,7 @@ type HistoryProps = {
   archiveView: boolean;
   onToggleArchiveView: () => void;
   visibleChats: HistoryRow[];
+  draftIds?: Pick<ReadonlySet<string>,"has">;
   activeId: string;
   onSelectChat: (id: string, messageId?: string) => void;
   onRenameChat: (chat: Chat) => void;
@@ -18,10 +20,16 @@ type HistoryProps = {
 };
 
 export function ChatHistory({
-  area="chat",onMoveChat,searching, archiveView, onToggleArchiveView, visibleChats, activeId,
+  area="chat",onMoveChat,searching, archiveView, onToggleArchiveView, visibleChats, draftIds, activeId,
   onSelectChat, onRenameChat, onToggleChatFlag, onDeleteChat,
 }: HistoryProps) {
  const {t}=useInterfaceLanguage();
+ const [onlyDrafts,setOnlyDrafts]=useState(false);
+ const drafts=visibleChats.filter(row=>draftIds?.has(row.chat.id));
+ const hasDrafts=drafts.length>0;
+ useEffect(()=>{if(!hasDrafts)setOnlyDrafts(false)},[hasDrafts]);
+ const filtered=onlyDrafts&&hasDrafts;
+ const rows=filtered?drafts:visibleChats;
   return (
     <>
       <div className="chat-list-heading">
@@ -32,9 +40,14 @@ export function ChatHistory({
         </button>
       </div>
 
-      {searching && <div className="sidebar-search-summary" role="status">{t("Arama sonuçları")} ({visibleChats.length}) · {archiveView ? t("Arşiv") : t(area==="work"?"Çalışmalar":"Sohbetler")}</div>}
+      {searching && <div className="sidebar-search-summary" role="status">{t("Arama sonuçları")} ({rows.length}) · {archiveView ? t("Arşiv") : t(area==="work"?"Çalışmalar":"Sohbetler")}</div>}
+      {drafts.length>0&&<button type="button" className="history-draft-filter"
+        aria-pressed={filtered} onClick={()=>setOnlyDrafts(!filtered)}>
+        <Pencil size={13} aria-hidden="true"/> {t("Taslaklar")} ({drafts.length})
+        <span>{filtered?t("Tümünü göster"):t("Filtrele")}</span>
+      </button>}
       <div className="chat-list">
-        {visibleChats.map(({chat, hit}) => (
+        {rows.map(({chat, hit}) => (
           <div
             className={`chat-list-item ${chat.id === activeId ? "active" : ""}${hit ? " has-hit" : ""}`}
             key={chat.id}
@@ -48,6 +61,7 @@ export function ChatHistory({
               <MessageSquare size={15} />
               <span className="history-label">
                 <span title={chat.title}>{chat.title}</span>
+                {draftIds?.has(chat.id)&&<small className="history-draft-label">{t("Taslak")}</small>}
                 {hit && <small className="history-excerpt">{hit.before}<mark>{hit.match}</mark>{hit.after}</small>}
               </span>
               {chat.pinned && <Pin size={12} className="pin-indicator" />}

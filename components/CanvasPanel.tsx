@@ -22,8 +22,9 @@ import {buildStaticCanvasPreview,canvasPreviewKind,interactiveCanvasApproved,can
 
 type CanvasPanelProps = {
   cloudAccountId?:string;
+  tabSaveFailed:boolean;
   doc: CanvasDoc;
-  onChange: (updated: CanvasDoc) => void;
+  onChange: (updated: CanvasDoc) => boolean;
   onClose: () => void;
   onAskNexusRefine: (instruction: string) => void;
   onNotify: (msg: string) => void;
@@ -74,8 +75,9 @@ export function CanvasPanel({
   onAskNexusRefine,
   onNotify,
   cloudAccountId,
+  tabSaveFailed,
 }: CanvasPanelProps) {
- const {t}=useInterfaceLanguage();
+  const {t,language}=useInterfaceLanguage();
   const previewKind = canvasPreviewKind(doc.language, doc.content);
 
   const [tab, setTab] = useState<"edit" | "preview">("edit");
@@ -104,11 +106,15 @@ export function CanvasPanel({
     }
   }
 
+  function retryTabSave() {
+    if(onChange(doc))onNotify(language==="en"?"Draft saved in this tab.":"Taslak bu sekmede kaydedildi.");
+  }
   function handleSaveVersion() {
     const result=saveCanvasVersion(doc,uid());
+    if(result.status==="unchanged"&&tabSaveFailed){retryTabSave();return;}
     if(result.status==="unchanged"){onNotify("Kaydedilecek yeni değişiklik yok.");return;}
     if(result.status==="limit"){onNotify("Canvas sürüm sınırına ulaşıldı. Çalışmanı dosya olarak indirebilirsin.");return;}
-    if(result.status==="saved"){onChange(result.doc);onNotify(`Canvas sürümü bu sekmede kaydedildi (${result.version.label}).`);}
+    if(result.status==="saved"&&onChange(result.doc))onNotify(`Canvas sürümü bu sekmede kaydedildi (${result.version.label}).`);
   }
 
   async function handleShare() {
@@ -232,6 +238,10 @@ export function CanvasPanel({
         </div>
       </header>
 
+      {tabSaveFailed&&<div className="canvas-version-bar" role="alert">
+        <span>{language==="en"?"Draft not saved in this tab. Download the file before reloading.":"Taslak bu sekmede kaydedilemedi. Yenilemeden önce dosyayı indir."}</span>
+        <button type="button" onClick={retryTabSave}>{language==="en"?"Retry save":"Kaydı tekrar dene"}</button>
+      </div>}
       {cloudAccountId&&<CanvasCloudControls key={cloudAccountId} accountId={cloudAccountId} doc={doc} onLoad={onChange} onNotify={onNotify}/>}
       {/* Version switcher bar */}
       {versions.length > 1 && (

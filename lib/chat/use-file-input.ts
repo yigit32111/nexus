@@ -8,6 +8,7 @@ import {isClipFile,extractClipSheet} from "./clip-frames";
 import {nativeClipCandidate,MAX_NATIVE_CLIP_BYTES} from "../core/clip-input";
 
 type FileInputOptions={
+ onAttached:()=>void;
  userId:string;activeChat:{id:string}|null;busy:boolean;files:UploadAttachment[];
  models:ModelInfo[];effectiveModelId:string;
  attachmentTargetRef:RefObject<{account:string;chat:string}>;attachmentEpochRef:RefObject<number>;
@@ -15,7 +16,7 @@ type FileInputOptions={
  setNotice:(message:string)=>void;setFiles:Dispatch<SetStateAction<UploadAttachment[]>>;
 };
 export function useFileInput({userId,activeChat,busy,files,models,effectiveModelId,attachmentTargetRef,
- attachmentEpochRef,canvasAccountRef,removedIds,setNotice:notify,setFiles}:FileInputOptions){
+ attachmentEpochRef,canvasAccountRef,removedIds,setNotice:notify,setFiles,onAttached}:FileInputOptions){
   const attachmentReadRef=useRef(false);
   const fileRef = useRef<HTMLInputElement>(null);
   async function handleFiles(list: FileList | null) {
@@ -87,7 +88,7 @@ export function useFileInput({userId,activeChat,busy,files,models,effectiveModel
       }
     }
     if(stillCurrent()){
-      if(added.length)setFiles(prev=>[...prev,...added].slice(0,MAX_FILES));
+      if(added.length){setFiles(prev=>[...prev,...added].slice(0,MAX_FILES));onAttached();}
       if(errorNotice)setNotice(errorNotice);
       else if(added.some(f=>f.type.startsWith("video/")))setNotice("Tam video hazır. Gönderdiğinde yalnızca uygun ücretsiz modele iletilir.");
       else if(added.some(f=>f.name.endsWith(" [4 video karesi].jpg")))setNotice("4 video karesi hazır. Ses ve kareler arasındaki olaylar analiz edilmez.");
