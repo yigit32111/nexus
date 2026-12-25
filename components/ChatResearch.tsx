@@ -1,12 +1,14 @@
 "use client";
 
 import { useRef, useState } from "react";
+import {useResearchSearch} from "../lib/workspace/use-research-search";
 import { Globe } from "lucide-react";
 import { RESEARCH_TRANSFER_KEY, RESEARCH_TRANSFER_LIMIT } from "../lib/workspace/research-transfer";
 
 type Source = { title: string; text: string; url: string };
 
 export function ChatResearch({ draft, disabled, accountId }: { draft: string; disabled: boolean; accountId: string }) {
+  const lookup=useResearchSearch(accountId);
   const dialog = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
   const [sources, setSources] = useState<Source[]>([]);
@@ -34,16 +36,9 @@ export function ChatResearch({ draft, disabled, accountId }: { draft: string; di
     setSources([]);
     setStatus("Kaynaklar aranıyor…");
     try {
-      const response = await fetch("/api/research", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query }),
-        signal: AbortSignal.timeout(15000),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Araştırma başarısız.");
+      const data=await lookup.run(query,"all");
       setSources(data.sources);
-      setStatus([data.coverage, ...(data.unavailable || []).map((name: string) => `${name} erişilemedi.`)].join(" "));
+      setStatus(data.coverage);
     } catch (error) {
       setStatus(error instanceof Error && !["TimeoutError", "TypeError"].includes(error.name)
         ? error.message : "Araştırmaya ulaşılamadı. Tekrar deneyebilirsin.");
@@ -60,7 +55,7 @@ export function ChatResearch({ draft, disabled, accountId }: { draft: string; di
       }}>
       <Globe size={15} aria-hidden="true" /> Araştırma
     </button>
-    <dialog ref={dialog} className="chat-research-dialog" aria-labelledby="chat-research-heading">
+    <dialog onClose={lookup.cancel} ref={dialog} className="chat-research-dialog" aria-labelledby="chat-research-heading">
       <div className="chat-research-heading">
         <h2 id="chat-research-heading">Sohbette kaynak ara</h2>
         <button type="button" onClick={() => dialog.current?.close()}>Kapat</button>
@@ -77,7 +72,8 @@ export function ChatResearch({ draft, disabled, accountId }: { draft: string; di
           }} />
         <button type="submit" disabled={pending || query.trim().length < 3}>Kaynakları ara</button>
       </form>
-      <p role="status">{status}</p>
+      <p role="status">{lookup.progress||status}</p>
+      {pending&&<button type="button" onClick={lookup.cancel}>Durdur</button>}
       {transferError && <p role="alert">{transferError}</p>}
       {sources.length > 0 && <button type="button" onClick={openInWorkspace}>Workspace’te aç</button>}
       {sources.length > 0 && <ol>

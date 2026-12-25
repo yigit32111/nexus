@@ -49,7 +49,7 @@ export function rankEvidence(rows:WebSource[],query:string,bonus:ReadonlyMap<str
 const numbers=(text:string)=>text.match(/\d+(?:[.,]\d+)*/g)??[];
 const negative=(text:string)=>/\b(?:not|never|false|degil|yok|desteklemiyor)\b/.test(foldIntent(text));
 export function verifyClaims(answer:string,rows:readonly WebSource[]){
- return [...citedStatements(answer,rows.length)].map(({statement,ids,unresolved})=>{
+ return [...citedStatements(answer,rows.length)].slice(0,64).map(({statement,ids,unresolved})=>{
   const terms=words(statement);
   const checks=rows.map((row,i)=>{
    const passage=row.excerpt??"";
@@ -62,7 +62,7 @@ export function verifyClaims(answer:string,rows:readonly WebSource[]){
   });
   const cited=checks.filter(x=>ids.includes(x.id));
   const conflicts=checks.filter(x=>x.inconsistent).map(x=>x.id);
-  const status=unresolved||!ids.length?"INSUFFICIENT_EVIDENCE":conflicts.length?"CONTRADICTED":
+  const status:"INSUFFICIENT_EVIDENCE"|"CONTRADICTED"|"SUPPORTED"|"PARTIALLY_SUPPORTED"=unresolved||!ids.length?"INSUFFICIENT_EVIDENCE":conflicts.length?"CONTRADICTED":
     cited.every(x=>x.exact)?"SUPPORTED":cited.some(x=>x.related)?"PARTIALLY_SUPPORTED":"INSUFFICIENT_EVIDENCE";
   return {statement,ids,conflicts,status};
  });

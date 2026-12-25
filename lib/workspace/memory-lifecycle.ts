@@ -47,3 +47,13 @@ export function deletionGroup(records:readonly MemoryItem[],id:string){
  const target=timeline.find(x=>x.record.id===id);
  return timeline.filter(x=>x.record.id===id||target?.status==="ACTIVE"&&target.key&&target.key===x.key&&x.record.approved).map(x=>x.record.id);
 }
+
+export function memoryCommand(text:string){
+ return /^(?:bunu unut|bu bilgiyi guncelle|benimle ilgili neleri hatirliyorsun|bu projeye ait hafizayi temizle|[a-z][\w-]{1,40} hakkindaki eski surum bilgilerini unut|forget this|what do you remember about me|update this information|clear project memory)[?.!]*$/.test(foldIntent(text.trim()));
+}
+export function temporaryMemoryKey(account:string,chat:string){
+ return "nexus-no-memory:"+JSON.stringify([account,chat]);
+}
+export function temporaryMemory(key:string){
+ try{return sessionStorage.getItem(key)==="off";}catch{return true;}
+}

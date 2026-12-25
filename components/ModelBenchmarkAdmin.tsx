@@ -1,4 +1,5 @@
 "use client";
+import type {retrievalSummary} from "../lib/chat/retrieval-metrics";
 import {benchmarkSummary} from "../lib/core/benchmark-summary";
 import {useState} from "react";
 import {MODEL_BENCHMARK_CASES} from "../lib/core/model-benchmark";
@@ -7,6 +8,15 @@ const labels={chat:"Sohbet",math:"Matematik",logic:"Mantık",code:"Kodlama",cont
 const seconds=(v:number|null)=>v==null?"—":(v/1000).toFixed(2)+" sn";
 export function ModelBenchmarkAdmin(){
  const [caseId,setCaseId]=useState(MODEL_BENCHMARK_CASES[0].id),[busy,setBusy]=useState(false),[error,setError]=useState(""),[results,setResults]=useState<Result[]>([]);
+ const [stats,setStats]=useState<ReturnType<typeof retrievalSummary>>([]);
+ async function refreshStats(){
+  try{
+   const response=await fetch("/api/admin/model-benchmark",{cache:"no-store"});
+   const data=await response.json();
+   if(!response.ok||!Array.isArray(data.retrieval))throw Error();
+   setStats(data.retrieval);
+  }catch{setError("Ölçümler alınamadı.");}
+ }
  const summary=benchmarkSummary(results);
  async function run(){
   if(busy)return;setBusy(true);setError("");
@@ -18,6 +28,10 @@ export function ModelBenchmarkAdmin(){
   }catch{setError("Test bağlantısı kesildi.");}finally{setBusy(false);}
  }
  return <section id="model-benchmark" className="n51-card">
+   <details><summary>Araştırma ve hafıza ölçümleri</summary>
+    <button type="button" onClick={refreshStats}>Bu sunucudaki ölçümleri getir</button>
+    {stats.map(s=><p key={s.kind}>{s.kind} · n={s.latency.count} · p95 {s.latency.p95?.toFixed(1)??"—"} ms · {s.errors} hata · {s.queries} sorgu · {s.selected} seçim · {s.candidates} aday · {s.hits}/{s.lookups} önbellek · {s.stale} eski · {s.conflicts} çelişki</p>)}
+   </details>
    <h2>Benchmark Engine · Canlı Auto testi</h2>
    <p>24 sabit kurgu testinden birini seç. Gerçek sohbet hattı kullanılır; normal istek kotası geçerlidir. Ücretli testler henüz kapalıdır.</p>
    <label>Test kategorisi ve soru <select value={caseId} onChange={e=>setCaseId(e.target.value)} disabled={busy}>{MODEL_BENCHMARK_CASES.map(c=><option key={c.id} value={c.id}>{labels[c.category]} · {c.id}</option>)}</select></label>

@@ -2,12 +2,16 @@
 import {useInterfaceLanguage} from "./InterfaceLanguage";
 
 
+import {deletionGroup,memoryTimeline,temporaryMemory,projectName} from "../lib/workspace/memory-lifecycle";
+import {downloadChatFile} from "../lib/chat/chat-export";
+import {foldIntent} from "../lib/core/local-intent";
 import {useState} from "react";
 import {MEMORY_RECORD_LIMIT,addMemoryRecord,memoryConflicts,approveMemoryRecord,editMemoryRecord} from "../lib/workspace/memory-records";
 import {Check, Pencil, Plus, Trash2, X} from "lucide-react";
 import type {MemoryCategory, Prefs} from "../types/nexus";
 
 type MemorySettingsProps = {
+  memoryKey:string;
   prefs: Prefs;
   onUpdate: (update: (prefs: Prefs) => Prefs) => void;
   onAdd: (text: string, category: MemoryCategory, approved: boolean) => void;
@@ -20,8 +24,21 @@ const modes = [
 ] as const;
 const categories: MemoryCategory[] = ["Profil", "Tercih", "Hedef", "Proje", "Diğer"];
 
-export function MemorySettings({prefs, onUpdate, onAdd}: MemorySettingsProps) {
- const {t}=useInterfaceLanguage();
+export function MemorySettings({prefs, onUpdate, onAdd,memoryKey}: MemorySettingsProps) {
+ const {t,language}=useInterfaceLanguage();
+ const en=language==="en";
+ const [query,setQuery]=useState("");
+ const [scope,setScope]=useState("");
+ const [paused,setPaused]=useState(()=>temporaryMemory(memoryKey));
+ const timeline=memoryTimeline(prefs.memoryItems);
+ const states=new Map(timeline.map(x=>[x.record.id,x.status]));
+ const pins=Array.isArray(prefs.memoryPins)?prefs.memoryPins:[];
+ function remove(ids:string[]){
+  if(!ids.length)return;
+  if((ids.length>1||ids.some(id=>pins.includes(id)))&&!window.confirm(ids.length+(en?" records including matching versions or pins will be removed. Continue?":" kayıt, ilgili sürümler veya sabitlenenler dahil silinecek. Devam edilsin mi?")))return;
+  onUpdate(p=>({...p,memoryItems:p.memoryItems.filter(r=>!ids.includes(r.id)),memoryPins:p.memoryPins?.filter(id=>!ids.includes(id))}));
+ }
+
   const [view, setView] = useState<"saved" | "pending">("saved");
   const [draft, setDraft] = useState("");
   const [reviewNotice,setReviewNotice]=useState("");
@@ -31,7 +48,9 @@ export function MemorySettings({prefs, onUpdate, onAdd}: MemorySettingsProps) {
   const hybrid = prefs.memoryMode === "hybrid";
   const records = prefs.memoryItems
     .filter(item => item.approved === (view === "saved"))
-    .sort((a, b) => b.createdAt - a.createdAt);
+    .filter(item=>!scope||(scope==="history"?states.get(item.id)!=="ACTIVE":item.category===scope))
+    .filter(item=>foldIntent(item.text).includes(foldIntent(query.trim())))
+    .sort((a,b)=>Number(pins.includes(b.id))-Number(pins.includes(a.id))||b.createdAt-a.createdAt);
 
   function saveEdit() {
     if (!edit) return;
@@ -60,7 +79,18 @@ export function MemorySettings({prefs, onUpdate, onAdd}: MemorySettingsProps) {
           <b>{t(mode.label)}</b><span>{t(mode.hint)}</span>
         </button>)}
       </div>
+      <label className="memory-toggle"><span>{en?"Pause memory in this chat for this tab. Chat history is still saved.":"Bu sekmede bu sohbet için hafızayı duraklat. Sohbet geçmişi kaydedilmeye devam eder."}</span>
+       <input type="checkbox" checked={paused} onChange={e=>{
+         try{
+          if(e.target.checked)sessionStorage.setItem(memoryKey,"off");else sessionStorage.removeItem(memoryKey);
+          setPaused(e.target.checked);
+         }catch{setReviewNotice("Oturum depolamasına erişilemiyor.");}
+       }}/>
+      </label>
       <details className="memory-options">
+        <label className="memory-toggle"><span>{en?"Allow known technology names from approved project notes in hosting searches":"Hosting aramasında onaylı proje notlarındaki bilinen teknoloji adlarını kullan"}</span>
+         <input type="checkbox" checked={prefs.projectResearch===true} disabled={prefs.memoryMode==="off"||prefs.cloudMemory===true||paused} onChange={e=>onUpdate(p=>({...p,projectResearch:e.target.checked}))}/>
+        </label>
         <summary>{t("Sohbet bağlamı ve öneriler")}</summary>
         <label className="memory-toggle">
           <span><b>{t("Otomatik öneriler")}</b><small>{t("Akıllı modda sohbetten yeni hafıza önerileri çıkarır.")}</small></span>
@@ -114,6 +144,15 @@ export function MemorySettings({prefs, onUpdate, onAdd}: MemorySettingsProps) {
         <button type="submit" className="memory-primary" disabled={!draft.trim()}><Plus size={16}/> {t("Ekle")}</button>
       </form>
       {reviewNotice&&<p role="status">{t(reviewNotice)}</p>}
+      <div className="memory-actions" style={{flexWrap:"wrap"}}>
+        <input type="search" maxLength={100} aria-label={en?"Find a memory":"Hafıza ara"} placeholder={en?"Find a memory":"Hafıza ara"} value={query} onChange={e=>setQuery(e.target.value)}/>
+        <select value={scope} aria-label={en?"Category":"Kategori"} onChange={e=>setScope(e.target.value)}>
+          <option value="">{en?"All categories":"Tüm kategoriler"}</option>
+          {categories.map(c=><option key={c} value={c}>{t(c)}</option>)}
+          <option value="history">{en?"History":"Geçmiş"}</option>
+        </select>
+        <button type="button" onClick={()=>downloadChatFile(JSON.stringify(prefs.memoryItems,null,2),"application/json","nexus-memory.json")}>{en?"Export records":"Kayıtları dışa aktar"}</button>
+      </div>
       <div className="segmented memory-views" role="group" aria-label={t("Hafıza kayıtlarını filtrele")}>
         <button type="button" className={view === "saved" ? "active" : ""} aria-pressed={view === "saved"}
           onClick={() => setView("saved")}>{t("Onaylı")} ({savedCount})</button>
@@ -126,7 +165,7 @@ export function MemorySettings({prefs, onUpdate, onAdd}: MemorySettingsProps) {
       <div className="memory-records">
         {records.map(item => <article className="memory-entry" key={item.id}>
           <div className="memory-entry-main">
-            <div><span className="memory-category">{t(item.category)}</span>
+            <div><span className="memory-category">{t(item.category)}</span> <small>{projectName(item)} · {states.get(item.id)} · {en?"Account":"Hesap"}</small>
               <span className="memory-date">{new Date(item.createdAt).toLocaleDateString("tr-TR")}</span></div>
             {edit?.id === item.id ? <input className="memory-edit" aria-label={t("Kayıt metni")} value={edit.text}
               autoFocus maxLength={240} onChange={e => setEdit({...edit, text: e.target.value})}
@@ -149,15 +188,14 @@ export function MemorySettings({prefs, onUpdate, onAdd}: MemorySettingsProps) {
                 setReviewNotice("");
               }}><Check size={14}/> {t("Onayla")}</button>}
               <button type="button" onClick={() => setEdit({id: item.id, text: item.text})}><Pencil size={14}/> {t("Düzenle")}</button>
-              <button type="button" className="memory-remove" onClick={() => onUpdate(p => ({
-                ...p, memoryItems: p.memoryItems.filter(entry => entry.id !== item.id),
-              }))}><Trash2 size={14}/> {item.approved ? t("Sil") : t("Reddet")}</button>
+              {item.approved&&<button type="button" aria-pressed={pins.includes(item.id)} onClick={()=>onUpdate(p=>({...p,memoryPins:pins.includes(item.id)?pins.filter(id=>id!==item.id):[...pins,item.id]}))}>{pins.includes(item.id)?(en?"Unpin":"Sabitlemeyi kaldır"):(en?"Pin":"Sabitle")}</button>}
+              <button type="button" className="memory-remove" onClick={()=>remove(deletionGroup(prefs.memoryItems,item.id))}><Trash2 size={14}/> {item.approved ? t("Sil") : t("Reddet")}</button>
             </>}
           </div>
         </article>)}
       </div>
       {prefs.memoryItems.length > 0 && <button type="button" className="clear-memory-button" onClick={() => {
-        if (window.confirm(t("Tüm hafıza kayıtları ve öneriler silinsin mi?"))) onUpdate(p => ({...p, memoryItems: []}));
+        if (window.confirm(t("Tüm hafıza kayıtları ve öneriler silinsin mi?"))) onUpdate(p => ({...p, memoryItems: [],memoryPins:[]}));
       }}><Trash2 size={14}/> {t("Tüm hafızayı temizle")}</button>}
     </section>
   </div>;

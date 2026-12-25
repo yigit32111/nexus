@@ -8,6 +8,7 @@ import {createWorkspaceStream} from "../lib/chat/workspace-stream";
 import {handleStreamFailure} from "../lib/chat/workspace-errors";
 import {useChatDisplay, useVisibleChats} from "../lib/chat/use-workspace-projection";
 import {recordChatUsage} from "../lib/chat/usage-counters";
+import {memoryCommand,temporaryMemory,temporaryMemoryKey} from "../lib/workspace/memory-lifecycle";
 import {addMemoryRecord} from "../lib/workspace/memory-records";
 import {initializeCanvasVersions, canvasHasUnsavedChanges, starterCanvas} from "../lib/workspace/canvas-versions";
 import {writeCanvasDraft} from "../lib/workspace/canvas-draft";
@@ -244,6 +245,8 @@ export default function ChatWorkspace() {
     if ((!rawContent && !files.length && !opts?.regenerateFrom) || busy || abortRef.current || !activeChat || opts?.signal?.aborted) return "";
 
     const targetChatId = activeChat.id;
+    const privateTurn=temporaryMemory(temporaryMemoryKey(userId,targetChatId));
+    if(!opts&&!files.length&&memoryCommand(rawContent)){setSettingsTab("memory");setShowSettings(true);return "";}
     const fromComposer=text===undefined&&!opts?.regenerateFrom&&!opts?.liveVoice;
     if(!fromComposer&&!opts?.liveVoice&&(files.length||editingMessageId)){
       setNotice("Önce dosya ekleme veya mesaj düzenleme işlemini tamamla.");return "";
@@ -287,7 +290,7 @@ export default function ChatWorkspace() {
     // An unconfirmed old local placeholder must not become a second pending server turn.
     const outgoing=prepared.outgoing.map(m=>m.pendingTurn?{...m,pendingTurn:undefined,completionStatus:"interrupted" as const}:m);
 
-    if (!opts?.regenerateFrom && prefs.cloudMemory!==true && prefs.memoryMode === "hybrid" && !activeChat.projectId) {
+    if (!privateTurn && !opts?.regenerateFrom && prefs.cloudMemory!==true && prefs.memoryMode === "hybrid" && !activeChat.projectId) {
       const candidates = detectMemoryCandidates(userText, prefs.autoMemoryExtract);
       for (const c of candidates) {
         addMemory(c.text, c.category, false);
@@ -326,7 +329,7 @@ export default function ChatWorkspace() {
     const {state, batcher} = stream;
 
     try {
-      const requestBody=buildChatRequest({activeChat,prefs,outgoing,approvedMemory,area,userId,requestModel,requestModelInfo,spendingChoice,planStatus,extraAccount,activeGem,semanticImageRouting,selectedFiles,opts});
+      const requestBody=buildChatRequest({activeChat,prefs:privateTurn?{...prefs,memoryMode:"off",historyRecall:false,cloudMemory:false,openaiMemory:false,projectResearch:false}:prefs,outgoing,approvedMemory,area,userId,requestModel,requestModelInfo,spendingChoice,planStatus,extraAccount,activeGem,semanticImageRouting,selectedFiles,opts});
       if(serverTurn){
         // Let any earlier history write settle before the atomic server claim.
         await chatWrites.current;
@@ -748,7 +751,7 @@ export default function ChatWorkspace() {
       )}
       {showSettings && !loading && prefsLoaded && userId && (
         <SettingsModal
-          accountId={userId}
+          accountId={userId} memoryKey={temporaryMemoryKey(userId,activeId)}
           isAdmin={Boolean(userId && adminAccountId === userId)}
           accountPlan={planStatus?.accountId===userId ? planStatus.plan : null}
           tab={settingsTab}
