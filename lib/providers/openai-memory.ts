@@ -1,3 +1,5 @@
+import {sensitiveMemory} from "../workspace/memory-lifecycle.ts";
+import {foldIntent} from "../core/local-intent.ts";
 import {relevantMemory} from "../workspace/intelligence.ts";
 import {runSpecial,reservationFor} from "./openai-special.ts";
 
@@ -11,7 +13,7 @@ export function memoryCandidates(saved:unknown,current:string,query:string){
   if(!item||item.approved!==true||typeof item.text!=="string"||typeof item.category!=="string"||!categories.has(item.category))return [];
   const text=item.text.trim().replace(/\s+/g," ").slice(0,240);
   const line="• ["+item.category+"] "+text;
-  return text&&visible.has(line)?[line]:[];
+  return text&&!sensitiveMemory(text)&&visible.has(line)?[line]:[];
  }))];
  const lexical=relevantMemory(records.join("\n"),query).split("\n").filter(Boolean);
  return [...new Set([...lexical.filter(line=>records.includes(line)),...records])].slice(0,8);
@@ -24,7 +26,22 @@ export async function semanticMemory(args:{saved:unknown;current:string;query:st
   const result=await runSpecial({kind:"knowledge",query:args.query.slice(0,400),documents:candidates},args.key,args.signal,args.fetcher);
   if(!result.ok||result.kind!=="knowledge")return fallback;
   // Embedding similarity is a relevance hint, not a newly inferred fact.
-  const matched=result.matches.filter(r=>r.similarity>=0.45&&candidates.includes(r.text)).map(r=>r.text);
-  return [...new Set([...fallback.split("\n").filter(Boolean),...matched])].slice(0,8).join("\n").slice(0,3000);
+  const vector=new Map(result.matches.filter(r=>r.similarity>=0.45&&candidates.includes(r.text)).map(r=>[r.text,r.similarity]));
+  const lexical=fallback.split("\n");
+  const words=new Set(foldIntent(args.query).match(/[a-z0-9_-]{3,}/g));
+  const saved=Array.isArray(args.saved)?args.saved.slice(0,100):[];
+  const now=Date.now();
+  const ranked=candidates.map(text=>{
+    const item=saved.find(r=>r?.approved===true&&typeof r.text==="string"&&"• ["+r.category+"] "+r.text.trim().replace(/\s+/g," ")===text);
+    const terms=foldIntent(item?.text??"").match(/[a-z0-9_-]{3,}/g)??[];
+    const keyword=lexical.includes(text)?1:0;
+    const project=item?.category==="Proje"&&words.has(terms[0]??"")?1:0;
+    const importance=item?.category==="Tercih"||project?1:.5;
+    const age=Number.isSafeInteger(item?.createdAt)?Math.max(0,now-item.createdAt):Infinity;
+    const confidence=item?.approved===true?1:0;
+    const score=.35*(vector.get(text)??0)+.2*keyword+.15*project+.1*importance+.1/(1+age/5184000000)+.1*confidence;
+    return {text,score,relevant:keyword||vector.has(text)};
+  });
+  return ranked.filter(r=>r.relevant).sort((a,b)=>b.score-a.score).slice(0,8).map(r=>r.text).join("\n");
  }catch{return fallback;}
 }

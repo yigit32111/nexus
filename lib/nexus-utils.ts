@@ -1,3 +1,4 @@
+import {sensitiveMemory} from "./workspace/memory-lifecycle.ts";
 import {imageAssetId} from "./providers/image-assets";
 import {sanitizeCompletionStatus} from "./chat/completion-state";
 import {validTurnId} from "./chat/resumable-turn";
@@ -98,6 +99,13 @@ export function detectMemoryCandidates(
 ): { text: string; category: MemoryCategory }[] {
   const results: { text: string; category: MemoryCategory }[] = [];
   const trimmed = text.trim();
+  if(trimmed.length>1200||sensitiveMemory(trimmed)||/^(?:bugün|today|şu anda|right now)\s/iu.test(trimmed))return [];
+  if(autonomous&&!/[?\n]/.test(trimmed)&&trimmed.length<=200){
+    if(/^[\p{L}\d_-]+ (?:projemde|project uses) .+(?:kullanıyorum|[a-z0-9])[.!]?$/iu.test(trimmed))
+      return [{text:trimmed,category:"Proje"}];
+    if(/^(?:(?:türkçe|ingilizce) cevap vermeni tercih ediyorum|teknik cevapları .+ istiyorum|i prefer .+ (?:answers|responses))[.!]?$/iu.test(trimmed))
+      return [{text:trimmed,category:"Tercih"}];
+  }
   // Questions and quoted examples are not stable profile declarations.
   const profileClauses = trimmed.split(/[.!?;\n,]+/u).map(s=>s.trim()).filter(Boolean);
   if (autonomous && !trimmed.includes("?")) {

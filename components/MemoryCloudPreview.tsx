@@ -1,4 +1,6 @@
 "use client";
+import {deletionGroup} from "../lib/workspace/memory-lifecycle";
+
 import {useCallback,useEffect,useRef,useState} from "react";
 import type {MemoryCategory,MemoryItem} from "../types/nexus";
 import type {MemorySnapshot} from "../lib/workspace/memory-snapshot";
@@ -104,7 +106,10 @@ export function MemoryCloudPreview({accountId,records,recall,onRecall}:{accountI
     <div className="memory-actions">{edit?.id===item.id?<><button type="button" disabled={!edit.text.trim()} onClick={()=>void saveEdit()}>Kaydet</button><button type="button" onClick={()=>setEdit(null)}>Vazgeç</button></>:<>
     {!item.approved&&<button type="button" disabled={Boolean(edit)||memoryConflicts(snapshot.records,item).length>0} onClick={()=>void approve(item.id)}>Onayla</button>}
     <button type="button" disabled={Boolean(edit)} onClick={()=>setEdit({id:item.id,text:item.text})}>Düzenle</button>
-    <button type="button" className="memory-remove" disabled={Boolean(edit)} onClick={()=>void write(snapshot.records.filter(r=>r.id!==item.id),"Bu bulut kaydı silinsin mi?","Bulut kaydı silindi.")}>Sil</button></>}</div></article>)}</div>
+    <button type="button" className="memory-remove" disabled={Boolean(edit)} onClick={()=>{
+      const group=deletionGroup(snapshot.records,item.id);
+      void write(group.length===1?snapshot.records.filter(r=>r.id!==item.id):snapshot.records.filter(r=>!group.includes(r.id)),group.length>1?("Önceki sürümler dahil "+group.length+" bulut kaydı silinsin mi?"):"Bu bulut kaydı silinsin mi?","Bulut kaydı silindi.");
+    }}>Sil</button></>}</div></article>)}</div>
   </>}
   {notice&&<p role="status">{notice}</p>}
  </section>;
