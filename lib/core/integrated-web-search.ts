@@ -23,7 +23,7 @@ const privateQuestion=/\b(?:adim|yasim|adresim|sifrem|telefonum|beni hatirla|ben
 const current=/\b(?:guncel\w*|en son|en yeni|newest|son dakika|latest|current|today|bugun|bugunku|su anda|su anki|son surum|ne zaman|fiyati|fiyatlari|kuru|kur\s+ne kadar|hava durumu|nufusu|baskan[ıi]?|ceo|secim sonucu|yayin tarihi|cikis tarihi)\b/u;
 const ask=/\?|\b(?:nedir|hangisi|hangileri|kim|kac|ne kadar|nasil|nelerdir|bul|arastir|arastirma yap|ara|kontrol et|dogrula|soyle|bilgi ver|listele)\b/u;
 type Turn={role:string;content:unknown};
-export type IntegratedResearch={mode?:ResearchMode;locale?:string;candidateLimit?:number;query:string;topic:ResearchTopic;fresh:boolean;newsWindow?:"day"|"week";manual?:boolean};
+export type IntegratedResearch={observe?:(sample:{kind:"provider";ms:number;failed:boolean;selected:number})=>void;mode?:ResearchMode;locale?:string;candidateLimit?:number;query:string;topic:ResearchTopic;fresh:boolean;newsWindow?:"day"|"week";manual?:boolean};
 export function integratedResearchRequest(turns:readonly Turn[],forced=false):IntegratedResearch|null {
  if(isLocalAnswerRefinement(turns))return null;
  const last=turns.at(-1);
@@ -112,8 +112,12 @@ export async function integratedSearch(request:IntegratedResearch,signal:AbortSi
  const useTavily=Boolean(tavilyEnabled&&tavilyKey);
  const limit=request.mode?Math.min(researchLimits[request.mode].candidates,request.candidateLimit??40):40;
  const args={query:request.query,locale:request.locale??"tr",estimatedCost:null,maxResults:limit,abortSignal:deadline};
+ const observed=(result:Awaited<ReturnType<typeof runSearchProvider>>)=>{
+  request.observe?.({kind:"provider",ms:result.latency,failed:!!result.errorType,selected:result.sources.length});
+  return result.sources;
+ };
  const general=useTavily&&request.mode?runSearchProvider({...args,providerId:"tavily",timeout:8000},
-  (sig,read)=>tavilySearch(request,sig,read,tavilyKey,true),fetcher).then(result=>result.sources)
+  (sig,read)=>tavilySearch(request,sig,read,tavilyKey,true),fetcher).then(observed)
   :tavilySearch(request,deadline,fetcher,tavilyKey,tavilyEnabled).catch(()=>[]);
  const brave=async(deadline:AbortSignal,fetcher:typeof fetch):Promise<SearchResult[]>=>{
   if(!key)return [];
@@ -133,7 +137,7 @@ export async function integratedSearch(request:IntegratedResearch,signal:AbortSi
    return [{title:row.title,url:row.url,excerpt:snippets.join(" ").slice(0,1000),coverage:"Brave sayfa alıntıları"}];
   }):[];
  };
- const additional=key&&!useTavily?(request.mode?runSearchProvider({...args,providerId:"brave",timeout:8000},brave,fetcher).then(result=>result.sources):brave(deadline,fetcher).catch(()=>[])):Promise.resolve([]);
+ const additional=key&&!useTavily?(request.mode?runSearchProvider({...args,providerId:"brave",timeout:8000},brave,fetcher).then(observed):brave(deadline,fetcher).catch(()=>[])):Promise.resolve([]);
  const primary=!window&&request.topic==="general"&&!request.fresh?primaryReferences(request.query,deadline,fetcher):Promise.resolve([]);
  const official=officialReleaseSearch(request.query,deadline,fetcher);
  const products=officialProductSearch(request.query,deadline,fetcher);

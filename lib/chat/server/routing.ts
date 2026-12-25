@@ -1,7 +1,10 @@
+import {researchKey} from "../../core/research-scope";
+import {remainingTime} from "../job-limits";
+import {observeRetrieval} from "../retrieval-metrics";
 import {fail} from "../route-error";
 import {clipTimelineInstruction} from "../../core/clip-timeline";
 import {isContinuationPrompt} from "../completion-state";
-import {contextBudget} from "../../core/context-budget";
+import {contextBudget,historyStart} from "../../core/context-budget";
 import {extractPdfText, PDF_PAGE_LIMIT} from "../../core/pdf-text";
 import {selectPdfContext} from "../../core/pdf-context";
 import {pdfContextNotice} from "../pdf-context-notice";
@@ -32,7 +35,8 @@ export async function routeChat(
 ) {
   const {req, user, body, latestUserQuery, preferences, projectId, model} = input;
   const {greeting, continuation, refinement, routingHint, scope, linkRequest, linkUrl, intelligence, key, ownerChat, research} = plan;
-  const {messages, lastUserIndex, imageParts, pdfs, nativeClips, clipReferences, gemId, isLiveVoice, systemPrompt, gemInstruction, memoryMode, compactCasual, comparison, excludedModel, profile, useCodeExecution} = context;
+  let {lastUserIndex}=context;
+  const {messages, imageParts, pdfs, nativeClips, clipReferences, gemId, isLiveVoice, systemPrompt, gemInstruction, memoryMode, compactCasual, comparison, excludedModel, profile, useCodeExecution} = context;
   let {completionSystem} = context;
   const {base, paidChoice, adminPro, wallet, gift, subscriptionFunded, paidBudget, accountBudgetApproved} = access;
   const {timed, addStage} = input.timings;
@@ -63,23 +67,30 @@ export async function routeChat(
     // Search uses existing authenticated quota; paid model usage is still separately reserved.
     if (!(await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0)))) return fail("Günlük araştırma kotası doldu.",429);
     freeSearchReserved = !paidChoice;
-    const cacheKey=JSON.stringify(["research-v8-publishers",research.query,research.topic,research.fresh,research.manual,research.newsWindow,intelligence.multiStep]);
+    const provider=process.env.NEXUS_TAVILY_ENABLED==="true"&&process.env.TAVILY_API_KEY?"tavily":process.env.BRAVE_SEARCH_API_KEY?"brave":"public";
+    const cacheKey=researchKey(research,intelligence.multiStep,provider);
+    const remaining=remainingTime(req,Date.now());
+    if(remaining<=0)return fail("Araştırma zaman sınırı doldu.",504);
+    const searchSignal=Number.isFinite(remaining)?AbortSignal.any([req.signal,AbortSignal.timeout(Math.floor(Math.min(remaining,600000)))]):req.signal;
+    research.observe=observeRetrieval;
     const useCache=intelligence.searchCache && intelligence.publicShort && !research.fresh && !research.newsWindow;
     // Shared evidence requires a separate explicit opt-in, no private context,
     // and a narrow stable public definition request. Keep quota checks above.
     const sharedEvidence=useCache&&user.is_anonymous!==true&&preferences.searchCache===true&&preferences.webSearch===true&&memoryMode==="off"&&!scope.attachments&&!scope.specialContext&&!scope.comparison&&!scope.live&&!paidChoice&&sharedResearchAllowed(research,latestUserQuery,body.messages)?distributedResearchCache(process.env,user.id,cacheKey,req.signal):undefined;
     ({webSources,sourceCacheHit,researchPasses}=await gatherEvidence({
-      research,intelligence,userId:user.id,signal:req.signal,cacheKey,useCache,sharedEvidence,
+      research,intelligence,userId:user.id,signal:searchSignal,cacheKey,useCache,sharedEvidence,
       allowNative:!gemId&&!projectId&&!systemPrompt&&!gemInstruction,
       reserve:()=>ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0)
     }));
+    observeRetrieval({kind:"research",ms:Date.now()-researchStarted,queries:researchPasses,selected:webSources.length,
+      hit:useCache?sourceCacheHit:undefined,failed:!webSources.length});
     if (req.signal.aborted) return fail("Araştırma iptal edildi.",499);
     if(!webSources.length&&research.newsWindow) return localChatResponse("İstenen tarih aralığında yayın tarihi doğrulanabilen haber bulamadım. Eski haberleri güncel diye sunmayacağım. Daha geniş bir tarih aralığıyla tekrar deneyebilirsin.",body.stream!==false);
     if(!webSources.length) return localChatResponse("Web aramasında soruyu destekleyen kullanılabilir kaynak bulamadım. Güncel bilgiyi doğrulamadan kesin bir yanıt vermeyeceğim. Daha belirgin bir konu veya tarih ile tekrar dene.",body.stream!==false);
     addStage("research",Date.now()-researchStarted);
     const evidenceStarted=Date.now();
     const evidenceChars=webSources.reduce((sum,s)=>sum+(s.excerpt?.length||0),0);
-    if(shouldCompressEvidence(evidenceChars,webSources.length,intelligence.enabled&&intelligence.compress,false,intelligence.thinking==="deep")){
+    if(research.mode&&evidenceChars>contextBudget(intelligence.thinking).evidenceChars||shouldCompressEvidence(evidenceChars,webSources.length,intelligence.enabled&&intelligence.compress,false,intelligence.thinking==="deep")){
       webSources=compressEvidence(webSources,research.query,contextBudget(intelligence.thinking).evidenceChars);
       compressedChars=Math.max(0,evidenceChars-webSources.reduce((sum,s)=>sum+(s.excerpt?.length||0),0));
     }
@@ -102,6 +113,18 @@ export async function routeChat(
     messages[lastUserIndex].content = [{ type: "text", text: messages[lastUserIndex].content }, ...imageParts,...nativeClips];
   }
   const imageAllowance = imageParts.length * 8192 + nativeClips.length*32768;
+  if(research?.mode&&preferences.smartContext!==false&&lastUserIndex>0){
+    const catalog=await plan.earlyCatalog;
+    const verified=catalog?.find(m=>m.id===model);
+    const output=completionTokenLimit(intelligence.thinking,preferences.style,true,latestUserQuery+routingHint,isLiveVoice);
+    const required=Buffer.byteLength(JSON.stringify([systemMessage,...messages.slice(lastUserIndex)]))+imageAllowance;
+    const remaining=verified?verified.context-required-Math.min(output,verified.maxCompletionTokens??output):Infinity;
+    const start=historyStart(messages,lastUserIndex,Math.min(remaining,contextBudget(intelligence.thinking).recentBytes));
+    if(start>0){
+      messages.splice(0,start);
+      lastUserIndex-=start;
+    }
+  }
   const originalText=serializedText();
   const originalBytes=Buffer.byteLength(originalText);
   const pdfContext = selectPdfContext(pdfs, latestUserQuery,

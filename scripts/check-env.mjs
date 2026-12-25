@@ -13,6 +13,7 @@ export function inspectCoreEnv(env){
  for(const name of Object.keys(env))if(/^NEXT_PUBLIC_.*(?:SECRET|SERVICE_ROLE|PRIVATE_KEY|WEBHOOK_SECRET)/i.test(name)&&env[name])issues.push("Unexpected publicly exposed secret variable: "+name);
  // Validate only known rollout switches; a typo must not silently change launch scope.
  const rolloutFlags=[
+  "NEXUS_ADVANCED_RESEARCH","NEXUS_CHAT_PERFORMANCE_LOG",
   "NEXUS_DURABLE_MEMORY_ENABLED","NEXUS_DURABLE_MEMORY_ALL_USERS",
   "NEXUS_DURABLE_KNOWLEDGE_ENABLED","NEXUS_DURABLE_KNOWLEDGE_ALL_USERS",
   "NEXUS_SEMANTIC_EMBEDDINGS","NEXUS_IMAGE_STORAGE_ENABLED",

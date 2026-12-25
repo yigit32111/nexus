@@ -1,3 +1,4 @@
+import {coalesceSearch,localEvidenceTTL} from "../core/research-scope";
 import {planResearch,missingEvidence,researchLimits} from "../core/research-plan";
 import "server-only";
 import type {automaticIntelligence} from "../core/automatic-intelligence";
@@ -26,7 +27,9 @@ export async function gatherEvidence({research,intelligence,userId,signal,cacheK
   const cached=useCache?(searchEvidenceCache.get(userId,cacheKey)??await sharedEvidence?.get()):undefined;
   const sourceCacheHit=Boolean(cached);
   if(!cached)researchPasses++;
-  let webSources:WebSource[] = cached ?? await integratedSearch(research,signal);
+  let webSources:WebSource[] = cached ?? (useCache&&research.mode
+    ?await coalesceSearch(userId,cacheKey,signal,s=>integratedSearch(research,s))
+    :await integratedSearch(research,signal));
   if(research.mode&&!cached&&intelligence.publicShort&&intelligence.multiStep&&!research.newsWindow&&research.topic==="general"){
     const plan=planResearch(research.query,research.mode);
     let remaining=plan.candidates-webSources.length;
@@ -34,7 +37,10 @@ export async function gatherEvidence({research,intelligence,userId,signal,cacheK
       if(signal.aborted||remaining<=0||!missingEvidence(research.query,webSources,research.fresh))break;
       if(!await reserve().catch(()=>false)||signal.aborted)break;
       researchPasses++;
-      const more=await integratedSearch({...research,query,candidateLimit:remaining},signal).catch(()=>[]);
+      // Later rounds use only public non-keyed adapters. Never automatically replay a paid search.
+      const next={...research,query,candidateLimit:remaining};
+      const run=(s:AbortSignal)=>researchPasses<=2?integratedSearch(next,s):integratedSearch(next,s,fetch,"","",false);
+      const more=await (useCache?coalesceSearch(userId,JSON.stringify([cacheKey,query]),signal,run):run(signal)).catch(()=>[]);
       remaining-=more.length;
       webSources=mergeEvidence(webSources,more,research.query,research.fresh,research.manual===true);
       if(!more.length)break;
@@ -49,7 +55,7 @@ export async function gatherEvidence({research,intelligence,userId,signal,cacheK
     }
   }
   if(useCache&&!cached&&!signal.aborted){
-    searchEvidenceCache.put(userId,cacheKey,webSources);
+    searchEvidenceCache.put(userId,cacheKey,webSources,Date.now(),research.mode?localEvidenceTTL(research.query):undefined);
     await sharedEvidence?.put(webSources);
   }
   if (rosterRead) {

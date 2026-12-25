@@ -1,3 +1,4 @@
+import {hostingQuery} from "../../core/research-scope";
 import {researchNeed} from "../../core/research-plan";
 import {fail} from "../route-error";
 import {imageCreationPrompt, possibleIncompleteImageRequest, imageHandoffResponse} from "../tool-intent";
@@ -170,6 +171,8 @@ export async function planChat(
   const canResearch=!greeting&&!refinement&&intelligence.webAllowed&&(intelligence.forceWeb||(!attachments.length&&body.comparison!==true&&preferences.liveVoice!==true&&(!intelligence.enabled||(intelligence.publicShort&&!intelligence.avoidAutomaticWeb))));
   const research=!linkRequest&&canResearch?integratedResearchRequest(messages.slice(0,lastUserIndex+1),intelligence.forceWeb||intelligence.expandResearch):null;
   if(advanced&&research){
+    const publicHosting=hostingQuery(latestUserQuery,body.memory,preferences.projectResearch===true&&preferences.memoryMode!=="off"&&!preferences.cloudMemory&&!projectId);
+    if(publicHosting&&research.query)research.query=publicHosting;
     research.mode=need==="DEEP_RESEARCH"||need==="HIGH_STAKES"||preferences.thinkingMode==="deep"?"DEEP":need==="REQUIRED"?"STANDARD":"QUICK";
     research.locale=/[ğüşöçıİ]|\b(?:nedir|ara|bul|hangi)\b/iu.test(latestUserQuery)?"tr":"en";
   }

@@ -1,3 +1,4 @@
+import {retrievalSummary} from "../../../../lib/chat/retrieval-metrics";
 import {NextRequest} from "next/server";
 import {POST as chat} from "../../chat/route";
 import {getCoreAdmin,isCoreOwnerId} from "../../../../lib/core/permissions";
@@ -12,7 +13,7 @@ const reply=(data:unknown,status=200)=>Response.json(data,{status,headers});
 async function owner(){const user=await getCoreAdmin().catch(()=>null);return Boolean(user&&isCoreOwnerId(user.id));}
 export async function GET(){
  if(!await owner())return reply({error:"unauthorized"},401);
- return reply({mode:"fixed_cases",models:["auto"],paidEnabled:false,cases:MODEL_BENCHMARK_CASES.map(({id,category})=>({id,category}))});
+ return reply({retrieval:retrievalSummary(),mode:"fixed_cases",models:["auto"],paidEnabled:false,cases:MODEL_BENCHMARK_CASES.map(({id,category})=>({id,category}))});
 }
 export async function POST(req:Request){
  if(!await owner())return reply({error:"unauthorized"},401);

@@ -170,7 +170,7 @@ export class SearchEvidenceCache{
   this.entries.delete(k);this.entries.set(k,v);
   return sanitizeWebSources(v.rows);
  }
- put(account:string,query:string,rows:readonly SearchResult[],now=Date.now()){
+ put(account:string,query:string,rows:readonly SearchResult[],now=Date.now(),ttl?:number){
   const k=this.key(account,query);
   if(!k||!Number.isFinite(now))return;
   const valid=sanitizeWebSources(rows);
@@ -190,7 +190,7 @@ export class SearchEvidenceCache{
    if(oldest===undefined)break;
    this.remove(oldest);
   }
-  const until=now+this.ttl;
+  const until=now+cacheInt(ttl??this.ttl,this.ttl,1,21600000);
   this.entries.set(k,{until,rows:valid,bytes});
   this.nextExpiry=Math.min(this.nextExpiry,until);
   this.usedBytes+=bytes;

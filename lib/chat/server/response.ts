@@ -1,3 +1,4 @@
+import {observeRetrieval} from "../retrieval-metrics";
 import {verifyClaims} from "../../core/research-quality";
 import {persistChatUsage} from "./persistence";
 import {classifyChatCompletion} from "../completion-policy";
@@ -45,7 +46,10 @@ export async function respondToChat(
   const reviewed=(text:string)=>{
     const result=reviewResearchAnswer(text,webSources,latestUserQuery);
     if(!plan.research?.mode||!webSources.length)return result;
+    const started=performance.now();
     const claims=verifyClaims(result,webSources);
+    observeRetrieval({kind:"citation",ms:performance.now()-started,candidates:claims.length,
+      selected:claims.filter(c=>c.status==="SUPPORTED").length,conflicts:claims.filter(c=>c.conflicts.length).length});
     const conflicting=claims.flatMap(c=>c.conflicts);
     const en=plan.research.locale==="en";
     if(conflicting.length)return result+"\n\n"+(en?"Potential conflicting evidence in sources ":"Şu kaynaklarda olası çelişki var ")+[...new Set(conflicting)].join(", ")+".";
