@@ -20,6 +20,6 @@ test("attached images take the chat path and unsuccessful requests restore only 
  const page=readFileSync(new URL("../app/ChatWorkspace.tsx",import.meta.url),"utf8");
  assert.match(page,/if\(area==="work"&&imagePrompt&&!files.length&&text===undefined/);
  assert.match(readFileSync(new URL("../lib/chat/chat-request.ts",import.meta.url),"utf8"),/attachments: selectedFiles/);
- assert.match(page,/if\(!state.content.trim\(\)\)restoreAttachments\(\)/);
+ assert.match(readFileSync(new URL("../lib/chat/workspace-errors.ts",import.meta.url),"utf8"),/if\(!state.content.trim\(\)\)restoreAttachments\(\)/);
  assert.match(page,/setFiles\(current=>current.length\?current:selectedFiles\)/);
 });

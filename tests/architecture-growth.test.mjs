@@ -6,8 +6,8 @@ import {readFileSync} from "node:fs";
 // a responsibility; deliberate increases require review and justification.
 // Preserve readability rather than compressing multiple statements per line.
 const limits={
-  "app/ChatWorkspace.tsx":1113,
-  "app/api/chat/route.ts":761,
+  "app/ChatWorkspace.tsx":810,
+  "app/api/chat/route.ts":55,
   "components/MessageList.tsx":425,
   "components/SettingsModal.tsx":304,
 };

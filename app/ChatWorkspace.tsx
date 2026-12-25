@@ -1,77 +1,51 @@
 "use client";
-import {useChatDisplay,useVisibleChats} from "../lib/chat/use-workspace-projection";
-import type {SearchTarget} from "../lib/chat/use-conversation-scroll";
-import {recordChatUsage} from "../lib/chat/usage-counters";
-import {usePreferenceSync} from "../lib/chat/use-preference-sync";
-import {addMemoryRecord} from "../lib/workspace/memory-records";
-import {imageAssetId} from "../lib/providers/image-assets";
-import {initializeCanvasVersions,canvasHasUnsavedChanges,starterCanvas} from "../lib/workspace/canvas-versions";
-import {readCanvasDraft,writeCanvasDraft} from "../lib/workspace/canvas-draft";
-import {normalizeAppearance} from "../lib/core/appearance";
-import {normalizeChatSpendingPreference,type ChatSpendingPreference} from "../lib/core/chat-spending";
-import {ChatSpendingDialog} from "../components/ChatSpendingDialog";
-import {hydrateAccountPrefs,normalizeAccountStatus,normalizeAccountModels,preferenceStorageKey,type AccountPlan} from "../lib/core/account-bootstrap";
-import {imageErrorMessage} from "../lib/providers/image-errors";
-import {imageCreationPrompt} from "../lib/chat/tool-intent";
-import {canRestoreAttachmentDraft,needsAttachmentReupload} from "../lib/chat/attachment-draft";
-import {chatImageSize} from "../lib/chat/image-prompt";
-
-import {canContinue,CONTINUATION_PROMPT} from "../lib/chat/completion-state";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
-import {ChatProjectTools,ChatFileDropOverlay} from "../components/ChatWorkspaceTools";
-import { createClient } from "../utils/supabase/client";
-import {
-  BUILTIN_GEMS,
-  CanvasDoc,
-  Chat,
-  DEFAULT_PREFS,
-  Gem,
-  MemoryCategory,
-  Message,
-  ModelInfo,
-  Prefs,
-  UploadAttachment,
-} from "../types/nexus";
-import {
-  buildEnhancedPrompt,
-  detectMemoryCandidates,
-  newChat,
-  uid,
-} from "../lib/nexus-utils";
-import {titleForTurn,titleFrom} from "../lib/chat/chat-title";
-import {buildChatRequest,type ChatSendOptions} from "../lib/chat/chat-request";
+import {useWorkspaceSession} from "../lib/chat/use-workspace-session";
+import {useWorkspaceView} from "../lib/chat/use-workspace-view";
+import {composerActions} from "../lib/chat/workspace-composer";
+import {createImageTool, useImagePreviews} from "../lib/chat/workspace-image";
+import {createWorkspaceStream} from "../lib/chat/workspace-stream";
+import {handleStreamFailure} from "../lib/chat/workspace-errors";
+import {useChatDisplay, useVisibleChats} from "../lib/chat/use-workspace-projection";
+import {recordChatUsage} from "../lib/chat/usage-counters";
+import {addMemoryRecord} from "../lib/workspace/memory-records";
+import {initializeCanvasVersions, canvasHasUnsavedChanges, starterCanvas} from "../lib/workspace/canvas-versions";
+import {writeCanvasDraft} from "../lib/workspace/canvas-draft";
+import {normalizeChatSpendingPreference} from "../lib/core/chat-spending";
+import {ChatSpendingDialog} from "../components/ChatSpendingDialog";
+import {imageCreationPrompt} from "../lib/chat/tool-intent";
+import {canRestoreAttachmentDraft, needsAttachmentReupload} from "../lib/chat/attachment-draft";
+import {canContinue, CONTINUATION_PROMPT} from "../lib/chat/completion-state";
+import {useCallback, useEffect, useMemo, useRef, useState} from "react";
+import {useRouter} from "next/navigation";
+import {ChatProjectTools, ChatFileDropOverlay} from "../components/ChatWorkspaceTools";
+import {BUILTIN_GEMS, CanvasDoc, Chat, MemoryCategory, Message, UploadAttachment} from "../types/nexus";
+import {buildEnhancedPrompt, detectMemoryCandidates, newChat, uid} from "../lib/nexus-utils";
+import {titleForTurn, titleFrom} from "../lib/chat/chat-title";
+import {buildChatRequest, type ChatSendOptions} from "../lib/chat/chat-request";
 import {useInterfaceLanguage} from "../components/InterfaceLanguage";
 import {useWorkDraftHandoff} from "../lib/chat/use-composer-drafts";
-import {useDictation} from "../lib/chat/use-dictation";
 import {spokenReply} from "../lib/core/speech";
 import {withoutInlineWebCitations} from "../lib/core/inline-web-citations";
-import {serializeChatMarkdown,serializeAccountBackup,backupFilename,downloadChatFile} from "../lib/chat/chat-export";
+import {serializeChatMarkdown, serializeAccountBackup, backupFilename, downloadChatFile} from "../lib/chat/chat-export";
 import {copyMessageText} from "../lib/chat/clipboard";
-import { Sidebar } from "../components/Sidebar";
-import { TopBar } from "../components/TopBar";
-import { MessageList } from "../components/MessageList";
-import {createStreamBatcher} from "../lib/core/stream-batcher";
-import {AutoUnavailableError,newChatResponseState,consumeChatResponse} from "../lib/chat/response-transport";
-import {prepareOutgoingTurn,streamMessagePatch} from "../lib/chat/stream-message-state";
-import {useTurnRecovery,type ServerTurn} from "../lib/chat/use-turn-recovery";
+import {Sidebar} from "../components/Sidebar";
+import {TopBar} from "../components/TopBar";
+import {MessageList} from "../components/MessageList";
+import {prepareOutgoingTurn} from "../lib/chat/stream-message-state";
+import {useTurnRecovery, type ServerTurn} from "../lib/chat/use-turn-recovery";
 import {RecoveryUnavailable} from "../lib/chat/recovery";
-import {decodeTurnSnapshot,followChatTurn,turnMessage,validTurnId,validTurnChatId,type TurnSnapshot} from "../lib/chat/resumable-turn";
-import {watchAccount} from "../lib/chat/account-session";
-import {useChatHistory,storeChatDrafts} from "../lib/chat/use-chat-history";
+import {decodeTurnSnapshot, followChatTurn, turnMessage, validTurnId, validTurnChatId, type TurnSnapshot} from "../lib/chat/resumable-turn";
+import {storeChatDrafts} from "../lib/chat/use-chat-history";
 import {useFileInput} from "../lib/chat/use-file-input";
 import {deleteCloudChats} from "../lib/chat/cloud-delete";
-import { Composer } from "../components/Composer";
-
-import { LiveVoiceModal } from "../components/LiveVoiceModal";
-import { NexusSplash } from "../components/NexusBrand";
+import {Composer} from "../components/Composer";
+import {LiveVoiceModal} from "../components/LiveVoiceModal";
+import {NexusSplash} from "../components/NexusBrand";
 import {NexusMobileNav} from "../components/NexusMobileNav";
 import {StudentWorkspaceNav} from "../components/StudentWorkspaceNav";
 import type {WorkspaceArea} from "../lib/workspace/student-workspace";
-import {conversationArea,chooseAreaChat,persistConversationArea} from "../lib/chat/conversation-area";
-import {routeWorkRequest,encodeWorkHandoff,WORK_REQUEST_KEY} from "../lib/workspace/work-intent";
-
+import {conversationArea, chooseAreaChat, persistConversationArea} from "../lib/chat/conversation-area";
 const CanvasPanel=dynamic(()=>import("../components/CanvasPanel").then(m=>m.CanvasPanel),{ssr:false});
 const GemModal=dynamic(()=>import("../components/GemModal").then(m=>m.GemModal),{ssr:false});
 const SettingsModal=dynamic(()=>import("../components/SettingsModal").then(m=>m.SettingsModal),{ssr:false});
@@ -90,13 +64,6 @@ function speakReply(content:string, sourceCount?:number) {
 export default function ChatWorkspace() {
   const router = useRouter();
   const {t}=useInterfaceLanguage();
-  const supabase = useMemo(() => createClient(), []);
-
-  const [userId, setUserId] = useState("");
-  const [email, setEmail] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [syncStatus, setSyncStatus] = useState("Bağlanıyor");
-
   const [area,setArea]=useState<WorkspaceArea>("chat");
   const areaSelection=useRef<Record<WorkspaceArea,string>>({chat:"",work:""});
   const forwardWorkDraft=useRef<{id:string;text:string}|null>(null);
@@ -104,84 +71,50 @@ export default function ChatWorkspace() {
   const [busy, setBusy] = useState(false);
   const [streamingMessageId, setStreamingMessageId] = useState<string | null>(null);
 
-  const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [mobileMenu, setMobileMenu] = useState(false);
-  useEffect(() => {
-    const desktop = window.matchMedia("(min-width: 821px)");
-    const closeDrawer = () => { if (desktop.matches) setMobileMenu(false); };
-    desktop.addEventListener("change", closeDrawer);
-    return () => desktop.removeEventListener("change", closeDrawer);
-  }, []);
-  const [search, setSearch] = useState("");
-  const [findOpen,setFindOpen]=useState(false);
-  const [searchTarget,setSearchTarget]=useState<SearchTarget>();
-  const [archiveView, setArchiveView] = useState(false);
-
-  const [showSettings, setShowSettings] = useState(false);
-  const [settingsTab, setSettingsTab] = useState<
-    "general" | "gems" | "memory" | "analytics" | "account" | "system"
-  >("general");
-
-  const [prefs, setPrefs] = useState<Prefs>(DEFAULT_PREFS);
-  const initialPrefs = useRef<{account:string; value:Prefs} | null>(null);
-  const [prefsLoaded, setPrefsLoaded] = useState(false);
-  const [showSpendingChoice,setShowSpendingChoice]=useState(false);
-  const [savedSpendingChoice,setSavedSpendingChoice]=useState<{accountId:string;choice:ChatSpendingPreference}|null>(null);
-
-  const [models, setModels] = useState<ModelInfo[]>([]);
-  const [modelsError, setModelsError] = useState("");
-  const [provider, setProvider] = useState("AI SAĞLAYICISI");
-  const [configured, setConfigured] = useState(false);
-  const [adminAccountId, setAdminAccountId] = useState("");
-  const [imageStudioAccountId,setImageStudioAccountId]=useState("");
-  const [imageHistoryAccountId,setImageHistoryAccountId]=useState("");
-  const [canvasCloudAccountId,setCanvasCloudAccountId]=useState("");
-  const [imageReservation,setImageReservation]=useState("$0.25");
-  const imagePreviewsRef=useRef<{accountId:string;chatId:string;messageId:string;url:string}[]>([]);
-  const [imagePreviews,setImagePreviews]=useState<typeof imagePreviewsRef.current>([]);
-  function releasePreviews(chatId?:string){
-    imagePreviewsRef.current=imagePreviewsRef.current.filter(preview=>{
-      if(chatId!==undefined&&preview.chatId!==chatId)return true;
-      URL.revokeObjectURL(preview.url);
-      return false;
-    });
-    setImagePreviews(imagePreviewsRef.current);
-  }
-  useEffect(()=>()=>{for(const preview of imagePreviewsRef.current)URL.revokeObjectURL(preview.url);imagePreviewsRef.current=[];},[]);
-  const [planStatus, setPlanStatus] = useState<AccountPlan|null>(null);
-  const [projects, setProjects] = useState<{id:string;name:string}[]>([]);
   const [projectFilter, setProjectFilter] = useState("");
 
   const [files, setFiles] = useState<UploadAttachment[]>([]);
   const attachmentTargetRef=useRef({account:"",chat:""});
   const attachmentEpochRef=useRef(0);
-  const [isDragging, setIsDragging] = useState(false);
   const [notice, setNotice] = useState("");
   const [recovery,setRecovery]=useState<{account:string;chat:string;epoch:number;assistantId:string}|null>(null);
-  const [modelPickerOpen,setModelPickerOpen]=useState(false);
-  const [liveVoiceOpen, setLiveVoiceOpen] = useState(false);
-
-  const [canvasSaveFailed,setCanvasSaveFailed]=useState(false);
-  const [canvasDoc, setCanvasDoc] = useState<CanvasDoc | null>(null);
-  const canvasAccountRef=useRef("");
-  const [gemModalState, setGemModalState] = useState<{ open: boolean; gem?: Gem }>({
-    open: false,
-  });
-
   const endRef = useRef<HTMLDivElement>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const serverTurnRef=useRef<ServerTurn|null>(null);
   const [reconnect,setReconnect]=useState(false);
   const [recoveryAttempt,setRecoveryAttempt]=useState(0);
   const [turnReady,setTurnReady]=useState(false);
-  const {composer,chats,setChats,activeId,setActiveId,markDirty,updateChat,patchMessages,restoreHistory,deleteChat,importChatBackup,
-    removedIds,dirtyChatIdsRef,chatWrites,pendingChatDrafts,adoptServerChat,currentWriteVersion}=useChatHistory({
-      supabase,userId,loading,busy,canvasAccountRef,setNotice,setSyncStatus
-    });
-
-  const {input,setInput,editingMessageId,reset:resetComposers,setText}=composer;
-  const {isRecording,toggleDictate,cancelDictation}=useDictation({input,onInput:setInput,onNotice:setNotice,textareaRef});
+  const previews = useImagePreviews();
+  const {imagePreviews, releasePreviews} = previews;
+  const session = useWorkspaceSession(busy, setNotice, () => {
+    abortRef.current?.abort();
+    attachmentEpochRef.current++;
+    attachmentTargetRef.current={account:"",chat:""};
+    setFiles([]);
+    setSearch("");
+    setSearchTarget(undefined);
+    releasePreviews();
+    areaSelection.current={chat:"",work:""};
+    forwardWorkDraft.current=null;
+  });
+  const {
+    supabase, userId, email, loading, syncStatus, history, dictation, textareaRef,
+    prefs, setPrefs, prefsLoaded, showSpendingChoice, setShowSpendingChoice, savedSpendingChoice,
+    provider, configured, adminAccountId, planStatus, models, modelsError, refreshModels,
+    imageStudioAccountId, imageHistoryAccountId, imageReservation, projects,
+    canvasCloudAccountId, canvasAccountRef, canvasDoc, setCanvasDoc, canvasSaveFailed, setCanvasSaveFailed,
+  } = session;
+  const {
+    sidebarOpen, setSidebarOpen, mobileMenu, setMobileMenu, search, setSearch, findOpen, setFindOpen,
+    searchTarget, setSearchTarget, archiveView, setArchiveView, showSettings, setShowSettings,
+    settingsTab, setSettingsTab, isDragging, setIsDragging, modelPickerOpen, setModelPickerOpen,
+    liveVoiceOpen, setLiveVoiceOpen, gemModalState, setGemModalState, appearance,
+  } = useWorkspaceView(loading, prefs);
+  const {composer, chats, setChats, activeId, setActiveId, markDirty, updateChat, patchMessages,
+    deleteChat, importChatBackup, removedIds, dirtyChatIdsRef, chatWrites, pendingChatDrafts,
+    adoptServerChat, currentWriteVersion} = history;
+  const {input, setInput, editingMessageId, setText} = composer;
+  const {isRecording, toggleDictate, cancelDictation} = dictation;
   const activeChat = useMemo(()=>chats.find(c=>c.id===activeId&&conversationArea(c)===area)||null,[chats,activeId,area]);
   const displayChat=useChatDisplay(activeChat,imagePreviews,userId,imageHistoryAccountId);
   useEffect(()=>{
@@ -221,101 +154,11 @@ export default function ChatWorkspace() {
   const canUseExtra = Boolean(userId && planStatus?.accountId===userId && planStatus.hasExtraCredits && selectedModel && !selectedModel.free);
 
   useEffect(() => {
-    document.documentElement.dataset.theme = prefs.theme;
-  }, [prefs.theme]);
-
-  useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, 190)}px`;
   }, [input]);
-
-  useEffect(()=>watchAccount(supabase,{
-    onReset(hasSession){
-      abortRef.current?.abort();
-      cancelDictation();
-      setLoading(true);
-      attachmentEpochRef.current++;
-      attachmentTargetRef.current={account:"",chat:""};
-      setFiles([]);
-      setUserId("");
-      setSearch("");
-      setSearchTarget(undefined);
-      setSavedSpendingChoice(null);
-      setShowSpendingChoice(false);
-      setImageHistoryAccountId("");
-      setCanvasCloudAccountId("");
-      releasePreviews();
-      setChats([]);areaSelection.current={chat:"",work:""};forwardWorkDraft.current=null;
-      const canvasAccount=canvasAccountRef.current;
-      resetComposers(canvasAccount);
-      setCanvasSaveFailed(false);
-      canvasAccountRef.current="";
-      try{if(canvasAccount)writeCanvasDraft(window.sessionStorage,canvasAccount,null);}catch{/* storage unavailable */}
-      setCanvasDoc(null);
-      window.location.replace(hasSession ? "/" : "/login");
-    },
-    onAnonymous(){router.replace("/login");setLoading(false);},
-    onFailure(){setLoading(false);},
-    onUser(user){
-      const id=user.id;
-      canvasAccountRef.current=id;
-      try{setCanvasDoc(readCanvasDraft(window.sessionStorage,id));}catch{/* storage unavailable */}
-      setUserId(id);
-      setEmail(user.email || "");
-      setSyncStatus("Bulut verileri yükleniyor");
-    },
-    async onReady(id,{cloudChatResult,projectResult,cloudPrefsResult,statusResponse,modelResponse},signal){
-      restoreHistory(id,cloudChatResult);
-      let savedPrefs: any = {};
-      try {
-        savedPrefs = JSON.parse(localStorage.getItem(preferenceStorageKey(id)) || "{}");
-      } catch {
-        savedPrefs = {};
-      }
-
-      if(!projectResult.error)setProjects(projectResult.data||[]);
-
-      const hydrated=hydrateAccountPrefs(cloudPrefsResult.data?.prefs,savedPrefs);
-      // Keep a read-only mount from overwriting a newer remote edit or an unreadable row.
-      initialPrefs.current=cloudPrefsResult.data || cloudPrefsResult.error ? {account:id,value:hydrated} : null;
-      setPrefs(hydrated);
-      const savedChoice=normalizeChatSpendingPreference(cloudPrefsResult.data?.prefs?.chatSpendingPreference);
-      setSavedSpendingChoice(savedChoice?{accountId:id,choice:savedChoice}:null);
-      setPrefsLoaded(true);
-
-      if (statusResponse?.ok) {
-        const s = await statusResponse.json();
-        if (signal.aborted) return;
-        const status=normalizeAccountStatus(s,id);
-        setProvider(status.provider);
-        setConfigured(status.configured);
-        setAdminAccountId(status.adminAccountId);
-        setImageStudioAccountId(status.imageStudioAccountId);
-        setImageHistoryAccountId(status.imageHistoryAccountId);
-        setCanvasCloudAccountId(status.canvasCloudAccountId);
-        setImageReservation(status.imageReservation);
-        setPlanStatus(status.plan);
-        if(!hydrated.model&&status.model)setPrefs(p=>({...p,model:status.model}));
-      }
-      if (modelResponse?.ok) {
-        const m = await modelResponse.json();
-        if (signal.aborted) return;
-        const catalog=normalizeAccountModels(m,id);
-        if(catalog.matches||catalog.foreign)setPlanStatus(catalog.plan);
-        setModels(catalog.models);
-        setModelsError(catalog.note);
-      } else if (modelResponse) {
-        const m = await modelResponse.json().catch(() => ({}));
-        if (signal.aborted) return;
-        setModelsError(m.error || "Model listesi alınamadı.");
-      }
-      setLoading(false);
-    }
-  }),[router,supabase,cancelDictation,restoreHistory,setChats,resetComposers]);
-
-  usePreferenceSync({prefs, userId, loading, prefsLoaded, supabase, initialPrefs, setSavedSpendingChoice, setSyncStatus});
 
   const cancelServerTurn=useTurnRecovery({loading,userId,chats,recoveryAttempt,canvasAccountRef,abortRef,serverTurnRef,
     areaSelection,setArea,setActiveId,setBusy,setStreamingMessageId,setTurnReady,setReconnect,
@@ -386,6 +229,10 @@ export default function ChatWorkspace() {
       setStreamingMessageId(null);
     }
   }
+
+  const generateChatImage = createImageTool({
+    session, previews, activeChat, busy, files, abortRef, setBusy, setStreamingMessageId, setNotice,
+  });
 
   async function send(
     text?: string,
@@ -472,13 +319,11 @@ export default function ChatWorkspace() {
     const cancelVoiceRequest = () => controller.abort();
     opts?.signal?.addEventListener("abort", cancelVoiceRequest, { once: true });
 
-    const state=newChatResponseState();
-    const batcher=createStreamBatcher(()=>{
-      // Snapshot before enqueueing React state; never read mutable stream variables inside an updater.
-      const patch=streamMessagePatch(state);
-      const updatedAt=Date.now();
-      setChats(prev=>prev.map(c=>c.id!==targetChatId?c:{...c,updatedAt,messages:c.messages.map(m=>m.id===assistantId?{...m,...patch}:m)}));
+    const stream = createWorkspaceStream({
+      targetChatId, assistantId, userText, requestModel, controller, opts, history,
+      setNotice, recordUsage, restoreAttachments,
     });
+    const {state, batcher} = stream;
 
     try {
       const requestBody=buildChatRequest({activeChat,prefs,outgoing,approvedMemory,area,userId,requestModel,requestModelInfo,spendingChoice,planStatus,extraAccount,activeGem,semanticImageRouting,selectedFiles,opts});
@@ -526,43 +371,12 @@ export default function ChatWorkspace() {
         await generateChatImage(rawContent,rawContent,{targetChatId,assistantId,controller});
         return "";
       }
-      let lastVoiceContent="";
-      await consumeChatResponse(res,state,{
-        onUpdate:()=>{
-          batcher.push();
-          if(opts?.liveVoice&&opts.onVoiceProgress&&!state.done&&!state.protocolError&&!controller.signal.aborted&&state.content!==lastVoiceContent){
-            lastVoiceContent=state.content;
-            opts.onVoiceProgress(state.content);
-          }
-        },
-        onNotice:setNotice,
-        onUsage:(model,metrics)=>recordUsage(model||requestModel||"default",metrics.promptTokens,metrics.completionTokens),
-      });
-      if(state.completionStatus==="interrupted"&&state.content.trim())setNotice("Yanıt kesildi. Alınan bölüm korundu.");
-      batcher.cancel(); // final update carries every received chunk and metadata
-      if (!state.content.trim()) {
-        if(state.completionStatus==="interrupted")restoreAttachments();
-        state.content = "Yanıt alınamadı. Modeli değiştirip tekrar dene.";
-      }
-
-      updateChat(targetChatId, (c) => ({
-        ...c,
-        title: titleForTurn(c.title,userText),
-        updatedAt: Date.now(),
-        messages: c.messages.map((m) =>
-          m.id === assistantId
-            ? {
-                ...m,
-                ...streamMessagePatch(state,true),
-              }
-            : m
-        ),
-      }));
+      await stream.consume(res);
 
       if (prefs.voiceResponses && !opts?.liveVoice) speakReply(state.content,state.webSources.length);
 
       return opts?.liveVoice&&state.completionStatus==="interrupted"?"":state.content;
-    } catch (error: any) {
+    } catch (error) {
       if(serverTurn){
         if(!controller.signal.aborted&&canvasAccountRef.current===userId){
           if(error instanceof RecoveryUnavailable){setTurnReady(false);setReconnect(true);}
@@ -577,104 +391,23 @@ export default function ChatWorkspace() {
         }
         return "";
       }
-      if (controller.signal.aborted || error?.name === "AbortError") {
-        batcher.flush();
-        batcher.cancel();
-        if(state.content.trim())updateChat(targetChatId,c=>({...c,messages:c.messages.map(m=>m.id===assistantId?{...m,content:state.content,reasoning:state.reasoning,modelId:state.model,completionStatus:"stopped"}:m)}));
-        if(!state.content.trim()&&!state.ragSources.length&&!state.webSources.length){
-          updateChat(targetChatId,c=>({...c,messages:c.messages.filter(m=>m.id!==assistantId)}));
-        }
-        setNotice("Yanıt oluşturma durduruldu.");
-      } else {
-        batcher.cancel();
-        const message = error instanceof Error ? error.message : "Bilinmeyen hata";
-        if(!state.content.trim())restoreAttachments();
-        if(error instanceof AutoUnavailableError && !state.content && canRestoreAttachmentDraft(sentAttachmentTarget,{...attachmentTargetRef.current,epoch:attachmentEpochRef.current},canvasAccountRef.current,removedIds.current.has(targetChatId))){
-          setRecovery({...sentAttachmentTarget,assistantId});
-        }
-        if(state.content.trim())setNotice("Bağlantı kesildi. Alınan yanıt korundu.");
-        updateChat(targetChatId, (c) => ({
-          ...c,
-          updatedAt: Date.now(),
-          messages: c.messages.map((m) =>
-            m.id === assistantId
-              ? {
-                  ...m,
-                  content: state.content.trim()?state.content:`**İstek tamamlanamadı**\n${message}`,
-                  reasoning:state.reasoning,
-                  modelId:state.model,
-                  completionStatus:"interrupted",
-                }
-              : m
-          ),
-        }));
-      }
+      handleStreamFailure({
+        error, aborted: controller.signal.aborted, targetChatId, assistantId, stream,
+        updateChat, restoreAttachments, setNotice,
+        offerRecovery() {
+          if (canRestoreAttachmentDraft(sentAttachmentTarget,
+            {...attachmentTargetRef.current, epoch:attachmentEpochRef.current},
+            canvasAccountRef.current, removedIds.current.has(targetChatId))) {
+            setRecovery({...sentAttachmentTarget, assistantId});
+          }
+        },
+      });
       return "";
     } finally {
       opts?.signal?.removeEventListener("abort", cancelVoiceRequest);
       batcher.cancel();
       if(abortRef.current===controller){abortRef.current=null;serverTurnRef.current=null;setBusy(false);setStreamingMessageId(null);}
       if(!durable)markDirty(targetChatId);
-    }
-  }
-
-  async function generateChatImage(prompt:string,userText:string,existing?:{targetChatId:string;assistantId:string;controller:AbortController}){
-    if(!userId||!activeChat||(!existing&&(busy||abortRef.current)))return;
-    if(existing&&(existing.controller.signal.aborted||abortRef.current!==existing.controller||canvasAccountRef.current!==userId||removedIds.current.has(existing.targetChatId)))return;
-    const refuse=(message:string)=>{
-      if(existing)updateChat(existing.targetChatId,c=>({...c,updatedAt:Date.now(),messages:c.messages.map(m=>m.id===existing.assistantId?{...m,content:message}:m)}));
-      else setNotice(message);
-    };
-    if(!prefsLoaded){refuse("Ayarlar yüklenmeden görsel oluşturulamaz.");return;}
-    if(imageStudioAccountId!==userId){refuse("Bu hesapta görsel oluşturma erişimi etkin değil.");return;}
-    if(!prompt.trim())return;
-    if(prompt.length>800){refuse("Görsel açıklaması en fazla 800 karakter olabilir.");return;}
-    if(files.length||editingMessageId){refuse("Yeni görsel oluşturmak için dosyaları kaldır ve mesaj düzenlemesini bitir.");return;}
-    const targetChatId=existing?.targetChatId??activeChat.id,accountId=userId,assistantId=existing?.assistantId??uid();
-    const controller=existing?.controller??new AbortController();
-    abortRef.current=controller;
-    setBusy(true);setStreamingMessageId(assistantId);setNotice("");
-    if(existing)updateChat(targetChatId,c=>({...c,messages:c.messages.map(m=>m.id===assistantId?{...m,content:"Görsel oluşturuluyor…"}:m)}));
-    else{
-      composer.consume();
-      patchMessages(targetChatId,[...activeChat.messages,
-        {id:uid(),role:"user",content:userText,createdAt:Date.now()},
-        {id:assistantId,role:"assistant",content:"Görsel oluşturuluyor…",createdAt:Date.now()}]);
-    }
-    function finish(content:string,assetId?:string){
-      updateChat(targetChatId,c=>({...c,title:titleForTurn(c.title,prompt),updatedAt:Date.now(),
-        messages:c.messages.map(m=>m.id===assistantId?{...m,content,imageAssetId:assetId}:m)}));
-    }
-    try{
-      const response=await fetch("/api/image/generate",{method:"POST",headers:{"Content-Type":"application/json","X-Nexus-Persist-Image":"true","X-Nexus-Image-Account":accountId},
-        body:JSON.stringify({prompt,size:chatImageSize(prompt)}),cache:"no-store",signal:controller.signal});
-      if(!response.ok){
-        const body=await response.json().catch(()=>null);
-        const code=body?.error;
-        const message=imageErrorMessage(code,response.status);
-        if(!controller.signal.aborted)finish(message);
-        return;
-      }
-      if(response.headers.get("content-type")!=="image/jpeg")throw Error("invalid_response");
-      const blob=await response.blob();
-      if(!blob.size||blob.size>7*1024*1024)throw Error("invalid_response");
-      if(controller.signal.aborted||removedIds.current.has(targetChatId))return;
-      const url=URL.createObjectURL(blob);
-      const next=[...imagePreviewsRef.current,{accountId,chatId:targetChatId,messageId:assistantId,url}];
-      while(next.length>6){const old=next.shift();if(old)URL.revokeObjectURL(old.url);}
-      imagePreviewsRef.current=next;setImagePreviews(next);
-      const assetId=imageAssetId(response.headers.get("X-Nexus-Image-Asset"));
-      const storage=response.headers.get("X-Nexus-Image-Storage");
-      const previewNotice=storage==="unresolved"
-        ?"Görsel oluşturuldu. Kalıcı kayıt doğrulanamadı. Bu kopyayı indirebilirsin."
-        :storage==="unavailable"?"Görsel oluşturuldu. Kalıcı kayıt kullanılamıyor. Bu kopyayı indirebilirsin."
-        :"Görsel oluşturuldu. Bu oturumda görüntülenebilir; saklamak için indir.";
-      finish(assetId?"Görsel oluşturuldu ve kaydedildi.":previewNotice,assetId);
-    }catch(error){
-      if(!controller.signal.aborted)finish(imageErrorMessage(error instanceof Error&&error.message==="invalid_response"?"invalid_response":undefined,0));
-    }finally{
-      if(controller.signal.aborted&&!removedIds.current.has(targetChatId))finish("Görsel oluşturma durduruldu.");
-      if(abortRef.current===controller){abortRef.current=null;setBusy(false);setStreamingMessageId(null);}
     }
   }
 
@@ -690,50 +423,60 @@ export default function ChatWorkspace() {
   const confirmCanvasReplacement=useCallback(()=>!canvasDoc||(!canvasHasUnsavedChanges(canvasDoc)&&(canvasDoc.versions?.length??0)<=1)||window.confirm("Canvas düzenlemeleri ve oturum içi sürümleri kapanacak. Devam edilsin mi?"),[canvasDoc]);
   const openMessageCanvas=useCallback((doc:CanvasDoc)=>{if(confirmCanvasReplacement())changeCanvas(initializeCanvasVersions(doc,uid()));},[confirmCanvasReplacement,changeCanvas]);
 
-  function recoverTurn(manual:boolean) {
-    if(busy || !activeChat || !recovery || recovery.assistantId!==activeChat.messages.at(-1)?.id)return;
-    const turn=activeChat.messages.at(-2);
-    if(turn?.role!=="user")return;
-    if(input.trim() && input.trim()!==turn.content || editingMessageId && editingMessageId!==turn.id){
-      setNotice("Önce mevcut taslağını tamamla.");return;
-    }
-    if(manual){
-      composer.startEdit(turn);
-      setModelPickerOpen(true);
-      textareaRef.current?.blur();
-      return;
-    }
-    void send(turn.content,{regenerateFrom:activeChat.messages.slice(0,-1),continuationModel:"auto"});
-  }
+  const {submitComposer, recoverTurn} = composerActions({
+    composer, area, activeChat, userId, activeId, busy, files, abortRef, attachmentReadRef,
+    forwardWorkDraft, textareaRef, recovery, router, setNotice, setModelPickerOpen,
+    confirmCanvasReplacement, send,
+  });
 
-  function submitComposer() {
-    if(composer.needsFiles&&!files.length)return;
-    if(area==="chat"&&!editingMessageId&&input.trim()&&routeWorkRequest(input)){forwardWorkDraft.current={id:activeId,text:input};setNotice("Bu işlem Çalışma moduna ait. Çalışma’ya geçerek mevcut isteğini gönderebilirsin.");return;}
-    if(area==="work"&&!busy&&!abortRef.current&&!attachmentReadRef.current&&!files.length&&!editingMessageId&&activeChat&&!activeChat.gemId&&!activeChat.projectId&&!imageCreationPrompt(input)){
-      const intent=routeWorkRequest(input);
-      if(intent){if(!confirmCanvasReplacement())return;try{sessionStorage.setItem(WORK_REQUEST_KEY,encodeWorkHandoff(userId,intent));router.push("/workspace#"+intent.tool);return;}catch{setNotice("Çalışma aracı açılamadı; normal yanıt kullanılacak.");}}
-    }
-    if (editingMessageId && activeChat) {
-      const idx = activeChat.messages.findIndex((m) => m.id === editingMessageId);
-      if (idx >= 0) void send(undefined, { editIndex: idx });
-      else setNotice("Düzenlenen mesaj artık bu sohbette bulunmuyor.");
-      return;
-    }
-    void send();
-  }
-
-  const appearance = normalizeAppearance(prefs.appearance);
-  useEffect(() => {
-    if (!loading && appearance.motion === "reduced") {
-      window.dispatchEvent(new Event("nexus:motion"));
-    }
-  }, [loading, appearance.motion]);
+  const brandHome = useMemo(() => Boolean(activeChat && !activeGem && !busy &&
+    activeChat.messages.every(m=>m.id==="intro")), [activeChat, activeGem, busy]);
+  const favoriteModelIds = useMemo(() => Array.isArray(prefs.favoriteModelIds)
+    ? prefs.favoriteModelIds.filter(id=>typeof id==="string").slice(0,100) : [], [prefs.favoriteModelIds]);
+  // Typing a draft must not rebuild the model picker or its callbacks.
+  const header = useMemo(() => (
+    <TopBar
+      dropdownOpen={modelPickerOpen} setDropdownOpen={setModelPickerOpen}
+      chatTitle={activeChat?.title || "NEXUS"}
+      findOpen={findOpen}
+      onToggleFind={activeChat&&!brandHome?()=>setFindOpen(value=>!value):undefined}
+      search={search}
+      onSearchChange={(value)=>{setSearch(value);setSidebarOpen(true);}}
+      activeGem={activeGem}
+      provider={provider}
+      selectedModelId={effectiveModelId}
+      models={models}
+      onRefreshModels={refreshModels}
+      modelsError={modelsError}
+      hasPro={planStatus?.accountId === userId && planStatus?.plan === "pro"}
+      favoriteModelIds={favoriteModelIds}
+      onToggleFavorite={(id)=>setPrefs(p=>{const ids=Array.isArray(p.favoriteModelIds)?p.favoriteModelIds.filter(x=>typeof x==="string"):[];return {...p,favoriteModelIds:ids.includes(id)?ids.filter(x=>x!==id):[id,...ids].slice(0,100)}})}
+      onSelectModel={(modelId) => setPrefs((p) => ({ ...p, model: modelId }))}
+      theme={prefs.theme}
+      onToggleTheme={() =>
+        setPrefs((p) => ({ ...p, theme: p.theme === "dark" ? "light" : "dark" }))
+      }
+      showCanvas={area==="work"}
+      canvasOpen={area==="work"&&Boolean(canvasDoc)}
+      onToggleCanvas={() => {
+        if(canvasDoc){if(confirmCanvasReplacement())changeCanvas(null);return;}
+        changeCanvas(starterCanvas(uid()));
+      }}
+      onExportChat={language=>{if(activeChat)downloadChatFile(serializeChatMarkdown(activeChat.messages,language),"text/markdown;charset=utf-8","nexus-sohbet.md");}}
+      onMenuToggle={() => {
+        if (window.innerWidth <= 820) setMobileMenu((v) => !v);
+        else setSidebarOpen((v) => !v);
+      }}
+    />
+  ), [modelPickerOpen, setModelPickerOpen, activeChat, findOpen, brandHome, setFindOpen,
+    search, setSearch, setSidebarOpen, activeGem, provider, effectiveModelId, models, refreshModels,
+    modelsError, planStatus, userId, favoriteModelIds, prefs.theme, setPrefs, area, canvasDoc,
+    confirmCanvasReplacement, changeCanvas, setMobileMenu]);
 
   if (loading || !userId) {
     return <NexusSplash />;
   }
 
-  const brandHome=Boolean(activeChat&&!activeGem&&!busy&&activeChat.messages.every(m=>m.id==="intro"));
   const verifiedAdmin=Boolean(userId&&adminAccountId===userId);
   const starter=(p:string)=>{
     if(!input.trim()||window.confirm(t("Mevcut taslak bu örnekle değiştirilsin mi?")))setInput(p);
@@ -847,52 +590,7 @@ export default function ChatWorkspace() {
 
       <div className="workspace-split" inert={mobileMenu}>
         <section className={`main-area${brandHome&&!(area==="work"&&canvasDoc)?" brand-home nexus-gold-atmosphere":""}`}>
-          <TopBar
-            dropdownOpen={modelPickerOpen} setDropdownOpen={setModelPickerOpen}
-            chatTitle={activeChat?.title || "NEXUS"}
-            findOpen={findOpen}
-            onToggleFind={activeChat&&!brandHome?()=>setFindOpen(value=>!value):undefined}
-            search={search}
-            onSearchChange={(value)=>{setSearch(value);setSidebarOpen(true);}}
-            activeGem={activeGem}
-            provider={provider}
-            selectedModelId={effectiveModelId}
-            models={models}
-            onRefreshModels={async () => {
-              try {
-                const response = await fetch("/api/models", {cache: "no-store"});
-                const data = await response.json();
-                if (!response.ok) throw new Error(data.error || "Model listesi alınamadı.");
-                const catalog=normalizeAccountModels(data,userId);
-                if(!catalog.matches)throw new Error("Hesap durumu doğrulanamadı. Sayfayı yenile.");
-                setPlanStatus(catalog.plan);
-                setModels(catalog.models);
-                setModelsError(catalog.note);
-              } catch (error) {
-                setModelsError(error instanceof Error ? error.message : "Model listesi alınamadı.");
-              }
-            }}
-            modelsError={modelsError}
-            hasPro={planStatus?.accountId === userId && planStatus?.plan === "pro"}
-            favoriteModelIds={Array.isArray(prefs.favoriteModelIds)?prefs.favoriteModelIds.filter(id=>typeof id==="string").slice(0,100):[]}
-            onToggleFavorite={(id)=>setPrefs(p=>{const ids=Array.isArray(p.favoriteModelIds)?p.favoriteModelIds.filter(x=>typeof x==="string"):[];return {...p,favoriteModelIds:ids.includes(id)?ids.filter(x=>x!==id):[id,...ids].slice(0,100)}})}
-            onSelectModel={(modelId) => setPrefs((p) => ({ ...p, model: modelId }))}
-            theme={prefs.theme}
-            onToggleTheme={() =>
-              setPrefs((p) => ({ ...p, theme: p.theme === "dark" ? "light" : "dark" }))
-            }
-            showCanvas={area==="work"}
-            canvasOpen={area==="work"&&Boolean(canvasDoc)}
-            onToggleCanvas={() => {
-              if(canvasDoc){if(confirmCanvasReplacement())changeCanvas(null);return;}
-              changeCanvas(starterCanvas(uid()));
-            }}
-            onExportChat={language=>{if(activeChat)downloadChatFile(serializeChatMarkdown(activeChat.messages,language),"text/markdown;charset=utf-8","nexus-sohbet.md");}}
-            onMenuToggle={() => {
-              if (window.innerWidth <= 820) setMobileMenu((v) => !v);
-              else setSidebarOpen((v) => !v);
-            }}
-          />
+          {header}
 
           <StudentWorkspaceNav area={area} onAreaChange={changeArea} disabled={busy||attachmentReadRef.current}/>
           {area==="work"&&Boolean(projectFilter||activeChat?.projectId)&&<ChatProjectTools projects={projects} filter={projectFilter} activeProjectId={activeChat?.projectId}

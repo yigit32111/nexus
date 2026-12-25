@@ -1,6 +1,6 @@
+import {chatPipelineSource} from "./chat-pipeline-source.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
 import {inspectProviderRateLimit,canRetryAutoRejection} from "../lib/chat/provider-rejection.ts";
 import {reservationMode} from "../lib/chat/reservation-policy.ts";
 const auto={paid:false,automatic:true,comparison:false,aborted:false};
@@ -24,7 +24,7 @@ test("abort of a stalled 429 body is classified unknown without waiting for upst
  c.abort();assert.deepEqual(await pending,{wait:undefined,scope:"unknown"});
 });
 test("route preserves one retry, zero pricing and fresh quota even for a pre-reserved search",()=>{
- const route=readFileSync(new URL("../app/api/chat/route.ts",import.meta.url),"utf8");
+ const route=chatPipelineSource();
  assert.match(route,/canRetryAutoRejection\(response.status,rateLimit/);
  assert.match(route,/exclude:first.model.id/);
  assert.match(route,/alternative.reserve===0&&Object.values\(alternative.maxPrice\).every\(v=>v===0\)/);

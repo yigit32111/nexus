@@ -54,6 +54,8 @@ jobs:
         run: npm audit --omit=dev --audit-level=moderate
       - name: Verify bundled browser engines
         run: node --input-type=module -e 'import { chromium, webkit } from "playwright"; for (const engine of [chromium, webkit]) { const browser = await engine.launch(); await browser.close(); }'
+      - name: Check workspace header renders during typing
+        run: node tests/browser-header-render.mjs
       - name: Live service smoke test (anonymous only)
         run: node tests/smoke.mjs
         env:

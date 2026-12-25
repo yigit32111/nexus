@@ -1,6 +1,6 @@
+import {chatPipelineSource} from "./chat-pipeline-source.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
 import {distributedResponseCache} from "../lib/core/distributed-response-cache.ts";
 import {PrivateResponseCache,lazyResponseCache} from "../lib/core/private-response-cache.ts";
 import {inspectCoreEnv} from "../scripts/check-env.mjs";
@@ -43,7 +43,7 @@ test("shared cache preflight and route preserve existing free quota and explicit
  assert.deepEqual(inspectCoreEnv({...base,...env}),[]);
  assert.ok(inspectCoreEnv({...base,...env,UPSTASH_REDIS_REST_URL:env.NEXUS_CACHE_REDIS_REST_URL}).some(x=>x.includes("separate Redis database")));
  assert.ok(inspectCoreEnv({...base,...env,NEXUS_CACHE_ENCRYPTION_KEY:""}).some(x=>x.includes("32-byte hex")));
- const route=readFileSync(new URL("../app/api/chat/route.ts",import.meta.url),"utf8");
+ const route=chatPipelineSource();
  const key=route.indexOf("const responseCacheKey=cacheEligible?");
  const shared=route.indexOf("const sharedCache=responseCacheKey&&user.is_anonymous!==true&&preferences.responseCache===true");
  const hit=route.indexOf("const hit=privateResponseCache.get(responseCacheKey)??await sharedCache?.get()");
@@ -82,6 +82,6 @@ test("disabled shared cache stays disabled for the request",async()=>{
  assert.equal(factories,1);
 });
 test("route defers shared definition policy until the optional transport is needed",()=>{
- const route=readFileSync(new URL("../app/api/chat/route.ts",import.meta.url),"utf8");
+ const route=chatPipelineSource();
  assert.match(route,/lazyResponseCache\(\(\)=>distributedDefinitionAllowed\(latestUserQuery,body.messages\)\?distributedResponseCache/);
 });

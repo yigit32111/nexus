@@ -17,7 +17,7 @@ test("gift actions stay owner-only; paid chat uses a dedicated reservation and s
  assert.match(route,/isCoreAdminId\(action.userId\)/);
  assert.match(route,/invalid_origin/);
  assert.match(route,/!giftEnabled\(\)/);
- const chat=read("app/api/chat/route.ts");
+ const chat=read("lib/chat/server/access.ts");
  assert.match(chat,/createCompletionLedger\(/);
  const ledger=read("lib/chat/completion-ledger.ts");
  assert.match(ledger,/giftChoice\?"nexus_gift_pro_settle"/);

@@ -28,7 +28,7 @@ test("native transport is opt-in and zero-price gated",()=>{
  const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
  assert.match(read("app/ChatWorkspace.tsx"),/useFileInput\(/);
  assert.match(read("lib/chat/use-file-input.ts"),/window.confirm\("Videonun tamamı/);
- assert.match(read("app/api/chat/route.ts"),/nativeClips.length&&paidChoice/);
+ assert.match(read("lib/chat/server/access.ts"),/nativeClips.length&&paidChoice/);
  assert.match(read("lib/core/model-router.ts"),/nativeVideo&&args.freeOnly!==true/);
  assert.match(read("app/api/models/route.ts"),/NEXUS_NATIVE_CLIP_INPUT==="true"/);
  assert.match(read("lib/chat/provider-request.ts"),/allow_fallbacks:false/);

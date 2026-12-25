@@ -1,3 +1,4 @@
+import {chatPipelineSource} from "./chat-pipeline-source.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
@@ -46,7 +47,7 @@ test("6.6 paid stream remains opt-in and missing usage never settles as zero",as
  let invoked=0;
  assert.equal(await settleKnownCost(undefined,async()=>{invoked++;return{error:null}}),"unknown_cost");
  assert.equal(invoked,0);
- const source=readFileSync(new URL("../app/api/chat/route.ts",import.meta.url),"utf8");
+ const source=chatPipelineSource();
  assert.match(source,/NEXUS_PAID_STREAMING_ENABLED === "true"/);
  const stream=source.slice(source.indexOf("let clientCancelled=false;"),source.indexOf('responseHeaders.set("Content-Type", "text/event-stream;'));
  assert.match(stream,/shouldStop:\(\)=>clientCancelled&&!paidChoice/);

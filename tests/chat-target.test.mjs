@@ -1,3 +1,4 @@
+import {chatPipelineSource} from "./chat-pipeline-source.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
@@ -11,7 +12,7 @@ test("chat target keeps existing defaults and valid explicit model/project ident
  for(const projectId of ["invalid","a".repeat(37),{},42])assert.equal(parseChatTarget({projectId}).ok,false);
 });
 test("routing input validation precedes planner quota and provider work",()=>{
- const route=readFileSync(new URL("../app/api/chat/route.ts",import.meta.url),"utf8");
+ const route=chatPipelineSource();
  const validation=route.indexOf("const target=parseChatTarget(body)");
  assert.ok(validation>=0);
  for(const marker of ["const earlyCatalog=prefetchManualCatalog?","timed(\"ownerAccess\",()=>hasOwnerChatAccess(user.id))","prefetchManualCatalog?timed(\"catalog\"","const route=await timed(\"plannerRouting\"","const preparedAttachments=await timed"])assert.ok(route.indexOf(marker)>validation,marker);

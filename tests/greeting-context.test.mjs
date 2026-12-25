@@ -1,3 +1,4 @@
+import {chatPipelineSource} from "./chat-pipeline-source.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
@@ -15,7 +16,7 @@ test("greeting isolation respects custom instruction, project, Gem, attachments 
  assert.equal(isolateGreeting("Selam",{...scope,lastUser:false}),false);
 });
 test("greeting route preserves model execution and suppresses only irrelevant context",()=>{
- const src=readFileSync(new URL("../app/api/chat/route.ts",import.meta.url),"utf8");
+ const src=chatPipelineSource();
  assert.match(src,/if\(greeting\)\{messages=\[messages\[lastUserIndex\]\];lastUserIndex=0;\}/);
  assert.match(src,/recallEnabled=!cloudSelected&&!greeting/);
  assert.match(src,/!greeting && !projectId && memoryMode/);
@@ -31,7 +32,7 @@ test("greeting route preserves model execution and suppresses only irrelevant co
 });
 test("empty cancelled assistant placeholders are hidden and not forwarded",()=>{
  const ui=readFileSync(new URL("../components/MessageList.tsx",import.meta.url),"utf8");
- const page=readFileSync(new URL("../app/ChatWorkspace.tsx",import.meta.url),"utf8");
+ const page=readFileSync(new URL("../lib/chat/workspace-errors.ts",import.meta.url),"utf8");
  assert.match(ui,/isVisibleMessage\(message,index,streamingMessageId\)/);
  const placeholder={id:"a",role:"assistant",content:" \u200b ",createdAt:2};
  assert.equal(isVisibleMessage(placeholder,2,"a"),true);
@@ -56,7 +57,7 @@ test("colloquial greetings remain exact whole-message matches",()=>{
  for(const key of ["attachments","comparison","live","project","gem","custom","web","deep"])assert.equal(isolateGreeting("selam aga",{...scope,[key]:true}),false,key);
 });
 test("isolated greetings explicitly skip model planning",()=>{
- const src=readFileSync(new URL("../app/api/chat/route.ts",import.meta.url),"utf8");
+ const src=chatPipelineSource();
  assert.match(src,/if\(!greeting&&!skipGreetingClassification&&!cachedDecision&&!directMatchDetail&&fallback\.plannerAllowed/);
 });
 

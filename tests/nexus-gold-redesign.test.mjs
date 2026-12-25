@@ -12,7 +12,7 @@ test("functional chat remains composed of existing controls and real starter act
  const home=read("app/ChatWorkspace.tsx"),actions=read("components/NexusHomeActions.tsx");
  for(const component of ["TopBar","Composer","MessageList","CanvasPanel","LiveVoiceModal"])assert.ok(home.includes("<"+component));
  assert.match(home,/<StudentWorkspaceNav/);
- assert.match(home,/routeWorkRequest\(input\)/);
+ assert.match(read("lib/chat/workspace-composer.ts"),/routeWorkRequest\(input\)/);
  assert.doesNotMatch(home,/<NexusHomeActions/);
  assert.match(read("components/StarterPrompts.tsx"),/if\(area==="work"\)return/);
  assert.match(read("components/Sidebar.tsx"),/isAdmin&&<Link href="\/admin"/);

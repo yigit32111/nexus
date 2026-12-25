@@ -1,8 +1,8 @@
+import {chatPipelineSource} from "./chat-pipeline-source.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
 import {settleKnownCost} from "../lib/core/credit-settlement.ts";
-const route=readFileSync(new URL("../app/api/chat/route.ts",import.meta.url),"utf8");
+const route=chatPipelineSource();
 test("cancelled paid completion never dispatches after confirmed reservation",()=>{
  const complete=route.slice(route.indexOf("async function complete(route:"),route.indexOf("const cacheEligible="));
  const pre=complete.indexOf('if(req.signal.aborted)throw new Error("CORE_CANCELLED_BEFORE_DISPATCH")');

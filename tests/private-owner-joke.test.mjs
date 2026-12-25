@@ -11,7 +11,7 @@ test("missing, invalid or excessive config fails closed",()=>{
  for(const value of [undefined,"bad",JSON.stringify({questions:[],answer:"örnek"}),JSON.stringify({questions:["Kurgusal örnek nedir?"],answer:"<script>"})])assert.equal(privateOwnerJoke("Kurgusal örnek nedir?",value),null);
 });
 test("route gates the configured response on verified primary owner and a fresh private chat",()=>{
- const source=readFileSync(new URL("../app/api/chat/route.ts",import.meta.url),"utf8");
+ const source=readFileSync(new URL("../lib/chat/server/planning.ts",import.meta.url),"utf8");
  assert.match(source,/const privateJoke=isCoreOwnerId\(user\.id\)/);
  assert.match(source,/messages\.length===1[\s\S]*?privateOwnerJoke\(latestUserQuery,process\.env\.NEXUS_PRIVATE_OWNER_JOKE_JSON\):null;/);
 });

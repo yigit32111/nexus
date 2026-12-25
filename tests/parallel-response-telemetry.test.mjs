@@ -1,7 +1,8 @@
+import {chatPipelineSource} from "./chat-pipeline-source.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-const route=readFileSync(new URL("../app/api/chat/route.ts",import.meta.url),"utf8");
+const route=chatPipelineSource();
 test("non-streamed response awaits settlement and independent parallel telemetry before returning",()=>{
  const start=route.indexOf("const payload = await response.json()");
  const body=route.slice(start);

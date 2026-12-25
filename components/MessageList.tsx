@@ -42,7 +42,7 @@ import { renderGemIcon } from "./Sidebar";
 function GeneratedImageCard({url,caption}:{url:string;caption:string}){
  const [failed,setFailed]=useState(false);
  return <div className="generated-image-card">
-  {failed?<p role="status">Görsel şu anda görüntülenemiyor. Sohbet metni korunuyor.</p>:<img src={url} alt={caption} loading="lazy" onError={()=>setFailed(true)}/>}
+  {failed?<p role="status">Görsel şu anda görüntülenemiyor. Sohbet metni korunuyor.</p>:<picture style={{display:"contents"}}><img src={url} alt={caption} loading="lazy" onError={()=>setFailed(true)}/></picture>}
   <div className="generated-image-footer">
    <span>{caption}</span>
    {!failed&&<a href={url} download="nexus-gorsel.jpg" target="_blank" rel="noopener noreferrer" className="icon-button" title="Görseli indir / aç"><Download size={15}/></a>}
