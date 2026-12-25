@@ -39,3 +39,29 @@ test("provider circuit, Retry-After, cancellation, quota and timeout",async()=>{
  assert.equal(result.errorType,"timeout");
  assert.equal((await runSearchProvider(args,async()=>[row])).errorType,"cooldown");
 });
+test("partial numbers, negation and different periods cannot establish a price",()=>{
+ const status=excerpt=>verifyClaims("Example monthly price is 15 [web 1]",[{...row,excerpt}])[0].status;
+ assert.equal(status("Example monthly price is 15.6 in 2024."),"PARTIALLY_SUPPORTED");
+ assert.equal(status("Example monthly price is not 15."),"CONTRADICTED");
+ assert.equal(status("Example monthly price is 10 quarterly."),"PARTIALLY_SUPPORTED");
+});
+test("health reflects HTTP rate limits, and success respects the candidate cap",async()=>{
+ const args={providerId:"tavily",query:"Example",locale:"en",abortSignal:new AbortController().signal,timeout:1000,maxResults:1,estimatedCost:null};
+ const adapter=async(signal,read)=>{
+  await read("https://example.org",{signal});
+  return [row,row];
+ };
+ const ok=await runSearchProvider(args,adapter,async()=>Response.json({}));
+ assert.deepEqual(ok.sources,[row]);
+ const limited=await runSearchProvider(args,adapter,async()=>new Response(null,{status:429,headers:{"Retry-After":"60"}}));
+ assert.equal(limited.errorType,"rate_limit");
+ assert.equal((await runSearchProvider(args,async()=>assert.fail("unexpected retry"))).errorType,"cooldown");
+});
+test("ranking penalizes advertising even with a high provider position",async()=>{
+ const {rankEvidence}=await import("../lib/core/research-quality.ts");
+ const ad={...row,title:"Sponsored example fees",url:"https://ads.example.org"};
+ assert.equal(rankEvidence([ad,row],"example fees",new Map([[ad.url,6]]))[0],row);
+ assert.ok(missingEvidence("API official documentation",[row,ad],false));
+ assert.equal(researchNeed("Python for loop"),"NONE");
+ assert.equal(researchNeed("Ankara"),"OPTIONAL");
+});

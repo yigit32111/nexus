@@ -28,3 +28,9 @@ test("router filters paid and undersized models",()=>{
   assert.equal(chooseFreeModel([free],"hello",{inputTokens:32000}),undefined);
   assert.equal(modelOutputLimit(free,100,800),800);
 });
+import {verifyClaims,sourceKind} from "@nexus-ai1/research";
+test("consumer can review a claim offline without a service key",()=>{
+ const row={url:"https://docs.example.org/fees",title:"Fees",excerpt:"Monthly price is 15 USD."};
+ assert.equal(sourceKind(row),"DOCUMENTATION");
+ assert.equal(verifyClaims("Monthly price is 12 USD [web 1]",[row])[0].status,"CONTRADICTED");
+});

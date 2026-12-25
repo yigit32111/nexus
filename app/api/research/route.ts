@@ -1,5 +1,6 @@
 import {boundedText} from "../../../lib/core/chat-web-research";
-import {safeResearchUrl} from "../../../lib/core/web-source";
+import {boundedEvidencePrefix} from "../../../lib/core/evidence-boundaries";
+import {researchTitle,safeResearchUrl} from "../../../lib/core/web-source";
 import {sensitiveMemory} from "../../../lib/workspace/memory-lifecycle";
 import {APP_VERSION} from "../../../lib/core/app-version";
 import {readJsonLimited} from "../../../lib/core/request-guard";
@@ -36,16 +37,16 @@ export async function POST(req:NextRequest){
   const wikiTasks=(academicOnly ? [] : ["tr","en"]).map(async lang=>{
    const params=new URLSearchParams({action:"query",generator:"search",gsrsearch:q,gsrlimit:deep?"6":"4",prop:"extracts",exintro:"1",explaintext:"1",exchars:"1000",format:"json",formatversion:"2"});
    const response=await fetch("https://"+lang+".wikipedia.org/w/api.php?"+params,{headers:{"User-Agent":`NEXUS/${APP_VERSION} (https://nexus-ifn5.onrender.com)`},signal,cache:"no-store",redirect:"error"});
-   if(!response.ok)throw Error("research source failed");const data=await read(response);
-   return (Array.isArray(data?.query?.pages)?data.query.pages:[]).filter((r:any)=>Number.isSafeInteger(r.pageid)&&typeof r.title==="string"&&typeof r.extract==="string"&&r.extract.trim()).map((r:any)=>({title:r.title.slice(0,180),text:r.extract.slice(0,1000),url:"https://"+lang+".wikipedia.org/?curid="+r.pageid,lang}));
+   if(!response.ok){void response.body?.cancel().catch(()=>{});throw Error("research source failed");}const data=await read(response);
+   return (Array.isArray(data?.query?.pages)?data.query.pages:[]).filter((r:any)=>Number.isSafeInteger(r.pageid)&&typeof r.title==="string"&&typeof r.extract==="string"&&r.extract.trim()).map((r:any)=>({title:researchTitle(r.title),text:boundedEvidencePrefix(r.extract,1000),url:"https://"+lang+".wikipedia.org/?curid="+r.pageid,lang}));
   });
   const crossrefTask=async()=>{
     const params=new URLSearchParams({"query.bibliographic":q,rows:deep?"10":"5",select:"DOI,title,container-title,published,author"});
     const r=await fetch("https://api.crossref.org/works?"+params,{headers:{"User-Agent":`NEXUS/${APP_VERSION} (https://nexus-ifn5.onrender.com)`},cache:"no-store",signal,redirect:"error"});
-    if(!r.ok)throw Error("Crossref unavailable");
+    if(!r.ok){void r.body?.cancel().catch(()=>{});throw Error("Crossref unavailable");}
     const data=await read(r);const items=Array.isArray(data?.message?.items)?data.message.items:[];
     return items.filter((x:any)=>typeof x?.DOI==="string"&&/^10\.\d{4,9}\/[^\s]{1,220}$/.test(x.DOI)&&typeof x?.title?.[0]==="string").map((x:any)=>({
-     title:x.title[0].slice(0,180),
+     title:researchTitle(x.title[0]),
      text:"Bibliyografik kayıt; tam metin okunmadı. Yayın: "+String(x["container-title"]?.[0]||"belirtilmemiş").slice(0,160)+". Yıl: "+String(x.published?.["date-parts"]?.[0]?.[0]||"bilinmiyor")+". Yazarlar: "+(Array.isArray(x.author)?x.author.slice(0,4).map((a:any)=>String(a.family||"").slice(0,80)).join(", "):"belirtilmemiş"),
      url:"https://doi.org/"+encodeURIComponent(x.DOI),lang:"akademik"
     }));

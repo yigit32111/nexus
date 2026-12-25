@@ -39,3 +39,26 @@ test("overflow removes whole old turns without cutting current code, versions or
  assert.equal(historyStart(rows,2,500),0);
  assert.equal(historyStart(rows,2,-1),2);
 });
+import {referencesPrivateProject} from "../lib/core/research-scope.ts";
+test("a private project cannot become a free-form search query",()=>{
+ const memory="• [Proje] Project: Orion-42 Next.js";
+ assert.ok(referencesPrivateProject("Orion-42 için Redis araştır",memory));
+ assert.ok(referencesPrivateProject("Compare my project with Foo",""));
+ assert.ok(!referencesPrivateProject("Next.js docs",memory));
+});
+test("negative caching requires explicit empty responses and stale definitions require a refresh",()=>{
+ const cache=new SearchEvidenceCache();
+ cache.put("A","empty",[],0);
+ assert.equal(cache.get("A","empty",1),undefined);
+ cache.put("A","empty",[],0,undefined,"confirmed-empty");
+ assert.deepEqual(cache.get("A","empty",9999),[]);
+ assert.equal(cache.get("A","empty",10000),undefined);
+ cache.put("A","stable",[{title:"Stable",url:"https://example.org"}],10000,100,"stable");
+ assert.equal(cache.get("A","stable",10100),undefined);
+ assert.equal(cache.get("B","stable",10100,true),undefined);
+ assert.match(cache.get("A","stable",10100,true)[0].coverage,/Refreshing/);
+ assert.equal(cache.get("A","stable",40100,true),undefined);
+ cache.put("A","key",[{title:"Title",url:"https://example.org"}],0);
+ cache.invalidate("A","key");
+ assert.equal(cache.get("A","key",1),undefined);
+});

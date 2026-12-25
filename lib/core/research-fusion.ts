@@ -7,7 +7,7 @@ import {researchUrlKey,sanitizeWebSources} from "./web-source.ts";
 export function fuseResearchRanks(groups:readonly (readonly SearchResult[])[]){
  const entries=new Map<string,{row:SearchResult;score:number;order:number}>();
  const strength=(s:SearchResult)=>(s.coverage?.startsWith("Resmî")?3000:s.coverage?.includes("sayfa")?2000:s.coverage?.includes("RSS")?0:1000)+Math.min(s.excerpt?.length??0,1000);
- let order=0;
+ let order=0,duplicates=0;
  for(const group of groups.slice(0,8)){
   const seen=new Set<string>();
   group.slice(0,40).forEach((raw,i)=>{
@@ -17,14 +17,16 @@ export function fuseResearchRanks(groups:readonly (readonly SearchResult[])[]){
    seen.add(key);
    const previous=entries.get(key),score=1/(60+i+1);
    if(previous){
+    duplicates++;
     if(!repeated)previous.score+=score;
     const prior=previous.row;
-    const best=strength(row)>strength(prior)?row:prior;
-    previous.row={...best,excerpt:best.excerpt||prior.excerpt||row.excerpt,publishedAt:best.publishedAt||prior.publishedAt||row.publishedAt};
+    // Keep the passage and its provenance together when one copy is just a title.
+    const best=!!row.excerpt!==!!prior.excerpt?(row.excerpt?row:prior):strength(row)>strength(prior)?row:prior;
+    previous.row={...best,publishedAt:best.publishedAt||prior.publishedAt||row.publishedAt};
    }
    else entries.set(key,{row,score,order:order++});
   });
  }
  const sorted=[...entries.entries()].sort((a,b)=>b[1].score-a[1].score||a[1].order-b[1].order);
- return {rows:sorted.map(([,v])=>v.row),bonus:new Map(sorted.map(([k,v])=>[k,Math.min(6,v.score*122)]))};
+ return {duplicates,rows:sorted.map(([,v])=>v.row),bonus:new Map(sorted.map(([k,v])=>[k,Math.min(6,v.score*122)]))};
 }

@@ -34,7 +34,9 @@ export function scopedMemories(records:readonly MemoryItem[],query:string,now=Da
  const timeline=memoryTimeline(records.filter(r=>r&&typeof r.text==="string"&&r.approved===true),now);
  const active=timeline.filter(x=>x.status==="ACTIVE"||historical&&x.status==="SUPERSEDED");
  const labels=new Set(q.match(/[a-z][a-z0-9_-]+/g));
- const named=active.some(({record})=>labels.has(projectName(record)));
+ const explicit=q.match(/\b([a-z][\w-]{2,39})\s+(?:projem\w*|project)\b/)?.[1];
+ const specific=explicit&&!/^(?:the|our|this|which|what|that|benim|hangi|bizim|bir|yeni|your|current)$/.test(explicit);
+ const named=specific||active.some(({record})=>labels.has(projectName(record)));
  return active.filter(({record,key,status})=>{
   if(named&&!labels.has(projectName(record)))return false;
   if(key&&status==="ACTIVE"&&active.some(other=>other.key===key&&other.record.id!==record.id&&other.status==="ACTIVE"&&other.record.text!==record.text))return false;

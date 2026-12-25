@@ -1,4 +1,4 @@
-import {coalesceSearch,localEvidenceTTL} from "../core/research-scope";
+import {coalesceSearch,localEvidenceTTL,searchInProgress} from "../core/research-scope";
 import {planResearch,missingEvidence,researchLimits} from "../core/research-plan";
 import "server-only";
 import type {automaticIntelligence} from "../core/automatic-intelligence";
@@ -19,12 +19,18 @@ type SearchOptions={
  * Secondary passes only receive a public query and their own quota callback. */
 export async function gatherEvidence({research,intelligence,userId,signal,cacheKey,useCache,sharedEvidence,allowNative,reserve}:SearchOptions){
   const caller=signal;
+  let considered=0,confirmedEmpty=false,providerError=false;
+  const observe=research.observe;
+  const stable=!!research.mode&&!!sharedEvidence&&!research.fresh&&!research.newsWindow;
+  const count=research.onCandidates;
+  if(research.mode)research={...research,onEmpty:()=>{confirmedEmpty=true;},
+    observe:sample=>{providerError||=sample.failed;observe?.(sample);},onCandidates:(n,d)=>{considered+=n;count?.(n,d);}};
   if(research.mode)signal=AbortSignal.any([signal,AbortSignal.timeout(researchLimits[research.mode].deadline)]);
   // Official squad lookup is independent and already behind the initial quota gate.
   const rosterRead=research.topic==="squad"&&!signal.aborted
    ?discoverUefaSquad(research.query,signal).catch(()=>null):null;
   let researchPasses=0;
-  const cached=useCache?(searchEvidenceCache.get(userId,cacheKey)??await sharedEvidence?.get()):undefined;
+  const cached=useCache?(searchEvidenceCache.get(userId,cacheKey,Date.now(),stable&&searchInProgress(userId,cacheKey))??await sharedEvidence?.get()):undefined;
   const sourceCacheHit=Boolean(cached);
   if(!cached)researchPasses++;
   let webSources:WebSource[] = cached ?? (useCache&&research.mode
@@ -32,7 +38,7 @@ export async function gatherEvidence({research,intelligence,userId,signal,cacheK
     :await integratedSearch(research,signal));
   if(research.mode&&!cached&&intelligence.publicShort&&intelligence.multiStep&&!research.newsWindow&&research.topic==="general"){
     const plan=planResearch(research.query,research.mode);
-    let remaining=plan.candidates-webSources.length;
+    let remaining=plan.candidates-Math.max(considered,webSources.length);
     for(const query of plan.queries.slice(1,plan.rounds)){
       if(signal.aborted||remaining<=0||!missingEvidence(research.query,webSources,research.fresh))break;
       if(!await reserve().catch(()=>false)||signal.aborted)break;
@@ -41,7 +47,7 @@ export async function gatherEvidence({research,intelligence,userId,signal,cacheK
       const next={...research,query,candidateLimit:remaining};
       const run=(s:AbortSignal)=>researchPasses<=2?integratedSearch(next,s):integratedSearch(next,s,fetch,"","",false);
       const more=await (useCache?coalesceSearch(userId,JSON.stringify([cacheKey,query]),signal,run):run(signal)).catch(()=>[]);
-      remaining-=more.length;
+      remaining=Math.min(remaining-more.length,plan.candidates-considered);
       webSources=mergeEvidence(webSources,more,research.query,research.fresh,research.manual===true);
       if(!more.length)break;
     }
@@ -55,7 +61,11 @@ export async function gatherEvidence({research,intelligence,userId,signal,cacheK
     }
   }
   if(useCache&&!cached&&!signal.aborted){
-    searchEvidenceCache.put(userId,cacheKey,webSources,Date.now(),research.mode?localEvidenceTTL(research.query):undefined);
+    // Only a second reader of an active refresh can see a stale definition.
+    // Empty evidence from transport failures must not hide working fallbacks.
+    const negative=research.mode&&confirmedEmpty&&!providerError&&!(allowNative&&process.env.NEXUS_NATIVE_SEARCH_KEY&&process.env.NEXUS_NATIVE_SEARCH_MODEL)&&researchPasses===1&&!webSources.length;
+    searchEvidenceCache.put(userId,cacheKey,webSources,Date.now(),research.mode?localEvidenceTTL(research.query):undefined,
+      negative?"confirmed-empty":stable?"stable":undefined);
     await sharedEvidence?.put(webSources);
   }
   if (rosterRead) {
@@ -66,7 +76,7 @@ export async function gatherEvidence({research,intelligence,userId,signal,cacheK
     }
   }
   // Native fallback only for an already privacy-checked public query, never chat history or strict date windows.
-  if(!webSources.length&&intelligence.publicShort&&allowNative&&researchPasses<2&&!research.newsWindow&&!signal.aborted&&process.env.NEXUS_NATIVE_SEARCH_KEY&&process.env.NEXUS_NATIVE_SEARCH_MODEL
+  if(!cached&&!webSources.length&&intelligence.publicShort&&allowNative&&researchPasses<2&&!research.newsWindow&&!signal.aborted&&process.env.NEXUS_NATIVE_SEARCH_KEY&&process.env.NEXUS_NATIVE_SEARCH_MODEL
     &&await reserve().catch(()=>false)){
     researchPasses++;
     webSources=await nativeResearch(research.query,signal);

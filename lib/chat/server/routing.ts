@@ -72,6 +72,8 @@ export async function routeChat(
     const remaining=remainingTime(req,Date.now());
     if(remaining<=0)return fail("Araştırma zaman sınırı doldu.",504);
     const searchSignal=Number.isFinite(remaining)?AbortSignal.any([req.signal,AbortSignal.timeout(Math.floor(Math.min(remaining,600000)))]):req.signal;
+    let candidates=0,duplicates=0;
+    research.onCandidates=(n,d)=>{candidates+=n;duplicates+=d;};
     research.observe=observeRetrieval;
     const useCache=intelligence.searchCache && intelligence.publicShort && !research.fresh && !research.newsWindow;
     // Shared evidence requires a separate explicit opt-in, no private context,
@@ -82,7 +84,7 @@ export async function routeChat(
       allowNative:!gemId&&!projectId&&!systemPrompt&&!gemInstruction,
       reserve:()=>ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0)
     }));
-    observeRetrieval({kind:"research",ms:Date.now()-researchStarted,queries:researchPasses,selected:webSources.length,
+    observeRetrieval({kind:"research",ms:Date.now()-researchStarted,queries:researchPasses,candidates,duplicates,selected:webSources.length,
       hit:useCache?sourceCacheHit:undefined,failed:!webSources.length});
     if (req.signal.aborted) return fail("Araştırma iptal edildi.",499);
     if(!webSources.length&&research.newsWindow) return localChatResponse("İstenen tarih aralığında yayın tarihi doğrulanabilen haber bulamadım. Eski haberleri güncel diye sunmayacağım. Daha geniş bir tarih aralığıyla tekrar deneyebilirsin.",body.stream!==false);

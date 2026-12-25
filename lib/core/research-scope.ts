@@ -28,6 +28,9 @@ export function localEvidenceTTL(query:string){
 
 type Flight={controller:AbortController;readers:number;pending:Promise<WebSource[]>};
 const flights=new Map<string,Flight>();
+export function searchInProgress(account:string,key:string){
+ return flights.has(JSON.stringify([account,key]));
+}
 export async function coalesceSearch(account:string,key:string,signal:AbortSignal,read:(s:AbortSignal)=>Promise<WebSource[]>){
  if(signal.aborted)return [];
  const id=JSON.stringify([account,key]);
@@ -52,4 +55,14 @@ export async function coalesceSearch(account:string,key:string,signal:AbortSigna
    flights.delete(id);flight.controller.abort();
   }
  }
+}
+
+// Local records can veto a lookup, never add arbitrary words to it.
+export function referencesPrivateProject(query:string,memory:unknown){
+ const q=foldIntent(query),words=new Set(q.match(/[\p{L}\p{N}_-]+/gu));
+ if(/\b(?:projem\w*|my project|our project|private repository|gizli proje)\b/.test(q))return true;
+ return typeof memory==="string"&&memory.slice(0,24000).split("\n").some(line=>{
+  const name=foldIntent(line).match(/^• \[proje\] (?:(?:project|proje)[: ]+)?([\p{L}\p{N}_-]{2,40})/u)?.[1];
+  return name&&words.has(name);
+ });
 }

@@ -23,7 +23,7 @@ const privateQuestion=/\b(?:adim|yasim|adresim|sifrem|telefonum|beni hatirla|ben
 const current=/\b(?:guncel\w*|en son|en yeni|newest|son dakika|latest|current|today|bugun|bugunku|su anda|su anki|son surum|ne zaman|fiyati|fiyatlari|kuru|kur\s+ne kadar|hava durumu|nufusu|baskan[ıi]?|ceo|secim sonucu|yayin tarihi|cikis tarihi)\b/u;
 const ask=/\?|\b(?:nedir|hangisi|hangileri|kim|kac|ne kadar|nasil|nelerdir|bul|arastir|arastirma yap|ara|kontrol et|dogrula|soyle|bilgi ver|listele)\b/u;
 type Turn={role:string;content:unknown};
-export type IntegratedResearch={observe?:(sample:{kind:"provider";ms:number;failed:boolean;selected:number})=>void;mode?:ResearchMode;locale?:string;candidateLimit?:number;query:string;topic:ResearchTopic;fresh:boolean;newsWindow?:"day"|"week";manual?:boolean};
+export type IntegratedResearch={onEmpty?:()=>void;onCandidates?:(count:number,duplicates:number)=>void;observe?:(sample:{kind:"provider";ms:number;failed:boolean;selected:number})=>void;mode?:ResearchMode;locale?:string;candidateLimit?:number;query:string;topic:ResearchTopic;fresh:boolean;newsWindow?:"day"|"week";manual?:boolean};
 export function integratedResearchRequest(turns:readonly Turn[],forced=false):IntegratedResearch|null {
  if(isLocalAnswerRefinement(turns))return null;
  const last=turns.at(-1);
@@ -117,7 +117,7 @@ export async function integratedSearch(request:IntegratedResearch,signal:AbortSi
   return result.sources;
  };
  const general=useTavily&&request.mode?runSearchProvider({...args,providerId:"tavily",timeout:8000},
-  (sig,read)=>tavilySearch(request,sig,read,tavilyKey,true),fetcher).then(observed)
+  (sig,read)=>tavilySearch({...request,candidateLimit:limit},sig,read,tavilyKey,true),fetcher).then(observed)
   :tavilySearch(request,deadline,fetcher,tavilyKey,tavilyEnabled).catch(()=>[]);
  const brave=async(deadline:AbortSignal,fetcher:typeof fetch):Promise<SearchResult[]>=>{
   if(!key)return [];
@@ -153,6 +153,7 @@ export async function integratedSearch(request:IntegratedResearch,signal:AbortSi
    (!request.fresh||!!providerPublicationDay(r.publishedAt))))));
  done.abort();
  const fusion=fuseResearchRanks(groups);
+ request.onCandidates?.(Math.min(fusion.rows.length,limit),fusion.duplicates);
  const found=request.mode?rankEvidence(fusion.rows.slice(0,40),request.query,fusion.bonus).slice(0,limit):fusion.rows;
  if(signal.aborted)return [];
  const rows=request.topic==="match"?filterMatchSourcesByYear(found,request.query):found;

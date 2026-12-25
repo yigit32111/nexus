@@ -1,3 +1,4 @@
+import {boundedEvidencePrefix} from "./evidence-boundaries.ts";
 export type WebSource = {title:string;url:string;excerpt?:string;publisherHost?:string;publishedAt?:string;coverage?:string};
 // At most 600 logical UTF-16 units and 5400 encoded units (9 per BMP character).
 // Check both input and serialized href, including IDNA expansion.
@@ -24,6 +25,11 @@ export function researchPublisherHost(url:string,reported:unknown):string{
  }
  return parsed.hostname;
 }
+export function researchTitle(value:unknown){
+ if(typeof value!=="string")return "";
+ const title=value.slice(0,4096).replace(/[\p{Cf}\p{Cc}\s]+/gu," ").trim().slice(0,180).trimEnd();
+ return /[^\s\p{M}\p{Default_Ignorable_Code_Point}]/u.test(title)?title:"";
+}
 export function sanitizeWebSources(value:unknown):WebSource[]{
  if(!Array.isArray(value))return [];
  const seen=new Set<string>();
@@ -31,11 +37,11 @@ export function sanitizeWebSources(value:unknown):WebSource[]{
   const url=safeResearchUrl(row?.url);
   const key=url&&researchUrlKey(url);
   if(!url||!key||seen.has(key)||typeof row.title!=="string")return [];
-  const title=row.title.slice(0,4096).replace(/[\p{Cf}\p{Cc}\s]+/gu," ").trim().slice(0,180).trimEnd();
-  if(!/[^\s\p{M}\p{Default_Ignorable_Code_Point}]/u.test(title))return [];
+  const title=researchTitle(row.title);
+  if(!title)return [];
   seen.add(key);
   const clipped=(v:unknown,n:number)=>typeof v==="string"?v.slice(0,n):undefined;
-  return [{title,url,excerpt:clipped(row.excerpt,1000),publisherHost:researchPublisherHost(url,row.publisherHost),publishedAt:clipped(row.publishedAt,32),coverage:clipped(row.coverage,100)}];
+  return [{title,url,excerpt:typeof row.excerpt==="string"?boundedEvidencePrefix(row.excerpt,1000):undefined,publisherHost:researchPublisherHost(url,row.publisherHost),publishedAt:clipped(row.publishedAt,32),coverage:clipped(row.coverage,100)}];
  }).slice(0,6);
 }
 

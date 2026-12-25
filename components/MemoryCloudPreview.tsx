@@ -11,7 +11,7 @@ import {acceptsMemoryRevision,canRefreshMemory,MEMORY_REFRESH_INTERVAL_MS} from 
 
 type Phase="idle"|"loading"|"ready"|"saving"|"disabled"|"error";
 const categories:MemoryCategory[]=["Profil","Tercih","Hedef","Proje","Diğer"];
-export function MemoryCloudPreview({accountId,records,recall,onRecall}:{accountId:string;records:MemoryItem[];recall:boolean;onRecall:(enabled:boolean)=>void}){
+export function MemoryCloudPreview({accountId,records,recall,onRecall,off}:{off:boolean;accountId:string;records:MemoryItem[];recall:boolean;onRecall:(enabled:boolean)=>void}){
  const [phase,setPhase]=useState<Phase>("idle");
  const [snapshot,setSnapshot]=useState<MemorySnapshot|null>(null);
  const [notice,setNotice]=useState("");
@@ -63,6 +63,7 @@ export function MemoryCloudPreview({accountId,records,recall,onRecall}:{accountI
   await write(next,"Mevcut hafıza kayıtlarından ayrı bir bulut kopyası oluşturulsun mu?","Bulut kopyası oluşturuldu.");
  }
  async function add(){
+  if(off)return;
   if(!snapshot||edit||!draft.trim())return;
   const next=addMemoryRecord(snapshot.records,{id:crypto.randomUUID(),text:draft,category,approved:true,createdAt:Date.now()});
   if(next===snapshot.records){setNotice("Kayıt eklenemedi: kapasite, tekrar veya çelişki kontrolü.");return;}
@@ -91,7 +92,7 @@ export function MemoryCloudPreview({accountId,records,recall,onRecall}:{accountI
   <p>Mevcut hafızayı silmek bulut kopyasını silmez; buradan ayrıca yönetebilirsin. Bulut seçimini kapatırsan eski hafıza yeniden kullanılabilir.</p>
   <div className="memory-actions">
    <button type="button" disabled={busy||!accountId||Boolean(edit)} onClick={()=>void reload()}>{phase==="loading"?"Kontrol ediliyor…":"Bulut durumunu kontrol et"}</button>
-   {phase==="ready"&&snapshot?.revision===0&&<button type="button" disabled={!records.length||Boolean(edit)} onClick={()=>void importFirst()}>İlk kopyayı oluştur</button>}
+   {phase==="ready"&&snapshot?.revision===0&&<button type="button" disabled={off||!records.length||Boolean(edit)} onClick={()=>void importFirst()}>İlk kopyayı oluştur</button>}
    {phase==="ready"&&snapshot&&snapshot.records.length>0&&<button type="button" className="memory-remove" disabled={Boolean(edit)} onClick={()=>void write([],"Yalnızca bulut hafızası temizlensin mi? Mevcut sohbetler ve eski hafıza ayrı kalır.","Bulut hafızası temizlendi.")}>Bulut kopyasını temizle</button>}
   </div>
   {snapshot&&phase==="ready"&&<>
@@ -99,12 +100,12 @@ export function MemoryCloudPreview({accountId,records,recall,onRecall}:{accountI
    <form className="memory-form" onSubmit={e=>{e.preventDefault();void add();}}>
     <label className="memory-new-text"><span>Yeni bulut kaydı</span><input value={draft} maxLength={240} onChange={e=>setDraft(e.target.value)}/></label>
     <label><span>Kategori</span><select value={category} onChange={e=>setCategory(e.target.value as MemoryCategory)}>{categories.map(c=><option key={c}>{c}</option>)}</select></label>
-    <button type="submit" disabled={!draft.trim()||Boolean(edit)}>Ekle</button>
+    <button type="submit" disabled={off||!draft.trim()||Boolean(edit)}>Ekle</button>
    </form>
    <div className="memory-records">{snapshot.records.map(item=><article className="memory-entry" key={item.id}><div className="memory-entry-main"><span className="memory-category">{item.category} · {item.approved?"Onaylı":"Öneri"}</span>{edit?.id===item.id?<input aria-label="Bulut kayıt metni" className="memory-edit" maxLength={240} value={edit.text} onChange={e=>setEdit({...edit,text:e.target.value})}/>:<p>{item.text}</p>}</div>
     {memoryConflicts(snapshot.records,item).length>0&&<p role="status">Başka bir onaylı bulut kaydıyla çelişiyor.</p>}
     <div className="memory-actions">{edit?.id===item.id?<><button type="button" disabled={!edit.text.trim()} onClick={()=>void saveEdit()}>Kaydet</button><button type="button" onClick={()=>setEdit(null)}>Vazgeç</button></>:<>
-    {!item.approved&&<button type="button" disabled={Boolean(edit)||memoryConflicts(snapshot.records,item).length>0} onClick={()=>void approve(item.id)}>Onayla</button>}
+    {!item.approved&&<button type="button" disabled={off||Boolean(edit)||memoryConflicts(snapshot.records,item).length>0} onClick={()=>void approve(item.id)}>Onayla</button>}
     <button type="button" disabled={Boolean(edit)} onClick={()=>setEdit({id:item.id,text:item.text})}>Düzenle</button>
     <button type="button" className="memory-remove" disabled={Boolean(edit)} onClick={()=>{
       const group=deletionGroup(snapshot.records,item.id);

@@ -36,7 +36,7 @@ export function MemorySettings({prefs, onUpdate, onAdd,memoryKey}: MemorySetting
  function remove(ids:string[]){
   if(!ids.length)return;
   if((ids.length>1||ids.some(id=>pins.includes(id)))&&!window.confirm(ids.length+(en?" records including matching versions or pins will be removed. Continue?":" kayıt, ilgili sürümler veya sabitlenenler dahil silinecek. Devam edilsin mi?")))return;
-  onUpdate(p=>({...p,memoryItems:p.memoryItems.filter(r=>!ids.includes(r.id)),memoryPins:p.memoryPins?.filter(id=>!ids.includes(id))}));
+  onUpdate(p=>({...p,memoryItems:p.memoryItems.filter(r=>!ids.includes(r.id)),memoryPins:pins.filter(id=>!ids.includes(id))}));
  }
 
   const [view, setView] = useState<"saved" | "pending">("saved");
@@ -120,7 +120,7 @@ export function MemorySettings({prefs, onUpdate, onAdd,memoryKey}: MemorySetting
       {prefs.memoryItems.length>=MEMORY_RECORD_LIMIT&&<p role="status">{t("Hafıza dolu. Yeni kayıt için bir kaydı sil veya mevcut öneriyi onayla. Mevcut kayıtlar otomatik olarak silinmez.")}</p>}
       <form className="memory-form" onSubmit={e => {
         e.preventDefault();
-        if (!draft.trim()) return;
+        if (prefs.memoryMode==="off"||!draft.trim()) return;
         const candidate={id:"",text:draft,category,approved:true,createdAt:0};
         if(memoryConflicts(prefs.memoryItems,candidate).length){
           setReviewNotice("Yeni bilgi mevcut onaylı profil kaydıyla çelişiyor. Önce ilgili kaydı düzenle veya kaldır.");return;
@@ -141,7 +141,7 @@ export function MemorySettings({prefs, onUpdate, onAdd,memoryKey}: MemorySetting
           onChange={e => setCategory(e.target.value as MemoryCategory)}>
           {categories.map(item => <option key={item} value={item}>{t(item)}</option>)}
         </select></label>
-        <button type="submit" className="memory-primary" disabled={!draft.trim()}><Plus size={16}/> {t("Ekle")}</button>
+        <button type="submit" className="memory-primary" disabled={prefs.memoryMode==="off"||!draft.trim()}><Plus size={16}/> {t("Ekle")}</button>
       </form>
       {reviewNotice&&<p role="status">{t(reviewNotice)}</p>}
       <div className="memory-actions" style={{flexWrap:"wrap"}}>
@@ -180,7 +180,7 @@ export function MemorySettings({prefs, onUpdate, onAdd,memoryKey}: MemorySetting
               <button type="button" onClick={saveEdit} disabled={!edit.text.trim()}><Check size={14}/> {t("Kaydet")}</button>
               <button type="button" onClick={() => setEdit(null)}><X size={14}/> {t("Vazgeç")}</button>
             </> : <>
-              {!item.approved && <button type="button" disabled={memoryConflicts(prefs.memoryItems,item).length>0} onClick={() => {
+              {!item.approved && <button type="button" disabled={prefs.memoryMode==="off"||memoryConflicts(prefs.memoryItems,item).length>0} onClick={() => {
                 if(approveMemoryRecord(prefs.memoryItems,item.id)===prefs.memoryItems){
                   setReviewNotice("Öneri onaylanamadı. Aynı bilgi zaten kayıtlı olabilir.");return;
                 }

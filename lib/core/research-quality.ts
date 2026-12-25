@@ -14,13 +14,13 @@ export function sourceKind(row:WebSource){
  if(/^(?:docs|developer)\./.test(h)||/\/docs\//.test(path))return "DOCUMENTATION";
  if(row.coverage?.startsWith("Resmî"))return "OFFICIAL";
  if(/RSS/.test(row.coverage??""))return "NEWS";
- if(/^(?:www\.)?(reddit.com|stackoverflow.com)$/.test(h))return "COMMUNITY";
+ if(/^(?:www\.)?(reddit\.com|stackoverflow\.com)$/.test(h))return "COMMUNITY";
  if(/^blog\./.test(h)||path.includes("/blog/"))return "BLOG";
  return "UNKNOWN";
 }
 export function sourceQuality(row:WebSource,query:string,peers:readonly WebSource[],now=Date.now()){
  const q=foldIntent(query),kind=sourceKind(row),text=row.excerpt??"";
- const history=/\b(?:history|tarih|19\d\d|20[012]\d)\b/.test(q);
+ const history=/\b(?:history|tarih)\b/.test(q)||[...q.matchAll(/\b(?:19|20)\d{2}\b/g)].some(y=>Number(y[0])<new Date(now).getUTCFullYear());
  const news=/\b(?:news|haber\w*|today|bugun|latest)\b/.test(q);
  const primary=/\b(?:study|akademik|scientific|api|docs|dokuman\w*)\b/.test(q);
  const weights=history?[.35,.2,.2,0,.1,.15]:news?[.25,.15,.15,.25,.1,.1]:primary?[.3,.3,.15,.05,.1,.1]:[.3,.2,.15,.15,.1,.1];
@@ -33,6 +33,7 @@ export function sourceQuality(row:WebSource,query:string,peers:readonly WebSourc
   if(p===row||!p.excerpt||tokens.length<6||!terms.length)return false;
   const host=(s:WebSource)=>new URL(s.url).hostname.replace(/^www\./,"");
   if(host(p)===host(row)||p.publisherHost&&p.publisherHost===row.publisherHost||foldIntent(p.title)===foldIntent(row.title))return false;
+  if(negative(text)!==negative(p.excerpt)||numbers(text).join("|")!==numbers(p.excerpt).join("|"))return false;
   const other=words(p.excerpt),common=overlap(tokens,other);
   return common>=.3&&common<.8&&overlap(other,tokens)<.8&&overlap(terms,other)>=.5;
  });
@@ -53,11 +54,20 @@ export function verifyClaims(answer:string,rows:readonly WebSource[]){
   const terms=words(statement);
   const checks=rows.map((row,i)=>{
    const passage=row.excerpt??"";
-   const exact=foldIntent(passage).includes(foldIntent(statement))&&statement.length>5;
+   const normalized=(s:string)=>foldIntent(s).trim().replace(/[.!?]+$/,"").replace(/\s+/g," ");
+   const claim=normalized(statement),text=normalized(passage);
    const related=terms.length>=2&&overlap(terms,words(passage))>=.7;
-   const values=numbers(statement),actual=numbers(passage);
-   const inconsistent=related&&(negative(statement)!==negative(passage)||
-    (values.length===1&&actual.length===1&&values[0]!==actual[0]&&/\d/.test(statement)));
+   const values=numbers(claim),actual=numbers(text);
+   // Compare the same clause only. Extra dates, units and distinct periods
+   // require human review even when the surrounding words match.
+   const shape=(s:string)=>s.replace(/\d+(?:[.,]\d+)*/g,"#");
+   const comparable=values.length===1&&actual.length===1&&shape(claim)===shape(text);
+   const positive=(s:string)=>s.replace(/\b(?:not|never|degil)\b\s*/g,"").trim();
+   const polarity=negative(claim)!==negative(text);
+   const inconsistent=related&&(polarity&&positive(claim)===positive(text)||
+    comparable&&values[0]!==actual[0]);
+   const exact=claim.length>5&&!polarity&&(claim===text||
+    (!values.length&&text.startsWith(claim+" ")&&!/\b(?:but|however|except|ancak|fakat)\b/.test(text)));
    return {id:i+1,related,inconsistent,exact:exact&&!inconsistent};
   });
   const cited=checks.filter(x=>ids.includes(x.id));

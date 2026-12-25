@@ -3,7 +3,7 @@ import {boundedText,generalSearchTerms,generalSourceDomains,type SearchResult,ty
 import {safeResearchUrl} from "./web-source.ts";
 import {researchWindow,filterDatedNews,providerPublicationDay,newsSearchQuery,researchFreshnessHours} from "./news-freshness.ts";
 
-type ResearchRequest={query:string;topic:ResearchTopic;fresh:boolean;newsWindow?:"day"|"week";manual?:boolean};
+type ResearchRequest={onEmpty?:()=>void;candidateLimit?:number;query:string;topic:ResearchTopic;fresh:boolean;newsWindow?:"day"|"week";manual?:boolean};
 const normalize=(s:string)=>s.toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"");
 const clean=(s:string)=>s.replace(/<[^>]{0,300}>/g," ").replace(/[\u0000-\u001f\u007f]/g," ").replace(/\s+/g," ").trim();
 const words=(s:string)=>new Set(normalize(s).match(/[\p{L}\p{N}]{3,}/gu)||[]);
@@ -19,7 +19,7 @@ export function searchPlan(request:ResearchRequest,now=new Date()){
  const freshness=researchFreshnessHours(request,now);
  return {
   query:window?newsSearchQuery(request.query,window,now):request.query.trim(),
-  search_depth:"basic",max_results:window?20:request.manual?12:8,chunks_per_source:3,
+  search_depth:"basic",max_results:Math.min(window?20:request.manual?12:8,request.candidateLimit??20),chunks_per_source:3,
   topic:window||request.topic==="news"?"news":"general",
   auto_parameters:false,include_answer:false,include_images:false,include_raw_content:window||request.manual?false:"text",
   include_published_date:true,include_usage:true,safe_search:true,filter_by_language:false,
@@ -68,7 +68,9 @@ export async function tavilySearch(request:ResearchRequest,signal:AbortSignal,fe
   signal:readSignal
  });
  const raw=await boundedText(response,2_000_000,false,readSignal);
- const rows=raw?parseTavilyResults(JSON.parse(raw),request.query):[];
+ const payload=raw?JSON.parse(raw):null;
+ if(response.ok&&Array.isArray(payload?.results)&&!payload.results.length&&!payload.error)request.onEmpty?.();
+ const rows=payload?parseTavilyResults(payload,request.query):[];
  const window=researchWindow(request);
  return window?filterDatedNews(rows,window):rows;
 }

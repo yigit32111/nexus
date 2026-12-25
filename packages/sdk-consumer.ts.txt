@@ -7,3 +7,6 @@ const sources: WebSource[] = [{title:"Example",url:"https://example.com"}];
 const models: CatalogModel[] = [];
 const selected: CatalogModel|undefined = chooseFreeModel(models,"hello",{inputTokens:100});
 void [plan.webAllowed,fuseResearchRanks([sources]).rows,selected];
+import {verifyClaims} from "@nexus-ai1/research";
+const claims:ReadonlyArray<{statement:string;ids:readonly number[];status:string}>=verifyClaims("",sources);
+void claims;

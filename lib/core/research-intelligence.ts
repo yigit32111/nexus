@@ -140,7 +140,7 @@ export function mergeEvidence(first:readonly SearchResult[],second:readonly Sear
  return sanitizeWebSources([...chosen,...deferred].slice(0,6));
 }
 /** Explicit opt-in, account-isolated, short-lived retrieval cache; never caches model responses. */
-type Entry={until:number;rows:SearchResult[];bytes:number};
+type Entry={until:number;discard:number;rows:SearchResult[];bytes:number};
 const cacheInt=(value:number,fallback:number,min:number,max:number)=>Number.isFinite(value)?Math.max(min,Math.min(max,Math.floor(value))):fallback;
 export class SearchEvidenceCache{
  private entries=new Map<string,Entry>();
@@ -162,26 +162,35 @@ export class SearchEvidenceCache{
   const old=this.entries.get(key);
   if(old){this.usedBytes-=old.bytes;this.entries.delete(key);}
  }
- get(account:string,query:string,now=Date.now()){
+ invalidate(account:string,query:string){
+  const k=this.key(account,query);
+  if(k)this.remove(k);
+ }
+ get(account:string,query:string,now=Date.now(),revalidating=false){
   const k=this.key(account,query);
   if(!k||!Number.isFinite(now))return undefined;
   const v=this.entries.get(k);
-  if(!v||v.until<=now){this.remove(k);return undefined;}
+  if(!v||v.discard<=now){this.remove(k);return undefined;}
+  if(v.until<=now){
+   if(!revalidating)return undefined;
+   return sanitizeWebSources(v.rows).map(row=>({...row,coverage:("Refreshing / Yenileniyor · "+(row.coverage??"")).slice(0,100)}));
+  }
   this.entries.delete(k);this.entries.set(k,v);
   return sanitizeWebSources(v.rows);
  }
- put(account:string,query:string,rows:readonly SearchResult[],now=Date.now(),ttl?:number){
+ put(account:string,query:string,rows:readonly SearchResult[],now=Date.now(),ttl?:number,policy?:"stable"|"confirmed-empty"){
   const k=this.key(account,query);
   if(!k||!Number.isFinite(now))return;
   const valid=sanitizeWebSources(rows);
-  if(!valid.length)return;
+  const empty=policy==="confirmed-empty"&&!rows.length;
+  if(!valid.length&&!empty)return;
   const bytes=new TextEncoder().encode(k+JSON.stringify(valid)).byteLength;
   if(bytes>this.maxBytes)return;
   if(now>=this.nextExpiry){
    this.nextExpiry=Infinity;
    for(const [key,v] of this.entries){
-    if(v.until<=now)this.remove(key);
-    else this.nextExpiry=Math.min(this.nextExpiry,v.until);
+    if(v.discard<=now)this.remove(key);
+    else this.nextExpiry=Math.min(this.nextExpiry,v.discard);
    }
   }
   this.remove(k);
@@ -190,9 +199,10 @@ export class SearchEvidenceCache{
    if(oldest===undefined)break;
    this.remove(oldest);
   }
-  const until=now+cacheInt(ttl??this.ttl,this.ttl,1,21600000);
-  this.entries.set(k,{until,rows:valid,bytes});
-  this.nextExpiry=Math.min(this.nextExpiry,until);
+  const until=now+(empty?10000:cacheInt(ttl??this.ttl,this.ttl,1,21600000));
+  const discard=until+(policy==="stable"?30000:0);
+  this.entries.set(k,{until,discard,rows:valid,bytes});
+  this.nextExpiry=Math.min(this.nextExpiry,discard);
   this.usedBytes+=bytes;
  }
 }
