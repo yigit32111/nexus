@@ -14,12 +14,15 @@ test("message projection is memoized and preview indexing retains account and ch
  assert.match(page,/activeChat=\{displayChat\}/);
 });
 test("citation presentation changes with messages and streaming state, not unrelated input",()=>{
- const source=read("components/MessageList.tsx");
- assert.match(source,/const visibleMessages=useMemo\(/);
- assert.match(source,/\[messages,streamingMessageId\]/);
- assert.match(source,/const presentation=useMemo\(\(\)=>visibleMessages\.map/);
- assert.match(source,/\[visibleMessages,streamingMessageId,language\]/);
- assert.match(source,/=presentation\[index\]/);
+ const list=read("components/MessageList.tsx"),source=read("components/MessageRow.tsx");
+ assert.match(list,/const visibleMessages=useMemo\(/);
+ assert.match(list,/\[messages,streamingMessageId\]/);
+ assert.match(list,/<MessageRow key=\{message.id\} message=\{message\}/);
+ assert.match(list,/isStreaming=\{streamingMessageId===message.id\}/);
+ assert.match(source,/MessageRow=memo\(function MessageRow/);
+ assert.match(source,/const presentation=useMemo\(\(\)=>\{/);
+ assert.match(source,/\[message,isStreaming,language\]/);
+ assert.match(source,/=presentation;/);
  assert.equal((source.match(/sanitizeWebSources\(message\.webSources\)/g)||[]).length,1);
  assert.match(source,/!isStreaming&&message\.role==="assistant"&&sourceRows\.length\?auditWebCitations/);
 });

@@ -5,7 +5,7 @@ import {accountJson} from "../../../lib/core/account-http";
 import { createClient } from "../../../utils/supabase/server";
 import { validProviderBase,OPENROUTER_BASE } from "../../../lib/core/free-catalog";
 import {giftStatus,giftAvailability} from "../../../lib/billing/gift-pro";
-import {balance,billingAvailability} from "../../../lib/billing/server";
+import {createRequestBillingReader} from "../../../lib/billing/server";
 import { isCoreAdminId,isCoreOwnerId } from "../../../lib/core/permissions";
 
 export const runtime = "nodejs";
@@ -35,12 +35,14 @@ export async function GET() {
     : "CUSTOM AI";
 
   const adminPro = isCoreAdminId(user.id);
-  const [wallet, billing, gift] = await Promise.all([
+  const {balance,billingAvailability}=createRequestBillingReader();
+  // Only gift status gates the gift catalog. The wallet and regular grants are independent.
+  const giftRead=giftStatus(user.id);
+  const [wallet, billing, gift, giftBilling] = await Promise.all([
     balance(user.id).catch(() => null),
     billingAvailability(adminPro ? user.id : undefined),
-    giftStatus(user.id),
+    giftRead, giftRead.then(giftAvailability),
   ]);
-  const giftBilling=await giftAvailability(gift);
   return accountJson({
     gift,
     model: "auto",

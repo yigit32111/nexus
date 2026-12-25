@@ -1,94 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {build} from "esbuild";
+import {buildChatFixture,usage,answer,request,resetChatFixture} from "./chat-pipeline-fixture.mjs";
 
-// Exercise the real POST through both transports. Nothing in this bundle can
-// use the machine's provider configuration or fetch a remote completion.
-const bundle = await build({
-  stdin: {resolveDir:process.cwd(), contents:`
-    export {POST} from "./app/api/chat/route.ts";
-    export {withJobDeadline} from "./lib/chat/job-limits.ts";
-    export {fixture} from "chat-fixture";
-  `},
-  platform:"node", format:"esm", write:false, bundle:true,
-  define:{"process.env":JSON.stringify({OPENROUTER_API_KEY:"fixture",NEXUS_PAID_STREAMING_ENABLED:"true"})},
-  banner:{js:'const fetch = () => { throw Error("Unexpected network request"); };'},
-  plugins:[{name:"chat-fixtures", setup(builder){
-    builder.onResolve({filter:/^(chat-fixture|next\/server|server-only|.*\/utils\/supabase\/(admin|server)|.*\/core\/(model-router|persistent-model-health|pdf-text)|.*\/billing\/(server|gift-pro))$/},
-      ()=>({path:"fixture",namespace:"fixture"}));
-    builder.onResolve({filter:/\/provider-request$/},()=>({path:"provider",namespace:"fixture"}));
-    builder.onLoad({filter:/^provider$/,namespace:"fixture"},()=>({resolveDir:process.cwd(),contents:`
-      import {fixture} from "chat-fixture";
-      export const providerCompletionTimeout = () => 30000;
-      export async function requestProviderCompletion(options) {
-        fixture.events.push("provider");
-        fixture.requests.push(options);
-        return fixture.response();
-      }
-    `}));
-    builder.onLoad({filter:/^fixture$/,namespace:"fixture"},()=>({contents:`
-      export const fixture = {};
-      export const NextResponse = Response;
-      export const createClient = () => ({
-        auth:{getUser:async()=>({data:{user:fixture.user}})},
-        from:()=>{throw Error("Unexpected database read")}
-      });
-      export const createAdminClient = () => ({
-        rpc: (name,args) => {
-          if(name==="nexus_core_chat_remaining") return {data:700000};
-          if(name==="nexus_billing_settle_tracked") return {
-            abortSignal:async()=>{fixture.settlements.push(args);return {error:null};}
-          };
-          fixture.events.push(name);
-          fixture.reservations.push(args);
-          fixture.onReserve?.();
-          return {data: fixture.allow};
-        }
-      });
-      export const writeUsageLog = async row => {
-        await new Promise(resolve=>setImmediate(resolve));
-        fixture.logs.push(row);
-        fixture.logged?.();
-      };
-      export const createRequestBillingReader = () => ({
-        balance:async()=>({pro:fixture.pro,monthly:500000}),
-        billingAvailability:async()=>({premiumModels:[{id:"fixture/paid"}],budget:600000}),
-      });
-      export const inactiveGift = {active:false};
-      export const giftStatus = async () => inactiveGift;
-      export const giftAvailability = async () => null;
-      export const getFreeCatalog = async () => [];
-      export const routeModel = async input => {
-        fixture.events.push("route");
-        fixture.routes.push(input);
-        const price = {prompt:fixture.price,completion:0,image:0,request:0};
-        const paid=input.requested==="fixture/paid";
-        return {model:{id:paid?"fixture/paid":"fixture/free",...price},reserve:paid?200:0,maxPrice:price,maxCompletionTokens:1024};
-      };
-      export const noteFreeRateLimit = () => {};
-      export const noteUnexpectedFreeCost = () => {};
-      export const notePlannerOutcome = () => {};
-      export const observeModelHealth = async () => {};
-      export const PDF_PAGE_LIMIT = 10;
-      export const extractPdfText = () => {throw Error("Unexpected PDF")};
-      export const extractPdfPages = extractPdfText;
-    `}));
-  }}],
-});
-const {POST,fixture,withJobDeadline} = await import("data:text/javascript;base64,"+Buffer.from(bundle.outputFiles[0].contents).toString("base64"));
-const usage = {cost:0,prompt_tokens:12,completion_tokens:3};
-const answer = {content:"Merhaba!",reasoning:"internal"};
-const request = (body={},signal) => new Request("https://fixture.invalid/api/chat", {
-  method:"POST",signal,headers:{"Content-Type":"application/json"},
-  body:JSON.stringify({messages:[{role:"user",content:"Merhaba"}],stream:false,...body}),
-});
-test.beforeEach(()=>{
-  Object.assign(fixture,{
-    user:{id:crypto.randomUUID()},events:[],requests:[],routes:[],logs:[],reservations:[],
-    allow:true,price:0,onReserve:null,pro:false,settlements:[],logged:null,
-    response:()=>Response.json({choices:[{message:answer,finish_reason:"stop"}],usage}),
-  });
-});
+const {POST,fixture,withJobDeadline,chatPerformance}=await buildChatFixture({observe:true});
+test.beforeEach(()=>resetChatFixture(fixture));
 test("authentication and target validation reject before routing or charging",async()=>{
   const malformed = {messages:[{role:"system",content:"invalid"}]};
   assert.equal((await POST(request(malformed))).status,400);
@@ -191,4 +106,80 @@ test("an ambiguous provider failure leaves the synthetic hold unresolved without
   assert.equal(res.ok,false);
   assert.deepEqual(fixture.events,["route","nexus_billing_reserve_tracked","provider"]);
   assert.deepEqual(fixture.settlements,[]);
+});
+
+test("actual JSON and cached SSE replies stay account-scoped and keep the quota gate",async()=>{
+  const before=chatPerformance.snapshot();
+  const body={messages:[{role:"user",content:"Atom nedir?"}],preferences:{memoryMode:"off",responseCache:true}};
+  const a=fixture.user;
+  const b={id:crypto.randomUUID()};
+  let label="A-fixture";
+  fixture.response=()=>Response.json({choices:[{message:{content:label},finish_reason:"stop"}],usage});
+  const ask=async(options=body)=>(await POST(request(options))).json();
+  assert.equal((await ask()).reply,"A-fixture");
+  fixture.user=b;label="B-fixture";
+  assert.equal((await ask()).reply,"B-fixture");
+  assert.equal((await ask()).usage.cacheHit,true);
+  fixture.user=a;
+  const response=await POST(request({...body,stream:true}));
+  assert.equal(response.status,200);
+  const frames=await response.text();
+  assert.match(frames,/A-fixture/);
+  assert.match(frames,/"cacheHit":true/);
+  assert.doesNotMatch(frames,/B-fixture/);
+  assert.equal(fixture.requests.length,2);
+  assert.deepEqual(fixture.reservations.map(r=>r.p_user),[a.id,b.id,b.id,a.id]);
+  const after=chatPerformance.snapshot();
+  assert.equal(after.lookups-before.lookups,4);
+  assert.equal(after.hits-before.hits,2);
+  fixture.allow=false;
+  const denied=await POST(request(body));
+  assert.equal(denied.status,429);
+  assert.doesNotMatch(await denied.text(),/A-fixture|B-fixture/);
+  assert.equal(fixture.requests.length,2);
+  fixture.allow=true;
+  const count=chatPerformance.snapshot().lookups;
+  for(const change of [{skipResponseCache:true},{memoryMode:"hybrid"},{systemPrompt:"Synthetic instruction"}]){
+    const reply=await ask({...body,preferences:{...body.preferences,...change}});
+    assert.equal(reply.usage.cacheHit,undefined);
+  }
+  assert.equal(chatPerformance.snapshot().lookups,count);
+  assert.equal(fixture.requests.length,5);
+  assert.doesNotMatch(JSON.stringify(chatPerformance.snapshot()),/fixture|Atom/);
+});
+
+test("HTTP 200 with an interrupted provider stream is one error and no reasoning token",async()=>{
+  const before=chatPerformance.snapshot();
+  fixture.response=()=>new Response('data: {"choices":[{"delta":{"reasoning":"private"}}]}\n\n');
+  const response=await POST(request({stream:true}));
+  assert.equal(response.status,200);
+  assert.match(await response.text(),/"status":"interrupted"/);
+  const after=chatPerformance.snapshot();
+  assert.equal(after.requests,before.requests+1);
+  assert.equal(after.errors,before.errors+1);
+  assert.equal(after.firstTokenMs.count,before.firstTokenMs.count);
+  assert.equal(after.responseReadyMs.count,before.responseReadyMs.count+1);
+});
+
+test("a client releasing DONE before persistence finishes does not cancel the observed response",async()=>{
+  const before=chatPerformance.snapshot();
+  const logged=Promise.withResolvers();
+  fixture.logged=logged.resolve;
+  fixture.response=()=>new Response('data: '+JSON.stringify({choices:[{delta:answer,finish_reason:"stop"}],usage})+'\n\ndata: [DONE]\n\n');
+  const res=await POST(request({stream:true}));
+  const reader=res.body.getReader();
+  let data="";
+  while(!data.includes("[DONE]")){
+    const part=await reader.read();
+    assert.equal(part.done,false);
+    data+=new TextDecoder().decode(part.value);
+  }
+  assert.equal(chatPerformance.snapshot().requests,before.requests);
+  await reader.cancel();
+  await logged.promise;
+  await new Promise(resolve=>setImmediate(resolve));
+  const after=chatPerformance.snapshot();
+  assert.equal(after.requests,before.requests+1);
+  assert.equal(after.firstTokenMs.count,before.firstTokenMs.count+1);
+  assert.equal(after.cancelled,before.cancelled);
 });

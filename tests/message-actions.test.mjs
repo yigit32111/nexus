@@ -13,7 +13,7 @@ test("denied, missing or empty clipboard requests are not reported as success",a
  assert.equal(await copyMessageText(" ",{writeText:async()=>{throw Error("unexpected")}}),false);
 });
 test("message toolbar exports a single answer and does not offer text regeneration for generated images",()=>{
- const list=readFileSync(new URL("../components/MessageList.tsx",import.meta.url),"utf8");
+ const list=readFileSync(new URL("../components/MessageRow.tsx",import.meta.url),"utf8");
  assert.match(list,/serializeChatMarkdown\(\[\{\.\.\.message,content:rawContent,reasoning:undefined\}\],language\)/);
  assert.match(list,/isLastAssistant && !message.imageUrl && !message.imageAssetId &&/);
  const page=readFileSync(new URL("../app/ChatWorkspace.tsx",import.meta.url),"utf8");

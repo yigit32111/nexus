@@ -10,7 +10,7 @@ test("chat does not dispatch Work requests or paid image tools",()=>{
  assert.match(read("lib/chat/chat-request.ts"),/webAccess: area==="work"&&prefs\.webAccess!==false/);
 });
 test("conversation and Work controls are mode-specific",()=>{
- const composer=read("components/Composer.tsx"),chat=read("app/ChatWorkspace.tsx"),messages=read("components/MessageList.tsx");
+ const composer=read("components/Composer.tsx"),chat=read("app/ChatWorkspace.tsx"),messages=read("components/MessageRow.tsx");
  assert.match(composer,/area==="chat"&&<button\s+type="button"\s+onClick=\{onOpenLiveVoice\}/);
  assert.match(composer,/area==="work"&&<button\s+type="button"\s+onClick=\{\(\) => fileRef/);
  assert.match(chat,/area==="work"&&canvasDoc && \(/);

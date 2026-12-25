@@ -13,7 +13,7 @@ test("cancelled paid completion never dispatches after confirmed reservation",()
  const stop=complete.indexOf('throw new Error("CORE_CANCELLED_BEFORE_DISPATCH")',settle);
  const dispatch=complete.indexOf("await requestProviderCompletion(");
  assert.ok(pre>=0&&reserve>pre&&confirmed>reserve&&cancel>confirmed&&settle>cancel&&stop>settle&&dispatch>stop);
- assert.match(route,/if\(error\?\.message==="CORE_CANCELLED_BEFORE_DISPATCH"\)return fail\("İstek iptal edildi\.",499\)/);
+ assert.match(route,/if\(error\?\.message==="CORE_CANCELLED_BEFORE_DISPATCH"\)return buffered\(fail\("İstek iptal edildi\.",499\)\)/);
 });
 test("confirmed zero cost can settle but unknown provider cost cannot",async()=>{
  const calls=[];

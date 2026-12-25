@@ -11,7 +11,8 @@ test("non-streamed response awaits settlement and independent parallel telemetry
  const health=body.indexOf('timed("healthWrite"',parallel);
  const usage=body.indexOf('timed("usageLog"',parallel);
  const end=body.indexOf("]);",parallel);
- const response=body.indexOf("return NextResponse.json",end);
+ const response=body.indexOf("const result=NextResponse.json",end);
+ assert.ok(body.indexOf("return observation.buffered(result",response)>response);
  assert.ok(start>=0&&parallel>=0&&settle>parallel&&health>settle&&usage>health&&end>usage&&response>end);
  assert.match(body,/outcome\.recordHealth\?timed/);
  assert.match(body,/cost_microusd:reportedCost\(payload\?\.usage\)/);

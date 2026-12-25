@@ -30,7 +30,7 @@ export async function respondToChat(
   const {paidChoice, wantStream, settle, checkUnexpectedCost, costWarning} = access;
   const {webSources, researchPasses, sourceCacheHit, compressedChars, searchMode, responseHeaders, promptTokensEst, first} = selection;
   const {providerStarted, effectiveRoute, effectiveModel, outputDiagnostics, responseCacheKey, sharedCache, response} = inference;
-  const {stageMs, timed} = input.timings;
+  const {stageMs, timed, observation} = input.timings;
 
   const feature = isLiveVoice ? "live" : ragSources.length ? "rag" : "chat";
   const metrics = {
@@ -46,78 +46,92 @@ export async function respondToChat(
     const encoder = new TextEncoder();
 
     let clientCancelled=false;
-    const stream = new ReadableStream<Uint8Array>({
-      cancel(){clientCancelled=true;},
-      async start(controller) {
-        // A cancelled client must not interrupt draining a charged provider response or settlement.
-        const emit=(data:Uint8Array)=>{if(!clientCancelled)try{controller.enqueue(data);}catch{clientCancelled=true;}};
-        let firstTokenMs:number|undefined;
+    async function writeStream(controller:ReadableStreamDefaultController<Uint8Array>) {
+      // A cancelled client must not interrupt draining a charged provider response or settlement.
+      const emit=(data:Uint8Array)=>{if(!clientCancelled)try{controller.enqueue(data);}catch{clientCancelled=true;}};
+      const emitContent=(text:string)=>{
+        emit(encoder.encode(`data: ${JSON.stringify({type:"content",text})}\n\n`));
+        if(!clientCancelled)observation.content(text);
+      };
+      let firstTokenMs:number|undefined;
 
-        emit(encoder.encode(`data: ${JSON.stringify({type:"response_model",model:effectiveModel})}\n\n`));
-        if(webSources.length) emit(encoder.encode(`data: ${JSON.stringify({type:"web_sources",sources:webSources})}\n\n`));
-        if (ragSources.length > 0) {
+      emit(encoder.encode(`data: ${JSON.stringify({type:"response_model",model:effectiveModel})}\n\n`));
+      if(!clientCancelled)observation.ready();
+      if(webSources.length) emit(encoder.encode(`data: ${JSON.stringify({type:"web_sources",sources:webSources})}\n\n`));
+      if (ragSources.length > 0) {
+        emit(
+          encoder.encode(
+            `data: ${JSON.stringify({ type: "sources", sources: ragSources })}\n\n`
+          )
+        );
+      }
+
+      const providerState=newProviderStreamState();
+      try {
+        await consumeProviderStream(response.body!,providerState,{
+          shouldStop:()=>clientCancelled&&!paidChoice,
+          onReasoning:text=>{if(!greeting)emit(encoder.encode(`data: ${JSON.stringify({type:"reasoning",text})}\n\n`));},
+          onContent:text=>{
+            if(firstTokenMs===undefined){firstTokenMs=Date.now()-requestStarted;stageMs.providerFirstContent=Math.max(0,Date.now()-providerStarted);}
+            if(!webSources.length)emitContent(text);
+          }
+        });
+      } finally {
+        const {fullReply,providerUsage,finishReason,receivedDone}=providerState;
+        stageMs.providerBody=Math.max(0,Date.now()-providerStarted);
+        const settlement=paidChoice?await settle(reportedCost(providerUsage)):undefined;
+        const costAnomaly=await checkUnexpectedCost(providerUsage,effectiveModel);
+        const outcome=classifyChatCompletion({finishReason,streamed:true,receivedDone,clientCancelled,requestAborted:req.signal.aborted,costAnomaly,reportedCost:reportedCost(providerUsage),reply:fullReply,expectedModel:first.model.id,actualModel:effectiveModel,outputLimit:effectiveRoute.maxCompletionTokens,outputLimitReason:effectiveRoute.limitReason,paid:paidChoice});
+        const observedLatency=firstTokenMs===undefined?stageMs.providerBody:Math.max(0,requestStarted+firstTokenMs-providerStarted);
+        if(outcome.cacheable&&responseCacheKey)privateResponseCache.put(responseCacheKey,fullReply);
+        const completionTokensEst = estimateTokens(fullReply);
+        const notice=(costAnomaly?costWarning:undefined)||(settlement&&settlement!=="settled"?"Bu isteğin maliyet mutabakatı henüz doğrulanamadı; rezervasyon beklemede olabilir.":undefined)||outcome.notice;
+        try {
+          if(webSources.length&&fullReply){
+            const text=reviewed(fullReply);
+            // Provider content is buffered during review. Report the first
+            // content event separately from stageMs.providerFirstContent.
+            firstTokenMs=Date.now()-requestStarted;
+            emitContent(text);
+          }
+          emit(encoder.encode(`data: ${JSON.stringify({type:"completion_status",status:outcome.status})}\n\n`));
+          if(notice)emit(encoder.encode(`data: ${JSON.stringify({type:"completion_notice",text:notice})}\n\n`));
           emit(
             encoder.encode(
-              `data: ${JSON.stringify({ type: "sources", sources: ragSources })}\n\n`
+              `data: ${JSON.stringify({
+                type: "usage",
+                usage: {
+                  model: effectiveModel,
+                  ...responseMetrics(providerUsage,promptTokensEst,completionTokensEst,{outputDiagnostics:outputDiagnostics(finishReason),costMicrousd:reportedCost(providerUsage),latencyMs:Date.now()-requestStarted,firstTokenMs,costAnomaly,...metrics}),
+                },
+              })}\n\n`
             )
           );
-        }
-
-        const providerState=newProviderStreamState();
-        try {
-          await consumeProviderStream(response.body!,providerState,{
-            shouldStop:()=>clientCancelled&&!paidChoice,
-            onReasoning:text=>{if(!greeting)emit(encoder.encode(`data: ${JSON.stringify({type:"reasoning",text})}\n\n`));},
-            onContent:text=>{
-              if(firstTokenMs===undefined){firstTokenMs=Date.now()-requestStarted;stageMs.providerFirstContent=Math.max(0,Date.now()-providerStarted);}
-              if(!webSources.length)emit(encoder.encode(`data: ${JSON.stringify({type:"content",text})}\n\n`));
-            }
-          });
-        } finally {
-          const {fullReply,providerUsage,finishReason,receivedDone}=providerState;
-          stageMs.providerBody=Math.max(0,Date.now()-providerStarted);
-          const settlement=paidChoice?await settle(reportedCost(providerUsage)):undefined;
-          const costAnomaly=await checkUnexpectedCost(providerUsage,effectiveModel);
-          const outcome=classifyChatCompletion({finishReason,streamed:true,receivedDone,clientCancelled,requestAborted:req.signal.aborted,costAnomaly,reportedCost:reportedCost(providerUsage),reply:fullReply,expectedModel:first.model.id,actualModel:effectiveModel,outputLimit:effectiveRoute.maxCompletionTokens,outputLimitReason:effectiveRoute.limitReason,paid:paidChoice});
-          const observedLatency=firstTokenMs===undefined?stageMs.providerBody:Math.max(0,requestStarted+firstTokenMs-providerStarted);
-          if(outcome.cacheable&&responseCacheKey)privateResponseCache.put(responseCacheKey,fullReply);
-          const completionTokensEst = estimateTokens(fullReply);
-          const notice=(costAnomaly?costWarning:undefined)||(settlement&&settlement!=="settled"?"Bu isteğin maliyet mutabakatı henüz doğrulanamadı; rezervasyon beklemede olabilir.":undefined)||outcome.notice;
-          try {
-            if(webSources.length&&fullReply){
-              const text=reviewed(fullReply);
-              // Provider content is buffered during review. Report the first
-              // content event separately from stageMs.providerFirstContent.
-              firstTokenMs=Date.now()-requestStarted;
-              emit(encoder.encode(`data: ${JSON.stringify({type:"content",text})}\n\n`));
-            }
-            emit(encoder.encode(`data: ${JSON.stringify({type:"completion_status",status:outcome.status})}\n\n`));
-            if(notice)emit(encoder.encode(`data: ${JSON.stringify({type:"completion_notice",text:notice})}\n\n`));
-            emit(
-              encoder.encode(
-                `data: ${JSON.stringify({
-                  type: "usage",
-                  usage: {
-                    model: effectiveModel,
-                    ...responseMetrics(providerUsage,promptTokensEst,completionTokensEst,{outputDiagnostics:outputDiagnostics(finishReason),costMicrousd:reportedCost(providerUsage),latencyMs:Date.now()-requestStarted,firstTokenMs,costAnomaly,...metrics}),
-                  },
-                })}\n\n`
-              )
-            );
-            emit(encoder.encode("data: [DONE]\n\n"));
-          } catch { /* client disconnected */ }
-          // Emit final metrics before bounded telemetry I/O; still await persistence before closing.
-          await persistStreamEffects({
-            cache:async()=>{if(outcome.cacheable&&!clientCancelled)await sharedCache?.put(fullReply);},
-            health:async()=>{if(outcome.recordHealth&&!clientCancelled)await observeModelHealth(effectiveModel,outcome.healthy,observedLatency);},
-            usage:()=>persistChatUsage(input, {
-              model: effectiveModel, feature, usage: providerUsage,
-              promptEstimate: promptTokensEst, completionEstimate: completionTokensEst,
-              cost_microusd:reportedCost(providerUsage), generationId: providerState.generation.id,
-            })
-          });
-          try { controller.close(); } catch { /* already closed */ }
-        }
+          emit(encoder.encode("data: [DONE]\n\n"));
+        } catch { /* client disconnected */ }
+        // A reader may release the stream after DONE while writes are still pending.
+        const disconnected=clientCancelled||req.signal.aborted;
+        // Emit final metrics before bounded telemetry I/O; still await persistence before closing.
+        await persistStreamEffects({
+          cache:async()=>{if(outcome.cacheable&&!clientCancelled)await sharedCache?.put(fullReply);},
+          health:async()=>{if(outcome.recordHealth&&!clientCancelled)await observeModelHealth(effectiveModel,outcome.healthy,observedLatency);},
+          usage:()=>persistChatUsage(input, {
+            model: effectiveModel, feature, usage: providerUsage,
+            promptEstimate: promptTokensEst, completionEstimate: completionTokensEst,
+            cost_microusd:reportedCost(providerUsage), generationId: providerState.generation.id,
+          })
+        });
+        try { controller.close(); } catch { /* already closed */ }
+        observation.finish(disconnected?"cancelled":outcome.status==="interrupted"?"error":"success");
+      }
+    }
+    const stream = new ReadableStream<Uint8Array>({
+      cancel(){clientCancelled=true;},
+      start(controller){
+        return writeStream(controller).catch(error=>{
+          observation.finish("error");
+          throw error;
+        });
       },
     });
 
@@ -148,7 +162,7 @@ export async function respondToChat(
       cost_microusd:reportedCost(payload?.usage), generationId: payload?.id,
     })),
   ]);
-  return NextResponse.json({
+  const result=NextResponse.json({
     reply:reviewed(reply),
     completionStatus:outcome.status,
     completionNotice: (costAnomaly?costWarning:undefined)||(settlement&&settlement!=="settled"?"Bu isteğin maliyet mutabakatı henüz doğrulanamadı; rezervasyon beklemede olabilir.":undefined)||outcome.notice,
@@ -158,4 +172,5 @@ export async function respondToChat(
     ragSources,
     webSources,
   }, { headers: responseHeaders });
+  return observation.buffered(result,Boolean(reply),outcome.status==="interrupted",req.signal.aborted);
 }

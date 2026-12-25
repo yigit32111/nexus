@@ -18,5 +18,6 @@ test("SSE settlement precedes persistence, visible TTFT follows evidence review"
  const k=s.indexOf("firstTokenMs=Date.now()-requestStarted",j);
  const end=s.indexOf("await persistStreamEffects(",k);
  assert.ok(i>0&&j>i&&k>j&&end>k);
- assert.match(s.slice(k,end),/type:"content",text/);
+ assert.match(s.slice(k,end),/emitContent\(text\)/);
+ assert.match(s,/const emitContent=[\s\S]*?type:"content",text[\s\S]*?if\(!clientCancelled\)observation.content\(text\)/);
 });

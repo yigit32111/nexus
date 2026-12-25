@@ -22,7 +22,7 @@ test("chat stores asset identifier separately from transient object URL",()=>{
  assert.equal(normalizeAccountStatus({accountId:"owner",imageHistoryEnabled:true},"owner").imageHistoryAccountId,"owner");
  assert.equal(normalizeAccountStatus({accountId:"other",imageHistoryEnabled:true},"owner").imageHistoryAccountId,"");
  assert.match(session,/setImageHistoryAccountId\(""\)/);
- const renderer=read("components/MessageList.tsx");
+ const renderer=read("components/MessageRow.tsx");
  assert.match(renderer,/onError=\{\(\)=>setFailed\(true\)\}/);
  assert.match(renderer,/Kaydedilmiş görsel şu anda görüntülenemiyor/);
  assert.match(renderer,/caption=\{cleanContent\}/);

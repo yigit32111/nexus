@@ -1,4 +1,5 @@
-import {useEffect,useState} from "react";
+import {memo,useEffect,useState} from "react";
+import {useRowAction} from "../lib/chat/use-row-action";
 import {useInterfaceLanguage} from "./InterfaceLanguage";
 import { Archive, ArchiveRestore, ArrowLeftRight, MessageSquare, Pencil, Pin, Trash2 } from "lucide-react";
 import type { Chat } from "../types/nexus";
@@ -21,9 +22,14 @@ type HistoryProps = {
 
 export function ChatHistory({
   area="chat",onMoveChat,searching, archiveView, onToggleArchiveView, visibleChats, draftIds, activeId,
-  onSelectChat, onRenameChat, onToggleChatFlag, onDeleteChat,
+  ...actions
 }: HistoryProps) {
  const {t}=useInterfaceLanguage();
+ const select=useRowAction(actions.onSelectChat);
+ const rename=useRowAction(actions.onRenameChat);
+ const move=useRowAction((chat:Chat)=>onMoveChat?.(chat));
+ const toggle=useRowAction(actions.onToggleChatFlag);
+ const remove=useRowAction(actions.onDeleteChat);
  const [onlyDrafts,setOnlyDrafts]=useState(false);
  const drafts=visibleChats.filter(row=>draftIds?.has(row.chat.id));
  const hasDrafts=drafts.length>0;
@@ -48,56 +54,10 @@ export function ChatHistory({
       </button>}
       <div className="chat-list">
         {rows.map(({chat, hit}) => (
-          <div
-            className={`chat-list-item ${chat.id === activeId ? "active" : ""}${hit ? " has-hit" : ""}`}
-            key={chat.id}
-          >
-            <button
-              type="button"
-              className="chat-select"
-              aria-current={chat.id === activeId ? "true" : undefined}
-              onClick={() => onSelectChat(chat.id, hit?.messageId)}
-            >
-              <MessageSquare size={15} />
-              <span className="history-label">
-                <span title={chat.title}>{chat.title}</span>
-                {draftIds?.has(chat.id)&&<small className="history-draft-label">{t("Taslak")}</small>}
-                {hit && <small className="history-excerpt">{hit.before}<mark>{hit.match}</mark>{hit.after}</small>}
-              </span>
-              {chat.pinned && <Pin size={12} className="pin-indicator" />}
-            </button>
-            <div className="chat-actions">
-              {onMoveChat&&<button type="button" title={t(area==="chat"?"Çalışmaya taşı":"Sohbete taşı")} aria-label={t(area==="chat"?"Çalışmaya taşı":"Sohbete taşı")} onClick={()=>onMoveChat(chat)}><ArrowLeftRight size={13}/></button>}
-              <button
-                type="button"
-                title={t("Yeniden adlandır")}
-                onClick={() => onRenameChat(chat)}
-              >
-                <Pencil size={13} />
-              </button>
-              <button
-                type="button"
-                title={chat.pinned ? t("Sabitlemeyi kaldır") : t("Sabitle")}
-                onClick={() => onToggleChatFlag(chat.id, "pinned")}
-              >
-                <Pin size={13} />
-              </button>
-              <button
-                type="button"
-                title={chat.archived ? t("Arşivden çıkar") : t("Arşivle")}
-                onClick={() => onToggleChatFlag(chat.id, "archived")}
-              >
-                <Archive size={13} />
-              </button>
-              <button
-                type="button"
-                title={t("Sil")}
-                onClick={() => onDeleteChat(chat.id)}
-              >
-                <Trash2 size={13} />
-              </button>
-            </div>
-          </div>
+          <HistoryItem key={chat.id} chat={chat} hit={hit} area={area}
+            active={chat.id===activeId} draft={Boolean(draftIds?.has(chat.id))}
+            onSelectChat={select} onRenameChat={rename} onMoveChat={onMoveChat?move:undefined}
+            onToggleChatFlag={toggle} onDeleteChat={remove}/>
         ))}
         {!visibleChats.length && (
           <div className="empty-history">
@@ -108,3 +68,64 @@ export function ChatHistory({
     </>
   );
 }
+
+type HistoryItemProps=HistoryRow & Pick<HistoryProps,
+  "area"|"onMoveChat"|"onSelectChat"|"onRenameChat"|"onToggleChatFlag"|"onDeleteChat"
+> & {active:boolean;draft:boolean};
+
+const HistoryItem=memo(function HistoryItem({
+  chat,hit,area,active,draft,onSelectChat,onMoveChat,onRenameChat,onToggleChatFlag,onDeleteChat,
+}:HistoryItemProps){
+  const {t}=useInterfaceLanguage();
+  return (
+    <div
+      className={`chat-list-item ${active ? "active" : ""}${hit ? " has-hit" : ""}`}
+    >
+      <button
+        type="button"
+        className="chat-select"
+        aria-current={active ? "true" : undefined}
+        onClick={() => onSelectChat(chat.id, hit?.messageId)}
+      >
+        <MessageSquare size={15} />
+        <span className="history-label">
+          <span title={chat.title}>{chat.title}</span>
+          {draft&&<small className="history-draft-label">{t("Taslak")}</small>}
+          {hit && <small className="history-excerpt">{hit.before}<mark>{hit.match}</mark>{hit.after}</small>}
+        </span>
+        {chat.pinned && <Pin size={12} className="pin-indicator" />}
+      </button>
+      <div className="chat-actions">
+        {onMoveChat&&<button type="button" title={t(area==="chat"?"Çalışmaya taşı":"Sohbete taşı")} aria-label={t(area==="chat"?"Çalışmaya taşı":"Sohbete taşı")} onClick={()=>onMoveChat(chat)}><ArrowLeftRight size={13}/></button>}
+        <button
+          type="button"
+          title={t("Yeniden adlandır")}
+          onClick={() => onRenameChat(chat)}
+        >
+          <Pencil size={13} />
+        </button>
+        <button
+          type="button"
+          title={chat.pinned ? t("Sabitlemeyi kaldır") : t("Sabitle")}
+          onClick={() => onToggleChatFlag(chat.id, "pinned")}
+        >
+          <Pin size={13} />
+        </button>
+        <button
+          type="button"
+          title={chat.archived ? t("Arşivden çıkar") : t("Arşivle")}
+          onClick={() => onToggleChatFlag(chat.id, "archived")}
+        >
+          <Archive size={13} />
+        </button>
+        <button
+          type="button"
+          title={t("Sil")}
+          onClick={() => onDeleteChat(chat.id)}
+        >
+          <Trash2 size={13} />
+        </button>
+      </div>
+    </div>
+  );
+});

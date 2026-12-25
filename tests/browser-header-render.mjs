@@ -57,7 +57,9 @@ try {
   const errors=[];
   page.on("pageerror",e=>errors.push(e.message));
   await page.route("**/*",r=>r.request().isNavigationRequest()
-    ?r.fulfill({contentType:"text/html",body:"<!doctype html><body></body>"}):r.abort());
+    ?r.fulfill({contentType:"text/html",body:"<!doctype html><body></body>"})
+    :r.request().url()==="http://fixture.invalid/api/chat"
+      ?r.fulfill({contentType:"application/json",body:'{"reply":"fixture"}'}):r.abort());
   await page.goto("http://fixture.invalid");
   await page.addScriptTag({content:result.outputFiles[0].text});
   const input=page.locator("textarea");
@@ -72,6 +74,15 @@ try {
   await page.locator(".topbar-search input").fill("chat");
   assert.equal(await page.locator(".topbar-search input").inputValue(),"chat");
   assert.ok(await page.evaluate(()=>window.headerRenders)>before+extra);
+  for(let i=0;i<2;i++){
+    const previous=await page.evaluate(()=>performance.getEntriesByName("nexus.chat.ttfb")[0]?.startTime??-1);
+    await page.evaluate(async()=>{await (await fetch("/api/chat",{method:"POST"})).json();});
+    await page.waitForFunction(start=>performance.getEntriesByName("nexus.chat.ttfb")[0]?.startTime>start,previous,{timeout:5000});
+  }
+  const timing=await page.evaluate(()=>performance.getEntriesByType("measure")
+    .filter(m=>m.name.startsWith("nexus.chat.")).map(m=>[m.name,m.duration]));
+  assert.deepEqual(timing.map(([name])=>name),["nexus.chat.ttfb","nexus.chat.http"]);
+  assert.ok(timing[0][1]>=0&&timing[1][1]>=timing[0][1]);
   assert.deepEqual(errors,[]);
   assert.equal(extra,0);
 } finally {await browser.close();}

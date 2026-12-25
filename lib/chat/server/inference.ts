@@ -84,6 +84,7 @@ export async function runChatInference(
   const sharedCache=responseCacheKey&&user.is_anonymous!==true&&preferences.responseCache===true&&preferences.codeExecution!==true&&preferences.thinkingMode!=="deep"?lazyResponseCache(()=>distributedDefinitionAllowed(latestUserQuery,body.messages)?distributedResponseCache(process.env,user.id,responseCacheKey,req.signal):undefined):undefined;
   if(responseCacheKey){
     const hit=privateResponseCache.get(responseCacheKey)??await sharedCache?.get();
+    input.timings.observation.lookup(hit!==undefined);
     if(hit!==undefined){
       if(!(await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0))))return fail("Günlük istek kotası doldu.",429);
       return cachedChatResponse(hit,first.model.id,wantStream,Date.now()-requestStarted,{plannerMode,plannerMs,plannerModel,stageMs});

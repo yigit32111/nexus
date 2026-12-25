@@ -1,7 +1,7 @@
 import {accountJson} from "../../../lib/core/account-http";
 import {createClient} from "../../../utils/supabase/server";
 import {giftStatus,giftAvailability} from "../../../lib/billing/gift-pro";
-import {balance,billingAvailability} from "../../../lib/billing/server";
+import {createRequestBillingReader} from "../../../lib/billing/server";
 import {getFreeCatalog,getPremiumCatalog} from "../../../lib/core/model-router";
 import {OPENROUTER_BASE,validProviderBase} from "../../../lib/core/free-catalog";
 import {isCoreAdminId} from "../../../lib/core/permissions";
@@ -17,6 +17,7 @@ export async function GET(){
   const key=process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY;
   if(!key||!validProviderBase(base))return accountJson({models:[],total:0,configured:false,provider:"OPENROUTER",accountId:user.id,note:"Ücretsiz OpenRouter bağlantısı yapılandırılmamış."});
   const adminPro = isCoreAdminId(user.id);
+  const {balance,billingAvailability}=createRequestBillingReader();
   // Catalog loading and account reads are independent; retain fresh entitlement checks.
   const [free,paid,wallet,gift] = await Promise.all([
     getFreeCatalog(base,key), getPremiumCatalog(base,key),

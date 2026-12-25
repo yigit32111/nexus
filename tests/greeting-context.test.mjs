@@ -39,7 +39,7 @@ test("empty cancelled assistant placeholders are hidden and not forwarded",()=>{
  assert.equal(isVisibleMessage(placeholder,2,null),false);
  assert.equal(isVisibleMessage({...placeholder,content:"<think>pending"},2,"b"),false);
  assert.equal(isVisibleMessage({...placeholder,content:"text"},2,null),true);
- assert.match(ui,/thinking && !simpleGreeting/);
+ assert.match(readFileSync(new URL("../components/MessageRow.tsx",import.meta.url),"utf8"),/thinking && !simpleGreeting/);
  assert.match(readFileSync(new URL("../lib/chat/chat-request.ts",import.meta.url),"utf8"),/messages:wireChatMessages\(outgoing\)/);
  assert.deepEqual(wireChatMessages([{id:"intro",role:"assistant",content:"Welcome",createdAt:0},{id:"u",role:"user",content:"Selam",createdAt:1},{id:"a",role:"assistant",content:" ",createdAt:2}]),[{role:"user",content:"Selam"}]);
  assert.match(page,/messages:c.messages.filter\(m=>m.id!==assistantId\)/);

@@ -8,6 +8,7 @@ import {useRouter} from "next/navigation";
 import {createClient} from "../../utils/supabase/client";
 import {CanvasDoc, DEFAULT_PREFS, ModelInfo, Prefs} from "../../types/nexus";
 import {useDictation} from "./use-dictation";
+import {watchChatHttp} from "./http-timing";
 import {watchAccount} from "./account-session";
 import {useChatHistory} from "./use-chat-history";
 
@@ -54,6 +55,7 @@ export function useWorkspaceSession(
   const {input, setInput, reset: resetComposers} = composer;
   const dictation = useDictation({input, onInput:setInput, onNotice:setNotice, textareaRef});
   const {cancelDictation} = dictation;
+  useEffect(()=>userId?watchChatHttp():undefined,[userId]);
   useEffect(()=>watchAccount(supabase,{
     onReset(hasSession){
       reset();
