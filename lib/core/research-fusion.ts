@@ -12,10 +12,16 @@ export function fuseResearchRanks(groups:readonly (readonly SearchResult[])[]){
   const seen=new Set<string>();
   group.slice(0,40).forEach((raw,i)=>{
    const row=sanitizeWebSources([raw])[0],key=row&&researchUrlKey(row.url);
-   if(!row||!key||seen.has(key))return;
+   if(!row||!key)return;
+   const repeated=seen.has(key);
    seen.add(key);
    const previous=entries.get(key),score=1/(60+i+1);
-   if(previous){previous.score+=score;if(strength(row)>strength(previous.row))previous.row=row;}
+   if(previous){
+    if(!repeated)previous.score+=score;
+    const prior=previous.row;
+    const best=strength(row)>strength(prior)?row:prior;
+    previous.row={...best,excerpt:best.excerpt||prior.excerpt||row.excerpt,publishedAt:best.publishedAt||prior.publishedAt||row.publishedAt};
+   }
    else entries.set(key,{row,score,order:order++});
   });
  }

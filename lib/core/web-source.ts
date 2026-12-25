@@ -1,10 +1,18 @@
 export type WebSource = {title:string;url:string;excerpt?:string;publisherHost?:string;publishedAt?:string;coverage?:string};
+// At most 600 logical UTF-16 units and 5400 encoded units (9 per BMP character).
+// Check both input and serialized href, including IDNA expansion.
+function fitsUrl(value:string){
+ if(value.length<=600)return true;
+ if(value.length>5400)return false;
+ try{return value.replace(/(?:%[8-9a-f][0-9a-f])+/gi,part=>decodeURIComponent(part)).length<=600;}
+ catch{return false;}
+}
 export function safeResearchUrl(raw:unknown):string|null{
- if(typeof raw!=="string"||raw.length>600)return null;
+ if(typeof raw!=="string"||!fitsUrl(raw))return null;
  try{
   const u=new URL(raw);
   if(u.protocol!=="https:"||u.username||u.password||u.port||!/^([a-z0-9-]+\.)+[a-z]{2,}$/i.test(u.hostname)||/\.(?:local|internal|localhost|test|invalid|onion)$/i.test(u.hostname))return null;
-  u.hash="";return u.href;
+  u.hash="";return fitsUrl(u.href)?u.href:null;
  }catch{return null}
 }
 /** Aggregator links may carry a publisher label, not a verified origin. */
@@ -19,13 +27,16 @@ export function researchPublisherHost(url:string,reported:unknown):string{
 export function sanitizeWebSources(value:unknown):WebSource[]{
  if(!Array.isArray(value))return [];
  const seen=new Set<string>();
- return value.slice(0,6).flatMap(row=>{
+ return value.slice(0,40).flatMap(row=>{
   const url=safeResearchUrl(row?.url);
-  if(!url||seen.has(url)||typeof row?.title!=="string"||!row.title.trim())return [];
-  seen.add(url);
+  const key=url&&researchUrlKey(url);
+  if(!url||!key||seen.has(key)||typeof row.title!=="string")return [];
+  const title=row.title.slice(0,4096).replace(/[\p{Cf}\p{Cc}\s]+/gu," ").trim().slice(0,180).trimEnd();
+  if(!/[^\s\p{M}\p{Default_Ignorable_Code_Point}]/u.test(title))return [];
+  seen.add(key);
   const clipped=(v:unknown,n:number)=>typeof v==="string"?v.slice(0,n):undefined;
-  return [{title:row.title.slice(0,180),url,excerpt:clipped(row.excerpt,1000),publisherHost:researchPublisherHost(url,row.publisherHost),publishedAt:clipped(row.publishedAt,32),coverage:clipped(row.coverage,100)}];
- });
+  return [{title,url,excerpt:clipped(row.excerpt,1000),publisherHost:researchPublisherHost(url,row.publisherHost),publishedAt:clipped(row.publishedAt,32),coverage:clipped(row.coverage,100)}];
+ }).slice(0,6);
 }
 
 /** Dedup only well-known tracking fields; preserve functional query parameters
