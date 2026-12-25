@@ -1,3 +1,4 @@
+import {researchNeed} from "../../core/research-plan";
 import {fail} from "../route-error";
 import {imageCreationPrompt, possibleIncompleteImageRequest, imageHandoffResponse} from "../tool-intent";
 import {recordImageDispatch} from "../../providers/image-dispatch-telemetry";
@@ -88,6 +89,15 @@ export async function planChat(
     if(scope.comparison||scope.live)return localChatResponse("Bağlantı okumayı normal sohbet modunda kullanabilirsin.",body.stream!==false);
     if(!linkUrl)return localChatResponse("Bir defada bir herkese açık HTTPS bağlantısı gönder. İlk sürüm giriş gerektiren, özel ağ ve sorgu parametreli bağlantıları açmaz.",body.stream!==false);
   }
+  const advanced=process.env.NEXUS_ADVANCED_RESEARCH==="true";
+  const need=advanced?researchNeed(latestUserQuery):"OPTIONAL";
+  if(advanced&&!scope.attachments&&!scope.specialContext&&need!=="OPTIONAL"){
+    fallback.plannerAllowed=false;
+    if(need==="NONE"&&!fallback.forceWeb)fallback.avoidAutomaticWeb=true;
+    if(need!=="NONE"&&fallback.publicShort&&fallback.webAllowed&&!scope.comparison&&!scope.live){
+      fallback.expandResearch=true;fallback.avoidAutomaticWeb=false;
+    }
+  }
   let intelligence=greeting?{...fallback,thinking:"fast" as const}:fallback;
   const configuredKey = process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY;
   if (!configuredKey) return fail("Yapay zekâ sağlayıcısı sunucuda yapılandırılmamış.", 503);
@@ -159,6 +169,10 @@ export async function planChat(
   if(directMatchDetail&&!cachedDecision)intelligence={...fallback,thinking:"fast",avoidAutomaticWeb:false};
   const canResearch=!greeting&&!refinement&&intelligence.webAllowed&&(intelligence.forceWeb||(!attachments.length&&body.comparison!==true&&preferences.liveVoice!==true&&(!intelligence.enabled||(intelligence.publicShort&&!intelligence.avoidAutomaticWeb))));
   const research=!linkRequest&&canResearch?integratedResearchRequest(messages.slice(0,lastUserIndex+1),intelligence.forceWeb||intelligence.expandResearch):null;
+  if(advanced&&research){
+    research.mode=need==="DEEP_RESEARCH"||need==="HIGH_STAKES"||preferences.thinkingMode==="deep"?"DEEP":need==="REQUIRED"?"STANDARD":"QUICK";
+    research.locale=/[ğüşöçıİ]|\b(?:nedir|ara|bul|hangi)\b/iu.test(latestUserQuery)?"tr":"en";
+  }
   if(research&&intelligence.expandResearch&&!intelligence.forceWeb)research.manual=false;
   if (research && !research.query) return localChatResponse("Webde aramak için kişisel veya gizli bilgi içermeyen kısa ve açık bir konu yaz. Kişisel sohbet bilgileri arama sağlayıcısına gönderilmez.", body.stream !== false);
 

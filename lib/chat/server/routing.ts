@@ -43,6 +43,8 @@ export async function routeChat(
   const searchMode = linkRequest || research && intelligence.forceWeb
     ? "manual" as const
     : research ? "auto" as const : undefined;
+  if(process.env.NEXUS_ADVANCED_RESEARCH==="true"&&!intelligence.webAllowed)
+    completionSystem+="\nWeb access is off. Disclose inability to verify current facts when relevant.";
   if(refinement)completionSystem+=(continuation||isContinuationPrompt(latestUserQuery))?"\nÖnceki yanıtın bittiği yerden devam et; mevcut içeriği yeniden yazma. Eksik kodu veya açıklamayı tamamla.": "\nKullanıcı önceki asistan yanıtını düzenlemek istiyor. Önceki yanıtı ve asıl konuyu kullan; istenen biçimde yeniden anlat. Yeni web araştırması yapıldığını iddia etme.";
   if(linkUrl&&linkRequest){
     const researchStarted=Date.now();

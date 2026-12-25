@@ -1,3 +1,4 @@
+import {planResearch,missingEvidence,researchLimits} from "../core/research-plan";
 import "server-only";
 import type {automaticIntelligence} from "../core/automatic-intelligence";
 import {integratedSearch,type IntegratedResearch} from "../core/integrated-web-search";
@@ -16,6 +17,8 @@ type SearchOptions={
 /** The caller has reserved the initial request and checked account/cache scope.
  * Secondary passes only receive a public query and their own quota callback. */
 export async function gatherEvidence({research,intelligence,userId,signal,cacheKey,useCache,sharedEvidence,allowNative,reserve}:SearchOptions){
+  const caller=signal;
+  if(research.mode)signal=AbortSignal.any([signal,AbortSignal.timeout(researchLimits[research.mode].deadline)]);
   // Official squad lookup is independent and already behind the initial quota gate.
   const rosterRead=research.topic==="squad"&&!signal.aborted
    ?discoverUefaSquad(research.query,signal).catch(()=>null):null;
@@ -24,7 +27,20 @@ export async function gatherEvidence({research,intelligence,userId,signal,cacheK
   const sourceCacheHit=Boolean(cached);
   if(!cached)researchPasses++;
   let webSources:WebSource[] = cached ?? await integratedSearch(research,signal);
-  if(!cached && intelligence.multiStep && (intelligence.enabled||research.manual) && intelligence.publicShort && !signal.aborted){
+  if(research.mode&&!cached&&intelligence.publicShort&&intelligence.multiStep&&!research.newsWindow&&research.topic==="general"){
+    const plan=planResearch(research.query,research.mode);
+    let remaining=plan.candidates-webSources.length;
+    for(const query of plan.queries.slice(1,plan.rounds)){
+      if(signal.aborted||remaining<=0||!missingEvidence(research.query,webSources,research.fresh))break;
+      if(!await reserve().catch(()=>false)||signal.aborted)break;
+      researchPasses++;
+      const more=await integratedSearch({...research,query,candidateLimit:remaining},signal).catch(()=>[]);
+      remaining-=more.length;
+      webSources=mergeEvidence(webSources,more,research.query,research.fresh,research.manual===true);
+      if(!more.length)break;
+    }
+  }
+  if(!research.mode && !cached && intelligence.multiStep && (intelligence.enabled||research.manual) && intelligence.publicShort && !signal.aborted){
     const next=research.newsWindow?null:followupQuery(research.query,webSources);
     if(next && (webSources.length>0||!process.env.NEXUS_NATIVE_SEARCH_KEY||!process.env.NEXUS_NATIVE_SEARCH_MODEL) && await reserve()){
       researchPasses++;
@@ -49,5 +65,5 @@ export async function gatherEvidence({research,intelligence,userId,signal,cacheK
     researchPasses++;
     webSources=await nativeResearch(research.query,signal);
   }
-  return {webSources,sourceCacheHit,researchPasses};
+  return {webSources:caller.aborted?[]:webSources,sourceCacheHit,researchPasses};
 }

@@ -1,3 +1,4 @@
+import {verifyClaims} from "../../core/research-quality";
 import {persistChatUsage} from "./persistence";
 import {classifyChatCompletion} from "../completion-policy";
 import {newProviderStreamState, consumeProviderStream} from "../provider-stream";
@@ -41,7 +42,16 @@ export async function respondToChat(
 
   // Check the complete research text before exposing links across SSE chunk boundaries.
   // Ordinary chat keeps token-level delivery. Usage and settlement use provider output.
-  const reviewed=(text:string)=>reviewResearchAnswer(text,webSources,latestUserQuery);
+  const reviewed=(text:string)=>{
+    const result=reviewResearchAnswer(text,webSources,latestUserQuery);
+    if(!plan.research?.mode||!webSources.length)return result;
+    const claims=verifyClaims(result,webSources);
+    const conflicting=claims.flatMap(c=>c.conflicts);
+    const en=plan.research.locale==="en";
+    if(conflicting.length)return result+"\n\n"+(en?"Potential conflicting evidence in sources ":"Şu kaynaklarda olası çelişki var ")+[...new Set(conflicting)].join(", ")+".";
+    if(!claims.length||claims.some(c=>c.status!=="SUPPORTED"))return result+"\n\n"+(en?"Some claims could not be verified from the excerpts.":"Bazı iddialar alıntılardan doğrulanamadı.");
+    return result;
+  };
   if (wantStream && response.body) {
     const encoder = new TextEncoder();
 
