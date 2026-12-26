@@ -1,6 +1,6 @@
 {
   "name": "@nexus-ai1/router",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Free-model catalog parsing and deterministic model-selection policy",
   "license": "MIT",
   "type": "module",

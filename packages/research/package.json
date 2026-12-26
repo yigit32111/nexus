@@ -1,6 +1,6 @@
 {
   "name": "@nexus-ai1/research",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Source normalization, rank fusion and evidence boundaries for AI research",
   "license": "MIT",
   "type": "module",

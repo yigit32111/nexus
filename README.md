@@ -22,6 +22,8 @@ npm install @nexus-ai1/intelligence@0.1.0 @nexus-ai1/research@0.1.0 @nexus-ai1/r
 
 **[Run the quickstart](packages/examples/README.md)** · [SDK reference](packages/README.md) · [SDK CI](https://github.com/yigit32111/nexus/actions/workflows/sdk-ci.yml)
 
+Source development now targets SDK 0.2.0: conservative request planning, ordered evidence bundles and free-model fallback routes. Build and test the source locally; the npm install snippet intentionally remains at the prior 0.1.0 preview until a new registry release is verified.
+
 Download badges reflect registry-reported downloads, not unique developers or production adoption. These packages do not perform model inference or live research.
 
 ## 7.3.0
@@ -354,7 +356,7 @@ GitHub Actions runs unit tests, builds, dependency audits, anonymous production 
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for development and review guidelines and [SECURITY.md](SECURITY.md) for responsible vulnerability reporting. Original NEXUS code is licensed under the [MIT License](LICENSE). Third-party material retains its own terms; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-## Developer SDK (0.1.0 preview)
+## Developer SDK (0.2.0 source preview; 0.1.0 registry preview)
 
 The [NEXUS SDK](packages/README.md) provides three separately packable TypeScript/ESM libraries for local intelligence, research evidence processing and free-model routing. The maintainer has published version 0.1.0 of the packages to npm under the public `@nexus-ai1` scope.
 
