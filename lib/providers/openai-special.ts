@@ -41,7 +41,7 @@ export function rankEmbeddingResults(raw:unknown,documents:string[]){
  }
  return documents.map((text,index)=>({text,similarity:Math.round(cosine(vectors[0],vectors[index+1])*10000)/10000})).sort((a,b)=>b.similarity-a.similarity).slice(0,4);
 }
-export async function runSpecial(request:SpecialRequest,key:string,signal:AbortSignal,fetcher:typeof fetch=fetch){
+export async function runSpecial(request:SpecialRequest,key:string,signal:AbortSignal,fetcher:typeof fetch=fetch,onTokens?:(tokens:number)=>void){
  const speech=request.kind==="speech";
  const response=await fetcher(BASE+(speech?"/audio/speech":"/embeddings"),{
   method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},redirect:"error",cache:"no-store",
@@ -58,5 +58,7 @@ export async function runSpecial(request:SpecialRequest,key:string,signal:AbortS
  const raw=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await boundedBytes(response,512*1024)));
  if(request.kind!=="knowledge")return {ok:false as const,status:502};
  const matches=rankEmbeddingResults(raw,request.documents);
+ const tokens=raw?.usage?.total_tokens;
+ if(matches&&Number.isSafeInteger(tokens)&&tokens>0&&tokens<=1000000)onTokens?.(tokens);
  return matches?{ok:true as const,kind:"knowledge" as const,matches}:{ok:false as const,status:502};
 }

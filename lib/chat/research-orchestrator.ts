@@ -1,4 +1,5 @@
 import {coalesceSearch,localEvidenceTTL,searchInProgress} from "../core/research-scope";
+import {searchPolicy} from "../core/research-provider";
 import {planResearch,missingEvidence,researchLimits} from "../core/research-plan";
 import "server-only";
 import type {automaticIntelligence} from "../core/automatic-intelligence";
@@ -12,18 +13,21 @@ type SearchOptions={
  research:IntegratedResearch;intelligence:ReturnType<typeof automaticIntelligence>;
  signal:AbortSignal;userId:string;cacheKey:string;useCache:boolean;
  sharedEvidence?:ReturnType<typeof distributedResearchCache>;
+ onNative?:Parameters<typeof nativeResearch>[5];
  allowNative:boolean;reserve:()=>Promise<boolean>;
 };
 
 /** The caller has reserved the initial request and checked account/cache scope.
  * Secondary passes only receive a public query and their own quota callback. */
-export async function gatherEvidence({research,intelligence,userId,signal,cacheKey,useCache,sharedEvidence,allowNative,reserve}:SearchOptions){
+export async function gatherEvidence({research,intelligence,userId,signal,cacheKey,useCache,sharedEvidence,allowNative,onNative,reserve}:SearchOptions){
   const caller=signal;
   let considered=0,confirmedEmpty=false,providerError=false;
   const observe=research.observe;
   const stable=!!research.mode&&!!sharedEvidence&&!research.fresh&&!research.newsWindow;
   const count=research.onCandidates;
-  if(research.mode)research={...research,onEmpty:()=>{confirmedEmpty=true;},
+  const policy=research.mode?(research.policy??searchPolicy(process.env)):undefined;
+  if(policy&&!policy.allowNative)allowNative=false;
+  if(research.mode)research={...research,policy,onEmpty:()=>{confirmedEmpty=true;},
     observe:sample=>{providerError||=sample.failed;observe?.(sample);},onCandidates:(n,d)=>{considered+=n;count?.(n,d);}};
   if(research.mode)signal=AbortSignal.any([signal,AbortSignal.timeout(researchLimits[research.mode].deadline)]);
   // Official squad lookup is independent and already behind the initial quota gate.
@@ -45,7 +49,7 @@ export async function gatherEvidence({research,intelligence,userId,signal,cacheK
       researchPasses++;
       // Later rounds use only public non-keyed adapters. Never automatically replay a paid search.
       const next={...research,query,candidateLimit:remaining};
-      const run=(s:AbortSignal)=>researchPasses<=2?integratedSearch(next,s):integratedSearch(next,s,fetch,"","",false);
+      const run=(s:AbortSignal)=>!providerError&&researchPasses<=(policy?.keyedRounds??0)?integratedSearch(next,s):integratedSearch(next,s,fetch,"","",false);
       const more=await (useCache?coalesceSearch(userId,JSON.stringify([cacheKey,query]),signal,run):run(signal)).catch(()=>[]);
       remaining=Math.min(remaining-more.length,plan.candidates-considered);
       webSources=mergeEvidence(webSources,more,research.query,research.fresh,research.manual===true);
@@ -79,7 +83,7 @@ export async function gatherEvidence({research,intelligence,userId,signal,cacheK
   if(!cached&&!webSources.length&&intelligence.publicShort&&allowNative&&researchPasses<2&&!research.newsWindow&&!signal.aborted&&process.env.NEXUS_NATIVE_SEARCH_KEY&&process.env.NEXUS_NATIVE_SEARCH_MODEL
     &&await reserve().catch(()=>false)){
     researchPasses++;
-    webSources=await nativeResearch(research.query,signal);
+    webSources=await nativeResearch(research.query,signal,fetch,undefined,undefined,onNative);
   }
   return {webSources:caller.aborted?[]:webSources,sourceCacheHit,researchPasses};
 }

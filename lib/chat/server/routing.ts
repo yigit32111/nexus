@@ -1,3 +1,4 @@
+import {searchPolicy} from "../../core/research-provider";
 import {researchKey} from "../../core/research-scope";
 import {remainingTime} from "../job-limits";
 import {observeRetrieval} from "../retrieval-metrics";
@@ -21,7 +22,7 @@ import {estimateTokens} from "../../nexus-utils";
 import {completionTokenLimit, prefersModelOutputCapacity, codeCompletionInstruction} from "../../core/chat-profiles";
 import {routeModel} from "../../core/model-router";
 import {paidChatUsesModelCapacity} from "../../core/chat-spending";
-import {reserveRequest, reserveOwnerChat} from "../../core/budget";
+import {reserveRequest, reserveOwnerChat, reportedCost} from "../../core/budget";
 import type {ChatInput} from "./validation";
 import type {ChatPlan} from "./planning";
 import type {ChatContext} from "./context";
@@ -68,7 +69,8 @@ export async function routeChat(
     if (!(await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0)))) return fail("Günlük araştırma kotası doldu.",429);
     freeSearchReserved = !paidChoice;
     const provider=process.env.NEXUS_TAVILY_ENABLED==="true"&&process.env.TAVILY_API_KEY?"tavily":process.env.BRAVE_SEARCH_API_KEY?"brave":"public";
-    const cacheKey=researchKey(research,intelligence.multiStep,provider);
+    if(research.mode)research.policy=searchPolicy(process.env);
+    const cacheKey=researchKey(research,intelligence.multiStep,research.policy?.cacheScope??provider);
     const remaining=remainingTime(req,Date.now());
     if(remaining<=0)return fail("Araştırma zaman sınırı doldu.",504);
     const searchSignal=Number.isFinite(remaining)?AbortSignal.any([req.signal,AbortSignal.timeout(Math.floor(Math.min(remaining,600000)))]):req.signal;
@@ -81,6 +83,7 @@ export async function routeChat(
     const sharedEvidence=useCache&&user.is_anonymous!==true&&preferences.searchCache===true&&preferences.webSearch===true&&memoryMode==="off"&&!scope.attachments&&!scope.specialContext&&!scope.comparison&&!scope.live&&!paidChoice&&sharedResearchAllowed(research,latestUserQuery,body.messages)?distributedResearchCache(process.env,user.id,cacheKey,req.signal):undefined;
     ({webSources,sourceCacheHit,researchPasses}=await gatherEvidence({
       research,intelligence,userId:user.id,signal:searchSignal,cacheKey,useCache,sharedEvidence,
+      onNative:(ms,failed,cost)=>observeRetrieval({kind:"native",ms,failed,reportedMicroUsd:reportedCost({cost})??null}),
       allowNative:!gemId&&!projectId&&!systemPrompt&&!gemInstruction,
       reserve:()=>ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0)
     }));

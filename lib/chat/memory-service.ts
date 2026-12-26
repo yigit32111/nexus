@@ -1,4 +1,4 @@
-import {observeRetrieval} from "./retrieval-metrics";
+import {observeRetrieval,embeddingEstimate} from "./retrieval-metrics";
 import {memoryTimeline} from "../workspace/memory-lifecycle";
 import {parseStoredMemorySnapshot} from "../workspace/memory-snapshot";
 import type {SupabaseClient} from "@supabase/supabase-js";
@@ -43,6 +43,8 @@ export async function hybridRecall({user,query,signal,supabase,current,key,fallb
       .eq("user_id",user.id).abortSignal(budget).maybeSingle();
     if(!budget.aborted&&!error&&data?.prefs?.memoryMode==="hybrid"&&data.prefs.openaiMemory===true){
       return await semanticMemory({saved:data.prefs.memoryItems,current,query,key,signal:budget,
+        observe:sample=>observeRetrieval({...sample,kind:"embedding",
+          estimatedMicroUsd:embeddingEstimate(sample.tokens,process.env.NEXUS_EMBEDDING_MICRO_USD_PER_MILLION)}),
         reserve:cost=>reserveRequest(user.id,"chat",cost)});
     }
   } catch {

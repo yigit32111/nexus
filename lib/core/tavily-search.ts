@@ -3,7 +3,7 @@ import {boundedText,generalSearchTerms,generalSourceDomains,type SearchResult,ty
 import {safeResearchUrl} from "./web-source.ts";
 import {researchWindow,filterDatedNews,providerPublicationDay,newsSearchQuery,researchFreshnessHours} from "./news-freshness.ts";
 
-type ResearchRequest={onEmpty?:()=>void;candidateLimit?:number;query:string;topic:ResearchTopic;fresh:boolean;newsWindow?:"day"|"week";manual?:boolean};
+type ResearchRequest={onCredits?:(credits:number)=>void;onEmpty?:()=>void;candidateLimit?:number;query:string;topic:ResearchTopic;fresh:boolean;newsWindow?:"day"|"week";manual?:boolean};
 const normalize=(s:string)=>s.toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"");
 const clean=(s:string)=>s.replace(/<[^>]{0,300}>/g," ").replace(/[\u0000-\u001f\u007f]/g," ").replace(/\s+/g," ").trim();
 const words=(s:string)=>new Set(normalize(s).match(/[\p{L}\p{N}]{3,}/gu)||[]);
@@ -69,7 +69,10 @@ export async function tavilySearch(request:ResearchRequest,signal:AbortSignal,fe
  });
  const raw=await boundedText(response,2_000_000,false,readSignal);
  const payload=raw?JSON.parse(raw):null;
+ if(response.ok&&Number.isFinite(payload?.usage?.credits)&&payload.usage.credits>=0&&payload.usage.credits<=1000000)
+  request.onCredits?.(payload.usage.credits);
  if(response.ok&&Array.isArray(payload?.results)&&!payload.results.length&&!payload.error)request.onEmpty?.();
+ if(request.onCredits&&(!Array.isArray(payload?.results)||payload.error))throw Error("invalid search response");
  const rows=payload?parseTavilyResults(payload,request.query):[];
  const window=researchWindow(request);
  return window?filterDatedNews(rows,window):rows;

@@ -36,3 +36,20 @@ Kullanıcı hesabı ayrı anahtar sınırıdır. research-v9 yükü NFC sorgu, k
 Şifreli Redis için distributedResearchCache yalnız açık tercihle, hafıza kapalıyken ve tek turlu sabit tanımlarda etkinleşir. Eski yerel tanım, yalnız aynı hesabın etkin yenilemesi sırasında 30 sn etiketli sunulabilir. Arka planda yeni ücretli istek başlatılmaz. Yerel invalidate ve anahtar sürümü değişimi kullanılabilir. Birleştirme aynı Node sürecindeki okuyucularla sınırlıdır. Bir okuyucunun iptali diğerini kesmez.
 
 Model benchmark yönetici paneli son 512 sayısal gözlemi süreç başına raporlar. Ham sorgu ve kimlik eklenmez. Alınan örnekler üzerinden gecikme, hata, isabet, aday, seçilen, tekrar ve çelişki sayıları hesaplanır. Kapsam ve maliyet sınırlamaları [değerlendirmede](research-evaluation.md) belirtilmiştir.
+
+## Araştırma maliyeti
+
+NEXUS_ADVANCED_RESEARCH açıkken searchPolicy sağlayıcıyı istek başında seçer. Yalnız anahtarı olan Brave ve açıkça etkinleştirilmiş, anahtarlı Tavily adaydır. Aşağıdaki isteğe bağlı değerler tamsayı mikro ABD doları cinsindedir. 1 USD = 1.000.000 mikro USD. Uygulamada varsayılan fiyat yoktur.
+
+| Değişken | Yorum |
+|---|---|
+| NEXUS_TAVILY_BASIC_MICRO_USD | Basic arama başına operatör tahmini |
+| NEXUS_BRAVE_CONTEXT_MICRO_USD | Context araması başına operatör tahmini |
+| NEXUS_RESEARCH_BUDGET_MICRO_USD | İstek başına toplam anahtarlı arama tahmini üst sınırı. Sıfırda yalnız açık kaynaklar kullanılır |
+| NEXUS_EMBEDDING_MICRO_USD_PER_MILLION | Bir milyon embedding tokenı için tahmini tutar |
+
+Fiyatları sağlayıcının sözleşmesinden kontrol edin. Fiyatı bilinen iki aday arasında daha ucuz olan seçilir. Bütçe belirtilmişse fiyatı bilinmeyen sağlayıcılar ve değişken maliyetli native geri dönüş kullanılmaz. Bütçe belirtilmediğinde eksik fiyatlar mevcut önceliği korur. Hata sonrası aynı turda yeni ücretli sağlayıcı denenmez. Sonraki istekte bekleme süresindeki sağlayıcı yerine fiyatı bilinen uygun aday seçilebilir. Seçim, tahmin ve izin verilen tur sayısı önbellek kapsamına girer. Her ek tur için sunucu kotası yine zorunludur. Bu ek sınır kullanıcı kredilerini değiştirmez ve sağlayıcının kesin faturasını garanti etmez.
+
+Tavily tarafından bildirilen krediler, OpenRouter native usage.cost ve geçerli embedding yanıtlarındaki total_tokens ayrı ölçülür. Yönetici paneli tahmini maliyetle bildirilen tutarı ayırır. Gözlemi eksik ücretler sıfır sayılmaz. Ham mesaj, anahtar, kaynak metni veya kullanıcı kimliği bu gözlemlere eklenmez. Native yanıtlar JSON MIME türü, bir milyon bayt ve mevcut süre sınırıyla okunur.
+
+Şema karşılaştırmasında @tavily/core 1.1.0 paketindeki SearchParameterValues ve TavilySearchResponse ile @brave/brave-search-mcp-server 2.2.0 paketindeki llm_context şemaları kullanıldı. Canlı HTTP dokümantasyonu ortamın ağ kısıtlaması nedeniyle doğrulanamadı. Gerçek ücretli istek çalıştırılmadı.

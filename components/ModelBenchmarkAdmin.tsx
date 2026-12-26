@@ -30,7 +30,12 @@ export function ModelBenchmarkAdmin(){
  return <section id="model-benchmark" className="n51-card">
    <details><summary>Araştırma ve hafıza ölçümleri</summary>
     <button type="button" onClick={refreshStats}>Bu sunucudaki ölçümleri getir</button>
-    {stats.map(s=><p key={s.kind}>{s.kind} · n={s.latency.count} · p95 {s.latency.p95?.toFixed(1)??"—"} ms · {s.errors} hata · {s.queries} sorgu · {s.selected} seçim · {s.candidates} aday · {s.hits}/{s.lookups} önbellek · {s.stale} eski · {s.conflicts} çelişki</p>)}
+    {stats.map(s=><p key={s.kind}>{s.kind} · n={s.latency.count} · p95 {s.latency.p95?.toFixed(1)??"—"} ms · {s.errors} hata ({s.errorRate==null?"—":(s.errorRate*100).toFixed(1)+"%"}) · {s.queries} sorgu · {s.selected} seçim · {s.candidates} aday · {s.duplicates} tekrar · {s.hits}/{s.lookups} önbellek · {s.stale} eski · {s.conflicts} çelişki
+      {s.kind==="native"&&<> · Bildirilen maliyet {s.reportedMicroUsd==null?"bilinmiyor":"$"+(s.reportedMicroUsd/1e6).toFixed(6)} ({s.reported}/{s.latency.count} istek)</>}
+      {s.credits!=null&&<> · {s.credits} Tavily kredisi</>}
+      {s.tokens!=null&&<> · {s.tokens} embedding token</>}
+      {s.attempts>0&&<> · Tahmini maliyet {s.estimatedMicroUsd==null?"bilinmiyor":"$"+(s.estimatedMicroUsd/1e6).toFixed(8)} ({s.priced}/{s.attempts} istek)</>}
+    </p>)}
    </details>
    <h2>Benchmark Engine · Canlı Auto testi</h2>
    <p>24 sabit kurgu testinden birini seç. Gerçek sohbet hattı kullanılır; normal istek kotası geçerlidir. Ücretli testler henüz kapalıdır.</p>

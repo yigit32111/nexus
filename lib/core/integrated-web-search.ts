@@ -1,4 +1,4 @@
-import {runSearchProvider} from "./research-provider.ts";
+import {runSearchProvider,type SearchPolicy} from "./research-provider.ts";
 import {rankEvidence} from "./research-quality.ts";
 import {researchLimits,type ResearchMode} from "./research-plan.ts";
 import {primaryReferences} from "./primary-reference.ts";
@@ -23,7 +23,7 @@ const privateQuestion=/\b(?:adim|yasim|adresim|sifrem|telefonum|beni hatirla|ben
 const current=/\b(?:guncel\w*|en son|en yeni|newest|son dakika|latest|current|today|bugun|bugunku|su anda|su anki|son surum|ne zaman|fiyati|fiyatlari|kuru|kur\s+ne kadar|hava durumu|nufusu|baskan[ıi]?|ceo|secim sonucu|yayin tarihi|cikis tarihi)\b/u;
 const ask=/\?|\b(?:nedir|hangisi|hangileri|kim|kac|ne kadar|nasil|nelerdir|bul|arastir|arastirma yap|ara|kontrol et|dogrula|soyle|bilgi ver|listele)\b/u;
 type Turn={role:string;content:unknown};
-export type IntegratedResearch={onEmpty?:()=>void;onCandidates?:(count:number,duplicates:number)=>void;observe?:(sample:{kind:"provider";ms:number;failed:boolean;selected:number})=>void;mode?:ResearchMode;locale?:string;candidateLimit?:number;query:string;topic:ResearchTopic;fresh:boolean;newsWindow?:"day"|"week";manual?:boolean};
+export type IntegratedResearch={policy?:SearchPolicy;onEmpty?:()=>void;onCandidates?:(count:number,duplicates:number)=>void;observe?:(sample:{kind:"provider";ms:number;failed:boolean;selected:number;estimatedMicroUsd?:number|null;credits?:number})=>void;mode?:ResearchMode;locale?:string;candidateLimit?:number;query:string;topic:ResearchTopic;fresh:boolean;newsWindow?:"day"|"week";manual?:boolean};
 export function integratedResearchRequest(turns:readonly Turn[],forced=false):IntegratedResearch|null {
  if(isLocalAnswerRefinement(turns))return null;
  const last=turns.at(-1);
@@ -109,16 +109,20 @@ export async function integratedSearch(request:IntegratedResearch,signal:AbortSi
  const done=new AbortController();
  const deadline=AbortSignal.any([signal,done.signal,AbortSignal.timeout(12500)]);
  const base=searchChatWeb(request.query,deadline,fetcher,window?"news":request.topic,true);
- const useTavily=Boolean(tavilyEnabled&&tavilyKey);
+ const policy=request.mode?request.policy:undefined;
+ const useTavily=Boolean(tavilyEnabled&&tavilyKey&&(!policy||policy.provider==="tavily"));
+ const useBrave=Boolean(key&&!useTavily&&(!policy||policy.provider==="brave"));
+ let credits:number|undefined;
  const limit=request.mode?Math.min(researchLimits[request.mode].candidates,request.candidateLimit??40):40;
- const args={query:request.query,locale:request.locale??"tr",estimatedCost:null,maxResults:limit,abortSignal:deadline};
+ const args={query:request.query,locale:request.locale??"tr",estimatedCost:policy?.estimatedCost??null,maxResults:limit,abortSignal:deadline};
  const observed=(result:Awaited<ReturnType<typeof runSearchProvider>>)=>{
-  request.observe?.({kind:"provider",ms:result.latency,failed:!!result.errorType,selected:result.sources.length});
+  request.observe?.({kind:"provider",ms:result.latency,failed:!!result.errorType,selected:result.sources.length,credits,
+   estimatedMicroUsd:result.dispatched?result.estimatedCost:undefined});
   return result.sources;
  };
  const general=useTavily&&request.mode?runSearchProvider({...args,providerId:"tavily",timeout:8000},
-  (sig,read)=>tavilySearch({...request,candidateLimit:limit},sig,read,tavilyKey,true),fetcher).then(observed)
-  :tavilySearch(request,deadline,fetcher,tavilyKey,tavilyEnabled).catch(()=>[]);
+  (sig,read)=>tavilySearch({...request,candidateLimit:limit,onCredits:value=>{credits=value;}},sig,read,tavilyKey,true),fetcher).then(observed)
+  :tavilySearch(request,deadline,fetcher,tavilyKey,useTavily).catch(()=>[]);
  const brave=async(deadline:AbortSignal,fetcher:typeof fetch):Promise<SearchResult[]>=>{
   if(!key)return [];
   const params=new URLSearchParams({q:request.query,maximum_number_of_tokens:"2048",safesearch:"strict",context_threshold_mode:"balanced"});
@@ -129,15 +133,16 @@ export async function integratedSearch(request:IntegratedResearch,signal:AbortSi
   }
   const readSignal=AbortSignal.any([deadline,AbortSignal.timeout(8000)]);
   const r=await fetcher("https://api.search.brave.com/res/v1/llm/context?"+params,{headers:{"X-Subscription-Token":key},redirect:"error",cache:"no-store",signal:readSignal});
-  const raw=await boundedText(r,500000,false,readSignal);if(!raw)return [];
+  const raw=await boundedText(r,500000,false,readSignal);if(!raw)throw Error("missing search response");
   const data=JSON.parse(raw);const rows=data?.grounding?.generic;
+  if(request.mode&&!Array.isArray(rows))throw Error("invalid search response");
   return Array.isArray(rows)?rows.slice(0,20).flatMap((row:any)=>{
    if(typeof row?.title!=="string"||typeof row?.url!=="string")return [];
    const snippets=Array.isArray(row.snippets)?row.snippets.filter((s:unknown)=>typeof s==="string").slice(0,3):[];
    return [{title:row.title,url:row.url,excerpt:snippets.join(" ").slice(0,1000),coverage:"Brave sayfa alıntıları"}];
   }):[];
  };
- const additional=key&&!useTavily?(request.mode?runSearchProvider({...args,providerId:"brave",timeout:8000},brave,fetcher).then(observed):brave(deadline,fetcher).catch(()=>[])):Promise.resolve([]);
+ const additional=useBrave?(request.mode?runSearchProvider({...args,providerId:"brave",timeout:8000},brave,fetcher).then(observed):brave(deadline,fetcher).catch(()=>[])):Promise.resolve([]);
  const primary=!window&&request.topic==="general"&&!request.fresh?primaryReferences(request.query,deadline,fetcher):Promise.resolve([]);
  const official=officialReleaseSearch(request.query,deadline,fetcher);
  const products=officialProductSearch(request.query,deadline,fetcher);

@@ -18,12 +18,16 @@ export function memoryCandidates(saved:unknown,current:string,query:string){
  const lexical=relevantMemory(records.join("\n"),query).split("\n").filter(Boolean);
  return [...new Set([...lexical.filter(line=>records.includes(line)),...records])].slice(0,8);
 }
-export async function semanticMemory(args:{saved:unknown;current:string;query:string;key:string;signal:AbortSignal;reserve:(cost:number)=>Promise<boolean>;fetcher?:typeof fetch}){
+export async function semanticMemory(args:{saved:unknown;current:string;query:string;key:string;signal:AbortSignal;reserve:(cost:number)=>Promise<boolean>;fetcher?:typeof fetch;observe?:(sample:{ms:number;tokens?:number;failed:boolean;candidates:number})=>void}){
  const fallback=relevantMemory(args.current,args.query);
  try{
   const candidates=memoryCandidates(args.saved,args.current,args.query);
   if(!candidates.length||args.signal.aborted||!await args.reserve(reservationFor("knowledge")).catch(()=>false)||args.signal.aborted)return fallback;
-  const result=await runSpecial({kind:"knowledge",query:args.query.slice(0,400),documents:candidates},args.key,args.signal,args.fetcher);
+  const started=performance.now();
+  let tokens:number|undefined,failed=true;
+  const result=await runSpecial({kind:"knowledge",query:args.query.slice(0,400),documents:candidates},args.key,args.signal,args.fetcher,
+   count=>{tokens=count;}).then(value=>{failed=!value.ok;return value;})
+    .finally(()=>args.observe?.({ms:performance.now()-started,tokens,failed,candidates:candidates.length}));
   if(!result.ok||result.kind!=="knowledge")return fallback;
   // Embedding similarity is a relevance hint, not a newly inferred fact.
   const vector=new Map(result.matches.filter(r=>r.similarity>=0.45&&candidates.includes(r.text)).map(r=>[r.text,r.similarity]));

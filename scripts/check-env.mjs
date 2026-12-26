@@ -13,7 +13,7 @@ export function inspectCoreEnv(env){
  for(const name of Object.keys(env))if(/^NEXT_PUBLIC_.*(?:SECRET|SERVICE_ROLE|PRIVATE_KEY|WEBHOOK_SECRET)/i.test(name)&&env[name])issues.push("Unexpected publicly exposed secret variable: "+name);
  // Validate only known rollout switches; a typo must not silently change launch scope.
  const rolloutFlags=[
-  "NEXUS_ADVANCED_RESEARCH","NEXUS_CHAT_PERFORMANCE_LOG",
+  "NEXUS_ADVANCED_RESEARCH","NEXUS_CHAT_PERFORMANCE_LOG","NEXUS_TAVILY_ENABLED",
   "NEXUS_DURABLE_MEMORY_ENABLED","NEXUS_DURABLE_MEMORY_ALL_USERS",
   "NEXUS_DURABLE_KNOWLEDGE_ENABLED","NEXUS_DURABLE_KNOWLEDGE_ALL_USERS",
   "NEXUS_SEMANTIC_EMBEDDINGS","NEXUS_IMAGE_STORAGE_ENABLED",
@@ -23,6 +23,14 @@ export function inspectCoreEnv(env){
  for(const flag of rolloutFlags){
   const value=env[flag];
   if(value!==undefined&&value!==""&&value!=="true"&&value!=="false")issues.push(flag+" must be true or false");
+ }
+ for(const name of ["NEXUS_RESEARCH_BUDGET_MICRO_USD","NEXUS_TAVILY_BASIC_MICRO_USD","NEXUS_BRAVE_CONTEXT_MICRO_USD","NEXUS_EMBEDDING_MICRO_USD_PER_MILLION"]){
+  const value=env[name];
+  if(value===undefined||value==="")continue;
+  if(!/^[1-9]\d{0,8}$/.test(value)&&!(name==="NEXUS_RESEARCH_BUDGET_MICRO_USD"&&value==="0"))
+   issues.push(name+" must be a positive integer of at most 9 digits (zero allowed for the budget)");
+  if(name==="NEXUS_RESEARCH_BUDGET_MICRO_USD"&&env.NEXUS_ADVANCED_RESEARCH!=="true")
+   issues.push("NEXUS_RESEARCH_BUDGET_MICRO_USD requires NEXUS_ADVANCED_RESEARCH");
  }
  if(env.NEXUS_DISTRIBUTED_RATE_ENABLED!==undefined&&env.NEXUS_DISTRIBUTED_RATE_ENABLED!==""&&!["true","false"].includes(env.NEXUS_DISTRIBUTED_RATE_ENABLED))issues.push("NEXUS_DISTRIBUTED_RATE_ENABLED must be true or false");
  if(env.NEXT_PUBLIC_UPSTASH_REDIS_REST_TOKEN)issues.push("Unexpected publicly exposed Redis credential: NEXT_PUBLIC_UPSTASH_REDIS_REST_TOKEN");
