@@ -1,3 +1,4 @@
+import type {Prefs} from "../../types/nexus";
 import {observeRetrieval,embeddingEstimate} from "./retrieval-metrics";
 import {memoryTimeline} from "../workspace/memory-lifecycle";
 import {parseStoredMemorySnapshot} from "../workspace/memory-snapshot";
@@ -33,15 +34,26 @@ export async function cloudRecall({user,query,signal,bytes}:Input & {bytes:numbe
   }
 }
 
-export async function hybridRecall({user,query,signal,supabase,current,key,fallback}:Input & {
-  supabase:SupabaseClient;current:string;key:string;fallback:string;
-}){
-  // One shared deadline across settings and embedding I/O.
-  const budget=AbortSignal.any([signal,AbortSignal.timeout(3000)]);
-  try {
-    const {data,error}=await supabase.from("nexus_user_settings").select("prefs")
+/** One account-scoped consent read for all memory paths. Missing settings
+ * cannot authorize a cached client record or an optional paid embedder. */
+export async function readMemorySettings(supabase:SupabaseClient,user:{id:string},signal:AbortSignal){
+  const deadline=AbortSignal.timeout(3000);
+  const budget=AbortSignal.any([signal,AbortSignal.timeout(2000)]);
+  try{
+    const {data,error}=await supabase.from("nexus_user_settings").select("user_id,prefs")
       .eq("user_id",user.id).abortSignal(budget).maybeSingle();
-    if(!budget.aborted&&!error&&data?.prefs?.memoryMode==="hybrid"&&data.prefs.openaiMemory===true){
+    if(error||budget.aborted||data?.user_id!==user.id||!data?.prefs||typeof data.prefs!=="object")return;
+    return {account:user.id,prefs:data.prefs as Partial<Prefs>,budget:deadline};
+  }catch{return;}
+}
+
+export async function hybridRecall({user,query,signal,data,current,key,fallback}:Input & {
+  data:Awaited<ReturnType<typeof readMemorySettings>>;current:string;key:string;fallback:string;
+}){
+  if(!data||data.account!==user.id||signal.aborted)return "";
+  const budget=AbortSignal.any([signal,data.budget]);
+  try {
+    if(!budget.aborted&&data.prefs.memoryMode==="hybrid"&&data.prefs.openaiMemory===true){
       return await semanticMemory({saved:data.prefs.memoryItems,current,query,key,signal:budget,
         observe:sample=>observeRetrieval({...sample,kind:"embedding",
           estimatedMicroUsd:embeddingEstimate(sample.tokens,process.env.NEXUS_EMBEDDING_MICRO_USD_PER_MILLION)}),

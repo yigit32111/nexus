@@ -204,3 +204,21 @@ test("Auto requires a complete zero price ceiling even when the router quotes no
  assert.equal(fixture.reservations.length,0);
  assert.equal(fixture.requests.length,0);
 });
+test("stale, revoked or unreadable legacy memory never reaches the provider, but verified records still do",async()=>{
+ const note="Tenis maçlarımı Kuzeyparkta yaparım.";
+ const record={text:note,id:"example",category:"Tercih",approved:true,createdAt:1};
+ const user_id=fixture.user.id;
+ const data={user_id,prefs:{memoryMode:"hybrid",memoryItems:[record]}};
+ const body={messages:[{role:"user",content:"Tenis sporuyla ilgili kayıtlı tercihim nedir?"}],memory:"• [Tercih] "+note,preferences:{memoryMode:"hybrid",cloudMemoryAccountId:user_id}};
+ for(const [result,allowed] of [[{data},true],[{data:{...data,user_id:"other"}},false],[{data:{user_id,prefs:{memoryMode:"hybrid",memoryItems:[]}}},false],[{data:{user_id,prefs:{...data.prefs,memoryMode:"off"}}},false],[{error:{message:"outage"}},false]]){
+  fixture.settings=result;
+  const response=await POST(request(body));
+  assert.equal(response.status,200);
+  assert.equal(JSON.stringify(fixture.requests.at(-1).messages).includes("Kuzeyparkta"),allowed);
+ }
+ assert.ok(fixture.settingsReads.every(([key,id])=>key==="user_id"&&id===user_id));
+ assert.equal(fixture.settingsReads.length,5);
+ await POST(request({...body,preferences:{memoryMode:"off"}}));
+ assert.equal(fixture.settingsReads.length,5);
+ assert.doesNotMatch(JSON.stringify(fixture.requests.at(-1).messages),/Kuzeyparkta/);
+});

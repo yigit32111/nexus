@@ -1,3 +1,6 @@
+import {needsMemorySettings,memoryConsent} from "../../workspace/memory-consent";
+import {referencesPrivateProject} from "../../core/research-scope";
+import {readMemorySettings} from "../memory-service";
 import {matchesChatOwner} from "../turn-ownership";
 import {fail} from "../route-error";
 import {parseChatTarget} from "../request-target";
@@ -65,13 +68,19 @@ export async function validateChatRequest(
   const {projectId,chatId,model}=target;
   const preferences =
     body.preferences && typeof body.preferences === "object" ? {...body.preferences} : {};
+  const wantsMemory=needsMemorySettings(preferences,body.memory,body.messages.length);
+  const memorySettings=wantsMemory?await timed("memoryRead",()=>readMemorySettings(supabase,user,req.signal)):undefined;
+  const privateProject=referencesPrivateProject(latestUserQuery,body.memory);
+  const {memory,...consent}=memoryConsent(preferences,body.memory,memorySettings?.prefs,latestUserQuery,!!projectId);
+  body.memory=memory;
+  Object.assign(preferences,consent);
   // Whitespace-only custom instructions are not a custom context.
   for(const field of ["systemPrompt","gemInstruction"]){if(typeof preferences[field]==="string"&&!preferences[field].trim())preferences[field]="";}
 
   return {
     req, timings, requestStarted, requestId, user, supabase,
     body, messages, lastUserIndex, latestUserQuery, attachments, preferences,
-    projectId, chatId, model,
+    projectId, chatId, model, memorySettings, privateProject,
   };
 }
 

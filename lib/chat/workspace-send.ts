@@ -120,7 +120,9 @@ export function createWorkspaceSender({
     const prepared=prepareOutgoingTurn({history:activeChat.messages,regenerateFrom:opts?.regenerateFrom,editIndex:opts?.editIndex,rawContent,attachments:meta,uid,now:Date.now});
     const userText=prepared.userText;
     // An unconfirmed old local placeholder must not become a second pending server turn.
-    const outgoing=prepared.outgoing.map(m=>m.pendingTurn?{...m,pendingTurn:undefined,completionStatus:"interrupted" as const}:m);
+    const excludeMemory=privateTurn||prefs.memoryMode==="off";
+    const outgoing=prepared.outgoing.map((m,index)=>excludeMemory&&index===prepared.outgoing.length-1&&m.role==="user"
+      ?{...m,memoryExcluded:true}:m.pendingTurn?{...m,pendingTurn:undefined,completionStatus:"interrupted" as const}:m);
 
     if (!privateTurn && !opts?.regenerateFrom && prefs.cloudMemory!==true && prefs.memoryMode === "hybrid" && !activeChat.projectId) {
       const candidates = detectMemoryCandidates(userText, prefs.autoMemoryExtract);
@@ -132,6 +134,7 @@ export function createWorkspaceSender({
     const assistantId = uid();
     const initialAssistant: Message = {
       id: assistantId,
+      ...(excludeMemory?{memoryExcluded:true}:{}),
       role: "assistant",
       content: "",
       reasoning: "",

@@ -6,7 +6,7 @@ async function readAccount(supabase:SupabaseClient,id:string,signal:AbortSignal)
     readCloudChatHistory(supabase, id, signal),
     supabase.from("nexus_projects").select("id,name").eq("user_id", id)
       .order("created_at", { ascending: false }).limit(100).abortSignal(signal),
-    supabase.from("nexus_user_settings").select("prefs").eq("user_id", id)
+    supabase.from("nexus_user_settings").select("user_id,prefs,updated_at").eq("user_id", id)
       .abortSignal(signal).maybeSingle(),
     fetch("/api/status", { cache: "no-store", signal }).catch(() => null),
     fetch("/api/models", { cache: "no-store", signal }).catch(() => null),

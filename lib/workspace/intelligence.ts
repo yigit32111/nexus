@@ -1,3 +1,5 @@
+import {sensitiveMemory,scopedMemories,versionKey} from "./memory-lifecycle.ts";
+import type {MemoryItem} from "../../types/nexus";
 import {messageConversationArea,type ConversationArea} from "../chat/conversation-area.ts";
 export function words(text:string){return Array.from(new Set(text.toLocaleLowerCase("tr-TR").match(/[\p{L}\p{N}]{3,}/gu)||[])).slice(0,100)}
 const memoryStopWords = new Set(["bir","için","olan","ile","bunu","bana","çok","daha","şimdi","what","the","and","for","this","that","you","nasıl","kaç","nedir","benim","hangi","yapıyorum","yapıyordum","ederim","musun","mısın","hakkımda","biliyor","hatırlıyor","misin","what's","how","old"]);
@@ -45,8 +47,26 @@ export function relevantMemory(memory: string, query: string) {
     .filter(item => item.score > 0).sort((a, b) => b.score - a.score)
     .slice(0, 8).map(item => item.text).join("\n").slice(0, 3000);
 }
-export function summarizeHistory(messages:{role:string;content:string}[]){
- return messages.slice(-18).map(m=>m.role+": "+m.content.replace(/\s+/g," ").slice(0,180)).join("\n").slice(0,2200);
+type HistoryLine={role:"user"|"assistant";content:string;createdAt?:number};
+function mayRecall(m:unknown,forgetBefore=0):m is HistoryLine{
+ if(!m||typeof m!=="object")return false;
+ const line=m as Partial<HistoryLine>&{memoryExcluded?:boolean;pendingTurn?:boolean};
+ return !line.memoryExcluded&&!line.pendingTurn&&
+  (line.role==="user"||line.role==="assistant")&&typeof line.content==="string"&&
+  (!forgetBefore||(typeof line.createdAt==="number"&&Number.isSafeInteger(line.createdAt)&&line.createdAt>forgetBefore))&&
+  !sensitiveMemory(line.content.slice(0,4000));
+}
+
+export function summarizeHistory(messages:readonly unknown[]){
+ const seen=new Set<string>();
+ const lines=messages.slice(-18).flatMap(m=>{
+  if(!mayRecall(m))return [];
+  const text=m.role+": "+m.content.replace(/\s+/g," ").slice(0,180);
+  if(seen.has(text))return [];
+  seen.add(text);
+  return [text];
+ });
+ return lines.join("\n").slice(0,2200);
 }
 export function runMiniCode(source:string){
  if(source.length>4000)throw Error("Kod çok uzun.");
@@ -88,21 +108,33 @@ export function parseChart(raw:string):{title:string;bars:Bar[]}|null {
  try{const x=JSON.parse(raw);if(!x||typeof x.title!=="string"||!Array.isArray(x.bars)||x.bars.length<1||x.bars.length>20)return null; if(x.bars.some((b:any)=>!b||typeof b.label!=="string"||typeof b.value!=="number"||!Number.isFinite(b.value)||b.value<0||b.value>1e12))return null;return {title:x.title.slice(0,120),bars:x.bars.map((b:Bar)=>({label:b.label.slice(0,60),value:b.value}))}}catch{return null}
 }
 
-export function recallChats(rows:unknown,query:string,currentId:string,projectId:string|null,area?:ConversationArea){
+export function recallChats(rows:unknown,query:string,currentId:string,projectId:string|null,area?:ConversationArea,forgetBefore=0){
  if(!Array.isArray(rows))return "";
  const q=memoryTerms(query);if(!q.length)return "";
- const candidates:{text:string;score:number;content:string}[]=[];
+ const candidates:{text:string;score:number;content:string;version?:MemoryItem}[]=[];
+ const versions:MemoryItem[]=[];
  for(const row of rows.slice(0,12)){
   if(!row||typeof row.id!=="string"||row.id===currentId||(row.project_id??null)!==projectId||!Array.isArray(row.messages))continue;
   if(area&&(messageConversationArea(row.messages)??(row.project_id?"work":"chat"))!==area)continue;
+   const title=String(row.title||"Sohbet").slice(0,100);
+   const label=sensitiveMemory(title)||forgetBefore||row.messages.some((line:unknown)=>!!line&&typeof line==="object"&&"memoryExcluded" in line&&line.memoryExcluded)?"Sohbet":title;
   for(const m of row.messages.slice(-24)){
-   if(!m||m.role!=="user"||typeof m.content!=="string")continue;
+   if(!mayRecall(m,forgetBefore)||m.role!=="user")continue;
    const content=m.content.slice(0,4000).replace(/\s+/g," ").trim();
+   const record:MemoryItem={id:String(versions.length),text:content,approved:true,category:"Proje",createdAt:m.createdAt??0};
+   const version=versionKey(record)?record:undefined;
+   if(version)versions.push(version);
    const score=memoryScore(q,content);
-   if(score>0)candidates.push({text:String(row.title||"Sohbet").slice(0,100)+": "+content.slice(0,500),score,content});
+   if(score>0)candidates.push({text:label+": "+content.slice(0,500),score,content,version});
   }
  }
+ const active=new Set(scopedMemories(versions,query));
  const unique=new Map<string,string>();
- for(const hit of candidates.sort((a,b)=>b.score-a.score)){if(!unique.has(hit.content))unique.set(hit.content,hit.text);if(unique.size>=4)break;}
+ for(const hit of candidates.sort((a,b)=>b.score-a.score)){
+  if(hit.version&&!active.has(hit.version))continue;
+  const key=hit.content.normalize("NFC").toLocaleLowerCase("tr-TR");
+  if(!unique.has(key))unique.set(key,hit.text);
+  if(unique.size>=4)break;
+ }
  return [...unique.values()].join("\n").slice(0,2200);
 }

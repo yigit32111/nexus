@@ -180,7 +180,7 @@ export async function planChat(
   if(advanced&&research){
     const publicHosting=hostingQuery(latestUserQuery,body.memory,preferences.projectResearch===true&&preferences.memoryMode!=="off"&&!preferences.cloudMemory&&!projectId);
     if(publicHosting&&research.query)research.query=publicHosting;
-    else if(referencesPrivateProject(research.query,body.memory))research.query="";
+    else if(input.privateProject||referencesPrivateProject(research.query,body.memory))research.query="";
     research.mode=need==="DEEP_RESEARCH"||need==="HIGH_STAKES"||preferences.thinkingMode==="deep"?"DEEP":need==="REQUIRED"?"STANDARD":"QUICK";
     research.locale=/[ğüşöçıİ]|\b(?:nedir|ara|bul|hangi)\b/iu.test(latestUserQuery)?"tr":"en";
   }
