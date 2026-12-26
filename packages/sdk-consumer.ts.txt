@@ -14,3 +14,12 @@ import {evidenceManifest} from "@nexus-ai1/research";
 const manifest=await evidenceManifest(sources,"Example");
 const sourceId:string=manifest[0].sourceId;
 void sourceId;
+
+import {planRequest,type RequestPlan} from "@nexus-ai1/intelligence";
+import {prepareEvidence,reviewEvidenceAnswer,type EvidenceBundle} from "@nexus-ai1/research";
+import {planFreeRoute,type FreeRoutePlan} from "@nexus-ai1/router";
+const requestPlan:RequestPlan=planRequest("hello",{dataClassification:"private"});
+const bundle:EvidenceBundle=await prepareEvidence([sources],"Example");
+const review=reviewEvidenceAnswer("Example [web 1]",bundle);
+const routePlan:FreeRoutePlan=planFreeRoute(models,"Example",{inputTokens:100});
+void [requestPlan.route,bundle.manifest[0].sourceId,review.counts.SUPPORTED,routePlan.selected?.id];

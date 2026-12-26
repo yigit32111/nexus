@@ -1,4 +1,4 @@
-# NEXUS SDK — 0.1.0 preview
+# NEXUS SDK — 0.2.0 source preview
 
 Three independently installable ESM packages expose selected existing NEXUS core algorithms. No runtime dependencies, provider credentials, application server, database, or account data are required. The NEXUS web app continues to use the original modules; the SDK entry points share the same implementations.
 
@@ -8,9 +8,19 @@ Three independently installable ESM packages expose selected existing NEXUS core
 | [@nexus-ai1/research](research) | Source sanitation, canonicalization, rank fusion, excerpt boundaries |
 | [@nexus-ai1/router](router) | Free catalog parsing, eligibility, model ranking |
 
+## What's new in 0.2.0
+
+- Intelligence: `planRequest` returns a typed, privacy-conscious plan with opt-in external lookup and cache eligibility, route and reason codes.
+- Research: `prepareEvidence` creates a bounded deduplicated, ranked and fingerprinted citation bundle; `reviewEvidenceAnswer` reports recognized claim statuses and review signals.
+- Router: `planFreeRoute` validates the catalog and recommends an ordered free-only route with capacity, blocked-ID and feature checks plus rejection diagnostics.
+
+Existing 0.1.0 exports are retained. All three packages stay MIT-licensed, ESM-only and offline with no runtime dependencies. These APIs are advisory: they neither call models/search providers nor enforce authorization, billing or data protection.
+
+This source version is a release candidate for review; npm installation instructions below intentionally pin the previously published preview until 0.2.0 is independently published and verified.
+
 ## Developer quickstart
 
-[Run the combined offline example](examples/README.md). It is also executed by SDK CI using locally packed archives; this does not inflate public registry download metrics.
+[Run the combined offline examples](examples/README.md). They are also executed by SDK CI using locally packed archives; this does not inflate public registry download metrics.
 
 ## Build and test
 
@@ -22,9 +32,9 @@ npm run build:sdk
 npm run test:sdk
 ```
 
-The test script builds packages, packs each into an archive, installs them together into an isolated temporary consumer offline, and checks runtime imports and TypeScript declarations.
+The test script builds packages, packs each into an archive using its actual version metadata, installs them together into an isolated temporary consumer offline, and checks backwards-compatible runtime imports, 0.2.0 behavior, both quickstarts and strict TypeScript declarations.
 
-## Install from npm
+## Install published 0.1.0 from npm
 
 ```sh
 npm install @nexus-ai1/intelligence@0.1.0 @nexus-ai1/research@0.1.0 @nexus-ai1/router@0.1.0
@@ -41,7 +51,7 @@ cd packages/intelligence
 npm pack
 ```
 
-Then from your own project run `npm install /absolute/path/to/nexus/packages/intelligence/nexus-ai1-intelligence-0.1.0.tgz`. Repeat for research and router if needed. Each package README includes an example.
+Then from your own project run `npm install /absolute/path/to/nexus/packages/intelligence/nexus-ai1-intelligence-0.2.0.tgz`. Repeat for research and router if needed. Each package README includes an example.
 
 The initial SDK is a limited local API, not the full NEXUS research, inference or authorization service. No live provider or account safety guarantees are included. Original SDK code is MIT-licensed.
 

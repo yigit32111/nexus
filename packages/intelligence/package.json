@@ -1,6 +1,6 @@
 {
   "name": "@nexus-ai1/intelligence",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Deterministic local intent and request planning for AI applications",
   "license": "MIT",
   "type": "module",

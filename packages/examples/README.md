@@ -16,3 +16,9 @@ The example demonstrates a no-web preference, duplicate source URL consolidation
 Use cases: request planning in chat apps, evidence processing for search interfaces, and preliminary model filtering in AI gateways. Your application must independently enforce authorization, privacy, URL fetch safety, current pricing and provider quotas.
 
 [SDK documentation](../README.md) · [Report an SDK issue](https://github.com/yigit32111/nexus/issues/new)
+
+## New 0.2.0 source quickstart
+
+From a checkout of the source version, run `npm run test:sdk` to execute both examples with isolated local tarballs. To run the new example separately, build `npm run pack:sdk` in the checkout and install the generated `0.2.0` tarballs into a demo project. Run [quickstart-v02.mjs](quickstart-v02.mjs) with Node.js 22 or later.
+
+It demonstrates a conservative planning decision without consent, a deduplicated and fingerprinted citation bundle with offline review, and ordered free-only routing with an output budget. It uses fabricated input data and does not make external requests.
