@@ -87,7 +87,7 @@ export function useWorkspaceSession(
     },
     async onReady(id,{cloudChatResult,projectResult,cloudPrefsResult,statusResponse,modelResponse},signal){
       restoreHistory(id,cloudChatResult);
-      let savedPrefs: any = {};
+      let savedPrefs: unknown = {};
       try {
         savedPrefs = JSON.parse(localStorage.getItem(preferenceStorageKey(id)) || "{}");
       } catch {

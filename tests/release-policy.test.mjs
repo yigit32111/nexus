@@ -16,6 +16,7 @@ test("retired image route has no provider integration",()=>{
  assert.match(image,/status:410/);
  assert.doesNotMatch(image,/fetch\(|process\.env|HF_TOKEN|reserveRequest|writeUsageLog/);
  assert.doesNotMatch(read("app/ChatWorkspace.tsx"),/fetch\(\s*["']\/api\/image["']/);
+ assert.doesNotMatch(read("lib/chat/workspace-send.ts"),/fetch\(\s*["']\/api\/image["']/);
  assert.doesNotMatch(read("lib/chat/workspace-image.ts"),/fetch\(\s*["']\/api\/image["']/);
  assert.match(read("lib/chat/workspace-image.ts"),/fetch\(\s*["']\/api\/image\/generate["']/);
  const generate=read("app/api/image/generate/route.ts");

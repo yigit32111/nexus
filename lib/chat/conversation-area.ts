@@ -19,3 +19,15 @@ export function chooseAreaChat(chats:readonly Chat[],area:ConversationArea,prefe
  const matching=conversationsInArea(chats,area).filter(chat=>!chat.archived);
  return matching.find(chat=>chat.id===preferred)??matching[0];
 }
+
+/** Preserve shared links, query flags and fragments when restoring the active area. */
+export function workspaceAreaPath(href:string,area:ConversationArea){
+  const url=new URL(href);
+  if(area==="work")url.searchParams.set("mode","work");
+  else url.searchParams.delete("mode");
+  return url.pathname+url.search+url.hash;
+}
+
+export function syncWorkspaceArea(area:ConversationArea){
+  window.history.replaceState(window.history.state,"",workspaceAreaPath(window.location.href,area));
+}
