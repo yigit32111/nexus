@@ -40,9 +40,10 @@ export function sourceQuality(row:WebSource,query:string,peers:readonly WebSourc
   const other=words(p.excerpt),common=overlap(tokens,other);
   return common>=.3&&common<.8&&overlap(other,tokens)<.8&&overlap(terms,other)>=.5;
  });
- const factors=[relevance,trusted?1:kind==="UNKNOWN"?.25:.45,Math.min(1,tokens.length/25),
+ const authority = trusted ? 1 : kind === "UNKNOWN" ? 0.25 : 0.45;
+ const factors=[relevance,authority,Math.min(1,tokens.length/25),
    age>=0?1/(1+age/(news?2:120)):0,match?1:0,Math.min(1,text.length/600)];
- const penalty=/sponsored|advertorial|sponsorlu|buy now|hemen satin al/i.test(foldIntent(row.title+" "+text))?.4:0;
+ const penalty=/sponsored|advertorial|sponsorlu|buy now|hemen satin al/i.test(foldIntent(row.title+" "+text)) ? 0.4 : 0;
  return {kind,weights,factors,score:Math.max(0,factors.reduce((sum,f,i)=>sum+f*weights[i],0)-penalty)};
 }
 export function rankEvidence(rows:WebSource[],query:string,bonus:ReadonlyMap<string,number>){
