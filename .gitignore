@@ -35,3 +35,6 @@ Thumbs.db
 /packages/*/*.tgz
 
 /sdk-artifacts/
+
+# Local TypeScript incremental compiler state
+/tsconfig.tsbuildinfo
