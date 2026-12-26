@@ -20,6 +20,7 @@ test("oversized final answers never split emoji or silently complete",()=>{
  assert.equal(r.completionStatus,undefined);
 });
 test("job time includes setup and leaves checkpoint reserve",()=>{
+ assert.equal(turnDeadline(new Date(600000).toISOString(),0),580000);
  const expires=new Date(240000).toISOString();
  assert.equal(turnDeadline(expires,30000),220000);
  const req=new Request("https://example.test",{headers:{"x-deadline":"1"}});

@@ -15,7 +15,7 @@ import type {Message} from "../../../../types/nexus";
 import {POST as chatPost} from "../route";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
-export const maxDuration=245;
+export const maxDuration=620;
 const fields="id,chat_id,status,expires_at";
 const controllers=createTurnRegistry();
 const wrongAccount=()=>accountJson({error:"Oturum değişti. Sayfayı yenile.",code:"account_changed"},409);
@@ -100,7 +100,7 @@ export async function POST(req:NextRequest){
  try{
   const uid=await account();if(!uid)return accountJson({error:"Giriş gerekli."},401);
   if(!matchesChatOwner(uid,req.headers))return wrongAccount();
-  const parsed=await readJsonLimited(req,2500000);if(!parsed.ok)return accountJson({error:parsed.error},parsed.status);
+  const parsed=await readJsonLimited(req,9*1024*1024,30000);if(!parsed.ok)return accountJson({error:parsed.error},parsed.status);
   const value=parsed.value;
   if(value.action==="cancel"){
    if(!validTurnId(value.id))return accountJson({error:"Geçersiz işlem."},400);
@@ -112,9 +112,12 @@ export async function POST(req:NextRequest){
    return accountJson(current);
   }
   const {id,chat,request,expected}=value;
-  if(!validTurnId(id)||!chat||!validTurnChatId(chat.id)||typeof chat.title!=="string"||chat.title.length>100||!Array.isArray(chat.messages)||chat.messages.length>500||!request||typeof request!=="object"||Array.isArray(request)||request.preferences?.liveVoice===true||request.comparison===true||request.attachments?.length||request.chatId!==chat.id||(expected!==undefined&&expected!==null&&(typeof expected!=="string"||!Number.isFinite(Date.parse(expected))))||(chat.projectId!==undefined&&chat.projectId!==null&&!validTurnId(chat.projectId)))return accountJson({error:"Geçersiz metin görevi."},400);
+  if(!validTurnId(id)||!chat||!validTurnChatId(chat.id)||typeof chat.title!=="string"||chat.title.length>100||!Array.isArray(chat.messages)||!request||typeof request!=="object"||Array.isArray(request)||request.preferences?.liveVoice===true||request.comparison===true||request.attachments?.length||request.chatId!==chat.id||(expected!==undefined&&expected!==null&&(typeof expected!=="string"||!Number.isFinite(Date.parse(expected))))||(chat.projectId!==undefined&&chat.projectId!==null&&!validTurnId(chat.projectId)))return accountJson({error:"Geçersiz metin görevi."},400);
   if(!matchesChatOwner(uid,req.headers,request.preferences))return wrongAccount();
+  // Bound allocation independently of bytes, without switching to a non-resumable transport.
+  if(chat.messages.length>20000)return accountJson({error:"Sohbet çok uzun. Geçmişin korunuyor, yeni bir sohbet aç."},413);
   const messages=safeMessageList(chat.messages);
+  if(messages.length!==chat.messages.length)return accountJson({error:"Geçersiz sohbet kaydı."},400);
   const tail=messages.at(-1),user=messages.at(-2);
   if(tail?.id!==id||tail.role!=="assistant"||tail.content!==""||user?.role!=="user"||!user.content.trim()||messages.filter(m=>m.id===id).length!==1)return accountJson({error:"Geçersiz sohbet sırası."},400);
   messages[messages.length-1]={...tail,serverTurnId:id,pendingTurn:true};
@@ -123,6 +126,8 @@ export async function POST(req:NextRequest){
   if(previous.job?.status==="running")return accountJson({...previous,error:"Başka bir yanıt oluşturuluyor."},409);
   const {data,error}=await createAdminClient().rpc("nexus_begin_chat_turn",{p_user:uid,p_id:id,p_chat:chat.id,p_expected:expected??null,p_new:expected===undefined,p_title:chat.title,p_messages:messages,p_project:chat.projectId??null,p_pinned:chat.pinned===true,p_archived:chat.archived===true}).abortSignal(AbortSignal.timeout(12000));
   if(error)throw Error("begin-failed");
+  if(data==="too_large")return accountJson({error:"Sohbet 8 MiB sınırını aştı. Geçmişin korunuyor, yeni bir sohbet aç."},413);
+  if(data==="invalid")return accountJson({error:"Geçersiz sohbet kaydı."},400);
   if(data==="existing")return accountJson(await snapshot(uid));
   if(data!=="started")return accountJson({...await snapshot(uid),error:"Sohbet değişti veya başka bir yanıt çalışıyor. Yeniden göndermeden önce geçmişi kontrol et.",code:"turn_conflict"},409);
   const body={...request,chatId:chat.id,projectId:chat.projectId??undefined,attachments:[],messages:wireChatMessages(messages.slice(0,-1)),stream:true};

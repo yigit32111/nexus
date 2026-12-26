@@ -9,7 +9,7 @@ export function remainingTime(request:Request, now:number){
 }
 export function turnDeadline(expiresAt:string, now:number){
  // Leave time for both an in-flight progress write and the final checkpoint.
- return Math.min(now+220000,Date.parse(expiresAt)-20000);
+ return Math.min(now+580000,Date.parse(expiresAt)-20000);
 }
 function prefix(text:string,limit:number){
  if(text.length<=limit)return text;

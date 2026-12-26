@@ -19,7 +19,7 @@ export async function updateSession(request: NextRequest) {
     const url = request.nextUrl.clone();
     url.pathname = target;
     // Both rendering and the browser receive the same fresh nonce policy.
-    const {headers,policy}=landingSecurityHeaders(request.headers,process.env.NODE_ENV==="development",target==="/plans"&&["sandbox","production"].includes(process.env.NEXT_PUBLIC_PADDLE_ENVIRONMENT??""));
+    const {headers,policy}=landingSecurityHeaders(request.headers,process.env.NODE_ENV==="development",target==="/plans"&&["sandbox","production"].includes(process.env.NEXT_PUBLIC_PADDLE_ENVIRONMENT??""),authDocument);
     const landing=pathname===target?NextResponse.next({request:{headers}}):NextResponse.rewrite(url,{request:{headers}});
     response.cookies.getAll().forEach(cookie=>landing.cookies.set(cookie));
     landing.headers.set("Content-Security-Policy",policy);

@@ -72,3 +72,21 @@ export async function readCloudChatHistory(client: SupabaseClient, userId: strin
 
   return { data: [...rows.values()], complete: false };
 }
+
+// Render a bounded recent window first. Only an exact count may establish
+// that missing rows have been deleted. Older clients without counts use the
+// original stable cursor path, which also handles malformed pages.
+export async function readRecentHistory(client:SupabaseClient,userId:string,signal:AbortSignal){
+  const limit=20;
+  try{
+    const {data,error,count}=await client.from("nexus_chats").select(CHAT_CLOUD_FIELDS,{count:"exact"})
+      .eq("user_id",userId).order("updated_at",{ascending:false}).order("id",{ascending:true})
+      .limit(limit).abortSignal(signal);
+    if(!signal.aborted&&!error&&Array.isArray(data)&&count!==null&&Number.isSafeInteger(count)&&
+      data.length===Math.min(count,limit)&&new Set(data.map(r=>r?.id)).size===data.length&&
+      data.every(r=>r&&typeof r.id==="string"&&r.id&&r.user_id===userId&&Array.isArray(r.messages)&&validChatTime(remoteChatTime(r.updated_at)))){
+      return {data:data as CloudChat[],complete:data.length===count,deferred:data.length<count};
+    }
+  }catch{/* A failed first page cannot confirm deletion. */}
+  return readCloudChatHistory(client,userId,signal);
+}

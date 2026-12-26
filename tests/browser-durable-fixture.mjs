@@ -29,6 +29,7 @@ export function createDurableBrowserFixture(account,chats){
    assert.ok(validTurnId(body.id)&&validTurnChatId(body.chat?.id));
    assert.ok(body.request&&typeof body.request==="object");
    assert.equal(latest.job?.status==="running",false,"Overlapping synthetic turns");
+   assert.equal("messages" in body.request,false,"history should travel only once");
    const pending=body.chat.messages.at(-1);
    assert.equal(pending.id,body.id);
    assert.equal(pending.role,"assistant");

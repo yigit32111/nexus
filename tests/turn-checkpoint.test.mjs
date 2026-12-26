@@ -100,3 +100,21 @@ test("a different running turn cannot be cancelled or displaced by a stale tab",
  assert.equal(db.job.status,"running");assert.equal(db.dispatched,false);
  assert.equal(db.calls.some(c=>c.name==="nexus_begin_chat_turn"),false);
 });
+test("over 500 messages and 2 MB reach the atomic turn claim without a second transcript",async()=>{
+ db.job.status="interrupted";
+ const next=crypto.randomUUID();
+ const messages=Array.from({length:510},(_,i)=>({id:"m"+i,role:"user",content:"a".repeat(4200)}));
+ messages.push({id:next,role:"assistant",content:""});
+ let attempts=0;
+ db.rpc=(name,args)=>({async abortSignal(){
+  assert.equal(name,"nexus_begin_chat_turn");
+  assert.equal(args.p_messages.length,511);
+  assert.equal(args.p_messages[0].content.length,4200);
+  attempts++;
+  return {data:"too_large"};
+ }});
+ const response=await POST(req(account,{id:next,chat:{id:"c",title:"Test",messages},request:{chatId:"c"}}));
+ assert.equal(attempts,1);
+ assert.equal(response.status,413);
+ assert.equal(db.dispatched,false);
+});

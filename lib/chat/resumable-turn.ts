@@ -75,7 +75,7 @@ export async function followChatTurn(args:{account:string;id:string;signal:Abort
  let current=args.initial,lastChat:CloudChat|null=null,accepted=false,unchanged=0;
  const started=Date.now(),claimDeadline=started+25000;
  // A stuck/malformed upstream job cannot keep the composer locked forever.
- const hardDeadline=started+265000;
+ const hardDeadline=started+625000;
  while(!args.signal.aborted){
   if(Date.now()>=hardDeadline)throw new RecoveryUnavailable();
   if(current?.job?.id===args.id){
