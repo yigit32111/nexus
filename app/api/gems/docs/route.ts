@@ -76,9 +76,9 @@ export async function DELETE(req: NextRequest) {
   try {
     const supabase = await createClient();
     const {
-      data: { user },
+      data: { user },error:authError,
     } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: "Yetkisiz erişim." }, { status: 401 });
+    if (authError || !user) return NextResponse.json({ error: "Yetkisiz erişim." }, { status: 401 });
 
     const expected=req.headers.get("X-Nexus-Knowledge-Account");
     if(expected!==null && expected!==user.id)return NextResponse.json({error:"Hesap değişti."},{status:409});
