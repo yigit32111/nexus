@@ -15,14 +15,15 @@ function intent(turn:Turn|undefined){
   if(turn?.role!=="user"||typeof turn.content!=="string"||turn.content.length>200)return null;
   const q=fold(turn.content);
   if(!/\bkacinci(?:dir)?\b/.test(q))return null;
-  const teams=clubs.filter(c=>new RegExp("\\b"+fold(c)+"(?:nin|in|un)?\\b").test(q));
+  const words=" "+q.replace(/[^a-z0-9]+/g," ")+" ";
+  const teams=clubs.filter(c=>["","nin","in","un"].some(suffix=>words.includes(" "+fold(c)+suffix+" ")));
   const season=q.match(/\b(20\d\d)[/-](20\d\d)\b/)?.[0]??"";
   // Only a simple rank request. Never forward free text or earlier turns to a publisher.
   const rest=q.replace(season,"").replace(teams.length?fold(teams[0]):"","")
-    .replace(/\b(?:nin|in|un|su an|simdi|guncel|olarak|bu|sezon(?:u|unda)?|super lig(?:de|inde)?|ligde|puan durumunda|kacinci(?:dir)?|sirada(?:dir)?|oldugunu|bana|bir|bilgiyi|bul|ve|sadece|yalnizca|soyle|lutfen|mac[k]?olik(?:ten|te|e gore)?|tff(?:den|de|ye gore)?)\b/g,"")
+    .replace(/\b(?:nin|in|un|su an|simdi|guncel|olarak|bu|sezon(?:u|unda)?|super lig(?:de|inde)?|ligde|puan durumunda|kacinci(?:dir)?|sirada(?:dir)?|oldugunu|bana|bir|bilgiyi|bul|ve|sadece|yalnizca|soyle|lutfen|mack?olik(?:ten|te|e gore)?|tff(?:den|de|ye gore)?)\b/g,"")
     .replace(/[\s?.,!]/g,"");
   if(rest||teams.length>1)return null;
-  const source:keyof typeof urls|null=/mac[k]?olik/.test(q)?"mackolik":/tff/.test(q)?"tff":null;
+  const source:keyof typeof urls|null=/mack?olik/.test(q)?"mackolik":/tff/.test(q)?"tff":null;
   return {club:teams[0],source,season:season.replace("-","/"),brief:/sadece|yalnizca/.test(q)};
 }
 export function standingIntent(turns:readonly Turn[]):Standing|null{
