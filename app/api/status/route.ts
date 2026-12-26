@@ -35,13 +35,13 @@ export async function GET() {
     : "CUSTOM AI";
 
   const adminPro = isCoreAdminId(user.id);
-  const {balance,billingAvailability}=createRequestBillingReader();
+  const {balance,billingAvailability,limits}=createRequestBillingReader();
   // Only gift status gates the gift catalog. The wallet and regular grants are independent.
   const giftRead=giftStatus(user.id);
   const [wallet, billing, gift, giftBilling] = await Promise.all([
     balance(user.id).catch(() => null),
     billingAvailability(adminPro ? user.id : undefined),
-    giftRead, giftRead.then(giftAvailability),
+    giftRead, giftRead.then(gift=>giftAvailability(gift,limits)),
   ]);
   return accountJson({
     gift,

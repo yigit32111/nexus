@@ -67,6 +67,7 @@ export async function runChatInference(
     }
     const providerResponse=await requestProviderCompletion({
       base,key,referer:process.env.NEXT_PUBLIC_APP_URL||"https://nexus-ifn5.onrender.com",
+      fastFallback:route.hasFallback&&wantStream&&autoRecovery&&!paidChoice&&!retry&&!attachments.length&&!research&&!linkRequest&&routing.inputTokens<=4096&&intelligence.thinking!=="deep",
       route,messages:[systemMessage,...messages],temperature,stream:wantStream,
       signal:paidChoice?AbortSignal.timeout(completionTimeout):AbortSignal.any([req.signal,AbortSignal.timeout(completionTimeout)]),
     }).catch(error=>{

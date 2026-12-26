@@ -25,3 +25,11 @@ test("long JSON responses have a bounded header deadline sufficient for the sele
  assert.equal(providerHeaderTimeout(32000,false),480000);
  assert.equal(providerHeaderTimeout(32000,true),120000);
 });
+test("only short streams with a free Auto fallback get a shorter header deadline",()=>{
+ assert.equal(providerHeaderTimeout(4096,true,true),10000);
+ assert.equal(providerHeaderTimeout(8192,true,true),15000);
+ for(const n of [4096,8192,16384,32000]){
+  assert.equal(providerHeaderTimeout(n,false,true),providerHeaderTimeout(n,false));
+  if(n>8192)assert.equal(providerHeaderTimeout(n,true,true),providerHeaderTimeout(n,true));
+ }
+});

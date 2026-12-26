@@ -6,3 +6,11 @@
 :global([data-theme="light"]) .wave svg{filter:brightness(.76)}
 @media(max-width:820px){.wave{width:104vw;height:108px}}
 @media(max-height:570px){.wave{height:56px}}
+
+@keyframes thread-scroll{to{rotate:16deg;translate:0 12%}}
+@supports (animation-timeline:view()){
+ @media(prefers-reduced-motion:no-preference){
+  .sculpture svg{animation:thread-scroll linear both;animation-timeline:view();animation-range:cover 50% cover 100%}
+  :global([data-motion="reduced"]) .sculpture svg{animation:none}
+ }
+}

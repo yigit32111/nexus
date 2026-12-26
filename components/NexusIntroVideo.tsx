@@ -20,6 +20,11 @@ export function NexusIntroVideo() {
     if (!dialog || !video) return;
     const standalone = window.matchMedia("(display-mode: standalone)").matches ||
       (navigator as Navigator & { standalone?: boolean }).standalone === true;
+    const network=(navigator as Navigator & {connection?:{saveData?:boolean;effectiveType?:string}}).connection;
+    if(network?.saveData||["slow-2g","2g"].includes(network?.effectiveType??""))return;
+    // Keep standalone resume behavior, but avoid blocking every browser navigation.
+    const seenKey="nexus:intro:"+INTRO_PATH;
+    try{if(!standalone&&sessionStorage.getItem(seenKey))return;}catch{/* optional storage */}
     const eligible = () => OPENING_ROUTES.has(window.location.pathname) && !document.querySelector('.nexus-app[data-motion="reduced"]');
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let active = false;
@@ -64,6 +69,7 @@ export function NexusIntroVideo() {
       dialog.dataset.intro = "loading";
       try {
         dialog.showModal();
+        try{if(!standalone)sessionStorage.setItem(seenKey,"1");}catch{/* optional storage */}
         video.defaultMuted = true;
         video.muted = true;
         video.playsInline = true;

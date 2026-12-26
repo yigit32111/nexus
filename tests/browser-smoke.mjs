@@ -24,6 +24,7 @@ for(const mode of modes){
   await page.waitForFunction(()=>document.documentElement.lang==="en");
   await page.reload({waitUntil:"domcontentloaded"});
   await page.getByRole("heading",{name:"From learning to innovation.",exact:true}).waitFor();
+  assert.equal(await page.locator(".nexus-startup-intro[open]").count(),0,"intro should not block a repeat browser visit");
   await page.goto(base+"/login",{waitUntil:"domcontentloaded"});
   await page.getByRole("heading",{name:"Welcome back.",exact:true}).waitFor();
   await page.goto(base+"/help",{waitUntil:"domcontentloaded"});

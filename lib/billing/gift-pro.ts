@@ -13,12 +13,12 @@ export async function giftStatus(userId:string):Promise<GiftStatus>{
  return {active:true,remaining:data.remaining,expiresAt:data.expiresAt};
  }catch{return inactiveGift}
 }
-export async function giftAvailability(gift:GiftStatus){
+export async function giftAvailability(gift:GiftStatus,limits?:()=>Promise<{data:{user_budget_microusd:unknown}|null;error:unknown}>){
  const key=process.env.OPENROUTER_API_KEY||process.env.AI_API_KEY;
  const base=process.env.AI_BASE_URL||OPENROUTER_BASE;
  if(!giftEnabled()||!gift.active||gift.remaining<=0||!key||!validProviderBase(base))return {premiumModels:[],budget:0};
  try{
- const {data,error}=await createAdminClient().from("nexus_core_limits").select("user_budget_microusd").eq("id",true).single();
+ const {data,error}=limits?await limits():await createAdminClient().from("nexus_core_limits").select("user_budget_microusd").eq("id",true).single();
  const budget=Math.min(gift.remaining,Number(data?.user_budget_microusd),500000);
  if(error||!Number.isSafeInteger(budget)||budget<=0)return {premiumModels:[],budget:0};
  return {premiumModels:await getPremiumCatalog(base,key),budget};

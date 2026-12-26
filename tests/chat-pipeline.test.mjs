@@ -65,6 +65,7 @@ test("SSE retains model, content, status, usage and DONE order, drains persisten
   fixture.response=()=>new Response('data: '+JSON.stringify({choices:[{delta:answer,finish_reason:"stop"}],usage})+'\n\ndata: [DONE]\n\n');
   const res=await POST(request({stream:true}));
   assert.equal(res.headers.get("content-type"),"text/event-stream; charset=utf-8");
+  assert.equal(fixture.requests[0].fastFallback,false);
   assert.equal(res.headers.get("cache-control"),"no-store, no-transform");
   const frames=(await res.text()).trim().split("\n\n");
   assert.equal(frames.pop(),"data: [DONE]");
@@ -83,6 +84,7 @@ test("synthetic paid stream drains after cancellation and settles the same hold 
   let provider;
   fixture.response=()=>new Response(new ReadableStream({start(controller){provider=controller;}}));
   const res=await POST(request({stream:true,model:"fixture/paid"}));
+  assert.equal(fixture.requests[0].fastFallback,false);
   assert.equal(res.status,200);
   const reader=res.body.getReader();
   assert.match(new TextDecoder().decode((await reader.read()).value),/response_model/);
@@ -221,4 +223,16 @@ test("stale, revoked or unreadable legacy memory never reaches the provider, but
  await POST(request({...body,preferences:{memoryMode:"off"}}));
  assert.equal(fixture.settingsReads.length,5);
  assert.doesNotMatch(JSON.stringify(fixture.requests.at(-1).messages),/Kuzeyparkta/);
+});
+
+test("short Auto stream retries a header timeout once on a distinct free model",async()=>{
+ fixture.backup=true;
+ fixture.response=()=>fixture.requests.length===1?new Response(null,{status:504}):
+  new Response('data: '+JSON.stringify({choices:[{delta:answer,finish_reason:"stop"}],usage})+'\n\ndata: [DONE]\n\n');
+ const res=await POST(request({stream:true}));
+ assert.equal(res.status,200);
+ await res.text();
+ assert.deepEqual(fixture.requests.map(r=>[r.route.model.id,r.fastFallback]),[["fixture/free",true],["fixture/backup",false]]);
+ assert.equal(fixture.reservations.length,2);
+ assert.equal(fixture.logs.length,1);
 });
