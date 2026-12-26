@@ -5,13 +5,13 @@ const INDEX_FIELDS="id,user_id,updated_at";
 const BATCH_SIZE=50;
 const INDEX_PAGE_SIZE=1000;
 const stamp=(v:unknown)=>v===null?0:typeof v==="string"&&v?Date.parse(v):NaN;
-type LocalVersion={id:string;updatedAt:number};
+type LocalVersion={id:string;updatedAt:number;cloudVersion?:string|null};
 
-/** Ordinary background refresh only; initial/recovery history still uses full pagination. */
-export async function readCloudChatChanges(client:SupabaseClient,accountId:string,local:readonly LocalVersion[],signal:AbortSignal,onCompleteIndex?:(ids:ReadonlySet<string>)=>void):Promise<CloudChat[]|null>{
+/** Refresh an index first, then fetch missing rows without downloading unchanged messages. */
+export async function readCloudChatChanges(client:SupabaseClient,accountId:string,local:readonly LocalVersion[],signal:AbortSignal,onCompleteIndex?:(ids:ReadonlySet<string>)=>void,deferred=false):Promise<CloudChat[]|null>{
  if(!accountId||signal.aborted)return null;
  try{
-  const versions=new Map(local.map(chat=>[chat.id,chat.updatedAt]));
+  const versions=new Map(local.map(chat=>[chat.id,chat]));
   // A stable primary-key cursor keeps edits to updated_at from shifting page boundaries.
   // Never infer a deletion from an incomplete, inconsistent or cancelled index.
   const index:Pick<CloudChat,"id"|"user_id"|"updated_at">[]=[];
@@ -48,11 +48,11 @@ export async function readCloudChatChanges(client:SupabaseClient,accountId:strin
    const time=stamp(row.updated_at);
    if(!Number.isFinite(time))continue;
    const previous=versions.get(row.id);
-   if(previous===undefined||!Number.isFinite(previous)||time>previous)ids.add(row.id);
+   if(!previous||!Number.isFinite(previous.updatedAt)||time>previous.updatedAt||(deferred&&previous.cloudVersion!==row.updated_at))ids.add(row.id);
   }
   if(!ids.size)return finish([]);
   // Avoid many payload requests during large change bursts: retain the previous full-refresh strategy.
-  if(ids.size>BATCH_SIZE*2&&index.length<=INDEX_PAGE_SIZE){
+  if(!deferred&&ids.size>BATCH_SIZE*2&&index.length<=INDEX_PAGE_SIZE){
    const full=await client.from("nexus_chats").select(CHAT_CLOUD_FIELDS).eq("user_id",accountId)
     .order("updated_at",{ascending:false}).limit(INDEX_PAGE_SIZE).abortSignal(signal);
    if(full.error||!Array.isArray(full.data)||signal.aborted||full.data.length>INDEX_PAGE_SIZE)return null;
@@ -70,6 +70,7 @@ export async function readCloudChatChanges(client:SupabaseClient,accountId:strin
     if(!row||row.user_id!==accountId||!allowed.has(row.id)||!Number.isFinite(stamp(row.updated_at)))continue;
     allowed.delete(row.id);rows.push(row);
    }
+   if(deferred&&allowed.size)return null;
   }
   return finish(rows);
  }catch{return null;}

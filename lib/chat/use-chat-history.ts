@@ -42,6 +42,7 @@ export function useChatHistory({supabase,userId,loading,busy,canvasAccountRef,se
   const retryCount=useRef(0);
   const [reconnectAttempt, setReconnectAttempt] = useState(0);
   const historyIncomplete = useRef(false);
+  const deferredHistory = useRef(false);
   const chatWriteVersions = useRef(new Map<string, ChatWriteAcknowledgement>());
   const chatWriteConflicts = useRef(new Set<string>());
   const removedIds = useRef(new Set<string>());
@@ -64,7 +65,9 @@ export function useChatHistory({supabase,userId,loading,busy,canvasAccountRef,se
     storeChatDrafts(id,drafts);
     const loadedChats = [...loadedById.values()].sort((a, b) => b.updatedAt - a.updatedAt);
     historyIncomplete.current = !cloudChatResult.complete;
-    if (historyIncomplete.current) setSyncStatus("Bulut geçmişi eksik, yeniden denenecek");
+    deferredHistory.current="deferred" in cloudChatResult&&cloudChatResult.deferred===true;
+    if(deferredHistory.current)setSyncStatus("Önceki sohbetler yükleniyor");
+    else if (historyIncomplete.current) setSyncStatus("Bulut geçmişi eksik, yeniden denenecek");
     else if(drafts.size)setSyncStatus("Buluta aktarılmayı bekleyen değişiklikler var");
     else setSyncStatus(loadedChats.length ? "Buluttan yüklendi" : "Hazır");
     if (!loadedChats.some(c => !c.archived)) loadedChats.unshift(newChat());
@@ -202,15 +205,23 @@ export function useChatHistory({supabase,userId,loading,busy,canvasAccountRef,se
         let data: CloudChat[] | null;
         let completeIds:ReadonlySet<string>|undefined;
         const snapshot=refreshSnapshot.current;
-        if (historyIncomplete.current) {
-          const result = await readCloudChatHistory(supabase, userId, controller.signal);
+        const deadline=AbortSignal.any([controller.signal,AbortSignal.timeout(30000)]);
+        if(deferredHistory.current){
+          // Keep all drafts until an independently counted index proves a deletion.
+          data=await readCloudChatChanges(supabase,userId,snapshot,deadline,ids=>{completeIds=ids;},true);
+          if(!data||!completeIds||deadline.aborted||pendingCloudWrites.current)return;
+          historyIncomplete.current=false;
+          deferredHistory.current=false;
+          setSyncStatus("Buluttan yüklendi");
+        } else if (historyIncomplete.current) {
+          const result = await readCloudChatHistory(supabase, userId, deadline);
           if (!result.complete || controller.signal.aborted || pendingCloudWrites.current) return;
           data = result.data;
           completeIds=new Set(data.map(row=>row.id));
           historyIncomplete.current = false;
           setSyncStatus("Buluttan yüklendi");
         } else {
-          data=await readCloudChatChanges(supabase,userId,snapshot,controller.signal,ids=>{completeIds=ids;});
+          data=await readCloudChatChanges(supabase,userId,snapshot,deadline,ids=>{completeIds=ids;});
           if(controller.signal.aborted||pendingCloudWrites.current)return;
         }
         if(!data||controller.signal.aborted||canvasAccountRef.current!==userId||pendingCloudWrites.current)return;
@@ -233,6 +244,7 @@ export function useChatHistory({supabase,userId,loading,busy,canvasAccountRef,se
     }
 
     const refresh = () => { void refreshChats().catch(() => {}); };
+    if(deferredHistory.current)refresh();
     const interval = window.setInterval(refresh,HISTORY_REFRESH_INTERVAL_MS);
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", refresh);

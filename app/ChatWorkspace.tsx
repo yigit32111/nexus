@@ -233,6 +233,10 @@ export default function ChatWorkspace() {
     modelsError, planStatus, userId, favoriteModelIds, prefs.theme, setPrefs, area, canvasDoc,
     confirmCanvasReplacement, changeCanvas, setMobileMenu]);
 
+  if(session.startupFailed)return <main className="loading-screen" role="alert">
+    <p>Hesaba bağlanılamadı. Kayıtlı sohbetlerin korunuyor.</p>
+    <button type="button" onClick={()=>window.location.reload()}>Yeniden dene</button>
+  </main>;
   if (loading || !userId) {
     return <NexusSplash />;
   }

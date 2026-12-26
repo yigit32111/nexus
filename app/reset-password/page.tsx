@@ -1,4 +1,5 @@
 "use client";
+import {checkNewPassword} from "../../lib/core/new-password";
 import {useInterfaceLanguage,LanguageSwitch} from "../../components/InterfaceLanguage";
 
 
@@ -45,6 +46,7 @@ export default function ResetPasswordPage() {
     }
     setBusy(true);
     try {
+      await checkNewPassword(password);
       const { error } = await supabase.auth.updateUser({ password });
       if (error) throw error;
       setMessage("Şifren güncellendi. Çalışma alanına yönlendiriliyorsun.");

@@ -24,10 +24,10 @@ begin
   if j.status='running' then return 'busy'; end if;
  end if;
  if jsonb_typeof(p_messages) is distinct from 'array' or jsonb_array_length(p_messages)<2 or
-    octet_length(p_messages::text)>2000000 or
     not (p_messages @> jsonb_build_array(jsonb_build_object('id',p_id::text,'role','assistant','serverTurnId',p_id::text,'pendingTurn',true))) then
   return 'invalid';
  end if;
+ if octet_length(p_messages::text)>8388608 then return 'too_large'; end if;
  select * into c from public.nexus_chats where id=p_chat and user_id=p_user for update;
  if found then
   if p_new or c.updated_at is distinct from p_expected then return 'conflict'; end if;
@@ -42,7 +42,7 @@ begin
  else return 'conflict';
  end if;
  insert into public.nexus_chat_turns(user_id,id,chat_id,status,expires_at)
- values(p_user,p_id,p_chat,'running',clock_timestamp()+interval '4 minutes')
+ values(p_user,p_id,p_chat,'running',clock_timestamp()+interval '10 minutes')
  on conflict(user_id) do update set id=excluded.id,chat_id=excluded.chat_id,status=excluded.status,expires_at=excluded.expires_at;
  return 'started';
 end;

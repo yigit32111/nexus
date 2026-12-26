@@ -141,7 +141,7 @@ export function createWorkspaceSender({
       createdAt: Date.now(),
     };
 
-    const durable=!opts?.liveVoice&&!selectedFiles.length&&!activeChat.localReason&&validTurnId(assistantId)&&validTurnChatId(targetChatId)&&outgoing.length<500&&outgoing.at(-1)?.role==="user";
+    const durable=!opts?.liveVoice&&!selectedFiles.length&&!activeChat.localReason&&validTurnId(assistantId)&&validTurnChatId(targetChatId)&&outgoing.at(-1)?.role==="user";
     if(durable){initialAssistant.serverTurnId=assistantId;initialAssistant.pendingTurn=true;setChats(prev=>prev.map(c=>c.id===targetChatId?{...c,messages:[...outgoing,initialAssistant],updatedAt:Date.now()}:c));}
     else patchMessages(targetChatId, [...outgoing, initialAssistant]);
     // Live is a separate input surface; leave the unsent text and attachments intact.
@@ -175,7 +175,7 @@ export function createWorkspaceSender({
         let initial:TurnSnapshot|undefined;
         let rejected=false;
         try{
-          const start=await fetch("/api/chat/turns",{method:"POST",headers:{"Content-Type":"application/json",[CHAT_ACCOUNT_HEADER]:userId},signal:AbortSignal.any([controller.signal,AbortSignal.timeout(18000)]),body:JSON.stringify({id:assistantId,chat:pending,request:requestBody,expected})});
+          const start=await fetch("/api/chat/turns",{method:"POST",headers:{"Content-Type":"application/json",[CHAT_ACCOUNT_HEADER]:userId},signal:AbortSignal.any([controller.signal,AbortSignal.timeout(45000)]),body:JSON.stringify({id:assistantId,chat:pending,request:{...requestBody,messages:undefined},expected})});
           const body=await start.json().catch(()=>null);
           if(start.ok)initial=decodeTurnSnapshot(body,userId);
           else if(start.status>=400&&start.status<500){rejected=true;throw Error(typeof body?.error==="string"?body.error:"Yanıt sunucuda başlatılamadı.");}
@@ -198,7 +198,7 @@ export function createWorkspaceSender({
         if(message?.content&&prefs.voiceResponses&&!serverTurn.stopRequested)speakReply(message.content,message.webSources?.length??0);
         return message?.content||"";
       }
-      const res=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json",[CHAT_ACCOUNT_HEADER]:userId},signal:AbortSignal.any([controller.signal,AbortSignal.timeout(245000)]),body:JSON.stringify(requestBody)});
+      const res=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json",[CHAT_ACCOUNT_HEADER]:userId},signal:AbortSignal.any([controller.signal,AbortSignal.timeout(605000)]),body:JSON.stringify(requestBody)});
 
       // A server decision carries no generated text or tool arguments. Reuse
       // the exact fresh user input and existing turn/controller, never a model

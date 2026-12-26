@@ -25,6 +25,7 @@ export function useWorkspaceSession(
 
   const [userId, setUserId] = useState("");
   const [email, setEmail] = useState("");
+  const [startupFailed,setStartupFailed]=useState(false);
   const [loading, setLoading] = useState(true);
   const [syncStatus, setSyncStatus] = useState("Bağlanıyor");
   const [prefs,replacePrefs] = useState<Prefs>(DEFAULT_PREFS);
@@ -93,7 +94,7 @@ export function useWorkspaceSession(
       window.location.replace(hasSession ? "/" : "/login");
     },
     onAnonymous(){router.replace("/login");setLoading(false);},
-    onFailure(){setLoading(false);},
+    onFailure(){setStartupFailed(true);},
     onUser(user){
       const id=user.id;
       canvasAccountRef.current=id;
@@ -123,7 +124,7 @@ export function useWorkspaceSession(
       setPrefsLoaded(true);
 
       if (statusResponse?.ok) {
-        const s = await statusResponse.json();
+        const s = await statusResponse.json().catch(()=>null);
         if (signal.aborted) return;
         const status=normalizeAccountStatus(s,id);
         setProvider(status.provider);
@@ -137,7 +138,7 @@ export function useWorkspaceSession(
         if(snapshot.available&&!hydrated.model&&status.model)replacePrefs(p=>({...p,model:status.model}));
       }
       if (modelResponse?.ok) {
-        const m = await modelResponse.json();
+        const m = await modelResponse.json().catch(()=>null);
         if (signal.aborted) return;
         const catalog=normalizeAccountModels(m,id);
         if(catalog.matches||catalog.foreign)setPlanStatus(catalog.plan);
@@ -156,7 +157,7 @@ export function useWorkspaceSession(
 
   const refreshModels = useCallback(async () => {
     try {
-      const response = await fetch("/api/models", {cache: "no-store"});
+      const response = await fetch("/api/models", {cache: "no-store",signal:AbortSignal.timeout(15000)});
       const data = await response.json();
       if(!userId||canvasAccountRef.current!==userId)return;
       if (!response.ok) throw new Error(data.error || "Model listesi alınamadı.");
@@ -172,7 +173,7 @@ export function useWorkspaceSession(
   }, [userId]);
 
   return {
-    supabase, userId, email, loading, syncStatus, history, dictation, textareaRef,
+    supabase, userId, email, loading, startupFailed, syncStatus, history, dictation, textareaRef,
     prefs, setPrefs, prefsLoaded, showSpendingChoice, setShowSpendingChoice, savedSpendingChoice,
     provider, configured, adminAccountId, planStatus, models, modelsError, refreshModels,
     imageStudioAccountId, imageHistoryAccountId, imageReservation, projects,

@@ -97,3 +97,15 @@ test("fetches a changed chat beyond the first index page",async()=>{
  assert.deepEqual(result,[last]);
  assert.deepEqual(f.calls[2].filters.find(v=>v[0]==="in"),["in","id",[last.id]]);
 });
+
+test("deferred history loads older rows in batches and cannot confirm a partial batch",async()=>{
+ const index=indexed(121),recent=index.slice(0,20).map(r=>({...version(r),cloudVersion:r.updated_at}));
+ for(const missing of [true,false]){
+  const f=fixture([{...ok(index),count:index.length},ok(index.slice(20,70)),ok(index.slice(70,120)),ok(missing?[]:index.slice(120))]);
+  let complete;
+  const data=await readCloudChatChanges(f.client,account,recent,new AbortController().signal,ids=>{complete=ids},true);
+  assert.equal(complete?.size,missing?undefined:121);
+  assert.deepEqual(data,missing?null:index.slice(20));
+  assert.equal(f.calls.length,4);
+ }
+});

@@ -115,6 +115,8 @@ const english:Readonly<Record<string,string>>={
   "Yeni şifreni belirle.": "Set your new password.",
   "Hesabın için yeni bir şifre oluştur.": "Create a new password for your account.",
   "YENİ ŞİFRE": "NEW PASSWORD",
+  "Şifre güvenliği doğrulanamadı. Lütfen tekrar dene.": "Could not check password safety. Please try again.",
+  "Bu şifre daha önce bir veri sızıntısında görüldü. Farklı bir şifre seç.": "This password has appeared in a data breach. Choose another password.",
   "En az 8 karakter": "At least 8 characters",
   "YENİ ŞİFRE TEKRAR": "CONFIRM NEW PASSWORD",
   "Şifreni tekrar yaz": "Repeat your password",

@@ -1,4 +1,5 @@
 "use client";
+import {checkNewPassword} from "../../lib/core/new-password";
 import {useInterfaceLanguage,LanguageSwitch} from "../../components/InterfaceLanguage";
 
 
@@ -80,9 +81,7 @@ function LoginForm() {
 
         window.location.replace(nextPath);
       } else {
-        if (password.length < 6) {
-          throw new Error("Şifre en az 6 karakter olmalı.");
-        }
+        await checkNewPassword(password);
 
         const siteUrl = getSiteUrl();
         const { data, error } = await supabase.auth.signUp({
@@ -154,9 +153,9 @@ function LoginForm() {
               id="auth-password"
               type={revealed?"text":"password"}
               autoComplete={mode === "login" ? "current-password" : "new-password"}
-              placeholder={mode === "login" ? t("Şifrenizi girin") : t("En az 6 karakter")}
+              placeholder={mode === "login" ? t("Şifrenizi girin") : t("En az 8 karakter")}
               ref={passwordInput}
-              minLength={6}
+              minLength={mode==="login"?6:8}
               required
             />
             <button type="button" className="password-toggle" aria-controls="auth-password"
