@@ -63,13 +63,20 @@ export function readUefaSquad(html: string, now = new Date()) {
 }
 
 export function discoverUefaClub(html: string, query: string, tournament: Tournament): string | null {
-  const text = normalize(query).replace(/\bfener(?:in)?\b/gu, "fenerbahce");
+  const text=normalize(query);
+  // Resolve an abbreviated possessive only if exactly one club in the
+  // retrieved competition has that prefix. Ambiguity is never a match.
+  const prefixes=(text.match(/[a-z]{5,}/g)??[]).flatMap(word=>{
+    const stem=word.replace(/(?:nin|nun|in|un)$/,"");
+    return stem!==word&&stem.length>=5?[stem]:[];
+  });
   const matches = new Set<string>();
   const pattern = /href="\/(uefachampionsleague|uefaeuropaleague|uefaconferenceleague)\/clubs\/(\d{2,9}--[a-z0-9-]{2,70})\/"/g;
   for (const [, competition, club] of html.matchAll(pattern)) {
     if(competition!==tournament)continue;
     const name=club.slice(club.indexOf("--")+2).replace(/-+/g," ").trim();
     if(!name||!/[a-z0-9]/.test(name))continue;
+    if(prefixes.some(stem=>name.startsWith(stem)))matches.add(club);
     // Preserve the original ASCII word-boundary and Turkish possessive suffix
     // matching without compiling a pattern derived from remote HTML.
     for(let offset=text.indexOf(name);offset>=0;offset=text.indexOf(name,offset+name.length)){

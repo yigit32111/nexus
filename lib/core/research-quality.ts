@@ -1,3 +1,4 @@
+import {unsafeEvidence} from "./evidence-safety.ts";
 import {foldIntent} from "./local-intent.ts";
 import {citedStatements} from "./inline-web-citations.ts";
 import {evidenceSentences} from "./evidence-boundaries.ts";
@@ -25,7 +26,9 @@ export function sourceQuality(row:WebSource,query:string,peers:readonly WebSourc
  const news=/\b(?:news|haber\w*|today|bugun|latest)\b/.test(q);
  const primary=/\b(?:study|akademik|scientific|api|docs|dokuman\w*)\b/.test(q);
  const weights=history?[.35,.2,.2,0,.1,.15]:news?[.25,.15,.15,.25,.1,.1]:primary?[.3,.3,.15,.05,.1,.1]:[.3,.2,.15,.15,.1,.1];
- const trusted=kind==="PRIMARY"||kind==="ACADEMIC"||kind==="OFFICIAL"||
+ const host=new URL(row.url).hostname;
+ const trusted=kind==="PRIMARY"||kind==="ACADEMIC"||kind==="GOVERNMENT"||
+   (kind==="OFFICIAL"&&/(?:^|\.)(?:uefa\.com|fifa\.com|who\.int|un\.org|europa\.eu|rfc-editor\.org|python\.org|nodejs\.org|openai\.com|github\.com|microsoft\.com|nvidia\.com|amd\.com|apple\.com)$/.test(host))||
    (kind==="DOCUMENTATION"&&/(?:^|\.)(?:mozilla\.org|python\.org|microsoft\.com|openai\.com|nextjs\.org)$/.test(new URL(row.url).hostname));
  const age=(now-Date.parse(row.publishedAt??""))/86400000;
  const tokens=words(text),terms=words(query);
@@ -41,14 +44,14 @@ export function sourceQuality(row:WebSource,query:string,peers:readonly WebSourc
   return common>=.3&&common<.8&&overlap(other,tokens)<.8&&overlap(terms,other)>=.5;
  });
  const authority = trusted ? 1 : kind === "UNKNOWN" ? 0.25 : 0.45;
- const factors=[relevance,authority,Math.min(1,tokens.length/25),
-   age>=0?1/(1+age/(news?2:120)):0,match?1:0,Math.min(1,text.length/600)];
+ const freshness=age>=0?1/(1+age/(news?2:120)):0;
+ const factors=[relevance,authority,Math.min(1,tokens.length/25),freshness,match?1:0,Math.min(1,text.length/600)];
  const penalty=/sponsored|advertorial|sponsorlu|buy now|hemen satin al/i.test(foldIntent(row.title+" "+text)) ? 0.4 : 0;
- return {kind,weights,factors,score:Math.max(0,factors.reduce((sum,f,i)=>sum+f*weights[i],0)-penalty)};
+ return {kind,weights,factors,relevance,authority,freshness,corroborated:match,score:Math.max(0,factors.reduce((sum,f,i)=>sum+f*weights[i],0)-penalty)};
 }
 export function rankEvidence(rows:WebSource[],query:string,bonus:ReadonlyMap<string,number>){
  const now=Date.now();
- return rows.map(row=>({row,value:sourceQuality(row,query,rows,now).score+(bonus.get(researchUrlKey(row.url)??"")??0)/100}))
+ return rows.filter(row=>!unsafeEvidence(row)).map(row=>({row,value:sourceQuality(row,query,rows,now).score+(bonus.get(researchUrlKey(row.url)??"")??0)/100}))
  .sort((a,b)=>b.value-a.value).map(x=>x.row);
 }
 const numbers=(text:string)=>text.match(/\d+(?:[.,]\d+)*/g)??[];
@@ -56,26 +59,55 @@ const negative=(text:string)=>/\b(?:not|never|false|degil|yok|desteklemiyor)\b/.
 const normalized=(s:string)=>foldIntent(s).trim().replace(/[.!?]+$/,"").replace(/\s+/g," ");
 const shape=(s:string)=>s.replace(/\d+(?:[.,]\d+)*/g,"#");
 const positive=(s:string)=>s.replace(/\b(?:not|never|degil)\b\s*/g,"").trim();
+function conflicting(a:string,b:string){
+ if(negative(a)!==negative(b)&&positive(a)===positive(b))return true;
+ const left=numbers(a),right=numbers(b);
+ // One amount in the same unit and period. A year or a multi-value table
+ // alone cannot establish disagreement between the two sources.
+ return left.length===1&&right.length===1&&!/^(?:19|20)\d{2}$/.test(left[0])&&
+  !/^(?:19|20)\d{2}$/.test(right[0])&&shape(a)===shape(b)&&distinctAmounts(left[0],right[0]);
+}
 function distinctAmounts(left:string,right:string){
  // Ambiguous thousands separators and equivalent decimal spellings require review.
  if([left,right].some(x=>!/^\d{1,12}(?:[.,]\d{1,2})?$/.test(x)))return false;
  return Number(left.replace(",","."))!==Number(right.replace(",","."));
 }
-export function verifyClaims(answer:string,rows:readonly WebSource[]){
- // Validate independently so an invalid row cannot renumber a later citation.
- const passages=rows.slice(0,6).map(raw=>{
-  const excerpt=sanitizeWebSources([raw])[0]?.excerpt??"";
+function passagesForReview(rows:readonly WebSource[]){
+ // Never let dropping an invalid source renumber a later citation.
+ return rows.slice(0,6).map(raw=>{
+  const row=sanitizeWebSources([raw])[0];
+  const excerpt=row&&!unsafeEvidence(row)?row.excerpt??"":"";
   return {excerpt,parts:evidenceSentences(excerpt).slice(0,32).map(normalized)};
  });
+}
+
+/** Only report source positions. Do not promote arbitrary text into an
+ * instruction or turn a lexical mismatch into a claim about which side won. */
+export function evidenceConflicts(rows:readonly WebSource[]){
+ const groups=new Map<string,Array<{id:number;text:string}>>();
+ const pairs=new Set<string>();
+ passagesForReview(rows).forEach(({parts},index)=>{
+  for(const text of parts){
+   if(words(text).length<2)continue;
+   const key=shape(positive(text));
+   const group=groups.get(key)??[];
+   for(const other of group){
+    if(other.id!==index+1&&conflicting(other.text,text))pairs.add(other.id+"–"+(index+1));
+   }
+   group.push({id:index+1,text});
+   groups.set(key,group);
+  }
+ });
+ return [...pairs];
+}
+
+export function verifyClaims(answer:string,rows:readonly WebSource[]){
+ const passages=passagesForReview(rows);
  return [...citedStatements(answer,passages.length)].slice(0,64).map(({statement,ids,unresolved})=>{
   const terms=words(statement),claim=normalized(statement),values=numbers(claim);
   const checks=passages.map(({excerpt,parts},i)=>{
    const related=terms.length>=2&&overlap(terms,words(excerpt))>=.7;
-   const inconsistent=related&&parts.some(text=>{
-    if(negative(claim)!==negative(text)&&positive(claim)===positive(text))return true;
-    const actual=numbers(text);
-    return values.length===1&&actual.length===1&&shape(claim)===shape(text)&&distinctAmounts(values[0],actual[0]);
-   });
+   const inconsistent=related&&parts.some(text=>conflicting(claim,text));
    const exact=claim.length>5&&parts.some(text=>claim===text||
     (!values.length&&text.startsWith(claim+" ")&&/^ is \d+(?:[.,]\d+)?(?: (?:usd|eur|try|tl))?$/.test(text.slice(claim.length))));
    return {id:i+1,related,inconsistent,exact:exact&&!inconsistent};

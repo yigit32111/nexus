@@ -1,5 +1,6 @@
 import {standingIntent,type Standing} from "./league-table.ts";
 import {runSearchProvider,type SearchPolicy} from "./research-provider.ts";
+import {unsafeEvidence,passageKey} from "./evidence-safety.ts";
 import {rankEvidence} from "./research-quality.ts";
 import {researchLimits,type ResearchMode} from "./research-plan.ts";
 import {primaryReferences} from "./primary-reference.ts";
@@ -20,9 +21,9 @@ import {fuseResearchRanks} from "./research-fusion.ts";
 
 const normalize=(s:string)=>s.toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"");
 const sensitive=/(?:[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b\d{10,}\b|\b(?:api[ _-]?key|access[ _-]?token|parola|sifre|password|iban|tc kimlik|telefon numarasi|ev adresi|secret key)\b|https?:\/\/|\bsk-[\w-]+)/iu;
-const privateQuestion=/\b(?:adim|yasim|adresim|sifrem|telefonum|beni hatirla|benim hakkimda|hafizam|arkadasim|annem|babam)\b/u;
+const privateQuestion=/\b(?:my (?:address|phone|password|friend|private|account)|our (?:private|account)|adim|yasim|adresim|sifrem|telefonum|beni hatirla|benim hakkimda|hafizam|arkadasim|annem|babam)\b/u;
 const current=/\b(?:guncel\w*|en son|en yeni|newest|son dakika|latest|current|today|bugun|bugunku|su anda|su anki|son surum|ne zaman|fiyati|fiyatlari|kuru|kur\s+ne kadar|hava durumu|nufusu|baskan[ıi]?|ceo|secim sonucu|yayin tarihi|cikis tarihi)\b/u;
-const ask=/\?|\b(?:nedir|hangisi|hangileri|kim|kacinci|kac|ne kadar|nasil|nelerdir|bul|arastir|arastirma yap|ara|kontrol et|dogrula|soyle|bilgi ver|listele)\b/u;
+const ask=/\?|\b(?:nedir|hangisi|hangileri|kim|kacinci|kac|ne kadar|nasil|nelerdir|bul|arastir|arastirma yap|ara|search|find|look up|verify|kontrol et|dogrula|soyle|bilgi ver|listele)\b/u;
 type Turn={role:string;content:unknown};
 export type IntegratedResearch={standing?:Standing;policy?:SearchPolicy;onEmpty?:()=>void;onCandidates?:(count:number,duplicates:number)=>void;observe?:(sample:{kind:"provider";ms:number;failed:boolean;selected:number;estimatedMicroUsd?:number|null;credits?:number})=>void;mode?:ResearchMode;locale?:string;candidateLimit?:number;query:string;topic:ResearchTopic;fresh:boolean;newsWindow?:"day"|"week";manual?:boolean};
 export function integratedResearchRequest(turns:readonly Turn[],forced=false):IntegratedResearch|null {
@@ -66,7 +67,7 @@ export function sourceTopicScore(query:string,row:SearchResult){
  return topicRanker(query)(row);
 }
 export function prepareWebSources(rows:readonly SearchResult[],fresh:boolean,manual=false,query?:string,rankBonus?:ReadonlyMap<string,number>):SearchResult[]{
- const result:SearchResult[]=[];const seen=new Set<string>();const hostCount=new Map<string,number>();
+ const result:SearchResult[]=[];const passages=new Set<string>();const seen=new Set<string>();const hostCount=new Map<string,number>();
  const now=new Date();
  const recency=(row:SearchResult)=>{
   if(!fresh||!row.publishedAt)return 0;
@@ -79,7 +80,7 @@ export function prepareWebSources(rows:readonly SearchResult[],fresh:boolean,man
  const rank=query?topicRanker(query,preferred.length>0):()=>0;
  const ordered=rows.flatMap((row,i)=>{
   const url=safeResearchUrl(row.url);
-  if(!url)return [];
+  if(!url||unsafeEvidence(row))return [];
   const hostname=new URL(url).hostname;
   const topic=rank(row);
   // Preserve translated evidence, but prefer a direct topical match over a publisher name alone.
@@ -98,7 +99,9 @@ export function prepareWebSources(rows:readonly SearchResult[],fresh:boolean,man
   const hostKey=host.replace(/^www\./i,"");
   if((hostCount.get(hostKey)||0)>=(manual?3:2))continue;
   const title=clean(row.title,180),excerpt=clean(row.excerpt||"",1000);
-  if(!title)continue;
+  const passage=passageKey(excerpt);
+  if(!title||(passage&&passages.has(passage)))continue;
+  if(passage)passages.add(passage);
   seen.add(key);hostCount.set(hostKey,(hostCount.get(hostKey)||0)+1);
   result.push({title,url,excerpt,publisherHost:host,publishedAt:row.publishedAt,coverage:row.coverage||"Arama dizini / özet"});
   if(result.length>=6)break;

@@ -1,3 +1,7 @@
+import {foldIntent as normalize} from "./local-intent.ts";
+import {unsafeEvidence} from "./evidence-safety.ts";
+import {archives,clubDomains,fixtureQuery,fixtureArchive,readFixtureCards} from "./fixture-research.ts";
+import {researchUrlKey} from "./web-source.ts";
 import {requestedPublishers} from "./research-grounding.ts";
 type ChatTurn = { role: string; content: unknown };
 export type SearchResult = { title: string; url: string; excerpt?: string; publisherHost?: string; publishedAt?: string; coverage?: string };
@@ -5,16 +9,16 @@ type IndexRow = { title?: unknown; url?: unknown; description?: unknown; snippet
 type WikiRow = { title?: unknown; pageid?: unknown; extract?: unknown };
 export type ResearchTopic = "match" | "squad" | "transfer" | "news" | "general";
 
-const WEB_REFERENCE = /\b(?:internette(?:n)?|webde(?:n)?|google['’]?da|online)\b/u;
-const SEARCH_ACTION = /\b(?:ara|arastir|bul|dogrula|kontrol et|bilgi ver|ne oldu)\b/u;
+const WEB_REFERENCE = /\b(?:internette(?:n)?|webde(?:n)?|google['’]?da|online|web|internet)\b/u;
+const SEARCH_ACTION = /\b(?:ara|arastir|bul|dogrula|kontrol et|bilgi ver|ne oldu|search|look up|verify|find)\b/u;
 const MATCH_YEAR = /\b(?:19|20)\d{2}\b/u;
 const MATCH_YEARS = new RegExp(MATCH_YEAR.source, "gu");
 const MATCH_FOLLOW_UP = /^(?:19|20)\d{2}(?:\s*(?:['’]?(?:deki|daki)|yil(?:indaki|i|inda)|sezon(?:u|undaki|unda)|mac(?:i)?|\d{1,2}\s*[-–:]\s*\d{1,2}))*[?.!]?$/u;
-const SPORTS_MATCH = /\b(?:mac(?:i|in|inda|inin|lar|lari)?|karsilasma\w*|fikstur\w*|skor\w*|puan durumu|ilk 11|kac kac)\b/u;
+const SPORTS_MATCH = /\b(?:mac(?:i|in|inda|inin|lar|lari)?|karsilasma\w*|fikstur\w*|skor\w*|puan durumu|ilk 11|kac kac|football match|soccer match|match (?:score|result)|final score|fixtures?)\b/u;
 const SCORE_IN_TITLE = /(?<![\d.-])\d{1,2}\s*[-–]\s*\d{1,2}(?![\d.-])/u;
-const SPORTS_SQUAD = /\b(?:kadro\w*|futbolcu\w*)\b/u;
+const SPORTS_SQUAD = /\b(?:kadro\w*|futbolcu\w*|football squad|team roster)\b/u;
 const SPORTS_TRANSFER = /\btransfer\w*\b/u;
-const NEWS_REQUEST = /\b(?:son dakika|son durum|haberler\w*|guncel (?:haber|bilgi|gelisme|fiyat)\w*)\b/u;
+const NEWS_REQUEST = /\b(?:breaking news|latest news|son dakika|son durum|haberler\w*|guncel (?:haber|bilgi|gelisme|fiyat)\w*)\b/u;
 const RECENT_EVENT_QUESTION = /\b(?:bugun|dun)\b.*\bne oldu[?!.\s]*$/u;
 const REQUEST_WORDS = new Set([
   "bana", "bilgi", "ver", "ara", "araştır", "arastir", "bul", "kontrol", "doğrula", "dogrula",
@@ -22,10 +26,11 @@ const REQUEST_WORDS = new Set([
   "webde", "webden", "online", "google", "güncel", "guncel", "maçı", "maci", "ne", "oldu",
   "son", "dakika", "durum", "nedir", "kaç", "kac", "sonuç", "sonuc", "hangi", "kim",
   "bitti", "söyle", "soyle", "say", "göster", "goster", "bugün", "bugun", "oyuncuları", "oyunculari",
+  "search", "the", "web", "for", "find", "please", "look", "up", "verify",
   "nin", "nun", "ın", "in", "un", "ün",
   "sonucu", "sonucunu", "daki", "deki", "yılındaki", "yilindaki",
 ]);
-const OFFICIAL = ["uefa.com", "tff.org", "fifa.com", "fenerbahce.org", "liverpoolfc.com",
+const OFFICIAL = ["uefa.com", "tff.org", "fifa.com", ...clubDomains,
   "who.int", "un.org", "europa.eu", "nasa.gov", "openai.com", "anthropic.com", "google.com", "deepmind.google", "tcmb.gov.tr", "tuik.gov.tr", "microsoft.com", "apple.com", "github.com", "python.org", "nodejs.org", "nvidia.com", "amd.com", "intel.com", "samsung.com", "qualcomm.com"];
 const NEWS = ["aa.com.tr", "trthaber.com", "reuters.com", "apnews.com", "bbc.com", "bbc.co.uk", "ntv.com.tr"];
 const SPORTS = ["mackolik.com", "transfermarkt.com.tr", "transfermarkt.com", "ntvspor.net", "trtspor.com.tr"];
@@ -36,11 +41,6 @@ const TOPIC_DOMAINS: Partial<Record<ResearchTopic, readonly string[]>> = {
   news: ["aa.com.tr", "trthaber.com", "reuters.com", "apnews.com", "bbc.com", "ntv.com.tr"],
 };
 
-function normalize(value: string) {
-  return value.toLocaleLowerCase("tr-TR").replaceAll("ı", "i")
-    .normalize("NFKD").replace(/\p{M}/gu, "");
-}
-
 function topicTerms(text: string) {
   return (text.match(/[\p{L}\p{N}]{2,}/gu) ?? [])
     .filter(word => !REQUEST_WORDS.has(word.toLocaleLowerCase("tr-TR")))
@@ -48,7 +48,7 @@ function topicTerms(text: string) {
 }
 
 // Strip Turkish question words and proper-name apostrophe suffixes before querying indexes.
-const GENERAL_FILLER=new Set(["en","son","yeni","newest","hangi","hangisi","hangileri","nedir","neler","ne","kac","kadar","kim","nasil","guncel","gunceli","guncelde","su","anda","anki","bugun","bugunku","hakkinda","bilgi","ver","arastir","ara","internette","webde","bana","lutfen","var","mi","mu","midir","latest","current","what","which","is","the","of","about","please"]);
+const GENERAL_FILLER=new Set(["en","son","yeni","newest","hangi","hangisi","hangileri","nedir","neler","ne","kac","kadar","kim","nasil","guncel","gunceli","guncelde","su","anda","anki","bugun","bugunku","hakkinda","bilgi","ver","arastir","ara","internette","webde","bana","lutfen","var","mi","mu","midir","latest","current","what","which","is","the","of","about","please","search","web","for","find","look","up","verify","show","karşılaştır","karsilastir","compare","between","and","ve"]);
 export function generalSearchTerms(query:string){
  // Remove trailing response-format and search instructions, not subject terms.
  const subject=query
@@ -66,19 +66,13 @@ const variants:Record<string,string[]>={gpu:["gpu","graphics card","graphics car
 /** Compile a term once per query. The caller normalizes each title and snippet once. */
 export function searchTermMatcher(value:string){
  const token=normalize(value);
- const stem=token.replace(/(?:lari|leri|inin|unun|inin|inin|ini|unu|nin|nun|in|un|i|u)$/u,"");
+ const stem=token.replace(/(?:lari|leri|inin|unun|ini|unu|nin|nun|in|un|i|u)$/u,"");
  const alternatives=Object.hasOwn(variants,token)?variants[token]:[];
  return (normalized:string)=>normalized.includes(token)||(stem.length>=4&&normalized.includes(stem))||alternatives.some(v=>normalized.includes(v));
 }
 export function generalTermMatch(token:string,text:string){
  return searchTermMatcher(token)(normalize(text));
 }
-function isFenerbahceLiverpoolMatch(text: string): boolean {
-  return /\bfenerbahce\b/u.test(text) && /\bliverpool\b/u.test(text) &&
-    (/\b(?:mac\w*|karsilasma\w*|skor\w*|sonuc\w*|fikstur\w*|ne zaman)\b/u.test(text) ||
-      MATCH_YEAR.test(text) || /^fenerbahce\s*[-–/ ]\s*liverpool[?.!]?$/u.test(text));
-}
-
 function topicFor(intent: string): ResearchTopic {
   if (!/\b(?:film\w*|dizi\w*|tiyatro\w*|dosya\w*|banka\w*)\b/u.test(intent)) {
     if (SPORTS_MATCH.test(intent)) return "match";
@@ -93,13 +87,14 @@ function topicFor(intent: string): ResearchTopic {
 export function matchDetailFollowup(turns:readonly ChatTurn[]):{query:string;topic:"match"}|null{
  const last=turns.at(-1);
  if(last?.role!=="user"||typeof last.content!=="string"||last.content.length>100||
-   !/^(?:golleri kim atti|golleri kimler atti|golleri atanlar kimler|gol atanlar kimler|golculer kim(?:ler)?|kim gol atti|gol(?:ler)? kac(?:inci)? dakika(?:da)?|goller ne zaman atildi)[?.! ]*$/u.test(normalize(last.content.trim())))return null;
+   !/^(?:golleri kim atti|golleri kimler atti|golleri atanlar kimler|gol atanlar kimler|golculer kim(?:ler)?|kim gol atti|gol(?:ler)? kac(?:inci)? dakika(?:da)?|goller ne zaman atildi|who scored|who scored the goals|when were the goals scored|which players scored)[?.! ]*$/u.test(normalize(last.content.trim())))return null;
  const previous=turns.slice(-9,-1).reverse().find(turn=>turn.role==="user");
  if(typeof previous?.content!=="string")return null;
- const raw=previous.content.trim(),prior=normalize(raw);
- if(!raw||raw.length>200||topicFor(prior)!=="match"||
+ const raw=previous.content.trim(),prior=normalize(raw),match=fixtureQuery(raw);
+ if(!raw||raw.length>200||(topicFor(prior)!=="match"&&!match)||
     /https?:\/\/|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b\d{10,}\b|[\r\n\x00-\x1f]/iu.test(raw)||
-    /\b(?:benim|bizim|arkadas\w*|annem|babam|hesab\w*|adres\w*|sifre\w*|parola\w*|api[ _-]?key|password|secret|iban|telefon\w*|kimlik\w*|ozel|kod\w*|duzenle|ozetle|hikaye|oyun|macim)\b/u.test(prior))return null;
+    /\b(?:my|our|private|benim|bizim|arkadas\w*|annem|babam|hesab\w*|adres\w*|sifre\w*|parola\w*|api[ _-]?key|password|secret|iban|telefon\w*|kimlik\w*|ozel|kod\w*|duzenle|ozetle|hikaye|oyun|macim)\b/u.test(prior))return null;
+ if(match)return {query:match+(/^(?:who|when|which) /.test(normalize(last.content.trim()))?" goals":" gol"),topic:"match"};
  const terms=topicTerms(raw);
  const entities=terms.filter(word=>/\p{L}/u.test(word)&&!/^(?:mac\w*|karsilasma\w*|skor\w*|fikstur\w*|gol\w*|puan\w*|yil\w*|sezon\w*|sonuc\w*)$/u.test(normalize(word)));
  if(entities.length<2)return null;
@@ -115,12 +110,10 @@ export function chatResearchRequest(turns: readonly ChatTurn[]): { query: string
   const intent = normalize(last.content);
   const previous = turns.slice(0, -1).reverse().find(turn => turn.role === "user");
   const priorIntent = typeof previous?.content === "string" ? normalize(previous.content) : "";
-  const isKnownMatch = isFenerbahceLiverpoolMatch(intent);
-  const isMatchFollowUp = MATCH_FOLLOW_UP.test(intent.trim()) && isFenerbahceLiverpoolMatch(priorIntent);
-  if (isKnownMatch || isMatchFollowUp) {
-    const year = intent.match(MATCH_YEAR)?.[0];
-    return { query: year ? `Fenerbahçe Liverpool ${year}` : "Fenerbahçe Liverpool", topic: "match" };
-  }
+  const yearOnly=MATCH_FOLLOW_UP.test(intent.trim())||/^(?:in )?(?:19|20)\d{2}(?: season)?[?.! ]*$/.test(intent.trim());
+  const match=yearOnly&&typeof previous?.content==="string"
+    ?fixtureQuery(previous.content,intent.match(MATCH_YEAR)?.[0]):fixtureQuery(last.content);
+  if(match)return {query:match,topic:"match"};
   const directTopic = topicFor(intent);
   const previousTopic = topicFor(priorIntent);
   const shortYear = MATCH_FOLLOW_UP.test(intent.trim());
@@ -221,32 +214,9 @@ export function readNewsFeed(xml: string): SearchResult[] {
   });
 }
 
-const LIVERPOOL_ORIGIN = "https://www.liverpoolfc.com";
-
-export function readLiverpoolArchive(html: string, query: string): SearchResult[] {
-  const matches: SearchResult[] = [];
-  const requestedYear = query.match(MATCH_YEAR)?.[0];
-  const cards = html.matchAll(/<article\b[^>]{0,512}\bdata-testid="fixture-card-slotted"[^>]{0,512}>([\s\S]{1,24000}?)<\/article>/g);
-  for (const [, card] of cards) {
-    const match = card.match(/href="(\/matches\/mens-team\/([a-z0-9-]+)-v-([a-z0-9-]+)-(uefa-champions-league|premier-league|fa-cup|carabao-cup)-(\d{4})(\d{2})(\d{2}))"/);
-    if (!match) continue;
-    const [, path, home, away, competition, year, month, day] = match;
-    if (home !== "liverpool" && away !== "liverpool") continue;
-    if (requestedYear && year !== requestedYear) continue;
-    const displayTeam = (team: string) => team === "fenerbahce" ? "Fenerbahçe"
-      : team.split("-").map(segment => segment.charAt(0).toUpperCase() + segment.slice(1)).join(" ");
-    const homeName = displayTeam(home);
-    const awayName = displayTeam(away);
-    const scores = [...card.matchAll(/<span\b[^>]{0,500}class="[^"]{0,300}__score__[^"]{0,300}"[^>]{0,300}>\s*(\d{1,2})\s*<\/span>/g)];
-    const score = scores.length === 2 ? ` ${scores[0][1]}-${scores[1][1]} ` : " – ";
-    const label = competition === "uefa-champions-league" ? "UEFA Şampiyonlar Ligi" : competition.replaceAll("-", " ");
-    matches.push({
-      title: `${homeName}${score}${awayName}`,
-      url: LIVERPOOL_ORIGIN + path,
-      excerpt: `${day}.${month}.${year} · ${label} · Liverpool FC resmî maç arşivi`, publishedAt:`${year}-${month}-${day}`, coverage:"Resmî maç arşivi",
-    });
-  }
-  return rankResearchResults(matches, query);
+// Compatibility export for the original fixture-card adapter.
+export function readLiverpoolArchive(html:string,query:string):SearchResult[]{
+ return rankResearchResults(readFixtureCards(html,query,archives[0]),query,"match");
 }
 
 export function filterMatchSourcesByYear(results: readonly SearchResult[], query: string): readonly SearchResult[] {
@@ -264,6 +234,7 @@ export function rankResearchResults(results: readonly SearchResult[], query: str
     /\p{L}/u.test(token) && !/^(?:kadro\w*|mac\w*|skor\w*|haber\w*|transfer\w*|futbolcu\w*|fikstur\w*)$/u.test(token)))];
   const candidates = topic === "match" ? filterMatchSourcesByYear(results, query) : results;
   const ranked = candidates.flatMap(result => {
+    if(unsafeEvidence(result))return [];
     const url = normalizeUrl(result.url);
     if (!url) return [];
     const host = url.hostname === "news.google.com" && url.pathname.startsWith("/rss/articles/")
@@ -288,8 +259,9 @@ export function rankResearchResults(results: readonly SearchResult[], query: str
   }).sort((a, b) => b.score - a.score);
   const seen = new Set<string>();
   return ranked.flatMap(({ result, fingerprint }) => {
-    if (seen.has(result.url) || seen.has(fingerprint)) return [];
-    seen.add(result.url);
+    const key=researchUrlKey(result.url);
+    if (!key || seen.has(key) || seen.has(fingerprint)) return [];
+    seen.add(key);
     seen.add(fingerprint);
     return [result];
   }).slice(0, 5);
@@ -330,15 +302,15 @@ export async function searchChatWeb(query: string, requestSignal: AbortSignal, f
         coverage:"Vikipedi özeti", excerpt: typeof row.extract === "string" ? row.extract.slice(0, integrated?1000:300) : undefined }];
     });
   };
-  const terms = topicTerms(query).map(normalize);
-  if ((topic === "match" || topic === "general") && terms.includes("liverpool") && terms.filter(term => /\p{L}/u.test(term)).length >= 2) {
+  const archive=fixtureArchive(query);
+  if ((topic === "match" || topic === "general") && archive) {
     const year = query.match(MATCH_YEAR)?.[0] ?? String(new Date().getUTCFullYear());
     const official = await (async () => {
       const archiveSignal=AbortSignal.any([signal, AbortSignal.timeout(4000)]);
-      const response = await fetcher(`${LIVERPOOL_ORIGIN}/matches/mens-team/results/${year}`, {
+      const response = await fetcher(`${archive.archive}/matches/mens-team/results/${year}`, {
         signal: archiveSignal, headers, redirect: "error", cache: "no-store",
       });
-      return readLiverpoolArchive(await boundedText(response, 2_000_000, false, archiveSignal), query);
+      return rankResearchResults(readFixtureCards(await boundedText(response, 2_000_000, false, archiveSignal),query,archive),query,"match");
     })().catch(() => []);
     if (official.length) return official;
   }

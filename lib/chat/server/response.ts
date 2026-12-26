@@ -52,8 +52,8 @@ export async function respondToChat(
       selected:claims.filter(c=>c.status==="SUPPORTED").length,conflicts:claims.filter(c=>c.conflicts.length).length});
     const conflicting=claims.flatMap(c=>c.conflicts);
     const en=plan.research.locale==="en";
-    if(conflicting.length)return result+"\n\n"+(en?"Potential conflicting evidence in sources ":"Şu kaynaklarda olası çelişki var ")+[...new Set(conflicting)].join(", ")+".";
-    if(!claims.length||claims.some(c=>c.status!=="SUPPORTED"))return result+"\n\n"+(en?"Some claims could not be verified from the excerpts.":"Bazı iddialar alıntılardan doğrulanamadı.");
+    if(conflicting.length)return (en?"Potential conflicting evidence in sources ":"Şu kaynaklarda olası çelişki var ")+[...new Set(conflicting)].join(", ")+"."+"\n\n"+result;
+    if(!claims.length||claims.some(c=>c.status!=="SUPPORTED"))return (en?"Some claims could not be verified from the excerpts.":"Bazı iddialar alıntılardan doğrulanamadı.")+"\n\n"+result;
     return result;
   };
   if (wantStream && response.body) {
