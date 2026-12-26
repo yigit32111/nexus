@@ -28,8 +28,8 @@ export function WebSourcePanel({sources,text,audit,quantities,onCopy}:Props) {
   const claims=view==="gaps" ? gaps : review?.claims??[];
   const index=Math.min(position,claims.length-1);
   const selected=view==="all" ? undefined : claims[index];
-  const visible=selected ? selected.ids : sources.map((_,i)=>i+1);
   const verdict=useMemo(()=>selected?verifyClaims(text,sources).find(c=>c.statement===selected.statement&&c.ids.join()===selected.ids.join()):undefined,[selected,text,sources]);
+  const visible=selected ? [...new Set([...selected.ids,...(verdict?.conflicts??[])])] : sources.map((_,i)=>i+1);
   function select(next:typeof view){
     setView(next);
     setPosition(0);
@@ -75,6 +75,7 @@ export function WebSourcePanel({sources,text,audit,quantities,onCopy}:Props) {
         {visible.map(id=>{
           const src=sources[id-1],host=new URL(src.url).hostname;
           return <li key={src.url}>
+            {verdict?.conflicts.includes(id)&&<strong>{label("Çelişen alıntı","Conflicting excerpt")}</strong>}
             <a href={src.url} target="_blank" rel="noopener noreferrer">[{id}] {src.title}</a>
             <small>{[host,sourceKind(src),src.publisherHost!==host&&src.publisherHost,src.publishedAt,src.coverage].filter(Boolean).join(" · ")}</small>
             {src.excerpt?.trim()?<blockquote dir="auto">{src.excerpt}</blockquote>:<small>{t("Bu kaynak için alıntı bulunmuyor.")}</small>}

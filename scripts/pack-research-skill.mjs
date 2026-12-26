@@ -19,11 +19,15 @@ try{
  for(const file of ["review.mjs","research.mjs"]){
   await writeFile(join(dir,file),await unpacked.file("scripts/"+file).async("nodebuffer"));
  }
- const run=sources=>spawnSync(process.execPath,["review.mjs"],{
+ const run=(sources,...flags)=>spawnSync(process.execPath,["review.mjs",...flags],{
   cwd:dir,input:JSON.stringify({answer:"Price is 4 USD [web 1]",sources}),encoding:"utf8"
  });
  const source={url:"https://example.org",title:"Price",excerpt:"Price is 4 USD"};
  assert.equal(JSON.parse(run([source]).stdout)[0].status,"SUPPORTED");
+ const manifest=JSON.parse(run([source],"--evidence").stdout);
+ assert.equal(manifest.claims[0].status,"SUPPORTED");
+ assert.match(manifest.sources[0].sourceId,/^[a-f0-9]{64}$/);
+ assert.equal(manifest.sources[0].retrievedAt,null);
  assert.notEqual(run([source,source]).status,0);
 }finally{await rm(dir,{recursive:true,force:true});}
 await writeFile(process.argv[2]??"nexus-research.zip",data);

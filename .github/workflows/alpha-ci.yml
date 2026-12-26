@@ -54,6 +54,11 @@ jobs:
         run: npm audit --omit=dev --audit-level=moderate
       - name: Verify bundled browser engines
         run: node --input-type=module -e 'import { chromium, webkit } from "playwright"; for (const engine of [chromium, webkit]) { const browser = await engine.launch(); await browser.close(); }'
+      - name: Check citation review and standalone SDK in both browser engines
+        run: |
+          npm run build:sdk
+          node tests/browser-research-evidence.mjs
+          SMOKE_BROWSER=webkit node tests/browser-research-evidence.mjs
       - name: Check workspace header renders during typing
         run: node tests/browser-header-render.mjs
       - name: Check chat history and message row renders

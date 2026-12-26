@@ -1,6 +1,7 @@
 import {foldIntent} from "./local-intent.ts";
 import {citedStatements} from "./inline-web-citations.ts";
-import {researchUrlKey,type WebSource} from "./web-source.ts";
+import {evidenceSentences} from "./evidence-boundaries.ts";
+import {researchUrlKey,sanitizeWebSources,type WebSource} from "./web-source.ts";
 const words=(s:string)=>[...new Set(foldIntent(s).match(/[a-z]{3,}/g)??[])];
 function overlap(a:string[],b:string[]){
  const set=new Set(b);
@@ -32,7 +33,9 @@ export function sourceQuality(row:WebSource,query:string,peers:readonly WebSourc
  const match=peers.some(p=>{
   if(p===row||!p.excerpt||tokens.length<6||!terms.length)return false;
   const host=(s:WebSource)=>new URL(s.url).hostname.replace(/^www\./,"");
-  if(host(p)===host(row)||p.publisherHost&&p.publisherHost===row.publisherHost||foldIntent(p.title)===foldIntent(row.title))return false;
+  // Related subdomains and syndicated copies do not establish independence.
+  const family=(s:WebSource)=>host(s).split(".").slice(-2).join(".");
+  if(family(p)===family(row)||p.publisherHost&&p.publisherHost===row.publisherHost||foldIntent(p.title)===foldIntent(row.title))return false;
   if(negative(text)!==negative(p.excerpt)||numbers(text).join("|")!==numbers(p.excerpt).join("|"))return false;
   const other=words(p.excerpt),common=overlap(tokens,other);
   return common>=.3&&common<.8&&overlap(other,tokens)<.8&&overlap(terms,other)>=.5;
@@ -49,25 +52,31 @@ export function rankEvidence(rows:WebSource[],query:string,bonus:ReadonlyMap<str
 }
 const numbers=(text:string)=>text.match(/\d+(?:[.,]\d+)*/g)??[];
 const negative=(text:string)=>/\b(?:not|never|false|degil|yok|desteklemiyor)\b/.test(foldIntent(text));
+const normalized=(s:string)=>foldIntent(s).trim().replace(/[.!?]+$/,"").replace(/\s+/g," ");
+const shape=(s:string)=>s.replace(/\d+(?:[.,]\d+)*/g,"#");
+const positive=(s:string)=>s.replace(/\b(?:not|never|degil)\b\s*/g,"").trim();
+function distinctAmounts(left:string,right:string){
+ // Ambiguous thousands separators and equivalent decimal spellings require review.
+ if([left,right].some(x=>!/^\d{1,12}(?:[.,]\d{1,2})?$/.test(x)))return false;
+ return Number(left.replace(",","."))!==Number(right.replace(",","."));
+}
 export function verifyClaims(answer:string,rows:readonly WebSource[]){
- return [...citedStatements(answer,rows.length)].slice(0,64).map(({statement,ids,unresolved})=>{
-  const terms=words(statement);
-  const checks=rows.map((row,i)=>{
-   const passage=row.excerpt??"";
-   const normalized=(s:string)=>foldIntent(s).trim().replace(/[.!?]+$/,"").replace(/\s+/g," ");
-   const claim=normalized(statement),text=normalized(passage);
-   const related=terms.length>=2&&overlap(terms,words(passage))>=.7;
-   const values=numbers(claim),actual=numbers(text);
-   // Compare the same clause only. Extra dates, units and distinct periods
-   // require human review even when the surrounding words match.
-   const shape=(s:string)=>s.replace(/\d+(?:[.,]\d+)*/g,"#");
-   const comparable=values.length===1&&actual.length===1&&shape(claim)===shape(text);
-   const positive=(s:string)=>s.replace(/\b(?:not|never|degil)\b\s*/g,"").trim();
-   const polarity=negative(claim)!==negative(text);
-   const inconsistent=related&&(polarity&&positive(claim)===positive(text)||
-    comparable&&values[0]!==actual[0]);
-   const exact=claim.length>5&&!polarity&&(claim===text||
-    (!values.length&&text.startsWith(claim+" ")&&!/\b(?:but|however|except|ancak|fakat)\b/.test(text)));
+ // Validate independently so an invalid row cannot renumber a later citation.
+ const passages=rows.slice(0,6).map(raw=>{
+  const excerpt=sanitizeWebSources([raw])[0]?.excerpt??"";
+  return {excerpt,parts:evidenceSentences(excerpt).slice(0,32).map(normalized)};
+ });
+ return [...citedStatements(answer,passages.length)].slice(0,64).map(({statement,ids,unresolved})=>{
+  const terms=words(statement),claim=normalized(statement),values=numbers(claim);
+  const checks=passages.map(({excerpt,parts},i)=>{
+   const related=terms.length>=2&&overlap(terms,words(excerpt))>=.7;
+   const inconsistent=related&&parts.some(text=>{
+    if(negative(claim)!==negative(text)&&positive(claim)===positive(text))return true;
+    const actual=numbers(text);
+    return values.length===1&&actual.length===1&&shape(claim)===shape(text)&&distinctAmounts(values[0],actual[0]);
+   });
+   const exact=claim.length>5&&parts.some(text=>claim===text||
+    (!values.length&&text.startsWith(claim+" ")&&/^ is \d+(?:[.,]\d+)?(?: (?:usd|eur|try|tl))?$/.test(text.slice(claim.length))));
    return {id:i+1,related,inconsistent,exact:exact&&!inconsistent};
   });
   const cited=checks.filter(x=>ids.includes(x.id));

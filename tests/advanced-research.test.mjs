@@ -65,3 +65,29 @@ test("ranking penalizes advertising even with a high provider position",async()=
  assert.equal(researchNeed("Python for loop"),"NONE");
  assert.equal(researchNeed("Ankara"),"OPTIONAL");
 });
+test("sentence-level review shows both sides and respects qualifiers and decimal spellings",()=>{
+ const check=(claim,excerpts)=>verifyClaims(claim+" [web 1]",excerpts.map((excerpt,i)=>({...row,excerpt,url:"https://example.org/"+i})))[0];
+ const claim="Example monthly price is 15 USD";
+ const supported="Headline. "+claim+". More details.";
+ assert.equal(check(claim,[supported]).status,"SUPPORTED");
+ const conflict=check(claim,[supported,"Details. Example monthly price is 16 USD."]);
+ assert.equal(conflict.status,"CONTRADICTED");
+ assert.deepEqual(conflict.conflicts,[2]);
+ assert.equal(check(claim,["Example monthly price is 15.00 USD."]).status,"PARTIALLY_SUPPORTED");
+ assert.equal(check("Example provides free access",["Example provides free access only during trials."]).status,"PARTIALLY_SUPPORTED");
+ const invalid={...row,url:"http://localhost/private"};
+ assert.equal(verifyClaims(claim+" [web 1]",[invalid,row])[0].status,"INSUFFICIENT_EVIDENCE");
+ assert.equal(verifyClaims(claim+" [web 2]",[invalid,row])[0].status,"SUPPORTED");
+});
+import {evidenceManifest} from "../lib/core/research-provenance.ts";
+test("provenance distinguishes metadata and document excerpts without inventing acquisition time",async()=>{
+ const [source,other]=await evidenceManifest([{...row,coverage:"Tavily sayfa içeriğinden ilgili alıntılar"},{title:"Link",url:"https://example.net"}],"Example","2025-01-01T12:00:00Z");
+ assert.equal(source.retrievedAt,"2025-01-01T12:00:00.000Z");
+ assert.equal(source.evidenceType,"document_excerpt");
+ assert.equal(source.provider,"tavily");
+ assert.equal(other.evidenceType,"metadata");
+ assert.equal(other.contentHash,null);
+ assert.equal(other.provider,null);
+ assert.equal((await evidenceManifest([row],"Example","unknown"))[0].retrievedAt,null);
+ await assert.rejects(evidenceManifest([row,row],"Example"));
+});
