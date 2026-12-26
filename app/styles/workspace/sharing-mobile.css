@@ -1,0 +1,72 @@
+/* Public Share Page */
+.share-page-shell {
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--text);
+}
+.share-topbar {
+  height: 58px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+.share-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.share-brand span {
+  color: var(--muted);
+}
+.share-container {
+  max-width: 960px;
+  margin: 28px auto;
+  padding: 0 20px 40px;
+}
+.share-meta h1 {
+  margin: 0 0 6px;
+  font-size: 24px;
+}
+.share-meta small {
+  color: var(--muted-2);
+  font-size: 12px;
+}
+.share-canvas-card {
+  margin-top: 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--panel);
+}
+.share-iframe {
+  width: 100%;
+  height: 460px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: #ffffff;
+}
+/* RC1 mobile */
+.share-page-shell{height:100dvh;overflow:auto}.live-voice-overlay{overflow:auto;padding-top:max(24px,env(safe-area-inset-top));padding-bottom:max(24px,env(safe-area-inset-bottom));gap:14px}.live-voice-center{min-width:0;max-height:55dvh;overflow:auto;overflow-wrap:anywhere}.settings-nav{flex-shrink:0}.rich-text,.message-content{min-width:0;overflow-wrap:anywhere}.rich-table-wrap,.code-block{max-width:100%;overflow-x:auto}
+@media(pointer:coarse){.message-row .message-toolbar{opacity:1;visibility:visible;pointer-events:auto;height:auto;min-height:36px;flex-wrap:wrap}.message-toolbar button,.settings-nav button{min-height:40px}.composer-zone{padding-bottom:env(safe-area-inset-bottom)}.composer-box textarea,.settings-dialog input,.settings-dialog textarea,.settings-dialog select,.nx-workspace input,.nx-workspace textarea,.nx-workspace select{font-size:16px!important}.topbar{padding-top:env(safe-area-inset-top);min-height:calc(52px + env(safe-area-inset-top))}.sidebar{padding-bottom:max(12px,env(safe-area-inset-bottom))}.share-topbar{height:auto;min-height:58px;padding:10px 12px;gap:8px;flex-wrap:wrap}.share-brand span{display:none}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+
+/* RC2 authentication on small screens and mobile Safari */
+.auth-shell{height:100dvh;overflow-y:auto;overflow-x:hidden;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));align-items:safe center}.auth-card{min-width:0;box-sizing:border-box}.auth-input input{min-width:0;font-size:16px}.auth-switch button,.auth-forgot{min-height:40px}.auth-heading p,.auth-message{overflow-wrap:anywhere}
+@media(max-width:375px){.auth-card{padding:20px 15px}.auth-brand{margin-bottom:18px}.auth-footer{margin-top:14px}}
+
+.project-tools {display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px clamp(12px,2vw,28px);border-bottom:1px solid var(--line-soft)}
+.project-tools button,.project-tools select {min-height:36px;max-width:100%;padding:6px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel-2);color:var(--text);font-size:13px}
+.project-tools button {display:inline-flex;align-items:center;gap:8px;font-weight:650}
+.project-tools button:hover,.project-tools select:hover {background:var(--panel-3)}
+@media(max-width:540px){.project-tools button,.project-tools select {min-height:44px}}
+.admin-metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px}
+.admin-metrics div {padding:14px;border:1px solid #384354;border-radius:12px}
+.admin-metrics dt {font-size:13px;color:#b9c4d4}
+.admin-metrics dd {margin:6px 0 0;font-size:24px;font-variant-numeric:tabular-nums}
+
+.live-voice-controls .live-ctrl-btn {width:auto;min-width:52px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 16px;border-radius:999px}
+.live-voice-center > button {border:1px solid currentColor;border-radius:10px;padding:9px 14px}

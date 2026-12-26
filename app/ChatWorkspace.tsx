@@ -30,12 +30,12 @@ import {TopBar} from "../components/TopBar";
 import {MessageList} from "../components/MessageList";
 import {useFileInput} from "../lib/chat/use-file-input";
 import {Composer} from "../components/Composer";
-import {LiveVoiceModal} from "../components/LiveVoiceModal";
 import {NexusSplash} from "../components/NexusBrand";
 import {NexusMobileNav} from "../components/NexusMobileNav";
 import {StudentWorkspaceNav} from "../components/StudentWorkspaceNav";
 import type {WorkspaceArea} from "../lib/workspace/student-workspace";
 import {conversationArea, chooseAreaChat} from "../lib/chat/conversation-area";
+const LiveVoiceModal=dynamic(()=>import("../components/LiveVoiceModal").then(m=>m.LiveVoiceModal),{ssr:false});
 const CanvasPanel=dynamic(()=>import("../components/CanvasPanel").then(m=>m.CanvasPanel),{ssr:false});
 const GemModal=dynamic(()=>import("../components/GemModal").then(m=>m.GemModal),{ssr:false});
 const SettingsModal=dynamic(()=>import("../components/SettingsModal").then(m=>m.SettingsModal),{ssr:false});
@@ -419,11 +419,11 @@ export default function ChatWorkspace() {
         )}
       </div>
 
-      <LiveVoiceModal
+      {liveVoiceOpen&&<LiveVoiceModal
         open={liveVoiceOpen}
         onClose={() => setLiveVoiceOpen(false)}
         onSendVoiceMessage={(transcript, voiceLanguage, signal, onVoiceProgress) => send(transcript, { liveVoice: true, voiceLanguage, signal, onVoiceProgress })}
-      />
+      />}
 
       {gemModalState.open && !loading && prefsLoaded && userId && (
         <GemModal

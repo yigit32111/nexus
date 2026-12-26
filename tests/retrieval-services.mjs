@@ -131,6 +131,22 @@ async function redis(){
   assert.equal(await entry(a).put(rows),true);
   assert.equal((await entry(a).get())[0].title,rows[0].title);
   assert.equal(await entry(b).get(),undefined);
+  // Real, isolated Redis over a Unix socket, with the provider REST hop
+  // replaced by the local adapter. Fixed 2:1 hit/miss workload.
+  const samples=[];
+  let hits=0;
+  for(let i=-12;i<150;i++){
+   const start=performance.now();
+   const result=await entry(i%3===0?b:a).get();
+   const elapsed=performance.now()-start;
+   if(i<0)continue;
+   assert.equal(!!result,i%3!==0);
+   if(result)hits++;
+   samples.push(elapsed);
+  }
+  samples.sort((x,y)=>x-y);
+  const p=q=>Number(samples[Math.ceil(q*samples.length)-1].toFixed(3));
+  console.log(JSON.stringify({service:"redis",n:samples.length,hits,p50:p(.5),p95:p(.95),p99:p(.99)}));
   const [key]=await cache.keys("*");
   const ttl=await cache.pTTL(key);
   assert.ok(ttl>0&&ttl<=120000);

@@ -1,0 +1,302 @@
+/* =========================================================
+   NEXUS AI 3.1 — Gems, Canvas, Model Popover, Thinking & Tables
+   ========================================================= */
+
+.workspace-split {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+/* Drag & Drop File Overlay */
+.drag-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+}
+.drag-overlay-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 32px 44px;
+  border: 2px dashed var(--accent);
+  border-radius: 20px;
+  background: var(--panel);
+  color: var(--text);
+}
+.drag-overlay-card span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* Gems List in Sidebar */
+.gem-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 6px;
+}
+.gem-item {
+  display: flex;
+  align-items: center;
+  border-radius: 8px;
+}
+.gem-item:hover,
+.gem-item.active {
+  background: var(--panel-3);
+}
+.gem-select {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: left;
+}
+.gem-item.active .gem-select,
+.gem-item:hover .gem-select {
+  color: var(--text);
+}
+.gem-select > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gem-badge {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.gem-edit-btn {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  color: var(--muted-2);
+  opacity: 0;
+}
+.gem-item:hover .gem-edit-btn {
+  opacity: 1;
+}
+.topbar-gem-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+}
+.active-gem-banner {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 22px;
+  margin-bottom: 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel);
+  text-align: left;
+}
+.active-gem-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+.gem-tag {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  color: var(--accent);
+}
+.active-gem-banner h2 {
+  margin: 2px 0 4px;
+  font-size: 19px;
+}
+.active-gem-banner p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* Searchable Model Switcher Popover */
+.model-switcher-wrap {
+  position: relative;
+  margin-right: 4px;
+}
+.model-switcher-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 230px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+}
+.model-switcher-btn:hover {
+  border-color: var(--accent);
+}
+.model-switcher-btn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.model-brand {
+  display: inline-grid;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  background: #f7f8fa;
+  color: #313b57;
+  font-size: 11px;
+  font-weight: 700;
+}
+.model-brand img {
+  object-fit: contain;
+}
+.model-switcher-btn .model-brand {
+  flex-basis: 21px;
+  width: 21px;
+  height: 21px;
+  border-radius: 6px;
+}
+.model-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(350px, 90vw);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  z-index: 50;
+  overflow: hidden;
+}
+.model-popover-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line-soft);
+  color: var(--muted);
+}
+.model-popover-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-size: 12px;
+}
+.model-popover-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.model-popover-filters button {
+  padding: 4px 9px;
+  border-radius: 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.model-popover-filters button.active {
+  background: var(--panel-3);
+  color: var(--text);
+  font-weight: 600;
+}
+.model-picker-count {
+  padding: 4px 10px 6px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.model-popover-list {
+  max-height: min(290px, 48dvh);
+  overflow: auto;
+  padding: 6px;
+}
+.model-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  text-align: left;
+}
+.model-option:not(:disabled):hover,
+.model-option.selected {
+  background: var(--panel-2);
+}
+.model-option:disabled {
+  cursor: default;
+}
+.model-option-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.model-option b {
+  display: block;
+  font-size: 12px;
+  color: var(--text);
+}
+.model-option small {
+  display: block;
+  margin-top: 2px;
+  font-size: 10px;
+  color: var(--muted-2);
+}
+.model-option-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+}
+.model-option-badges .model-pro-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 3px 5px;
+  color: var(--muted);
+  font-size: 10px;
+}
+.model-popover-empty {
+  padding: 20px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted-2);
+}

@@ -16,5 +16,6 @@ test("desktop fixed home styles are scoped to desktop and empty chats",()=>{
  for(const href of ["/admin","/help","/workspace","/dashboard"])assert.ok(sidebar.includes(`href="${href}"`));
  assert.ok(page.includes('brandHome&&!(area==="work"&&canvasDoc)?" brand-home nexus-gold-atmosphere"'));
  assert.ok(page.includes('activeChat.messages.every(m=>m.id==="intro")'));
- assert.ok(read("app/globals.css").includes(".conversation-scroll{flex:1;min-height:0;overflow:auto"));
+ const workspace=read("app/globals.css").replace(/@import "\.\/(styles\/workspace\/[a-z-]+\.css)";/g,(_,path)=>read("app/"+path));
+ assert.ok(workspace.includes(".conversation-scroll{flex:1;min-height:0;overflow:auto"));
 });
