@@ -17,7 +17,7 @@ export async function GET(){
   const key=process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY;
   if(!key||!validProviderBase(base))return accountJson({models:[],total:0,configured:false,provider:"OPENROUTER",accountId:user.id,note:"Ücretsiz OpenRouter bağlantısı yapılandırılmamış."});
   const adminPro = isCoreAdminId(user.id);
-  const {balance,billingAvailability}=createRequestBillingReader();
+  const {balance,billingAvailability,limits}=createRequestBillingReader();
   // Catalog loading and account reads are independent; retain fresh entitlement checks.
   const [free,paid,wallet,gift] = await Promise.all([
     getFreeCatalog(base,key), getPremiumCatalog(base,key),
@@ -27,7 +27,7 @@ export async function GET(){
   const eligible = adminPro || wallet?.pro === true;
   const [billing,giftBilling] = await Promise.all([
     eligible ? billingAvailability(adminPro ? user.id : undefined) : null,
-    giftAvailability(gift),
+    giftAvailability(gift,limits),
   ]);
   const plan = eligible || gift.active ? "pro" : wallet ? "free" : null;
   const allowed = new Set([...(billing?.premiumModels??[]),...giftBilling.premiumModels].map(m=>m.id));

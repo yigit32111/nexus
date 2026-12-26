@@ -35,6 +35,6 @@ test("owner grant reuse is scoped to one verified owner and one request",()=>{
  assert.match(route,/createRequestBillingReader\(ownerChat\?user\.id:undefined\)/);
  assert.match(billing,/admin===verifiedOwnerId&&isCoreOwnerId\(admin\)/);
  assert.match(billing,/export function createRequestBillingReader\(verifiedOwnerId\?:string\)/);
- assert.match(billing,/billingAvailability:\(adminId\?:string\)=>readAvailability\(adminId,readMode,verifiedOwnerId\)/);
+ assert.match(billing,/billingAvailability:\(adminId\?:string\)=>readAvailability\(adminId,readMode,verifiedOwnerId,limits\)/);
  assert.match(route,/await reserveCompletion\(/);
 });

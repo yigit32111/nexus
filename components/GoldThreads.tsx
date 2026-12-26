@@ -1,11 +1,6 @@
 "use client";
-import {memo,useId,useRef} from "react";
-import {gsap} from "gsap";
-import {useGSAP} from "@gsap/react";
-import {ScrollTrigger} from "gsap/ScrollTrigger";
+import {memo,useEffect,useId,useRef} from "react";
 import s from "./GoldThreads.module.css";
-
-gsap.registerPlugin(useGSAP,ScrollTrigger);
 
 // Two families of Bézier curves share a crossing point at the brand mark.
 function wave(i:number){
@@ -20,32 +15,32 @@ function loop(i:number){
 export const GoldThreads=memo(function GoldThreads({large=false}:{large?:boolean}){
  const id=useId().replace(/:/g,"");
  const root=useRef<HTMLDivElement>(null);
- useGSAP(()=>{
-  const host=root.current!;
-  const media=gsap.matchMedia();
-  media.add("(prefers-reduced-motion: no-preference)",()=>{
-   const app=host.closest(".nexus-app");
-   const ctx=gsap.context(()=>{
-    if(app?.getAttribute("data-motion")==="reduced")return;
-    const strokes=host.querySelectorAll("g");
-    gsap.from(strokes,{opacity:0,scaleY:.6,transformOrigin:"50% 50%",stagger:.08,duration:.85,ease:"power3.out"});
-    gsap.fromTo(strokes[1],{xPercent:-3},{xPercent:0,duration:3.5,ease:"sine.inOut"});
-    if(large){
-      gsap.to(host.querySelector("svg"),{rotation:16,yPercent:12,ease:"none",
-       scrollTrigger:{trigger:host,start:"center center",end:"bottom top",scrub:.65}});
-    }else{
-      const panel=host.closest(".welcome-panel");
-      if(panel)gsap.from(panel.querySelectorAll("h1, p, .prompt-grid button"),{
-        y:10,opacity:0,duration:.45,stagger:.055,ease:"power2.out",clearProps:"transform,opacity"
-      });
-    }
-   },host);
-   const stop=()=>ctx.revert();
-   window.addEventListener("nexus:motion",stop);
-   return ()=>{window.removeEventListener("nexus:motion",stop);stop();};
-  });
-  return ()=>media.revert();
- },{scope:root,dependencies:[large],revertOnUpdate:true});
+ useEffect(()=>{
+  const host=root.current;
+  if(!host||!host.animate||!window.matchMedia)return;
+  const media=window.matchMedia("(prefers-reduced-motion: no-preference)");
+  const effects:Animation[]=[];
+  const stop=()=>{for(const animation of effects.splice(0))animation.cancel();};
+  const play=()=>{
+   stop();
+   if(!media.matches||host.closest('[data-motion="reduced"]'))return;
+   const strokes=host.querySelectorAll("g");
+   strokes.forEach((group,i)=>{
+    effects.push(group.animate([{opacity:0,scale:"1 .6"},{}],
+     {delay:i*80,duration:850,easing:"ease-out",fill:"backwards"}));
+   });
+   if(strokes[1])effects.push(strokes[1].animate([{translate:"-3% 0"},{translate:"0 0"}],
+    {duration:3500,easing:"ease-in-out"}));
+   if(!large)host.closest(".welcome-panel")?.querySelectorAll("h1, p, .prompt-grid button").forEach((node,i)=>{
+    effects.push(node.animate([{translate:"0 10px",opacity:0},{}],
+     {duration:450,delay:i*55,easing:"ease-out",fill:"backwards"}));
+   });
+  };
+  play();
+  media.addEventListener("change",play);
+  window.addEventListener("nexus:motion",stop);
+  return ()=>{media.removeEventListener("change",play);window.removeEventListener("nexus:motion",stop);stop();};
+ },[large]);
  return <div ref={root} className={large?s.sculpture:s.wave} aria-hidden="true">
   <svg viewBox={large?"-15 -95 655 615":"0 -48 1000 281"} fill="none" preserveAspectRatio={large?"xMidYMid meet":"none"}>
    <defs><linearGradient id={id} x1="0%" y1="10%" x2="100%" y2="90%">

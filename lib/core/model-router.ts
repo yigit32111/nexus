@@ -13,7 +13,7 @@ import {readCatalogResponse} from "./catalog-response";
 import {combinedHealthPenalty} from "./health-weight";
 import {refreshPersistentHealth,persistentHealthScore} from "./persistent-model-health";
 export {modelHealth} from "./model-health";
-import {answerOutputLimit,isolatedSocialOutputLimit,isFreeModel,chooseModel,estimateReservation,capChatRequestBudget,MAX_CHAT_REQUEST_MICROUSD,hasBlockedEligibleFreeModel} from "./model-policy";
+import {answerOutputLimit,isolatedSocialOutputLimit,isFreeModel,matchesRoutingInput,chooseModel,estimateReservation,capChatRequestBudget,MAX_CHAT_REQUEST_MICROUSD,hasBlockedEligibleFreeModel} from "./model-policy";
 import {OPENROUTER_BASE,FREE_DISCOVERY_URL,discoverFreeCatalog,validProviderBase,includeUnlabelledZeroPriceModels,type FreeCatalogModel} from "./free-catalog";
 import {premiumCatalog} from "../billing/premium";
 import {FEATURED_PRO_MODELS} from "./plans";
@@ -71,7 +71,7 @@ export async function routeModel(args:{base:string;key:string;requested:string;d
   blocked:()=>autoHealth.blocked("account"),
   refreshCooldowns:()=>autoHealth.refresh(),
   loadCatalog:()=>timed("catalog",()=>getFreeCatalog(args.base,args.key)).catch(()=>{throw new Error("CORE_CATALOG");}),
-  refreshAdvisory:()=>timed("health",()=>waitForAdvisoryRefresh(refreshPersistentHealth,250)),
+  refreshAdvisory:()=>timed("health",()=>waitForAdvisoryRefresh(refreshPersistentHealth,80)),
  });
  const catalog=args.freeOnly===false && args.requested!=="auto" ? [...free,...await getPremiumCatalog(args.base,args.key)] : free;
  const candidates=catalog.filter(m=>(!args.nativeVideo||m.nativeVideo===true&&m.prompt===0&&m.completion===0&&m.request===0&&m.image===0)&&m.id!==args.exclude&&((args.freeOnly===false&&args.requested!=="auto")||costSafe(m.id))&&(args.requested!=="auto"||(availableFree(m.id)&&modelHealth.available(m.id))));
@@ -89,6 +89,7 @@ export async function routeModel(args:{base:string;key:string;requested:string;d
     (reserve!==0||!isFreeModel(model))){
   throw new Error("CORE_MODEL");
  }
- return {model,maxCompletionTokens,limitReason,reserve,maxPrice};
+ const hasFallback=args.requested==="auto"&&eligible.some(m=>m.id!==model.id&&isFreeModel(m)&&matchesRoutingInput(m,args.images,args.inputTokens,args.purpose,args.nativeVideo));
+ return {model,maxCompletionTokens,limitReason,reserve,maxPrice,hasFallback};
 }
 

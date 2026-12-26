@@ -62,3 +62,15 @@ test("malformed and out-of-order observations cannot reset newer failure state",
  h.observe("bad",true,1,61003);
  assert.equal(h.available("bad",61003),true);
 });
+test("recent latency can outweigh default preference without overriding manual selection",()=>{
+ const h=new ModelHealth();
+ const models=[mk("first"),mk("second")];
+ for(let n=0;n<10;n++){
+  h.observe("first",true,8000,1000+n);
+  h.observe("second",true,1200,1000+n);
+ }
+ const pick=(choice,now)=>chooseModel(models,choice,"first","hello",0,100,id=>h.score(id,now)).id;
+ assert.equal(pick("auto",1010),"second");
+ assert.equal(pick("first",1010),"first");
+ assert.equal(pick("auto",3601010),"first");
+});
