@@ -20,21 +20,24 @@ type Failure = {
 // or turn a manual recovery action into an automatic retry.
 export function handleStreamFailure({error, aborted, targetChatId, assistantId, stream,
   updateChat, restoreAttachments, offerRecovery, setNotice}: Failure) {
-  const {batcher, state} = stream;
+  const {batcher} = stream;
+  // Snapshot the failed attempt before queuing React updates. A reasoning-only
+  // or invisible body must take the same recovery path as an empty answer.
+  const state={...stream.state,content:hasVisibleReply(stream.state.content)?stream.state.content:""};
   if (aborted || (typeof error === "object" && error !== null && "name" in error && error.name === "AbortError")) {
     batcher.flush();
     batcher.cancel();
-    if(hasVisibleReply(state.content)||state.ragSources.length||state.webSources.length)updateChat(targetChatId,c=>({...c,messages:c.messages.map(m=>m.id===assistantId?{...m,...streamMessagePatch(state),completionStatus:"stopped"}:m)}));
-    if(!hasVisibleReply(state.content)&&!state.ragSources.length&&!state.webSources.length){
+    if(state.content||state.ragSources.length||state.webSources.length)updateChat(targetChatId,c=>({...c,messages:c.messages.map(m=>m.id===assistantId?{...m,...streamMessagePatch(state),completionStatus:"stopped"}:m)}));
+    if(!state.content&&!state.ragSources.length&&!state.webSources.length){
       updateChat(targetChatId,c=>({...c,messages:c.messages.filter(m=>m.id!==assistantId)}));
     }
     setNotice("Yanıt oluşturma durduruldu.");
   } else {
     batcher.cancel();
     const message = chatFailureText(error);
-    if(!hasVisibleReply(state.content))restoreAttachments();
+    if(!state.content.trim())restoreAttachments();
     if(error instanceof AutoUnavailableError && !state.content) offerRecovery();
-    if(hasVisibleReply(state.content))setNotice("Bağlantı kesildi. Alınan yanıt korundu.");
+    if(state.content)setNotice("Bağlantı kesildi. Alınan yanıt korundu.");
     updateChat(targetChatId, (c) => ({
       ...c,
       updatedAt: Date.now(),
@@ -43,7 +46,7 @@ export function handleStreamFailure({error, aborted, targetChatId, assistantId, 
           ? {
               ...m,
               ...streamMessagePatch(state),
-              content: hasVisibleReply(state.content)?state.content:`**İstek tamamlanamadı**\n${message}`,
+              content: state.content?state.content:`**İstek tamamlanamadı**\n${message}`,
               completionStatus:"interrupted",
             }
           : m
