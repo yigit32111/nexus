@@ -3,7 +3,7 @@ type CloudKnown=Pick<Chat,"id"|"cloudVersion"|"localReason">;
 // A recovered copy has a new local identity; the source row's cloud version
 // cannot be used as evidence that this new copy ever existed remotely.
 export function recoverConflictChat(chat:Chat,newId:string):Chat{
- return {...chat,id:newId,title:`Yerel kopya: ${chat.title}`,localReason:"recovered",cloudVersion:undefined};
+ return {...chat,id:newId,title:`Yerel kopya: ${chat.title}`,localReason:"recovered",cloudVersion:undefined,pendingImport:undefined};
 }
 export function confirmedMissingChats(local:readonly CloudKnown[],remote:ReadonlySet<string>,complete:boolean):string[]{
  if(!complete)return [];
@@ -24,4 +24,10 @@ export function validCompleteChatIndex(rows:readonly unknown[],account:string,ex
   ids.add(r.id);
  }
  return ids;
+}
+
+export function recoverMissingEdits(chats:Chat[],missing:ReadonlySet<string>,pending:ReadonlySet<string>,uid:()=>string){
+ if(!missing.size)return chats;
+ return removeConfirmedChats(chats.map(chat=>missing.has(chat.id)&&chat.cloudVersion!==undefined&&
+  (pending.has(chat.id)||chat.localReason==="conflict")?recoverConflictChat(chat,uid()):chat),missing);
 }

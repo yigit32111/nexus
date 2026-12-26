@@ -2,27 +2,25 @@
 import {useCallback,useEffect,useRef,useState,type RefObject} from "react";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import type {Chat,Message,Prefs} from "../../types/nexus";
-import {retainUnsentShell} from "./composer-drafts";
 import {useComposerDrafts} from "./use-composer-drafts";
 import {uid,newChat,safeMessageList} from "../nexus-utils";
 import {readCloudChatHistory,writeCloudChat,type CloudChat} from "./cloud-history";
 import {readCloudChatChanges} from "./cloud-changes";
 import {deleteCloudChats} from "./cloud-delete";
-import {confirmedMissingChats,removeConfirmedChats,recoverConflictChat} from "./history-deletion";
+import {confirmedMissingChats,recoverMissingEdits} from "./history-deletion";
 import {createHistoryWriter} from "./history-writer";
 import {compareChatVersions} from "./chat-timestamps";
-import {cloudSupersedesTurnDraft} from "./resumable-turn";
 import {createHistoryRefreshGate,HISTORY_REFRESH_INTERVAL_MS} from "./history-refresh";
 import {planChatWrites,resolveChatWriteVersion,acknowledgeChatDraft,mergeRemoteChatRows,type ChatWriteAcknowledgement} from "./sync-state";
-import {chatStorageKey,draftStorageKey,readStoredChats,storeChatDrafts as persistChatDrafts,readCloudChat as decodeCloudChat,decodeChatBackup,mergeChatBackup} from "./browser-storage";
+import {serializeChatCache,restoreChatCache,chatStorageKey,draftStorageKey,readStoredChats,storeChatDrafts as persistChatDrafts,readCloudChat as decodeCloudChat,decodeChatBackup,mergeChatBackup} from "./browser-storage";
 
 const chatDecodeOptions={decode:safeMessageList,uid};
 const readCloudChat=(row:CloudChat,gemId?:string)=>decodeCloudChat(row,safeMessageList,gemId);
 export function storeChatDrafts(accountId:string,drafts:ReadonlyMap<string,Chat>){
  try{return persistChatDrafts(window.sessionStorage,accountId,drafts);}catch{return false;}
 }
-function loadBrowserChats(storage:"localStorage"|"sessionStorage",key:string){
- try{return readStoredChats(window[storage],key,chatDecodeOptions);}catch{return [];}
+function loadBrowserChats(storage:"localStorage"|"sessionStorage",key:string,pending?:Set<string>){
+ try{return readStoredChats(window[storage],key,{...chatDecodeOptions,pending});}catch{return [];}
 }
 
 type HistoryOptions={
@@ -40,6 +38,8 @@ export function useChatHistory({supabase,userId,loading,busy,canvasAccountRef,se
   const chatWrites = useRef(Promise.resolve());
   const pendingCloudWrites = useRef(0);
   const pendingChatDrafts = useRef(new Map<string, Chat>());
+  const retryTimer=useRef<number|undefined>(undefined);
+  const retryCount=useRef(0);
   const [reconnectAttempt, setReconnectAttempt] = useState(0);
   const historyIncomplete = useRef(false);
   const chatWriteVersions = useRef(new Map<string, ChatWriteAcknowledgement>());
@@ -48,44 +48,16 @@ export function useChatHistory({supabase,userId,loading,busy,canvasAccountRef,se
   const dirtyChatIdsRef = useRef<Set<string>>(new Set());
   const restoreHistory=useCallback((id:string,cloudChatResult:Awaited<ReturnType<typeof readCloudChatHistory>>)=>{
     const composers=loadComposers(id);
-    const stored = new Map(loadBrowserChats("localStorage",chatStorageKey(id)).map(chat => [chat.id, chat]));
-    const drafts = new Map(loadBrowserChats("sessionStorage",draftStorageKey(id)).map(chat => [chat.id, chat]));
-    const remoteIds=new Set(cloudChatResult.data.map(row=>row.id));
-    // A tab may close before the debounce or while offline. The local import
-    // marker outlives sessionStorage until the insert has been acknowledged.
-    for(const chat of stored.values()){
-      if(chat.pendingImport&&!drafts.has(chat.id)&&!remoteIds.has(chat.id))drafts.set(chat.id,chat);
-    }
-    const missing=confirmedMissingChats([...stored.values(),...drafts.values()],remoteIds,cloudChatResult.complete);
-    for(const deletedId of missing){stored.delete(deletedId);drafts.delete(deletedId);removedIds.current.add(deletedId);dirtyChatIdsRef.current.delete(deletedId);}
-    for (const [draftId, draft] of drafts) {
-      const cached = stored.get(draftId);
-      if (cached?.localReason === "conflict" && !draft.localReason) drafts.set(draftId, cached);
-      else stored.set(draftId, draft);
-    }
-    const localChats: Chat[] = [...stored.values()].map(chat => {
-      if (chat.localReason !== "conflict") return chat;
-      const recovered = recoverConflictChat(chat,uid());
-      if (drafts.delete(chat.id)) drafts.set(recovered.id, recovered);
-      return recovered;
-    });
-    pendingChatDrafts.current = drafts;
-
-    const localById = new Map(localChats.map(chat => [chat.id, chat]));
-    const loadedById = cloudChatResult.complete ? new Map(localChats.filter(chat => chat.localReason||retainUnsentShell(chat,composers.entries)).map(chat => [chat.id, chat])) : localById;
-    for (const row of cloudChatResult.data) {
-      const local = localById.get(row.id);
-      const cloud = readCloudChat(row, local?.gemId);
-      if (cloudChatResult.complete || !local || cloud.updatedAt > local.updatedAt) {
-        loadedById.set(row.id, cloud);
-      }
-    }
-    for (const draft of [...drafts.values()]) {
-      const remote=loadedById.get(draft.id);
-      if(remote&&cloudSupersedesTurnDraft(remote,draft)){drafts.delete(draft.id);dirtyChatIdsRef.current.delete(draft.id);continue;}
-      loadedById.set(draft.id, draft);
-      if (!draft.localReason) dirtyChatIdsRef.current.add(draft.id);
-    }
+    const pending=new Set<string>();
+    const cache=loadBrowserChats("localStorage",chatStorageKey(id),pending);
+    const session=loadBrowserChats("sessionStorage",draftStorageKey(id));
+    const gems=new Map([...cache,...session].map(c=>[c.id,c.gemId]));
+    const cloud=cloudChatResult.data.map(row=>readCloudChat(row,gems.get(row.id)));
+    const {rows:loadedById,drafts,missing}=restoreChatCache(cache,session,pending,cloud,
+      cloudChatResult.complete,composers.entries,uid);
+    for(const deletedId of missing){removedIds.current.add(deletedId);dirtyChatIdsRef.current.delete(deletedId);}
+    pendingChatDrafts.current=drafts;
+    for(const key of drafts.keys())dirtyChatIdsRef.current.add(key);
     if(cloudChatResult.complete){
       forgetComposers(new Set([...composers.entries.keys()].filter(chatId=>!loadedById.has(chatId))));
     }
@@ -93,6 +65,7 @@ export function useChatHistory({supabase,userId,loading,busy,canvasAccountRef,se
     const loadedChats = [...loadedById.values()].sort((a, b) => b.updatedAt - a.updatedAt);
     historyIncomplete.current = !cloudChatResult.complete;
     if (historyIncomplete.current) setSyncStatus("Bulut geçmişi eksik, yeniden denenecek");
+    else if(drafts.size)setSyncStatus("Buluta aktarılmayı bekleyen değişiklikler var");
     else setSyncStatus(loadedChats.length ? "Buluttan yüklendi" : "Hazır");
     if (!loadedChats.some(c => !c.archived)) loadedChats.unshift(newChat());
     setChats(loadedChats);
@@ -107,7 +80,7 @@ export function useChatHistory({supabase,userId,loading,busy,canvasAccountRef,se
       const drafts=pendingChatDrafts.current;
       const conflict=rows.some(chat=>chat.localReason==="conflict");
       try{
-        localStorage.setItem(chatStorageKey(userId),JSON.stringify(rows));
+        localStorage.setItem(chatStorageKey(userId),serializeChatCache(rows,drafts));
         for(const [id,draft] of drafts)if(draft.localReason)drafts.delete(id);
         if(conflict)setNotice("Sohbetin yerel kopyası korundu. Bulut sürümünü ayrı görmek için sayfayı yenile.");
       }catch{
@@ -147,10 +120,14 @@ export function useChatHistory({supabase,userId,loading,busy,canvasAccountRef,se
   },[chats,userId,loading,busy,canvasAccountRef,setNotice]);
 
   useEffect(() => {
-    const retry = () => setReconnectAttempt(previous => previous + 1);
+    const retry = () => {
+      window.clearTimeout(retryTimer.current);
+      retryCount.current=0;
+      setReconnectAttempt(previous => previous + 1);
+    };
     window.addEventListener("online", retry);
-    return () => window.removeEventListener("online", retry);
-  }, []);
+    return () => {window.removeEventListener("online", retry);window.clearTimeout(retryTimer.current);};
+  }, [userId]);
 
   useEffect(() => {
     if (!userId || loading || chats.length === 0 || busy || !dirtyChatIdsRef.current.size) return;
@@ -197,10 +174,18 @@ export function useChatHistory({supabase,userId,loading,busy,canvasAccountRef,se
             failed = true;
           }
         }
+        if(!ownsWrites())return;
+        window.clearTimeout(retryTimer.current);
+        if(failed && retryCount.current<4){
+          const delay=3000*2**retryCount.current++;
+          retryTimer.current=window.setTimeout(()=>{
+            if(ownsWrites()&&dirtyChatIdsRef.current.size)setReconnectAttempt(n=>n+1);
+          },delay);
+        }else if(!failed)retryCount.current=0;
         if (conflicted) {
           setSyncStatus("Bulut kaydıyla çakışma");
         } else if (failed) setSyncStatus("Sohbet yerel olarak kaydedildi");
-        else if (saved) setSyncStatus("Tüm değişiklikler eşitlendi");
+        else if (saved&&!pendingChatDrafts.current.size&&!dirtyChatIdsRef.current.size) setSyncStatus("Tüm değişiklikler eşitlendi");
       }).finally(() => { pendingCloudWrites.current--; });
     }, 850);
     return () => window.clearTimeout(timer);
@@ -231,6 +216,7 @@ export function useChatHistory({supabase,userId,loading,busy,canvasAccountRef,se
         if(!data||controller.signal.aborted||canvasAccountRef.current!==userId||pendingCloudWrites.current)return;
         const missing=new Set(completeIds?confirmedMissingChats(snapshot,completeIds,true):[]);
         // A deleted cloud-backed conversation must not become a resurrected local draft.
+        const pending=new Set([...dirtyChatIdsRef.current,...pendingChatDrafts.current.keys()]);
         if(missing.size){
           forgetComposers(missing);
           for(const id of missing){removedIds.current.add(id);dirtyChatIdsRef.current.delete(id);pendingChatDrafts.current.delete(id);chatWriteConflicts.current.delete(id);chatWriteVersions.current.delete(id);}
@@ -238,7 +224,7 @@ export function useChatHistory({supabase,userId,loading,busy,canvasAccountRef,se
         }
         if(!data.length&&!missing.size)return;
         const rows=data;
-        setChats(current=>mergeRemoteChatRows(removeConfirmedChats(current,missing),rows,{
+        setChats(current=>mergeRemoteChatRows(recoverMissingEdits(current,missing,pending,uid),rows,{
           accountId:userId,removed:removedIds.current,dirty:dirtyChatIdsRef.current,conflicts:chatWriteConflicts.current,
         },readCloudChat));
       } finally {
