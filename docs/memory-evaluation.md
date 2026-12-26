@@ -44,3 +44,7 @@ node --experimental-strip-types tests/retrieval-services.mjs "$prefix"
 ~~~
 
 Test PostgreSQL 16.16 ve Redis 6.2.14 ile çalıştırıldı. İkinci argüman olarak yerel redis-server yolu da verilebilir. Hizmetler TCP dinlemez. Çalışma dizini test sonunda silinir.
+
+## Ortak proje önekleri
+
+9020bb7 sonrası ek testlerde Atlas, Atlas Blue ve Atlas Red aynı sentetik hesaba yerleştirildi. Sürüm geçmişi, gruplu silme kapsamı ve hosting teknolojileri tam proje etiketine göre ayrıldı. Tanınmayan Atlas Green için diğer kayıtların teknik terimleri aktarılmadı. Aynı karşılaştırmadaki hafıza p50 ve p95 süreleri [araştırma ölçümlerinde](research-evaluation.md) verildi.

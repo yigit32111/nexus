@@ -54,3 +54,22 @@ done
 ~~~
 
 Tek çalışmanın özetini almak için --raw seçeneğini kaldırın. Tekrarlanabilir kalite kontrolü için test verisini sabit tutun. Mevcut scripts/rc3-research-bench.mjs ayrıca 32 adayla 31 örnek üretir. Bu mikro testte önce 1,257 / 2,851 ms ve sonra 1,323 / 2,119 ms ölçüldü. Uçtan uca süre ve RRF sonrası yeni sıralama bu mikro testte yoktur.
+
+## Devam çalışmasının karşılaştırması
+
+9020bb7 ile b0601af aynı makinede ve önceki yöntemle karşılaştırıldı. Üç tekrarda sırasıyla önce/sonra, sonra/önce, önce/sonra dizilimi kullanıldı. Aynı 100 örnekte kalite sonuçları değişmedi. Recall@2, MRR@2 ve nDCG@2 1, Precision@2 0,6154. 65 doğru alıntı kabul edildi. 65 değiştirilmiş ifade desteklenmiş sayılmadı. 35 hafıza örneğinin tamamı iki tarafta da geçti. Yeni senaryoların sonuçları ayrı regresyon testlerindedir. Bunlar mevcut 100 sorunun paydasına eklenmedi.
+
+| İşlem | n / sürüm | 9020bb7 p50 / p95 ms | b0601af p50 / p95 ms |
+|---|---:|---:|---:|
+| Yerel hafıza geri çağırma | 1050 | 0,098 / 0,451 | 0,115 / 0,398 |
+| Yerel önbellek okuma | 1950 | 0,019 / 0,074 | 0,020 / 0,080 |
+| QUICK soğuk | 90 | 6,229 / 9,687 | 5,546 / 9,585 |
+| STANDARD soğuk | 90 | 5,446 / 8,405 | 4,957 / 8,798 |
+| DEEP soğuk | 90 | 5,251 / 8,387 | 4,899 / 8,358 |
+| QUICK sıcak | 90 | 0,083 / 1,120 | 0,088 / 0,257 |
+| STANDARD sıcak | 90 | 0,064 / 0,248 | 0,067 / 0,730 |
+| DEEP sıcak | 90 | 0,058 / 0,141 | 0,062 / 0,109 |
+
+STANDARD sıcak p95 yükseldi, QUICK sıcak p95 düştü. Küçük örneklem ve milisaniye altı süreler nedeniyle genel hız sonucu çıkarılmadı. Yerel HTTP yük testi aynı anda diğer testler çalışırken gerçekleşti. 176 istekte hata görülmedi. Bu koşuda p50 183 ms, p95 884 ms ölçüldü. Bu farklı yük, tablodaki yalnızca araştırma bileşenini ölçen sonuçlarla karşılaştırılamaz.
+
+Maliyet testlerinde 400 mikro USD sentetik operatör fiyatıyla 0, 400 ve 800 mikro USD bütçe sırasıyla 0, 1 ve 2 anahtarlı arama çalıştırdı. Yalnız yerel test taşıyıcısına istek yapıldı. Canlı fatura ve ortalama cevap maliyeti iki sürümde de bilinmiyor. Değerler fiyat önerisi değildir.
