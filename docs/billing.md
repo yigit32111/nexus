@@ -2,7 +2,13 @@
 
 NEXUS Auto remains free. Pro costs TRY 249/month and includes USD 2 in model usage; Pro Plus costs TRY 499/month and includes USD 5 in model usage. An extra credit purchase provides USD 1.50 in model balance for TRY 149. Prices and model allowances are defined in lib/billing/offers.ts. These are retail prices and cost budgets. Actual net revenue depends on exchange rates, transaction expenses and taxes.
 
-## Test store setup
+## Paddle Sandbox
+
+The primary owner can open a test checkout on `/plans`. Set `NEXT_PUBLIC_PADDLE_ENVIRONMENT=sandbox`, a sandbox `NEXT_PUBLIC_PADDLE_CLIENT_TOKEN` beginning with `test_`, and one sandbox `NEXT_PUBLIC_PADDLE_PRICE_ID` beginning with `pri_`. Keep `PADDLE_API_KEY` and `PADDLE_WEBHOOK_SECRET` on the server. The key needs transaction read and write permissions. Configure a default payment link in the sandbox and point transaction.completed notifications at `/api/billing/webhook` on the app origin.
+
+Open the test as the primary owner and use Paddle's test checkout. Check for server confirmation on the page and a matching verified event in the server logs. The browser callback only requests verification. The server checks the transaction, price, quantity and owner binding. Signed sandbox events have no effect on the live billing tables. There is no live Paddle checkout or mapping to paid offers in this release.
+
+## Lemon Squeezy test store setup
 
 1. For testing, apply 20261128000100_nexus_billing.sql on top of the existing NEXUS migrations in a separate Supabase project. On first use, the billing database is bound to either the test or live environment.
 2. Set the Lemon Squeezy store currency to TRY. Create one fixed-price monthly subscription variant each for Pro and Pro Plus, and a one-time payment variant for extra credits. Match variant prices to NEXUS. Disable coupons, free trials, quantity selection and mid-cycle plan changes. To change plans, cancel the existing subscription at the end of the billing period and purchase a new plan.

@@ -1,3 +1,4 @@
+import {sandboxWebhook} from "../../../../lib/billing/paddle-sandbox";
 import {readRawBody} from "../../../../lib/core/raw-request-body";
 import {createAdminClient} from "../../../../utils/supabase/admin";
 import {configured,matches,variant,checkEnvironment} from "../../../../lib/billing/server";
@@ -5,6 +6,7 @@ import {paymentDecision} from "../../../../lib/billing/payment-decision";
 import {offerIds} from "../../../../lib/billing/offers";
 
 export async function POST(req:Request) {
+  if(req.headers.has("paddle-signature"))return sandboxWebhook(req,process.env);
   if (!configured()) return new Response(null,{status:503});
   const signature=req.headers.get("x-signature");
   if(!signature || !/^[a-f0-9]{64}$/.test(signature)) return new Response(null,{status:403});
