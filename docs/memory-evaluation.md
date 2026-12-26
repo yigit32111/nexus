@@ -26,3 +26,21 @@ node --experimental-strip-types scripts/rc3-memory-benchmark.mjs
 Test yalnız bellek içi PostgreSQL kullanır. Gerçek migration'ı boş, geçici bir şemada iki kurgu hesapla çalıştırır. RLS açık, doğrudan anon ve authenticated tablo okuması ve RPC yazması reddedildi. İki hesabın verisi ayrı kaldı. Aynı beklenen revizyonla iki başvurudan biri kazandı. Silme sonrası eski revizyon reddedildi. Bu senaryoda sızıntı ve yeniden görünme sayısı sıfır. PGlite tek bağlantıda istekleri sıralar. Bağımsız Supabase oturumlarında yarış testi, PostgREST, hizmet anahtarı politikaları ve tam migration geçmişi doğrulanmadı.
 
 tests/advanced-memory.test.mjs, mevcut memory-access, memory-http, memory-refresh, memory-snapshot, memory-concept-ranker, learning-memory ve cloud-memory-recall testleriyle birlikte çalışır. Chromium ekran testinde elle ekleme, düzenleme, kaldırma, öneri, bulut onayı, temizleme ve yeniden yükleme kontrol edildi. Gerçek hesap veya uzak veritabanı kullanılmadı.
+
+## Bağımsız PostgreSQL oturumları ve Redis
+
+tests/retrieval-services.mjs iki ayrı PostgreSQL bağlantısını aynı hesap ve revizyon üzerinde kilit beklerken doğrular. Oturum doğrulaması sentetiktir. Gerçek memory-http kodu ve snapshot RPC'si çalışır. Eşzamanlı yazmalardan biri 200, diğeri 409 döndü. Temizleme ve PostgreSQL yeniden başlatması sonrası eski revizyonla geri yükleme 409 döndü. İkinci hesap değişmedi. Anon ve authenticated rollerinin doğrudan erişimi reddedildi.
+
+Gerçek Redis üzerinde iki bağlantıdan aynı anda 50 istek gönderildi. Mevcut Lua sınırı 35 isteği kabul etti, 15'ini reddetti. Farklı hesap erişebildi. Ayrı mantıksal Redis veritabanında araştırma önbelleğinin hesap ayrımı, şifreli kayıt, TTL, bozuk kayıt ve kesinti davranışı geçti. Upstash REST taşıyıcısı yerine testte komutlar Unix soketine aktarılır. Üretim kimlik doğrulaması, Supabase PostgREST, uzak Redis veya TLS doğrulanmaz.
+
+Linux x64 üzerinde aşağıdaki kurulum sadece geçici test dizini içindir. Bağımlılıkları uygulamaya eklemez.
+
+~~~sh
+prefix="$(mktemp -d)"
+npm install --prefix "$prefix" --ignore-scripts --no-audit --no-fund @embedded-postgres/linux-x64@16.16.0-beta.19 pg@8.23.1 redis@5.12.5
+node "$prefix/node_modules/@embedded-postgres/linux-x64/scripts/hydrate-symlinks.js"
+python3 -m pip install --target "$prefix/python" --only-binary=:all: --no-deps redislite==6.2.912183
+node --experimental-strip-types tests/retrieval-services.mjs "$prefix"
+~~~
+
+Test PostgreSQL 16.16 ve Redis 6.2.14 ile çalıştırıldı. İkinci argüman olarak yerel redis-server yolu da verilebilir. Hizmetler TCP dinlemez. Çalışma dizini test sonunda silinir.
