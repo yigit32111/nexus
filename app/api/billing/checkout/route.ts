@@ -2,6 +2,7 @@ import {createClient} from "../../../../utils/supabase/server";
 import {createAdminClient} from "../../../../utils/supabase/admin";
 import {billingAvailability, billingMode, balance, lemon, signature, variant, checkEnvironment} from "../../../../lib/billing/server";
 import {offers, offerIds, type Offer} from "../../../../lib/billing/offers";
+import {livePaddle,startPro,paddlePortal} from "../../../../lib/billing/paddle-pro";
 import {sandboxCheckout} from "../../../../lib/billing/paddle-sandbox";
 import {isCoreOwnerId,isCoreAdminId} from "../../../../lib/core/permissions";
 
@@ -27,6 +28,8 @@ export async function POST(req:Request) {
     if (!mode) {
       return Response.json({error:"Ödeme henüz açılmadı."},{status:503});
     }
+    const paddle=livePaddle(process.env);
+    if(paddle&&action!=="portal"&&action!=="pro")return new Response(null,{status:400});
     const db = createAdminClient();
     const {data:subs,error} = await db.from("nexus_billing_subscriptions").select("id,status").eq("user_id",user.id).order("updated_at",{ascending:false});
     if(error) throw error;
@@ -34,6 +37,7 @@ export async function POST(req:Request) {
     if(action === "portal") {
       const id = sub?.id ?? subs?.[0]?.id;
       if (!id) return Response.json({error:"Yönetilecek abonelik bulunamadı."},{status:404});
+      if(paddle)return await paddlePortal(process.env,user.id,id);
       const s = await lemon("subscriptions/"+encodeURIComponent(id));
       const portal=new URL(s.attributes.urls.customer_portal);
       portal.search=""; // Provider verifies the billing email before opening its customer portal.
@@ -41,6 +45,18 @@ export async function POST(req:Request) {
     }
     if (sub && action !== "extra") return Response.json({error:"Mevcut aboneliğini üyelik panelinden yönet."},{status:409});
     if (action === "extra" && !(await balance(user.id)).pro) return Response.json({error:"Ek kredi için etkin Pro üyeliği gerekir."},{status:403});
+    if(paddle){
+      await checkEnvironment();
+      const token=crypto.randomUUID();
+      const {data:locked,error:lockError}=await db.rpc("nexus_billing_checkout_lock",{p_user:user.id,p_token:token});
+      if(lockError)throw lockError;
+      if(!locked)return Response.json({error:"Açık ödeme işlemini kontrol et. Yeni işlem için en fazla 16 dakika bekle."},{status:409});
+      try{return await startPro(process.env,user.id);}
+      catch(error){
+        await db.from("nexus_billing_checkouts").delete().eq("user_id",user.id).eq("token",token);
+        throw error;
+      }
+    }
     const store = process.env.LEMON_STORE_ID!, v = variant(action);
     const merchant=await lemon("stores/"+encodeURIComponent(store));
     if(merchant.attributes.currency!=="TRY") return Response.json({error:"Mağazanın TL fiyatlandırması yapılandırılmamış."},{status:503});

@@ -1,4 +1,5 @@
 import "server-only";
+import {livePaddle,checkoutOpen} from "./paddle-pro";
 import {createHmac, timingSafeEqual} from "node:crypto";
 import {createAdminClient} from "../../utils/supabase/admin";
 import {OPENROUTER_BASE} from "../core/free-catalog";
@@ -9,6 +10,10 @@ import {oncePerRequest} from "./request-read.ts";
 
 export function variant(id: Offer) { return process.env["LEMON_VARIANT_" + id.toUpperCase()] || ""; }
 export function configured() {
+  if(process.env.NEXT_PUBLIC_PADDLE_ENVIRONMENT==="production")return livePaddle(process.env);
+  return lemonConfigured();
+}
+export function lemonConfigured() {
   const variants = offerIds.map(variant);
   return ["test","live"].includes(process.env.NEXUS_BILLING_MODE || "") &&
     Boolean(process.env.LEMON_API_KEY && process.env.LEMON_STORE_ID && process.env.LEMON_WEBHOOK_SECRET) &&
@@ -78,7 +83,7 @@ async function readAvailability(adminId:string|undefined,readMode:typeof billing
     const budget = Number(hasGrant&&admin&&isCoreOwnerId(admin)?limits.data.global_budget_microusd:limits.data.user_budget_microusd);
     if (!Number.isSafeInteger(budget) || budget <= 0) return unavailable;
     const premiumModels = await getPremiumCatalog(process.env.AI_BASE_URL || OPENROUTER_BASE, key);
-    return {mode, paymentsEnabled: mode === "live" && paidEnabled && premiumModels.length > 0, premiumModels,
+    return {mode, paymentsEnabled: mode === "live" && paidEnabled && premiumModels.length > 0 && (!livePaddle(process.env)||checkoutOpen(process.env)), premiumModels,
       budget};
   } catch {
     return unavailable;

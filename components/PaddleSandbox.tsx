@@ -4,7 +4,7 @@ import {useRef,useState} from "react";
 type Paddle={
  Environment:{set:(environment:"sandbox")=>void};
  Initialize:(settings:{token:string;eventCallback:(event:{name:string})=>void})=>void;
- Checkout:{open:(options:{transactionId:string})=>void};
+ Checkout:{open:(options:{transactionId:string;settings?:{allowDiscountCode:boolean}})=>void};
 };
 async function loadPaddle(nonce:string){
  const win=window as Window & {Paddle?:Paddle};
@@ -20,15 +20,15 @@ async function loadPaddle(nonce:string){
  return win.Paddle;
 }
 
-async function transaction(id?:string){
- const response=await fetch("/api/billing/checkout?offer=paddle-sandbox"+(id?"&transaction="+encodeURIComponent(id):""),{
+async function transaction(live:boolean,id?:string){
+ const response=await fetch("/api/billing/checkout?offer="+(live?"pro":"paddle-sandbox")+(id?"&transaction="+encodeURIComponent(id):""),{
   method:"POST",cache:"no-store",signal:AbortSignal.timeout(15000)
  });
  const result=await response.json().catch(()=>null);
- if(!response.ok||!result?.transactionId)throw Error(result?.error||"Test işlemi alınamadı.");
+ if(!response.ok||!result?.transactionId)throw Error(result?.error||"İşlem alınamadı.");
  return result;
 }
-export function PaddleSandbox({nonce,token}:{nonce:string;token:string}){
+export function PaddleCheckout({nonce,token,live=false}:{nonce:string;token:string;live?:boolean}){
  const sdk=useRef<Paddle|null>(null);
  const current=useRef("");
  const [busy,setBusy]=useState(false);
@@ -37,7 +37,7 @@ export function PaddleSandbox({nonce,token}:{nonce:string;token:string}){
  async function verify(){
   setBusy(true);
   try{
-   const result=await transaction(current.current);
+   const result=await transaction(false,current.current);
    setPending(!result.completed);
    setMessage(result.completed?"Sandbox ödemesini sunucu doğruladı. Gerçek bakiye değişmedi.":"Paddle işlemi henüz tamamlamadı. Biraz sonra tekrar kontrol et.");
   }catch{setPending(true);setMessage("İşlem doğrulanamadı. Tekrar kontrol et.");}
@@ -48,20 +48,23 @@ export function PaddleSandbox({nonce,token}:{nonce:string;token:string}){
   try{
    if(!sdk.current){
     const paddle=await loadPaddle(nonce);
-    paddle.Environment.set("sandbox");
+    if(!live)paddle.Environment.set("sandbox");
     paddle.Initialize({token,eventCallback:event=>{
-     if(event.name==="checkout.completed"){setPending(true);void verify();}
+     if(event.name==="checkout.completed"){
+      if(live){setMessage("Ödeme alındı. Sunucu onayından sonra üyeliğini görmek için sayfayı yenile.");setPending(true);setBusy(false);}
+      else{setPending(true);void verify();}
+     }
      if(event.name==="checkout.closed"||event.name==="checkout.error")setBusy(false);
-     if(event.name==="checkout.error")setMessage("Paddle test ekranı açılamadı.");
+     if(event.name==="checkout.error")setMessage("Paddle ödeme ekranı açılamadı.");
     }});
     sdk.current=paddle;
    }
-   const result=await transaction();
+   const result=await transaction(live);
    current.current=result.transactionId;
-   sdk.current.Checkout.open({transactionId:current.current});
-  }catch(error){setBusy(false);setMessage(error instanceof Error?error.message:"Test başlatılamadı.");}
+   sdk.current.Checkout.open({transactionId:current.current,settings:{allowDiscountCode:false}});
+  }catch(error){setBusy(false);setMessage(error instanceof Error?error.message:"İşlem başlatılamadı.");}
  }
- return <><button type="button" className="plans-action plans-primary" disabled={busy} onClick={pending?verify:open}>
-  {busy?"Bekleniyor…":pending?"İşlemi doğrula":"Test ödemesini aç"}
+ return <><button type="button" className="plans-action plans-primary" disabled={busy} onClick={pending?(live?()=>location.reload():verify):open}>
+  {busy?"Bekleniyor…":pending?(live?"Üyeliği kontrol et":"İşlemi doğrula"):live?"Pro üyeliği":"Test ödemesini aç"}
  </button><p role="status">{message}</p></>;
 }

@@ -9,7 +9,8 @@ import {balance,billingAvailability} from "../../lib/billing/server";
 import {offers,offerIds} from "../../lib/billing/offers";
 import {createClient} from "../../utils/supabase/server";
 import {headers} from "next/headers";
-import {PaddleSandbox} from "../../components/PaddleSandbox";
+import {livePaddle} from "../../lib/billing/paddle-pro";
+import {PaddleCheckout} from "../../components/PaddleSandbox";
 import {sandboxReady} from "../../lib/billing/paddle-sandbox";
 import {isCoreOwnerId,isCoreAdminId} from "../../lib/core/permissions";
 import "./plans.css";
@@ -25,8 +26,10 @@ function Features({items}:{items:string[]}){
  return <ul className="pass-features">{items.map(item=><li key={item}><Check size={18} aria-hidden="true"/><span><InterfaceText text={item}/></span></li>)}</ul>;
 }
 export default async function PlansPage(){
+ const paddle=livePaddle(process.env);
  const {mode, paymentsEnabled}=await billingAvailability();
  const {data:{user}}=await (await createClient()).auth.getUser();
+ const nonce=(await headers()).get("x-nonce")??"";
  const adminPro=Boolean(user && isCoreAdminId(user.id));
  const wallet=user && mode?await balance(user.id).catch(() => null):null;
  const recent=user && wallet?await createAdminClient().from("nexus_billing_holds").select("id,model,created_at,amount,actual").eq("user_id",user.id).order("created_at",{ascending:false}).limit(10):null;
@@ -40,10 +43,10 @@ export default async function PlansPage(){
     {!paymentsEnabled && <p className="plans-state" role="status"><ShieldCheck size={18}/> <InterfaceText text="Ödemeler henüz açılmadı."/></p>}
     {mode==="test" && <p className="plans-state"><InterfaceText text="Test ortamı · Gerçek tahsilat ve ücretli model çağrıları kapalı."/></p>}
   </section>
-  {user && isCoreOwnerId(user.id) && <section className="plans-notice">
+  {process.env.NEXT_PUBLIC_PADDLE_ENVIRONMENT==="sandbox" && user && isCoreOwnerId(user.id) && <section className="plans-notice">
    <h2>Paddle Sandbox</h2>
    <p>Yalnızca yönetici testi. Gerçek ödeme alınmaz ve üyelik ya da kredi tanımlanmaz.</p>
-   {sandboxReady(process.env)?<PaddleSandbox nonce={(await headers()).get("x-nonce")??""} token={process.env.NEXT_PUBLIC_PADDLE_CLIENT_TOKEN!}/>:<p>Sandbox ayarlarını, test istemci anahtarını ve fiyat kimliğini kontrol et.</p>}
+   {sandboxReady(process.env)?<PaddleCheckout nonce={nonce} token={process.env.NEXT_PUBLIC_PADDLE_CLIENT_TOKEN!}/>:<p>Sandbox ayarlarını, test istemci anahtarını ve fiyat kimliğini kontrol et.</p>}
   </section>}
   {user && (mode || adminPro) && <section className="plans-notice"><h2><InterfaceText text="Hesabım"/></h2>
     {adminPro && <p><InterfaceText text="Pro · Yönetici erişimi. Ücretli modeller günlük kullanım kotasına bağlıdır."/></p>}
@@ -75,7 +78,9 @@ export default async function PlansPage(){
         </div>
         <div className="pass-benefits">
           <Features items={["Mevcut Free özellikleri","Seçili ücretli modellere erişim","Kullanım ve model maliyeti analitiği","Aylık otomatik yenilenen kullanım hakkı", "Etkin abonelikle ek kredi seçeneği"]}/>
-          <BillingButton offer={id} enabled={paymentsEnabled && (!adminPro && (!user || (wallet !== null && !wallet.pro)))} label={plus?"Pro Plus üyeliği":"Pro üyeliği"}/>
+          {paddle && !plus && paymentsEnabled && user && wallet && !wallet.pro && !adminPro
+           ? <PaddleCheckout live nonce={nonce} token={process.env.NEXT_PUBLIC_PADDLE_CLIENT_TOKEN!}/>
+           : <BillingButton offer={id} enabled={(!paddle||!plus) && paymentsEnabled && (!adminPro && (!user || (wallet !== null && !wallet.pro)))} label={plus?"Pro Plus üyeliği":"Pro üyeliği"}/>}
           <p className="pass-note"><InterfaceText text="Dönem sonunda kullanılmayan aylık hak sona erer. Mevcut aboneliğini hesap bölümünden yönetebilirsin."/></p>
         </div>
         <PassFooter code={plus?"PRO PLUS":"PRO"} period="AYLIK"/>
@@ -85,7 +90,7 @@ export default async function PlansPage(){
   <section className="plans-extra" aria-labelledby="extra-title">
     <div className="extra-icon"><Wallet size={24}/></div>
     <div className="extra-copy"><p className="plans-kicker"><InterfaceText text="EK KULLANIM"/></p><h2 id="extra-title"><InterfaceText text={offers.extra.name}/></h2><p>{dollars(offers.extra.allowance)} <InterfaceText text="USD model kullanım hakkı. Etkin üyelikte, yalnızca seçtiğinde kullanılır."/></p></div>
-    <div className="extra-action"><div className="plans-price">{offers.extra.price} <small>TL</small><span><InterfaceText text="tek sefer"/></span></div><BillingButton offer="extra" enabled={paymentsEnabled && Boolean(wallet?.pro)} label="Ek kredi"/></div>
+    <div className="extra-action"><div className="plans-price">{offers.extra.price} <small>TL</small><span><InterfaceText text="tek sefer"/></span></div><BillingButton offer="extra" enabled={!paddle && paymentsEnabled && Boolean(wallet?.pro)} label="Ek kredi"/></div>
   </section>
   <section className="plans-faq" aria-label="Üyelik hakkında">
     <h2><InterfaceText text="Üyelik hakkında"/></h2>
