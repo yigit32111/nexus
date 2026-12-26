@@ -37,6 +37,10 @@ export async function checkMobile(browser, base, { cookie, user, renderHome }) {
       await page.screenshot({ path: "test-results/" + engine + "-" + name + ".png", scale: "css", animations: "disabled" });
     };
     await page.route("https://fonts.googleapis.com/**", route => route.abort());
+    const bootstrapReads = [];
+    page.on("request", request => {
+      if ([base + "/api/status", base + "/api/models"].includes(request.url())) bootstrapReads.push(request.url());
+    });
     await page.route(base + "/", renderHome);
     await page.route("https://example.supabase.co/**", route => route.fulfill({
       headers: { "access-control-allow-origin": "*" },
@@ -161,6 +165,26 @@ export async function checkMobile(browser, base, { cookie, user, renderHome }) {
     await page.getByRole("button", { name: /ModelAAAA/ }).click();
     await bounds(".model-switcher-btn");
     await bounds('.topbar [title="Sohbeti dışa aktar"]');
+
+    // Draft changes do not restart the account subscription or reset the model.
+    const readsBeforeDraft = bootstrapReads.length;
+    assert.ok(readsBeforeDraft >= 2);
+    await input.fill("Deneme");
+    await input.press("End");
+    await input.press("a");
+    await input.blur();
+    await menu.click();
+    await page.locator(".sidebar.mobile-open").waitFor();
+    await page.setViewportSize({width: 1024, height: 768});
+    await page.locator(".sidebar.mobile-open").waitFor({state:"detached"});
+    await page.setViewportSize(iphone.screen);
+    await menu.waitFor();
+    assert.equal(await input.inputValue(), "Denemea");
+    assert.match(await page.locator(".model-switcher-btn").getAttribute("aria-label"), /ModelAAAA/);
+    assert.equal(bootstrapReads.length, readsBeforeDraft);
+    await input.fill("");
+    await input.blur();
+    console.log("OK draft and selected model survive drawer resize without session reload");
     await menu.click();
     await page.locator(".sidebar.mobile-open").waitFor();
     await page.getByRole("button", { name: /^Asistanlar/ }).click();

@@ -28,3 +28,23 @@ test("router filters paid and undersized models",()=>{
   assert.equal(chooseFreeModel([free],"hello",{inputTokens:32000}),undefined);
   assert.equal(modelOutputLimit(free,100,800),800);
 });
+import {verifyClaims,sourceKind} from "@nexus-ai1/research";
+test("consumer can review a claim offline without a service key",()=>{
+ const row={url:"https://docs.example.org/fees",title:"Fees",excerpt:"Monthly price is 15 USD."};
+ assert.equal(sourceKind(row),"DOCUMENTATION");
+ assert.equal(verifyClaims("Monthly price is 12 USD [web 1]",[row])[0].status,"CONTRADICTED");
+});
+import {evidenceManifest} from "@nexus-ai1/research";
+test("portable provenance preserves URL identity after ranking and fingerprints only available text",async()=>{
+ const a={title:"Study",url:"https://example.org/?page=2&utm_source=test",excerpt:"Evidence",coverage:"Tavily arama alıntısı"};
+ const b={title:"Other",url:"https://example.net"};
+ const [first,other]=await evidenceManifest([a,b],"Study");
+ const [,next]=await evidenceManifest([b,{...a,url:"https://example.org/?page=2",excerpt:"Correction"}],"Study");
+ assert.equal(first.sourceId,next.sourceId);
+ assert.notEqual(first.citation,next.citation);
+ assert.notEqual(first.contentHash,next.contentHash);
+ assert.equal(first.retrievedAt,null);
+ assert.equal(other.contentHash,null);
+ assert.equal(first.evidenceType,"snippet");
+ await assert.rejects(evidenceManifest([a,a],"Study"));
+});

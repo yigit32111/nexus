@@ -1,6 +1,6 @@
+import {chatPipelineSource} from "./chat-pipeline-source.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
 import {standaloneCheckIn,isolateCheckIn,CHECK_IN_INSTRUCTION} from "../lib/core/greeting-context.ts";
 import {automaticIntelligence} from "../lib/core/automatic-intelligence.ts";
 import {resolveChatPreferences,compactCasualPromptAllowed,buildGreetingSystem} from "../lib/core/chat-system-prompt.ts";
@@ -43,7 +43,7 @@ test("only isolated Luna with explicit non-reasoning token metadata gets small c
  assert.ok(estimateReservation(luna,100,0,false,limit)<estimateReservation(luna,100,0,false,1024));
 });
 test("manual catalog overlaps context without skipping price or reservation verification",()=>{
- const src=readFileSync(new URL("../app/api/chat/route.ts",import.meta.url),"utf8");
+ const src=chatPipelineSource();
  assert.match(src,/const greeting=isolateGreeting\(latestUserQuery,greetingScope\)\|\|checkIn/);
  assert.match(src,/isolatedSocial:compactCasual&&greeting&&!webSources\.length&&!routingHint/);
  const prefetch=src.indexOf("const earlyCatalog=prefetchManualCatalog?");

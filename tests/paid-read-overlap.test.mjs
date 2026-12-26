@@ -1,7 +1,8 @@
+import {chatPipelineSource} from "./chat-pipeline-source.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-const route=readFileSync(new URL("../app/api/chat/route.ts",import.meta.url),"utf8");
+const route=chatPipelineSource();
 const billing=readFileSync(new URL("../lib/billing/server.ts",import.meta.url),"utf8");
 test("admin-only speculative reads overlap wallet lookup and keep authorization and reservation gates",()=>{
  const owner=route.indexOf('const adminPro = isCoreAdminId(user.id)');

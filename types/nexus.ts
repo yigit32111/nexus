@@ -126,6 +126,8 @@ import type {ChatSpendingPreference} from "../lib/core/chat-spending";
 
 export type Prefs = {
   memoryItems: MemoryItem[];
+  memoryPins?: string[];
+  projectResearch?: boolean;
   memoryMode: "hybrid" | "manual" | "off";
   autoMemoryExtract: boolean;
   cloudMemory?: boolean;

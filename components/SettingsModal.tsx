@@ -25,6 +25,7 @@ import { MemorySettings } from "./MemorySettings";
 import {MemoryCloudPreview} from "./MemoryCloudPreview";
 
 type SettingsModalProps = {
+  memoryKey:string;
   isAdmin: boolean;
   accountId: string;
   accountPlan: "free"|"pro"|null;
@@ -47,6 +48,7 @@ type SettingsModalProps = {
 };
 
 export function SettingsModal({
+  memoryKey,
   isAdmin,
   accountId,
   accountPlan,
@@ -144,7 +146,7 @@ export function SettingsModal({
             </div>
             {tab === "general" && <GeneralSettings prefs={prefs} onUpdatePrefs={onUpdatePrefs} />}
 
-            {tab === "memory" && <><MemorySettings prefs={prefs} onUpdate={onUpdatePrefs} onAdd={onAddMemory}/><MemoryCloudPreview key={accountId} accountId={accountId} records={prefs.memoryItems} recall={prefs.cloudMemory===true} onRecall={enabled=>onUpdatePrefs(p=>({...p,cloudMemory:enabled}))}/></>}
+            {tab === "memory" && <><MemorySettings key={memoryKey} memoryKey={memoryKey} prefs={prefs} onUpdate={onUpdatePrefs} onAdd={onAddMemory}/><MemoryCloudPreview key={accountId} accountId={accountId} off={prefs.memoryMode==="off"} records={prefs.memoryItems} recall={prefs.cloudMemory===true} onRecall={enabled=>onUpdatePrefs(p=>({...p,cloudMemory:enabled}))}/></>}
 
             {tab === "analytics" && (
               <>

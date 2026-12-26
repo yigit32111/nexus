@@ -1,3 +1,4 @@
+import {chatPipelineSource} from "./chat-pipeline-source.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
@@ -35,7 +36,7 @@ test("failed semantic planning has clarification-only fallback without a paid ca
  assert.equal(response.body,null);
 });
 test("only fresh typed user turns may hand off; existing image account and budget gates stay in place",()=>{
- const server=readFileSync(new URL("../app/api/chat/route.ts",import.meta.url),"utf8");
+ const server=chatPipelineSource();
  const page=readFileSync(new URL("../app/ChatWorkspace.tsx",import.meta.url),"utf8");
  assert.match(server,/body\.semanticImageRouting===true&&lastUserIndex===messages\.length-1&&!attachments\.length/);
  assert.match(server,/if\(semanticTools&&result\.decision\.tool==="image"\)/);
@@ -43,9 +44,10 @@ test("only fresh typed user turns may hand off; existing image account and budge
  assert.ok(server.indexOf('result.decision.tool==="image"')<server.indexOf("await reserveCompletion("));
  assert.match(page,/const semanticImageRouting=area==="work"&&text===undefined&&!files\.length&&!editingMessageId/);
  assert.match(page,/await generateChatImage\(rawContent,rawContent,\{targetChatId,assistantId,controller\}\)/);
- assert.match(page,/if\(imageStudioAccountId!==userId\)/);
- assert.match(page,/X-Nexus-Image-Account":accountId/);
- assert.match(page,/existing\.controller\.signal\.aborted/);
+ const tool=readFileSync(new URL("../lib/chat/workspace-image.ts",import.meta.url),"utf8");
+ assert.match(tool,/if\(imageStudioAccountId!==userId\)/);
+ assert.match(tool,/X-Nexus-Image-Account":accountId/);
+ assert.match(tool,/existing\.controller\.signal\.aborted/);
 });
 
 test("semantic planner distinguishes a visual scene request from a discussion of image synthesis",async()=>{

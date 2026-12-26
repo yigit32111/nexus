@@ -1,3 +1,4 @@
+import {chatPipelineSource} from "./chat-pipeline-source.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
@@ -9,13 +10,13 @@ test("explicit chat image intent dispatches directly to the existing image endpo
  assert.match(page,/await generateChatImage\(imagePrompt,rawContent\)/);
  assert.match(page,/!opts\?\.regenerateFrom&&!opts\?\.continuationModel/);
  assert.match(composer,/imageCreationPrompt\(input\)/);
- assert.match(page,/fetch\("\/api\/image\/generate"/);
- assert.match(page,/JSON\.stringify\(\{prompt,size:chatImageSize\(prompt\)\}\)/);
+ assert.match(read("lib/chat/workspace-image.ts"),/fetch\("\/api\/image\/generate"/);
+ assert.match(read("lib/chat/workspace-image.ts"),/JSON\.stringify\(\{prompt,size:chatImageSize\(prompt\)\}\)/);
  assert.match(menu,/e\.preventDefault\(\);onGenerateImage\(\)/);
 });
 test("chat preview stays in the session and requires the authorized account and explicit action",()=>{
- const page=read("app/ChatWorkspace.tsx"),route=read("app/api/image/generate/route.ts");
- const fn=page.slice(page.indexOf("async function generateChatImage("),page.indexOf("const openMessageCanvas"));
+ const page=read("lib/chat/workspace-image.ts"),route=read("app/api/image/generate/route.ts");
+ const fn=page.slice(page.indexOf("async function generateChatImage("));
  const projection=read("lib/chat/workspace-projection.ts"), hook=read("lib/chat/use-workspace-projection.ts");
  assert.match(fn,/imageStudioAccountId!==userId/);
  assert.match(fn,/abortRef\.current/);
@@ -34,7 +35,7 @@ test("chat preview stays in the session and requires the authorized account and 
 });
 
 test("a stale persistence account is refused before budget work or generation",()=>{
- const page=read("app/ChatWorkspace.tsx"),route=read("app/api/image/generate/route.ts");
+ const page=read("lib/chat/workspace-image.ts"),route=read("app/api/image/generate/route.ts");
  assert.match(page,/"X-Nexus-Persist-Image":"true","X-Nexus-Image-Account":accountId/);
  const accountGuard=route.indexOf('if(persist&&!matchesImageAccount(user.id,req.headers.get("X-Nexus-Image-Account")))');
  assert.ok(accountGuard>=0&&accountGuard<route.indexOf("await reserveRequest("));
@@ -45,15 +46,15 @@ test("a stale persistence account is refused before budget work or generation",(
 });
 
 test("wrong chat endpoint blocks explicit image requests before planner, provider and budget",()=>{
- const route=read("app/api/chat/route.ts");
+ const route=chatPipelineSource();
  const guard=route.indexOf("&&imageCreationPrompt(latestUserQuery)");
  assert.ok(guard>route.indexOf("supabase.auth.getUser()"));
  assert.ok(guard<route.indexOf("const configuredKey"));
  assert.ok(guard<route.indexOf("await reserveCompletion("));
  assert.match(route,/recordImageDispatch\("blocked","wrong_endpoint"\)/);
  assert.match(route,/Görsel oluşturulmadı|görsel oluşturulmadı/);
- const page=read("app/ChatWorkspace.tsx");
- const fn=page.slice(page.indexOf("async function generateChatImage("),page.indexOf("const changeCanvas="));
+ const page=read("lib/chat/workspace-image.ts");
+ const fn=page.slice(page.indexOf("async function generateChatImage("));
  assert.doesNotMatch(fn,/\/api\/chat|await send\(/);
  const image=read("app/api/image/generate/route.ts");
  assert.match(image,/recordImageDispatch\("success",assetId\?"persisted":"session_preview"\)/);

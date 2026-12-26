@@ -10,6 +10,7 @@ export function boundedEvidencePrefix(text:string,limit:number):string{
  if(text.length<=limit)return text;
  if(limit<2)return "";
  const prefix=text.slice(0,limit-1);
+ if(/\s/u.test(text[limit-1])&&prefix.trim())return prefix.trimEnd()+"…";
  const boundary=prefix.search(/\s+\S*$/u);
  if(boundary<=0)return "";
  return prefix.slice(0,boundary).trimEnd()+"…";

@@ -1,3 +1,4 @@
+import {chatPerformance} from "./performance.ts";
 import type {StageKey,StageMs} from "../core/response-metrics.ts";
 /** Per-request timing. Keeps measurements isolated across concurrent chats. */
 export function createChatTimings(clock:()=>number=Date.now){
@@ -17,5 +18,5 @@ export function createChatTimings(clock:()=>number=Date.now){
   }
   finally{addStage(stage,clock()-start);}
  }
- return {stageMs,addStage,timed,failureStage};
+ return {stageMs,addStage,timed,failureStage,observation:chatPerformance.start()};
 }

@@ -1,3 +1,6 @@
+import {observeRetrieval,embeddingEstimate} from "./retrieval-metrics";
+import {memoryTimeline} from "../workspace/memory-lifecycle";
+import {parseStoredMemorySnapshot} from "../workspace/memory-snapshot";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {createAdminClient} from "../../utils/supabase/admin";
 import {reserveRequest} from "../core/budget";
@@ -7,6 +10,7 @@ import {recallCloudMemory} from "../workspace/cloud-memory-recall";
 type Input = {user:{id:string};query:string;signal:AbortSignal};
 
 export async function cloudRecall({user,query,signal,bytes}:Input & {bytes:number}){
+  const started=performance.now();
   const deadline=AbortSignal.timeout(2000);
   let outcome="no_match";
   try {
@@ -15,6 +19,10 @@ export async function cloudRecall({user,query,signal,bytes}:Input & {bytes:numbe
     if(error) outcome="read_error";
     if(!data||error||deadline.aborted||signal.aborted)return "";
     const result=recallCloudMemory(data,query,bytes);
+    const records=parseStoredMemorySnapshot(data)?.records??[];
+    const timeline=memoryTimeline(records);
+    observeRetrieval({kind:"memory",ms:performance.now()-started,candidates:records.length,selected:result?result.split("\n").length:0,
+      bytes:Buffer.byteLength(result),stale:timeline.filter(v=>v.status==="EXPIRED").length,conflicts:timeline.filter(v=>v.status==="SUPERSEDED").length});
     if(result)outcome="matched";
     return result;
   } catch {
@@ -35,6 +43,8 @@ export async function hybridRecall({user,query,signal,supabase,current,key,fallb
       .eq("user_id",user.id).abortSignal(budget).maybeSingle();
     if(!budget.aborted&&!error&&data?.prefs?.memoryMode==="hybrid"&&data.prefs.openaiMemory===true){
       return await semanticMemory({saved:data.prefs.memoryItems,current,query,key,signal:budget,
+        observe:sample=>observeRetrieval({...sample,kind:"embedding",
+          estimatedMicroUsd:embeddingEstimate(sample.tokens,process.env.NEXUS_EMBEDDING_MICRO_USD_PER_MILLION)}),
         reserve:cost=>reserveRequest(user.id,"chat",cost)});
     }
   } catch {

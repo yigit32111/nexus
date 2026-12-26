@@ -1,0 +1,73 @@
+import {fail} from "../route-error";
+import {parseChatTarget} from "../request-target";
+import type {createChatTimings} from "../timings";
+import {parseChatHistory} from "../request-history";
+import {chatRateDecision} from "../../core/distributed-rate-gate";
+import {FixedWindowRateGate} from "../../core/fixed-window-rate-gate";
+import {MAX_ATTACHMENTS, type Attachment} from "../../core/chat-attachments";
+import {readJsonLimited} from "../../core/request-guard";
+import {asksForDeveloper, developerCreditResponse} from "../../core/developer-credit";
+import {NextRequest, NextResponse} from "next/server";
+import {createClient} from "../../../utils/supabase/server";
+
+type SafeMessage = { role: "user" | "assistant"; content: string | any[] };
+
+const rateGate = new FixedWindowRateGate();
+
+export async function validateChatRequest(
+  req: NextRequest,
+  timings: ReturnType<typeof createChatTimings>,
+  requestStarted: number,
+  requestId: string,
+) {
+  const {timed} = timings;
+  const supabase = await createClient();
+  const {
+    data: { user },
+    error: authError,
+  } = await timed("auth",()=>supabase.auth.getUser());
+  if (authError || !user) return fail("Devam etmek için hesabına giriş yap.", 401);
+
+  const rateDecision=await timed("rateGate",()=>chatRateDecision(user.id,process.env,rateGate,req.signal));
+  if(rateDecision==="unavailable")return fail("İstek kontrolü geçici olarak kullanılamıyor.",503);
+  if (rateDecision==="limited") {
+    return fail("Çok fazla istek gönderildi. Lütfen bir dakika bekleyip tekrar dene.", 429);
+  }
+
+  const parsedBody=await timed("requestBody",()=>readJsonLimited(req,25165824));
+  if(!parsedBody.ok)return NextResponse.json({error:parsedBody.error},{status:parsedBody.status});
+  const body=parsedBody.value;
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return fail("İstek biçimi geçersiz.");
+  }
+
+  const history=parseChatHistory(body.messages);
+  if(!history.ok)return fail(history.error,history.status);
+  const messages:SafeMessage[]=history.messages;
+  const lastUserIndex=history.lastUserIndex;
+  const latestUserQuery=history.latestUserQuery;
+
+  const attachments: Attachment[] = Array.isArray(body.attachments) ? body.attachments : [];
+  if (attachments.length > MAX_ATTACHMENTS) {
+    return fail(`Bir mesajda en fazla ${MAX_ATTACHMENTS} dosya ekleyebilirsin.`);
+  }
+  if (body.preferences?.webSearch !== true && !attachments.length && body.comparison !== true &&
+      lastUserIndex === messages.length - 1 && asksForDeveloper(latestUserQuery)) {
+    return developerCreditResponse(body.stream !== false);
+  }
+  const target=parseChatTarget(body);
+  if(!target.ok)return fail(target.error);
+  const {projectId,chatId,model}=target;
+  const preferences =
+    body.preferences && typeof body.preferences === "object" ? {...body.preferences} : {};
+  // Whitespace-only custom instructions are not a custom context.
+  for(const field of ["systemPrompt","gemInstruction"]){if(typeof preferences[field]==="string"&&!preferences[field].trim())preferences[field]="";}
+
+  return {
+    req, timings, requestStarted, requestId, user, supabase,
+    body, messages, lastUserIndex, latestUserQuery, attachments, preferences,
+    projectId, chatId, model,
+  };
+}
+
+export type ChatInput = Exclude<Awaited<ReturnType<typeof validateChatRequest>>, Response>;

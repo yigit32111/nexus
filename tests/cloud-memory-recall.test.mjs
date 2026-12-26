@@ -20,7 +20,7 @@ test("empty or unavailable snapshots never restore old data",()=>{
  for(const snapshot of [null,undefined,{revision:0,records:[]},{revision:2,records:[]},{revision:2,records:[{id:"bad"}]}])assert.equal(recallCloudMemory(snapshot,"Adım ne?"),"");
 });
 test("chat uses verified account and excludes alternate recall when cloud selected",()=>{
- const src=readFileSync(new URL("../app/api/chat/route.ts",import.meta.url),"utf8");
+ const src=readFileSync(new URL("../lib/chat/server/context.ts",import.meta.url),"utf8");
  assert.match(src,/cloudSelected=preferences.cloudMemory===true/);
  assert.match(src,/!cloudSelected&&!greeting&&preferences.memoryMode/);
  assert.match(src,/!cloudSelected && !greeting/);

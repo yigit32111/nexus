@@ -35,7 +35,7 @@ test("encrypted research uses independent namespace, sanitized sources and separ
  assert.equal(distributedResearchCache({...env,NEXUS_DISTRIBUTED_RESEARCH_CACHE_ENABLED:"false"},account,query,signal,fetcher),undefined);
 });
 test("research quota precedes shared lookup and fresh research bypasses cache",()=>{
- const route=readFileSync(new URL("../app/api/chat/route.ts",import.meta.url),"utf8");
+ const route=readFileSync(new URL("../lib/chat/server/routing.ts",import.meta.url),"utf8");
  const start=route.indexOf("const researchStarted=Date.now()");
  const quota=route.indexOf('reserveRequest(user.id,"chat",0)',start);
  const eligibility=route.indexOf("const useCache=intelligence.searchCache",quota);

@@ -182,6 +182,8 @@ jobs:
               if path in tracked and re.fullmatch(r"[A-Za-z0-9_./-]{1,240}", path) and re.fullmatch(r"[A-Za-z0-9_.-]{1,240}", rule) and type(line) is int and line > 0:
                   locations.append({"path": path, "line": line, "rule": rule})
           print("Finding locations:", json.dumps(locations[:100], sort_keys=True))
+          for location in locations[:20]:
+              print("::error file={path},line={line}::Semgrep rule {rule}".format(**location))
           error_types = Counter()
           for error in report["errors"]:
               kind = error.get("type", "")
@@ -198,6 +200,10 @@ jobs:
                   parsing_paths.append(path)
           print("Tracked scanner error paths:", json.dumps(sorted(set(parsing_paths))[:100]))
           if report["errors"]:
+              # Check annotations remain available when a runner log has expired.
+              kinds = ", ".join(sorted(error_types)[:10])
+              paths = ", ".join(sorted(set(parsing_paths))[:10])
+              print(f"::error::Semgrep scanner errors ({kinds}). Tracked paths [{paths}]")
               raise SystemExit(2)
           PY
           exit "$status"

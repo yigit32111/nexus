@@ -18,6 +18,8 @@ const aliases=[
  ["preference","tercih","tercihim","tercihimi","tercihlerim","tercihlerimi","preference","preferences"],
  ["concise","kisa","kisaca","ozlu","concise","brief"],
  ["exam","sinav","sinavim","imtihan","exam"],
+ ["technology","teknoloji","teknolojiler","teknolojilerle","stack","technologies","technology"],
+ ["language","dil","language","lisan"],
  ["software","yazilim","software"],
  ["car","araba","otomobil","car"],
  ["travel","seyahat","gezi","travel"],
@@ -46,7 +48,11 @@ export function rankCloudMemory(records:readonly MemoryItem[],query:string,maxBy
  for(const term of q){const key=concepts.get(term)??term;const group=termGroups.get(key)??[];group.push(term);termGroups.set(key,group);}
  if(!q.length&&!overview&&!requestedIds.length)return "";
  const now=Date.now();
- const ranked=records.slice(0,100).filter(r=>r.approved).map((r,i)=>{
+ const pool=records.slice(0,100).filter(r=>r.approved);
+ const counts=new Map<string,number>();
+ for(const row of pool)for(const term of words(row.text))counts.set(term,(counts.get(term)??0)+1);
+ const idf=(term:string)=>Math.log(1+(pool.length-(counts.get(term)??0)+.5)/((counts.get(term)??0)+.5));
+ const ranked=pool.map((r,i)=>{
   const tokens=words(r.text),meanings=new Set(tokens.map(w=>concepts.get(w)).filter(Boolean));
   const recordIds=new Set(knowledgeIdentifiers(r.text));
   const matchedIds=requestedIds.filter(id=>recordIds.has(id)).length;
@@ -60,11 +66,14 @@ export function rankCloudMemory(records:readonly MemoryItem[],query:string,maxBy
   for(const [concept,terms] of termGroups){
    if(terms.some(term=>tokens.includes(term)))score+=4;
    else if(meanings.has(concept))score+=3;
+   else if(r.category!=="Proje"&&terms.some(t=>t.length>=7&&tokens.some(w=>w.length===t.length&&w[0]===t[0]&&[...w].filter((c,i)=>c!==t[i]).length===1)))score+=1;
   }
   if(overview&&(["Profil","Tercih","Hedef","Proje"].includes(r.category)||["name","age","sport","student","project","goal","preference"].some(c=>meanings.has(c))))score+=4;
   // Break near ties in favor of recently confirmed, useful records.
   // Recency alone cannot introduce an unrelated fact or displace an exact ID.
   if(score>0&&r.createdAt<=now){
+   const rarity=q.reduce((sum,t)=>sum+(tokens.includes(t)?idf(t):0),0);
+   score+=.35*rarity/(1+rarity);
    const ageDays=(now-r.createdAt)/86400000;
    score+=0.35/(1+ageDays/60)+(r.category==="Tercih"||r.category==="Hedef"?0.08:0);
   }

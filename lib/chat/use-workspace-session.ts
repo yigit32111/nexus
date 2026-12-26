@@ -1,0 +1,163 @@
+"use client";
+import {usePreferenceSync} from "./use-preference-sync";
+import {readCanvasDraft, writeCanvasDraft} from "../workspace/canvas-draft";
+import {normalizeChatSpendingPreference, type ChatSpendingPreference} from "../core/chat-spending";
+import {hydrateAccountPrefs, normalizeAccountStatus, normalizeAccountModels, preferenceStorageKey, type AccountPlan} from "../core/account-bootstrap";
+import {useCallback, useEffect, useEffectEvent, useMemo, useRef, useState} from "react";
+import {useRouter} from "next/navigation";
+import {createClient} from "../../utils/supabase/client";
+import {CanvasDoc, DEFAULT_PREFS, ModelInfo, Prefs} from "../../types/nexus";
+import {useDictation} from "./use-dictation";
+import {watchChatHttp} from "./http-timing";
+import {watchAccount} from "./account-session";
+import {useChatHistory} from "./use-chat-history";
+
+// One subscription owns account bootstrap, scoped history and preference hydration.
+export function useWorkspaceSession(
+  busy: boolean,
+  setNotice: (message: string) => void,
+  resetWorkspace: () => void,
+) {
+  const router = useRouter();
+  const reset = useEffectEvent(resetWorkspace);
+  const supabase = useMemo(() => createClient(), []);
+
+  const [userId, setUserId] = useState("");
+  const [email, setEmail] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [syncStatus, setSyncStatus] = useState("Bağlanıyor");
+  const [prefs, setPrefs] = useState<Prefs>(DEFAULT_PREFS);
+  const initialPrefs = useRef<{account:string; value:Prefs} | null>(null);
+  const [prefsLoaded, setPrefsLoaded] = useState(false);
+  const [showSpendingChoice,setShowSpendingChoice]=useState(false);
+  const [savedSpendingChoice,setSavedSpendingChoice]=useState<{accountId:string;choice:ChatSpendingPreference}|null>(null);
+
+  const [models, setModels] = useState<ModelInfo[]>([]);
+  const [modelsError, setModelsError] = useState("");
+  const [provider, setProvider] = useState("AI SAĞLAYICISI");
+  const [configured, setConfigured] = useState(false);
+  const [adminAccountId, setAdminAccountId] = useState("");
+  const [imageStudioAccountId,setImageStudioAccountId]=useState("");
+  const [imageHistoryAccountId,setImageHistoryAccountId]=useState("");
+  const [canvasCloudAccountId,setCanvasCloudAccountId]=useState("");
+  const [imageReservation,setImageReservation]=useState("$0.25");
+  const [planStatus, setPlanStatus] = useState<AccountPlan|null>(null);
+  const [projects, setProjects] = useState<{id:string;name:string}[]>([]);
+  const [canvasSaveFailed,setCanvasSaveFailed]=useState(false);
+  const [canvasDoc, setCanvasDoc] = useState<CanvasDoc | null>(null);
+  const canvasAccountRef=useRef("");
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const history = useChatHistory({
+    supabase, userId, loading, busy, canvasAccountRef, setNotice, setSyncStatus,
+  });
+  const {restoreHistory, setChats, composer} = history;
+  const {input, setInput, reset: resetComposers} = composer;
+  const dictation = useDictation({input, onInput:setInput, onNotice:setNotice, textareaRef});
+  const {cancelDictation} = dictation;
+  useEffect(()=>userId?watchChatHttp():undefined,[userId]);
+  useEffect(()=>watchAccount(supabase,{
+    onReset(hasSession){
+      reset();
+      cancelDictation();
+      setLoading(true);
+      setUserId("");
+      setSavedSpendingChoice(null);
+      setShowSpendingChoice(false);
+      setImageHistoryAccountId("");
+      setCanvasCloudAccountId("");
+      setChats([]);
+      const canvasAccount=canvasAccountRef.current;
+      resetComposers(canvasAccount);
+      setCanvasSaveFailed(false);
+      canvasAccountRef.current="";
+      try{if(canvasAccount)writeCanvasDraft(window.sessionStorage,canvasAccount,null);}catch{/* storage unavailable */}
+      setCanvasDoc(null);
+      window.location.replace(hasSession ? "/" : "/login");
+    },
+    onAnonymous(){router.replace("/login");setLoading(false);},
+    onFailure(){setLoading(false);},
+    onUser(user){
+      const id=user.id;
+      canvasAccountRef.current=id;
+      try{setCanvasDoc(readCanvasDraft(window.sessionStorage,id));}catch{/* storage unavailable */}
+      setUserId(id);
+      setEmail(user.email || "");
+      setSyncStatus("Bulut verileri yükleniyor");
+    },
+    async onReady(id,{cloudChatResult,projectResult,cloudPrefsResult,statusResponse,modelResponse},signal){
+      restoreHistory(id,cloudChatResult);
+      let savedPrefs: any = {};
+      try {
+        savedPrefs = JSON.parse(localStorage.getItem(preferenceStorageKey(id)) || "{}");
+      } catch {
+        savedPrefs = {};
+      }
+
+      if(!projectResult.error)setProjects(projectResult.data||[]);
+
+      const hydrated=hydrateAccountPrefs(cloudPrefsResult.data?.prefs,savedPrefs);
+      // Keep a read-only mount from overwriting a newer remote edit or an unreadable row.
+      initialPrefs.current=cloudPrefsResult.data || cloudPrefsResult.error ? {account:id,value:hydrated} : null;
+      setPrefs(hydrated);
+      const savedChoice=normalizeChatSpendingPreference(cloudPrefsResult.data?.prefs?.chatSpendingPreference);
+      setSavedSpendingChoice(savedChoice?{accountId:id,choice:savedChoice}:null);
+      setPrefsLoaded(true);
+
+      if (statusResponse?.ok) {
+        const s = await statusResponse.json();
+        if (signal.aborted) return;
+        const status=normalizeAccountStatus(s,id);
+        setProvider(status.provider);
+        setConfigured(status.configured);
+        setAdminAccountId(status.adminAccountId);
+        setImageStudioAccountId(status.imageStudioAccountId);
+        setImageHistoryAccountId(status.imageHistoryAccountId);
+        setCanvasCloudAccountId(status.canvasCloudAccountId);
+        setImageReservation(status.imageReservation);
+        setPlanStatus(status.plan);
+        if(!hydrated.model&&status.model)setPrefs(p=>({...p,model:status.model}));
+      }
+      if (modelResponse?.ok) {
+        const m = await modelResponse.json();
+        if (signal.aborted) return;
+        const catalog=normalizeAccountModels(m,id);
+        if(catalog.matches||catalog.foreign)setPlanStatus(catalog.plan);
+        setModels(catalog.models);
+        setModelsError(catalog.note);
+      } else if (modelResponse) {
+        const m = await modelResponse.json().catch(() => ({}));
+        if (signal.aborted) return;
+        setModelsError(m.error || "Model listesi alınamadı.");
+      }
+      setLoading(false);
+    }
+  }),[router,supabase,cancelDictation,restoreHistory,setChats,resetComposers]);
+
+  usePreferenceSync({prefs, userId, loading, prefsLoaded, supabase, initialPrefs, setSavedSpendingChoice, setSyncStatus});
+
+  const refreshModels = useCallback(async () => {
+    try {
+      const response = await fetch("/api/models", {cache: "no-store"});
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Model listesi alınamadı.");
+      const catalog=normalizeAccountModels(data,userId);
+      if(!catalog.matches)throw new Error("Hesap durumu doğrulanamadı. Sayfayı yenile.");
+      setPlanStatus(catalog.plan);
+      setModels(catalog.models);
+      setModelsError(catalog.note);
+    } catch (error) {
+      setModelsError(error instanceof Error ? error.message : "Model listesi alınamadı.");
+    }
+  }, [userId]);
+
+  return {
+    supabase, userId, email, loading, syncStatus, history, dictation, textareaRef,
+    prefs, setPrefs, prefsLoaded, showSpendingChoice, setShowSpendingChoice, savedSpendingChoice,
+    provider, configured, adminAccountId, planStatus, models, modelsError, refreshModels,
+    imageStudioAccountId, imageHistoryAccountId, imageReservation, projects,
+    canvasCloudAccountId, canvasAccountRef, canvasDoc, setCanvasDoc, canvasSaveFailed, setCanvasSaveFailed,
+  };
+}
+
+export type WorkspaceSession = ReturnType<typeof useWorkspaceSession>;

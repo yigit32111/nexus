@@ -1,3 +1,4 @@
+import {chatPipelineSource} from "./chat-pipeline-source.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
@@ -34,7 +35,7 @@ test("no relevance means no fabricated memory or external lookup",()=>{
 });
 test("route compacts before attachment insertion and token accounting, preferences opt-out preserved",()=>{
  const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
- const route=read("app/api/chat/route.ts");
+ const route=chatPipelineSource();
  assert.match(route,/enabled:preferences.smartContext!==false,hasAttachments:attachments.length>0/);
  assert.ok(route.indexOf("const compact=compactHistory")<route.indexOf("if (extractedTexts.length)"));
  assert.ok(route.indexOf("const compact=compactHistory")<route.indexOf("const promptTokensEst"));
