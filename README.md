@@ -6,6 +6,19 @@ NEXUS is an AI workspace that combines Turkish and English interface options, ch
 
 **[Open NEXUS](https://nexus-ifn5.onrender.com/)** · [Changes and tests](https://github.com/yigit32111/nexus/actions) · [Subscriptions and budget](docs/billing.md)
 
+## Version history
+
+| Version | Highlights |
+| --- | --- |
+| [6.6 candidate](docs/performance-6.6.md) | Faster greetings, model selection based on availability, and an owner-only benchmark. |
+| [7.0 Alpha & Beta](docs/7.0-release-readiness.md) | Private image storage, opt-in cloud memory, and more reliable history loading. |
+| [7.0.0 RC1–RC7](https://github.com/yigit32111/nexus/compare/68d86989f6af49a5f86dac971ca3ba8cd6f3a0a2...a38c908950fc6f50ac1000e67d92491f0e0c88d1) | Improved research, Turkish and English controls, chat backups, and resumable Work tasks. |
+| [7.0.0](https://github.com/yigit32111/nexus/commit/11c1b3df416a8f958bdcaedeb8fe0cbd5468b2a6) | Unified version reporting and recovery for large chat histories and interrupted tasks. |
+| [7.1.0](https://github.com/yigit32111/nexus/commit/9203c9aa9a6182421f7207da07896d185815357a) | Compare cited claims, dates, and amounts with source excerpts. |
+| [7.2.0](https://github.com/yigit32111/nexus/commit/f8d43cd6f1eab314663882e82a480321f0065826) | Search within a conversation and jump between matches. |
+| [7.3.0](https://github.com/yigit32111/nexus/commit/b2be2c0d9ac2eaf3a6e08d464a3d5989a2737cf4) | Restore unsent drafts per chat and distinguish local Canvas edits from cloud saves. |
+| [7.4.0 RC1](docs/7.4-readiness.md) | Keep partial replies after interruptions, improve bilingual source checks, and isolate project memories. |
+
 ## 7.4.0 · Core Stabilization RC1
 
 Release candidate covering chat ownership and recovery, bilingual source checks, revision-aware preferences, history writes and API boundaries. The application and backup version stays numeric. RC1 is the release channel. See the [readiness report](docs/7.4-readiness.md), [baseline](docs/7.4-stabilization-baseline.md) and [security review](docs/7.4-security.md). Hosted staging reconciliation remains open.
@@ -29,6 +42,9 @@ npm install @nexus-ai1/intelligence@0.1.0 @nexus-ai1/research@0.1.0 @nexus-ai1/r
 Source development now targets SDK 0.2.0: conservative request planning, ordered evidence bundles and free-model fallback routes. Build and test the source locally; the npm install snippet intentionally remains at the prior 0.1.0 preview until a new registry release is verified.
 
 Download badges reflect registry-reported downloads, not unique developers or production adoption. These packages do not perform model inference or live research.
+
+<details>
+<summary>Detailed release notes for 7.0–7.3</summary>
 
 ## 7.3.0
 
@@ -79,6 +95,25 @@ This candidate integrates #389 through #404, including free-model recovery, shar
 ## 7.0.0-rc.1 — Release candidate
 
 Integrated Research/Link Reader, Knowledge, Memory, Intelligence, Live, performance and product FAQ improvements. RC is a prerelease candidate, not Stable certification. Paid access, quotas and feature flags are unchanged. Remote PDF link parsing remains experimental; actual availability depends on configuration. See [candidate gates](docs/7.0.0-rc.1.md) and [release readiness](docs/7.0-release-readiness.md).
+
+</details>
+
+<details>
+<summary>Archive through 6.5.0</summary>
+
+- **6.3.2** — WorkOS AuthKit and CIMD support.
+- **6.3.1** — Auth0 RS256 access token verification and JWKS signature tests.
+- **6.3.0** — Separate OAuth resource server with time-limited, revocable test access.
+- **6.2.1** — Provider error diagnostics, controlled singleton embedding recovery and request counting.
+- **6.2.0** — Restricted MCP diagnostics and an owner-only real embedding benchmark.
+- **6.1.3** — Passage-based V4 persistent vectors and multi-layer matching rules.
+- **6.1.2** — Pre-filter vector diagnostics and rejection reasons.
+- **6.1.1** — Embedding dimension compatibility and detailed error diagnostics.
+- **6.1.0** — Knowledge Engine 4.0 metrics panel, verified retrieval mode and fallback reasons.
+- **6.0.0** — Road to 6.0 integrated milestones 5.5–5.9; performance, research, knowledge, workspace and request reliability.
+- **5.4.0** — Stage-level latency measurements, planner reliability, limited educational fast path and source relevance.
+- **5.3.0** — PRs #58–59: AI planner 2.0, safe equivalence caching, persistent vector infrastructure and performance improvements.
+- **5.1.2 and subsequent interim updates** — Auto, Memory 4.0, Smart Context, credit engine, research, workspace and model analytics.
 
 ## 6.5.0 — Personal Control Panel
 
@@ -183,6 +218,8 @@ No new dependencies, model providers, paid inference permissions, database migra
 | Agent Engine | User-approved task chains of up to four steps, with stop, resume and completed-output transfer capabilities. |
 
 Technical details: [AI decision engine](docs/model-driven-intelligence-v2.md) · [Cache, Knowledge and Performance](docs/cache-knowledge-performance-v3.md) · [Smart Context](docs/5.1-smart-context.md) · [Cost Intelligence](docs/5.1-cost-intelligence.md).
+
+</details>
 
 ## Features
 
@@ -337,22 +374,6 @@ npm audit --omit=dev --audit-level=moderate
 ```
 
 GitHub Actions runs unit tests, builds, dependency audits, anonymous production smoke tests and desktop/mobile browser scenarios. Real user sessions, model providers and device microphones require separate testing.
-
-## Version history
-
-- **6.3.2** — WorkOS AuthKit and CIMD support.
-- **6.3.1** — Auth0 RS256 access token verification and JWKS signature tests.
-- **6.3.0** — Separate OAuth resource server with time-limited, revocable test access.
-- **6.2.1** — Provider error diagnostics, controlled singleton embedding recovery and request counting.
-- **6.2.0** — Restricted MCP diagnostics and an owner-only real embedding benchmark.
-- **6.1.3** — Passage-based V4 persistent vectors and multi-layer matching rules.
-- **6.1.2** — Pre-filter vector diagnostics and rejection reasons.
-- **6.1.1** — Embedding dimension compatibility and detailed error diagnostics.
-- **6.1.0** — Knowledge Engine 4.0 metrics panel, verified retrieval mode and fallback reasons.
-- **6.0.0** — Road to 6.0 integrated milestones 5.5–5.9; performance, research, knowledge, workspace and request reliability.
-- **5.4.0** — Stage-level latency measurements, planner reliability, limited educational fast path and source relevance.
-- **5.3.0** — PRs #58–59: AI planner 2.0, safe equivalence caching, persistent vector infrastructure and performance improvements.
-- **5.1.2 and subsequent interim updates** — Auto, Memory 4.0, Smart Context, credit engine, research, workspace and model analytics.
 
 [GitHub](https://github.com/yigit32111/nexus) · [Deployment](https://nexus-ifn5.onrender.com/) · [Billing infrastructure](docs/billing.md)
 
