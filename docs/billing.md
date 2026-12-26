@@ -6,7 +6,18 @@ NEXUS Auto remains free. Pro costs TRY 249/month and includes USD 2 in model usa
 
 The primary owner can open a test checkout on `/plans`. Set `NEXT_PUBLIC_PADDLE_ENVIRONMENT=sandbox`, a sandbox `NEXT_PUBLIC_PADDLE_CLIENT_TOKEN` beginning with `test_`, and one sandbox `NEXT_PUBLIC_PADDLE_PRICE_ID` beginning with `pri_`. Keep `PADDLE_API_KEY` and `PADDLE_WEBHOOK_SECRET` on the server. The key needs transaction read and write permissions. Configure a default payment link in the sandbox and point transaction.completed notifications at `/api/billing/webhook` on the app origin.
 
-Open the test as the primary owner and use Paddle's test checkout. Check for server confirmation on the page and a matching verified event in the server logs. The browser callback only requests verification. The server checks the transaction, price, quantity and owner binding. Signed sandbox events have no effect on the live billing tables. There is no live Paddle checkout or mapping to paid offers in this release.
+Open the test as the primary owner and use Paddle's test checkout. Check for server confirmation on the page and a matching verified event in the server logs. The browser callback only requests verification. The server checks the transaction, price, quantity and owner binding. Signed sandbox events have no effect on the live billing tables. The sandbox price has no mapping to paid offers.
+
+## Paddle Pro launch
+
+Keep new sales disabled until the authorized seller completes the [Paddle go-live checklist](https://developer.paddle.com/build/go-live-checklist/). Use a separate verified live account, approved domain, default payment link to the plans page and live notification destination. Never copy sandbox credentials or bind the sandbox to the production ledger.
+
+1. Verify that the existing Supabase billing migration is installed, the billing environment is live or unbound, and the paid catalog, budget and paid model switch are configured. A database bound to test is incompatible.
+2. Configure a monthly TRY 249 Pro price with quantity fixed to one, no trial, discounts, automatic currency conversion or price overrides. Set PADDLE_PRICE_PRO, a stable independent PADDLE_BINDING_SECRET (at least 32 random bytes), PADDLE_API_KEY with price read, transaction read/write and subscription read permissions, and PADDLE_WEBHOOK_SECRET for this destination. Keep the binding secret stable for the lifetime of subscriptions.
+3. Set NEXT_PUBLIC_PADDLE_ENVIRONMENT=production, NEXT_PUBLIC_PADDLE_CLIENT_TOKEN to the live client token and NEXUS_BILLING_MODE=live. Leave PADDLE_CHECKOUT_ENABLED=false. Subscribe /api/billing/webhook to transaction.completed, subscription.created, subscription.activated, subscription.updated, subscription.canceled, subscription.paused, subscription.resumed, subscription.past_due, adjustment.created and adjustment.updated.
+4. Validate the account, portal access, webhook delivery and Supabase permissions before enabling PADDLE_CHECKOUT_ENABLED=true. Disable this switch to stop new sales while processing existing subscriptions. Only Pro is available through this integration.
+
+Each completed initial or renewal transaction funds one monthly grant. Current Paddle subscription status controls eligibility. Scheduled cancellation leaves access through the paid period. Approve refunds in Paddle. Approved adjustments reduce the corresponding grant using the remaining transaction total. A refund does not cancel future renewals. Inspect failed webhook deliveries and replay after correcting the cause. The checkout callback alone never grants access.
 
 ## Lemon Squeezy test store setup
 
