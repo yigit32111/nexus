@@ -1,3 +1,4 @@
+import {standingIntent} from "../../core/league-table";
 import {hostingQuery,referencesPrivateProject} from "../../core/research-scope";
 import {researchNeed} from "../../core/research-plan";
 import {fail} from "../route-error";
@@ -79,7 +80,8 @@ export async function planChat(
   // The selected provider and normal quota path stay intact; only irrelevant context is removed.
   if(greeting){messages=[messages[lastUserIndex]];lastUserIndex=0;}
   const continuation=!attachments.length&&body.comparison!==true&&preferences.liveVoice!==true&&preferences.webSearch!==true&&lastUserIndex===messages.length-1&&isContextualContinuation(messages);
-  const refinement=continuation||isLocalAnswerRefinement(messages.slice(0,lastUserIndex+1));
+  const standing=!attachments.length&&body.comparison!==true&&preferences.liveVoice!==true&&lastUserIndex===messages.length-1&&standingIntent(messages);
+  const refinement=!standing&&(continuation||isLocalAnswerRefinement(messages.slice(0,lastUserIndex+1)));
   const routingHint=lastUserIndex===messages.length-1&&!greeting?contextualRoutingHint(messages,refinement):"";
   const scope={attachments:attachments.length>0,comparison:body.comparison===true,live:preferences.liveVoice===true,specialContext:Boolean(projectId||preferences.gemId||preferences.gemInstruction||preferences.systemPrompt||lastUserIndex!==messages.length-1),contextual:Boolean(projectId||preferences.gemId||preferences.gemInstruction||preferences.systemPrompt||lastUserIndex!==messages.length-1||messages.filter(m=>m.role==="user").length!==1||messages.some(m=>m.role==="assistant"))};
   const fallback=automaticIntelligence(latestUserQuery,{...preferences,intelligenceMode:"auto",multiStepResearch:false,compressWebContext:false,searchCache:false,responseCache:false},scope);
@@ -89,6 +91,11 @@ export async function planChat(
     if(!fallback.webAllowed)return localChatResponse("Web erişimi kapalı olduğu için bağlantıyı açmadım.",body.stream!==false);
     if(scope.comparison||scope.live)return localChatResponse("Bağlantı okumayı normal sohbet modunda kullanabilirsin.",body.stream!==false);
     if(!linkUrl)return localChatResponse("Bir defada bir herkese açık HTTPS bağlantısı gönder. İlk sürüm giriş gerektiren, özel ağ ve sorgu parametreli bağlantıları açmaz.",body.stream!==false);
+  }
+  if(standing&&fallback.webAllowed&&fallback.publicShort){
+    fallback.plannerAllowed=false;
+    fallback.expandResearch=true;
+    fallback.avoidAutomaticWeb=false;
   }
   const advanced=process.env.NEXUS_ADVANCED_RESEARCH==="true";
   const need=advanced?researchNeed(latestUserQuery):"OPTIONAL";

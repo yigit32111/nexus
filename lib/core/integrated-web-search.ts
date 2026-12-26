@@ -1,3 +1,4 @@
+import {standingIntent,type Standing} from "./league-table.ts";
 import {runSearchProvider,type SearchPolicy} from "./research-provider.ts";
 import {rankEvidence} from "./research-quality.ts";
 import {researchLimits,type ResearchMode} from "./research-plan.ts";
@@ -21,10 +22,12 @@ const normalize=(s:string)=>s.toLocaleLowerCase("tr-TR").replaceAll("ı","i").no
 const sensitive=/(?:[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b\d{10,}\b|\b(?:api[ _-]?key|access[ _-]?token|parola|sifre|password|iban|tc kimlik|telefon numarasi|ev adresi|secret key)\b|https?:\/\/|\bsk-[\w-]+)/iu;
 const privateQuestion=/\b(?:adim|yasim|adresim|sifrem|telefonum|beni hatirla|benim hakkimda|hafizam|arkadasim|annem|babam)\b/u;
 const current=/\b(?:guncel\w*|en son|en yeni|newest|son dakika|latest|current|today|bugun|bugunku|su anda|su anki|son surum|ne zaman|fiyati|fiyatlari|kuru|kur\s+ne kadar|hava durumu|nufusu|baskan[ıi]?|ceo|secim sonucu|yayin tarihi|cikis tarihi)\b/u;
-const ask=/\?|\b(?:nedir|hangisi|hangileri|kim|kac|ne kadar|nasil|nelerdir|bul|arastir|arastirma yap|ara|kontrol et|dogrula|soyle|bilgi ver|listele)\b/u;
+const ask=/\?|\b(?:nedir|hangisi|hangileri|kim|kacinci|kac|ne kadar|nasil|nelerdir|bul|arastir|arastirma yap|ara|kontrol et|dogrula|soyle|bilgi ver|listele)\b/u;
 type Turn={role:string;content:unknown};
-export type IntegratedResearch={policy?:SearchPolicy;onEmpty?:()=>void;onCandidates?:(count:number,duplicates:number)=>void;observe?:(sample:{kind:"provider";ms:number;failed:boolean;selected:number;estimatedMicroUsd?:number|null;credits?:number})=>void;mode?:ResearchMode;locale?:string;candidateLimit?:number;query:string;topic:ResearchTopic;fresh:boolean;newsWindow?:"day"|"week";manual?:boolean};
+export type IntegratedResearch={standing?:Standing;policy?:SearchPolicy;onEmpty?:()=>void;onCandidates?:(count:number,duplicates:number)=>void;observe?:(sample:{kind:"provider";ms:number;failed:boolean;selected:number;estimatedMicroUsd?:number|null;credits?:number})=>void;mode?:ResearchMode;locale?:string;candidateLimit?:number;query:string;topic:ResearchTopic;fresh:boolean;newsWindow?:"day"|"week";manual?:boolean};
 export function integratedResearchRequest(turns:readonly Turn[],forced=false):IntegratedResearch|null {
+ const standing=standingIntent(turns);
+ if(standing)return {standing,query:[standing.club,standing.season,"Süper Lig puan durumu",standing.source].filter(Boolean).join(" "),topic:"general",fresh:true};
  if(isLocalAnswerRefinement(turns))return null;
  const last=turns.at(-1);
  if(last?.role!=="user"||typeof last.content!=="string")return null;

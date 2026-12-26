@@ -172,13 +172,13 @@ function readIndexRows(value: unknown, max: number): SearchResult[] {
 }
 
 /** Bound decoded source data and never wait for upstream cancellation acknowledgement. */
-export async function boundedText(response: Response, limit: number, allowErrorStatus = false, signal?: AbortSignal): Promise<string> {
+export async function boundedText(response: Response, limit: number, allowErrorStatus = false, signal?: AbortSignal, encoding="utf-8"): Promise<string> {
   if ((!response.ok && !allowErrorStatus) || !response.body || signal?.aborted || !Number.isSafeInteger(limit) || limit < 1) {
     void response.body?.cancel().catch(() => {});
     return "";
   }
   const reader = response.body.getReader();
-  const decoder = new TextDecoder();
+  const decoder = new TextDecoder(encoding);
   let text = "", finished = false;
   let bytes = 0;
   const cancel=()=>{void reader.cancel().catch(()=>{});};

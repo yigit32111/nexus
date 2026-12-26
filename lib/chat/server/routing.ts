@@ -1,3 +1,4 @@
+import {readStanding,standingResponse} from "../../core/league-table";
 import {searchPolicy} from "../../core/research-provider";
 import {researchKey} from "../../core/research-scope";
 import {remainingTime} from "../job-limits";
@@ -68,6 +69,16 @@ export async function routeChat(
     // Search uses existing authenticated quota; paid model usage is still separately reserved.
     if (!(await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0)))) return fail("Günlük araştırma kotası doldu.",429);
     freeSearchReserved = !paidChoice;
+    if(research.standing){
+      const table=await readStanding(research.standing,req.signal);
+      if(req.signal.aborted)return fail("Arama iptal edildi.",499);
+      console.info("NEXUS standings",{source:table?.webSources[0].publisherHost??"unavailable",ms:Date.now()-researchStarted});
+      if(table){
+        addStage("research",Date.now()-researchStarted);
+        return standingResponse(table,body.stream!==false);
+      }
+      if(research.standing.source)return localChatResponse("İstediğin kaynaktaki puan durumunu doğrulayamadım.",body.stream!==false);
+    }
     const provider=process.env.NEXUS_TAVILY_ENABLED==="true"&&process.env.TAVILY_API_KEY?"tavily":process.env.BRAVE_SEARCH_API_KEY?"brave":"public";
     if(research.mode)research.policy=searchPolicy(process.env);
     const cacheKey=researchKey(research,intelligence.multiStep,research.policy?.cacheScope??provider);
