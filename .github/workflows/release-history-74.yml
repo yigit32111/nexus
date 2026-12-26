@@ -1,0 +1,30 @@
+name: Publish NEXUS history through 7.4 RC1
+on:
+  push:
+    branches: [release/history-through-7-4-rc1]
+    paths: [.github/workflows/release-history-74.yml]
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'yigit32111/nexus' && github.run_number == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: yigit32111/nexus
+    steps:
+      - name: Publish missing release notes at verified revisions
+        shell: bash
+        run: |
+          set -euo pipefail
+          publish() {
+            if gh release view "$1" >/dev/null 2>&1; then return; fi
+            gh release create "$1" --target "$2" --title "$3" --notes "$(printf '%b' "$4")" "$5"
+            gh release view "$1" --json tagName,isPrerelease,url
+          }
+          publish 'v7.0.0' '11c1b3df416a8f958bdcaedeb8fe0cbd5468b2a6' 'NEXUS AI 7.0.0 — Chat and Work recovery' 'Restore chat backups, sync large histories, and resume interrupted Work tasks from saved checkpoints.\n\nThe 6.6 candidate improved model selection. The 7.0 Alpha and Beta stages introduced private image storage and opt-in cloud memory. RC1–RC7 refined research, bilingual controls, and recovery.' --latest=false
+          publish 'v7.1.0' '9203c9aa9a6182421f7207da07896d185815357a' 'NEXUS AI 7.1.0 — Citation review' 'Compare claims with cited excerpts. Review dates, percentages, and amounts that are missing from the cited text.' --latest=false
+          publish 'v7.2.0' 'f8d43cd6f1eab314663882e82a480321f0065826' 'NEXUS AI 7.2.0 — Find in chat' 'Search a conversation locally and use Enter or Shift+Enter to jump between matches. Citation matching and exports also improved.' --latest=false
+          publish 'v7.3.0' 'b2be2c0d9ac2eaf3a6e08d464a3d5989a2737cf4' 'NEXUS AI 7.3.0 — Draft recovery' 'Restore unsent text when switching chats or reloading a tab. Canvas distinguishes local edits from cloud saves.' --latest
+          publish 'v7.4.0-rc1' '066ec5ba472aedf8822a855c061f006e97ae66de' 'NEXUS AI 7.4.0 — Core Stabilization RC1' 'Keep partial replies after interruptions, check sources in Turkish and English, and scope approved memories to the right project.\n\nRelease candidate. [Readiness and remaining checks](https://github.com/yigit32111/nexus/blob/066ec5ba472aedf8822a855c061f006e97ae66de/docs/7.4-readiness.md).' --prerelease
