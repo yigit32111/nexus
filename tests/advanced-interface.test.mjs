@@ -32,7 +32,8 @@ test("standalone research authenticates and reserves before any network or event
 });
 test("real stream stages and legacy JSON survive provider failure without fabricated sources",async()=>{
  fixture.user={id:"fixture"};fixture.allow=true;
- fixture.fetch=async url=>url.startsWith("https://en.wikipedia.org")?Response.json({query:{pages:[{pageid:42,title:"Example",extract:"Local text"}]}}):new Response(null,{status:503});
+ fixture.fetch=async url=>new URL(url).origin==="https://en.wikipedia.org"?Response.json({query:{pages:[{pageid:42,title:"Example",extract:"Local text"}]}}):new Response(null,{status:503});
+ assert.equal((await fixture.fetch("https://en.wikipedia.org.example.invalid/")).status,503);
  const response=await POST(request());
  const frames=[];
  for await(const frame of readSseData(response.body))frames.push(JSON.parse(frame));
