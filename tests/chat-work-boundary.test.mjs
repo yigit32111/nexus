@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 test("chat does not dispatch Work requests or paid image tools",()=>{
- const chat=read("app/ChatWorkspace.tsx");
+ const chat=read("lib/chat/workspace-send.ts");
  assert.match(read("lib/chat/workspace-composer.ts"),/area==="chat"&&!editingMessageId&&input\.trim\(\)&&routeWorkRequest\(input\)/);
  assert.match(chat,/semanticImageRouting=area==="work"&&/);
  assert.match(chat,/if\(area==="work"&&imagePrompt/);
@@ -18,7 +18,7 @@ test("conversation and Work controls are mode-specific",()=>{
  assert.doesNotMatch(read("components/Sidebar.tsx"),/<WorkspaceToolMenu/);
 });
 test("mode transitions preserve attachments and return to Work conversation",()=>{
- const chat=read("app/ChatWorkspace.tsx"),work=read("app/workspace/page.tsx");
+ const chat=read("lib/chat/use-workspace-chats.ts"),work=read("app/workspace/page.tsx");
  assert.match(chat,/if\(files\.length\)\{setNotice/);
  assert.match(chat,/busy\|\|abortRef\.current\|\|attachmentReadRef\.current/);
  assert.match(read("lib/chat/workspace-composer.ts"),/if\(!confirmCanvasReplacement\(\)\)return;try\{sessionStorage/);

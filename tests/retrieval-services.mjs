@@ -8,6 +8,7 @@ import {mkdtemp,readFile,rm,stat} from "node:fs/promises";
 import {resolve,join} from "node:path";
 import {once} from "node:events";
 import {setTimeout as sleep} from "node:timers/promises";
+import {verifyLegacyPolicies} from "./legacy-migration-fixture.mjs";
 import {createMemoryHandlers} from "../lib/workspace/memory-http.ts";
 import {recallCloudMemory} from "../lib/workspace/cloud-memory-recall.ts";
 import {chatRateDecision} from "../lib/core/distributed-rate-gate.ts";
@@ -44,6 +45,7 @@ async function postgres(){
   const db=await connect();
   await db.query("create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create table auth.users(id uuid primary key)");
   await db.query("insert into auth.users values ($1),($2)",[a,b]);
+  await verifyLegacyPolicies(db,a,b);
   await db.query(await readFile(new URL("../supabase/migrations/20261203172424_nexus_70_alpha4_memory_snapshots.sql",import.meta.url),"utf8"));
   assert.equal((await db.query("select relrowsecurity from pg_class where relname='nexus_memory_snapshots'")).rows[0].relrowsecurity,true);
   for(const role of ["anon","authenticated"]){
@@ -131,6 +133,22 @@ async function redis(){
   assert.equal(await entry(a).put(rows),true);
   assert.equal((await entry(a).get())[0].title,rows[0].title);
   assert.equal(await entry(b).get(),undefined);
+  // Real, isolated Redis over a Unix socket, with the provider REST hop
+  // replaced by the local adapter. Fixed 2:1 hit/miss workload.
+  const samples=[];
+  let hits=0;
+  for(let i=-12;i<150;i++){
+   const start=performance.now();
+   const result=await entry(i%3===0?b:a).get();
+   const elapsed=performance.now()-start;
+   if(i<0)continue;
+   assert.equal(!!result,i%3!==0);
+   if(result)hits++;
+   samples.push(elapsed);
+  }
+  samples.sort((x,y)=>x-y);
+  const p=q=>Number(samples[Math.ceil(q*samples.length)-1].toFixed(3));
+  console.log(JSON.stringify({service:"redis",n:samples.length,hits,p50:p(.5),p95:p(.95),p99:p(.99)}));
   const [key]=await cache.keys("*");
   const ttl=await cache.pTTL(key);
   assert.ok(ttl>0&&ttl<=120000);

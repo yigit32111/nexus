@@ -61,6 +61,23 @@ export function MessageList({
   const onFeedback=useRowAction(actions.onFeedback);
   const onOpenCanvas=useRowAction(actions.onOpenCanvas);
 
+  // Stable action wrappers let draft edits reuse the committed list of elements.
+  const messageRows=useMemo(()=>visibleMessages.map((message,index,arr) => (
+          <MessageRow key={message.id} message={message}
+            previous={message.role==="assistant"?arr[index-1]:undefined}
+            isLastAssistant={message.role==="assistant"&&index===arr.length-1}
+            isStreaming={streamingMessageId===message.id}
+            targetRef={searchTarget?.chatId===chatId&&searchTarget?.messageId===message.id?targetRef:undefined}
+            area={area} activeGem={activeGem} hasProject={Boolean(activeChat?.projectId)}
+            title={area==="work"?activeChat?.title:undefined} email={email} busy={busy}
+            onCopyText={onCopyText} onEditMessage={onEditMessage} onSpeakText={onSpeakText}
+            onRegenerate={onRegenerate} onQuickRefine={onQuickRefine} onContinue={onContinue}
+            onForkMessage={onForkMessage} onFeedback={onFeedback} onOpenCanvas={onOpenCanvas}/>
+        )),
+    [visibleMessages,streamingMessageId,searchTarget?.chatId,searchTarget?.messageId,chatId,targetRef,
+      area,activeGem,activeChat?.projectId,activeChat?.title,email,busy,onCopyText,onEditMessage,onSpeakText,
+      onRegenerate,onQuickRefine,onContinue,onForkMessage,onFeedback,onOpenCanvas]);
+
   return (
     <div className="conversation-viewport">
     {onCloseFind&&chatId&&<ConversationFind key={chatId} messages={visibleMessages}
@@ -95,18 +112,7 @@ export function MessageList({
       )}
 
       <div className="messages-area" ref={contentRef}>
-        {visibleMessages.map((message,index,arr) => (
-          <MessageRow key={message.id} message={message}
-            previous={message.role==="assistant"?arr[index-1]:undefined}
-            isLastAssistant={message.role==="assistant"&&index===arr.length-1}
-            isStreaming={streamingMessageId===message.id}
-            targetRef={searchTarget?.chatId===chatId&&searchTarget?.messageId===message.id?targetRef:undefined}
-            area={area} activeGem={activeGem} hasProject={Boolean(activeChat?.projectId)}
-            title={area==="work"?activeChat?.title:undefined} email={email} busy={busy}
-            onCopyText={onCopyText} onEditMessage={onEditMessage} onSpeakText={onSpeakText}
-            onRegenerate={onRegenerate} onQuickRefine={onQuickRefine} onContinue={onContinue}
-            onForkMessage={onForkMessage} onFeedback={onFeedback} onOpenCanvas={onOpenCanvas}/>
-        ))}
+        {messageRows}
 
         {busy && !streamingMessageId && (
           <div className="thinking-row">

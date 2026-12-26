@@ -1,0 +1,103 @@
+/* =========================================================
+   NEXUS AI 3.1 — Araç Çubuğu Hizalama ve Hover Kayma Düzeltmesi
+   ========================================================= */
+
+/* 1. Alt bardaki "Web" ve "Kod" butonlarının ikon + metin yatay hizası */
+.composer-tools .composer-tool-toggle {
+  width: auto !important;
+  min-width: unset !important;
+  height: 34px;
+  padding: 0 11px;
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.composer-tools .composer-tool-toggle svg {
+  flex-shrink: 0;
+}
+
+.composer-tools .composer-tool-toggle.active {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent);
+}
+
+/* 2. Kullanıcı mesajı üzerine gelince balonun büyümesini ve alttaki mesajı kaydırmasını engelle */
+.message-row.user,
+.message-row.user:hover,
+.user-message-main,
+.user-message-main:hover {
+  background: transparent !important;
+}
+
+.message-row.user .message-bubble,
+.message-row.user:hover .message-bubble {
+  padding: 11px 15px !important;
+  transform: none !important;
+  transition: background-color 0.15s ease, border-color 0.15s ease !important;
+}
+
+/* Görünürlük değişince yerleşim sabit kalır, sarmalanan düğmeler için alan ayrılır. */
+.message-row .message-toolbar {
+  display: flex !important;
+  align-items: center;
+  gap: 4px;
+  height: auto;
+  min-height: 28px;
+  margin-top: 4px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.topbar button:focus-visible,
+.model-popover input:focus-visible,
+.message-toolbar button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 700px) {
+  .topbar { position: relative; }
+  .model-switcher-wrap { position: static; margin-right: 0; }
+  .model-switcher-btn { max-width: min(26vw, 145px); min-height: 44px; padding-inline: 6px; }
+  .model-switcher-btn svg { flex-shrink: 0; }
+  .model-popover { inset-inline: auto 12px; width: min(350px, calc(100% - 24px)); }
+  .model-popover-search input { font-size: 16px; }
+  .model-popover-filters button { min-height: 40px; }
+  .topbar-context { min-width: 0; overflow: hidden; }
+  .topbar-context > span:nth-child(2) { min-width: 0; }
+  .topbar-right { flex-shrink: 0; }
+  .topbar .icon-button { min-width: 40px; min-height: 44px; }
+  .message-content { font-size: 14px; line-height: 1.65; }
+}
+
+.message-row:hover .message-toolbar,
+.message-row:focus-within .message-toolbar {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+/* 3. Kullanıcı mesajındaki Kopyala / Düzenle butonlarını yalnızca ikon kutusu yap */
+.user-message-toolbar {
+  justify-content: flex-end;
+}
+
+.user-message-toolbar button {
+  width: 28px;
+  height: 28px;
+  padding: 0 !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+}

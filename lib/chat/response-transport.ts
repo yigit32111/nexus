@@ -3,7 +3,14 @@ import {sanitizeMetrics,type ResponseMetrics} from "../core/response-metrics.ts"
 import {sanitizeWebSources,type WebSource} from "../core/web-source.ts";
 import {readSseData} from "../core/sse-data.ts";
 import type {RagSource} from "../../types/nexus";
-export class AutoUnavailableError extends Error {}
+import {hasAssistantReply} from "./message-content.ts";
+export class ChatRequestError extends Error {}
+export class AutoUnavailableError extends ChatRequestError {}
+export function chatFailureText(error:unknown){
+ if(error instanceof ChatRequestError)return error.message;
+ if(error instanceof Error&&error.name==="TimeoutError")return "Yanıt zaman aşımına uğradı. İstek otomatik tekrarlanmadı.";
+ return "Yanıt alınamadı. Bağlantını ve sohbet geçmişini kontrol et.";
+}
 export type ChatResponseState={content:string;reasoning:string;ragSources:RagSource[];webSources:WebSource[];metrics?:ResponseMetrics;model?:string;completionStatus?:CompletionStatus;done:boolean;protocolError?:boolean};
 export function newChatResponseState():ChatResponseState{return {content:"",reasoning:"",ragSources:[],webSources:[],done:false};}
 type Observers={onUpdate:()=>void;onNotice:(text:string)=>void;onUsage:(model:string|undefined,metrics:ResponseMetrics)=>void};
@@ -14,7 +21,7 @@ function ragSources(value:unknown):RagSource[]{
 }
 function notice(value:unknown,observer:Observers){if(typeof value==="string")observer.onNotice(value.slice(0,300));}
 function usage(value:unknown,state:ChatResponseState,observer:Observers){
- if(!object(value))return;
+ if(!object(value)||state.metrics)return;
  const metrics=sanitizeMetrics(value);
  state.model=modelId(value.model)??state.model;
  if(metrics){state.metrics=metrics;observer.onUsage(state.model,metrics);}
@@ -25,6 +32,7 @@ export function applyChatFrame(raw:string,state:ChatResponseState,observer:Obser
  let frame:unknown;try{frame=JSON.parse(raw);}catch{state.protocolError=true;return;}
  if(!object(frame)){state.protocolError=true;return;}
  switch(frame.type){
+  case "error":state.protocolError=true;break;
   case "response_model":state.model=modelId(frame.model)??state.model;break;
   case "completion_status":{
    const status=sanitizeCompletionStatus(frame.status);
@@ -46,7 +54,7 @@ export async function consumeChatResponse(response:Response,state:ChatResponseSt
   const error:unknown=await response.json().catch(()=>null);
   const message=object(error)&&typeof error.error==="string"?error.error.slice(0,500):"İstek başarısız oldu.";
    if(object(error)&&error.code==="auto_unavailable")throw new AutoUnavailableError(message);
-   throw Error(message);
+   throw new ChatRequestError(message);
  }
  const pdf=response.headers.get("X-Nexus-Pdf-Notice");
  if(pdf){try{observer.onNotice(decodeURIComponent(pdf));}catch{observer.onNotice("PDF kapsamı bilgisi okunamadı.");}}
@@ -63,11 +71,12 @@ export async function consumeChatResponse(response:Response,state:ChatResponseSt
   state.reasoning=typeof answer.reasoning==="string"?answer.reasoning:"";
   state.model=modelId(answer.model);
   state.completionStatus=sanitizeCompletionStatus(answer.completionStatus);
+  if("completionStatus" in answer&&!state.completionStatus)state.protocolError=true;
   state.ragSources=ragSources(answer.ragSources);state.webSources=sanitizeWebSources(answer.webSources);
   usage(answer.usage,state,observer);notice(answer.completionNotice,observer);
   state.done=true;observer.onUpdate();
  }else throw Error("Desteklenmeyen yanıt biçimi.");
  state.completionStatus=transportCompletionStatus(state.completionStatus,state.done&&!state.protocolError);
- if(state.completionStatus==="complete"&&!state.content.trim())state.completionStatus="interrupted";
+ if(state.completionStatus==="complete"&&!hasAssistantReply(state.content))state.completionStatus="interrupted";
  return state;
 }

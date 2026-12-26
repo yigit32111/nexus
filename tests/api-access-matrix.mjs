@@ -1,0 +1,35 @@
+// Expected unauthenticated decisions in the unconfigured local production
+// build. Integration tests for signed webhooks and opt-in modes are separate.
+const admin=[
+ ["commercial-readiness","GET"],["correlation-canary","POST"],["developer-access","GET POST"],
+ ["gift-pro","POST"],["haiku-benchmark","GET POST"],["image-assets","GET POST"],
+ ["image-lifecycle-probe","POST"],["image-storage-probe","POST"],["memory-readiness","GET"],
+ ["model-benchmark","GET POST"],["openai-readiness","POST"],["openai-special","POST"],
+ ["reconciliation-preview","POST"],["support","GET POST"],["vector-benchmark","POST"],
+];
+export const apiAccess=[
+ ...admin.map(([path,methods])=>["admin/"+path,methods,path==="support"?"admin":"owner",401]),
+ ["artifacts","POST","user",401],
+ ["billing/checkout","POST","user and trusted origin",403],
+ ["billing/webhook","POST","signed raw body",503],
+ ["canvas/cloud","GET POST","account and rollout",503],
+ ["chat","POST","user",401],
+ ["chat/turns","GET POST","account",401],
+ ["developer-mcp","DELETE GET POST","bearer and scope",404],
+ ["gems/docs","DELETE POST","account",401],
+ ["gems/index","POST","account and rollout",503],
+ ["image","POST","retired",410],
+ ["image/assets/[id]","GET","account and rollout",404],
+ ["image/edit","POST","owner",401],
+ ["image/generate","POST","owner",401],
+ ["mcp","DELETE GET POST","public read-only diagnostics",null],
+ ["memory","GET POST","account and rollout",503],
+ ["models","GET","user",401],
+ ["python-sandbox","GET","isolated public shell",200],
+ ["research","POST","user",401],
+ ["share","POST","user",401],
+ ["status","GET","user",401],
+ ["support","GET POST","account",401],
+ ["work/jobs","GET POST","account",401],
+ ["workspace/pdf","POST","non-anonymous user",401],
+];

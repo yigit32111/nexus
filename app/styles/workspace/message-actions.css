@@ -1,0 +1,150 @@
+/* User message bubbles: fit short messages, wrap and grow for longer ones */
+.message-row.user .message-main.user-message-main {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  align-items: flex-end;
+  width: fit-content;
+  max-width: min(78%, 760px);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+}
+.message-row.user .message-bubble {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  border-radius: 20px;
+  background: #1b3a5c;
+  color: #f2f7ff;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  transition: border-radius .16s ease, padding .16s ease;
+}
+.message-row.user .message-bubble.compact {
+  padding: 9px 14px;
+  border-radius: 18px;
+}
+.message-row.user .message-bubble.expanded {
+  padding: 11px 16px;
+  border-radius: 20px;
+}
+:root[data-theme="light"] .message-row.user .message-bubble {
+  background: #e8f0fe;
+  color: #172033;
+}
+.message-row.user .message-content {
+  max-width: 100%;
+  color: inherit;
+  font-size: 15px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.message-row.user .message-content .rich-text {
+  min-width: 0;
+  max-width: 100%;
+}
+.message-row.user .message-content p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.message-row.user .message-content .text-gap { height: 5px; }
+.message-row.user .message-bubble .message-files {
+  max-width: 100%;
+  margin-top: 9px;
+}
+.message-row.user .message-bubble .message-files span {
+  max-width: 100%;
+  border-color: #ffffff24;
+  background: #ffffff12;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+.message-row.user .message-toolbar {
+  display: none;
+  align-self: flex-end;
+  margin-top: 6px;
+}
+.message-row.user:hover .message-toolbar,
+.message-row.user .message-toolbar:focus-within {
+  display: flex;
+}
+@media (max-width: 540px) {
+  .message-row.user .message-main.user-message-main { max-width: 88%; }
+  .message-row.user .message-bubble.compact { padding: 8px 13px; }
+  .message-row.user .message-content { font-size: 14px; }
+  .message-row.user .message-toolbar { display: flex; }
+}
+
+
+/* NEXUS 3.0 — Code block header, inline code, recording & stop button polish */
+.inline-code {
+  padding: 2px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel-2);
+  font-family: 'DM Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.88em;
+}
+.code-block-wrap {
+  margin: 13px 0;
+  border: 1px solid #343434;
+  border-radius: 12px;
+  background: #141414;
+  overflow: hidden;
+}
+:root[data-theme="light"] .code-block-wrap {
+  background: #f5f5f5;
+  border-color: #dedede;
+}
+.code-block-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 13px;
+  border-bottom: 1px solid #2b2b2b;
+  background: #1b1b1b;
+  color: var(--muted-2);
+  font-size: 11px;
+  font-family: 'DM Mono', ui-monospace, monospace;
+}
+:root[data-theme="light"] .code-block-header {
+  background: #ebebec;
+  border-bottom-color: #dedede;
+}
+.code-block-header button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  border-radius: 5px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.code-block-header button:hover {
+  background: #2b2b2b;
+  color: var(--text);
+}
+:root[data-theme="light"] .code-block-header button:hover {
+  background: #dedede;
+}
+.code-block-wrap .code-block {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.composer-tools > button.recording {
+  background: #5c1b1b !important;
+  color: #ffd6d6 !important;
+}
+.composer-send button.stop-button {
+  background: #3a3a3a;
+  color: #ffffff;
+}

@@ -1,7 +1,7 @@
 import type {MemoryItem} from "../../types/nexus";
 export const MEMORY_RECORD_LIMIT=100;
 const normalized=(text:string)=>text.trim().replace(/\s+/gu," ").normalize("NFC");
-const key=(text:string)=>normalized(text).toLocaleLowerCase("tr-TR");
+const key=(text:string)=>normalized(text).toLocaleLowerCase("tr-TR").replace(/\.$/u,"");
 /** Suggestions never replace approved memories or silently evict records. */
 export function addMemoryRecord(records:MemoryItem[],candidate:MemoryItem):MemoryItem[]{
  const text=normalized(candidate.text).slice(0,240);
@@ -20,9 +20,9 @@ export function addMemoryRecord(records:MemoryItem[],candidate:MemoryItem):Memor
 function profileField(item:Pick<MemoryItem,"text"|"category">):{field:"name"|"age";value:string}|undefined{
  if(item.category!=="Profil")return undefined;
  const text=key(item.text).replace(/\.$/u,"");
- const name=text.match(/^(?:benim )?(?:ad[ıi]m|ismim)(?:\s*[:=]\s*|\s+)([\p{L}][\p{L}'’-]{1,39}(?:\s+[\p{L}][\p{L}'’-]{1,39})?)$/u);
+ const name=text.match(/^(?:benim )?(?:ad[ıi]m|ismim|my name is)(?:\s*[:=]\s*|\s+)([\p{L}][\p{L}'’-]{1,39}(?:\s+[\p{L}][\p{L}'’-]{1,39})?)$/u);
  if(name)return {field:"name",value:name[1]};
- const age=text.match(/^(?:ben )?(\d{1,3}) ya[şs][ıi]nday[ıi]m$/u)??text.match(/^(?:benim )?ya[şs][ıi]m(?:\s*[:=]\s*|\s+)(\d{1,3})$/u);
+ const age=text.match(/^(?:(?:i|ı) am|my age is) (\d{1,3})(?: years old)?$/u)??text.match(/^(?:ben )?(\d{1,3}) ya[şs][ıi]nday[ıi]m$/u)??text.match(/^(?:benim )?ya[şs][ıi]m(?:\s*[:=]\s*|\s+)(\d{1,3})$/u);
  if(age&&Number(age[1])>=1&&Number(age[1])<=120)return {field:"age",value:String(Number(age[1]))};
  return undefined;
 }

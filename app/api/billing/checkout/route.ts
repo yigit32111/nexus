@@ -7,8 +7,8 @@ import {isCoreAdminId} from "../../../../lib/core/permissions";
 export async function POST(req:Request) {
   const site=new URL(process.env.NEXT_PUBLIC_APP_URL || req.url).origin;
   if (req.headers.get("origin") !== site) return new Response(null,{status:403});
-  const {data:{user}} = await (await createClient()).auth.getUser();
-  if (!user) return Response.json({error:"Önce hesabına giriş yap."},{status:401});
+  const {data:{user},error:authError} = await (await createClient()).auth.getUser();
+  if (authError || !user) return Response.json({error:"Önce hesabına giriş yap."},{status:401});
   const action = new URL(req.url).searchParams.get("offer") as Offer | "portal";
   if (action !== "portal" && !offerIds.includes(action)) return new Response(null,{status:400});
   if (action !== "portal" && action !== "extra" && isCoreAdminId(user.id)) {

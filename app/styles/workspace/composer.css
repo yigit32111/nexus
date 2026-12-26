@@ -1,0 +1,83 @@
+/* ChatGPT-like composer */
+.composer-zone {
+  width: min(900px, calc(100% - 54px));
+  padding: 7px 0 max(13px, env(safe-area-inset-bottom));
+}
+.composer-box {
+  padding: 13px 14px 10px;
+  border: 1px solid #424242;
+  border-radius: 27px;
+  background: #212121;
+  box-shadow: none;
+}
+:root[data-theme="light"] .composer-box { background: #f4f4f4; border-color: #dedede; }
+.composer-box:focus-within {
+  border-color: #555;
+  box-shadow: 0 0 0 1px #ffffff08;
+}
+.composer-box textarea {
+  min-height: 31px;
+  max-height: 190px;
+  padding: 3px 4px 9px;
+  color: #eeeeee;
+  font-size: 15px;
+  line-height: 1.55;
+}
+:root[data-theme="light"] .composer-box textarea { color: #202123; }
+.composer-box textarea::placeholder { color: #a0a0a0; }
+.composer-controls { min-height: 34px; gap: 8px; }
+.composer-tools { gap: 5px; }
+.composer-tools > button:not(.composer-tool-toggle) {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  color: #d0d0d0;
+}
+.composer-tools > button:not(.composer-tool-toggle):hover { background: #343434; color: #fff; }
+:root[data-theme="light"] .composer-tools > button:not(.composer-tool-toggle) { color: #555; }
+.composer-tool-toggle {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid #414141;
+  border-radius: 18px;
+  color: #c6c6c6;
+  font-size: 11px;
+}
+.composer-tool-toggle:hover, .composer-tool-toggle.active {
+  border-color: #4a6fa8;
+  background: #1e3350;
+  color: #cfe0ff;
+}
+:root[data-theme="light"] .composer-tool-toggle { border-color: #d6d6d6; color: #555; }
+:root[data-theme="light"] .composer-tool-toggle.active { background: #e7efff; border-color: #b9cdfa; color: #2056ad; }
+.composer-model { display: none; }
+.composer-send { gap: 5px; }
+.composer-send > span { display: none; }
+.composer-send button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #f1f1f1;
+  color: #161616;
+}
+.composer-send button:hover { background: #d8d8d8; }
+.composer-send button:disabled { background: #555; color: #222; }
+:root[data-theme="light"] .composer-send button { background: #202123; color: #fff; }
+.composer-disclaimer {
+  justify-content: center;
+  padding: 8px 5px 0;
+  color: #858585;
+  font-size: 10px;
+  text-align: center;
+}
+.composer-disclaimer span:first-child { display: none; }
+.composer-disclaimer span:last-child { max-width: none; }
+.notice-bar, .edit-indicator {
+  border-radius: 10px;
+  font-size: 12px;
+}
+.attachment-chip { border-radius: 11px; }

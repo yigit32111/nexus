@@ -29,6 +29,7 @@ export type Message = {
   completionStatus?: CompletionStatus;
   serverTurnId?: string;
   pendingTurn?: boolean;
+  memoryExcluded?: boolean;
   turnNotice?: string;
   imageUrl?: string;
   imageAssetId?: string;
@@ -127,6 +128,7 @@ import type {ChatSpendingPreference} from "../lib/core/chat-spending";
 export type Prefs = {
   memoryItems: MemoryItem[];
   memoryPins?: string[];
+  memoryForgetBefore?: number;
   projectResearch?: boolean;
   memoryMode: "hybrid" | "manual" | "off";
   autoMemoryExtract: boolean;

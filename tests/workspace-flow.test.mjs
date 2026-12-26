@@ -112,3 +112,18 @@ test("only empty Auto failures offer recovery and restore attachments",async()=>
   assert.deepEqual(partial.effects,[]);
   assert.equal(partial.chats()[0].messages[0].content,"saved");
 });
+
+test("failed streams restore files exactly once if no visible reply was delivered",()=>{
+  for(const body of ["","   ","\u200B","<think>partial","<think>hidden</think>","Visible<think>unfinished"]){
+    const f=streamFixture();
+    f.stream.state.content=body;
+    f.fail(new Error("disconnected"));
+    const visible=body.startsWith("Visible");
+    assert.deepEqual(f.effects,visible?[]:["restore"]);
+    const reply=f.chats()[0].messages[0];
+    assert.equal(reply.completionStatus,"interrupted");
+    if(visible)assert.equal(reply.content,body);
+    else assert.match(reply.content,/İstek tamamlanamadı/);
+    assert.equal(f.chats()[1],f.other);
+  }
+});

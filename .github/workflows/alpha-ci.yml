@@ -26,7 +26,8 @@ jobs:
         with:
           node-version: "22"
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm run lint
+      - run: npm run lint -- --max-warnings=0
+      - run: node scripts/check-runtime-graph.mjs
       - run: npm test
       - name: Check migration filename integrity
         run: node scripts/audit-migrations.mjs
@@ -42,6 +43,7 @@ jobs:
           RENDER_GIT_COMMIT: ${{ github.sha }}
           NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: test-placeholder
+      - run: node scripts/check-client-boundaries.mjs
       - name: Check TypeScript (no emission)
         run: npx --no-install tsc --noEmit
       - name: Production smoke test (no account or provider keys)
@@ -63,6 +65,7 @@ jobs:
         run: node tests/browser-header-render.mjs
       - name: Check chat history and message row renders
         run: node tests/browser-chat-performance.mjs
+      - run: node tests/browser-history-storage.mjs
       - name: Live service smoke test (anonymous only)
         run: node tests/smoke.mjs
         env:

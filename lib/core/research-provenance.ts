@@ -25,6 +25,7 @@ export async function evidenceManifest(rows:readonly WebSource[],query:string,re
    title:row.title,publisher:row.publisherHost,publishedAt:row.publishedAt??null,retrievedAt:timestamp,
    relevantPassage:passage,contentHash:passage?await fingerprint(passage.normalize("NFC")):null,
    evidenceType:!passage?"metadata":coverage.includes("sayfa içeriğinden")?"document_excerpt":"snippet",
-   provider,kind:quality.kind,qualityScore:quality.score};
+   provider,kind:quality.kind,qualityScore:quality.score,
+   qualityFactors:{authority:quality.authority,relevance:quality.relevance,freshness:quality.freshness,corroborated:quality.corroborated}};
  }));
 }

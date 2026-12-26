@@ -31,7 +31,11 @@ const bundle = await build({
       export const NextResponse = Response;
       export const createClient = () => ({
         auth:{getUser:async()=>({data:{user:fixture.user}})},
-        from:()=>{throw Error("Unexpected database read")}
+        from:table=>{
+          if(table!=="nexus_user_settings"||!fixture.settings)throw Error("Unexpected database read");
+          return {select(){return this},eq(k,v){fixture.settingsReads.push([k,v]);return this},
+            abortSignal(){return this},async maybeSingle(){return fixture.settings}};
+        }
       });
       export const createAdminClient = () => ({
         rpc: (name,args) => {
@@ -63,7 +67,7 @@ const bundle = await build({
         fixture.routes.push(input);
         const price = {prompt:fixture.price,completion:0,image:0,request:0};
         const paid=input.requested==="fixture/paid";
-        return {model:{id:paid?"fixture/paid":"fixture/free",...price},reserve:paid?200:0,maxPrice:price,maxCompletionTokens:1024};
+        return {model:{id:paid?"fixture/paid":"fixture/free",...price},reserve:paid?200:0,maxPrice:fixture.maxPrice??price,maxCompletionTokens:1024};
       };
       export const noteFreeRateLimit = () => {};
       export const noteUnexpectedFreeCost = () => {};
@@ -85,8 +89,8 @@ export const request = (body={},signal) => new Request("https://fixture.invalid/
 });
 export function resetChatFixture(fixture){
   Object.assign(fixture,{
-    user:{id:crypto.randomUUID()},events:[],requests:[],routes:[],logs:[],reservations:[],
-    allow:true,price:0,onReserve:null,pro:false,settlements:[],logged:null,
+    user:{id:crypto.randomUUID()},settings:null,settingsReads:[],events:[],requests:[],routes:[],logs:[],reservations:[],
+    allow:true,price:0,maxPrice:undefined,onReserve:null,pro:false,settlements:[],logged:null,
     response:()=>Response.json({choices:[{message:answer,finish_reason:"stop"}],usage}),
   });
 }

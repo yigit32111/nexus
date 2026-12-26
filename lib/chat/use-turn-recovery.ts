@@ -1,9 +1,10 @@
 "use client";
-import {useEffect,type Dispatch,type RefObject,type SetStateAction} from "react";
+import {useEffect,useEffectEvent,type Dispatch,type RefObject,type SetStateAction} from "react";
 import type {Chat} from "../../types/nexus";
 import type {WorkspaceArea} from "../workspace/student-workspace";
 import type {CloudChat} from "./cloud-history";
-import {conversationArea} from "./conversation-area";
+import {syncWorkspaceArea,conversationArea} from "./conversation-area";
+import {CHAT_ACCOUNT_HEADER} from "./turn-ownership";
 import {readTurnStatus} from "./recovery";
 import {decodeTurnSnapshot,fetchTurn,followChatTurn,pauseTurnPoll,turnMessage} from "./resumable-turn";
 
@@ -32,6 +33,7 @@ type Options={
 export function useTurnRecovery({loading,userId,chats,recoveryAttempt,canvasAccountRef,abortRef,
   serverTurnRef,areaSelection,setArea,setActiveId,setBusy,setStreamingMessageId,setTurnReady,
   setReconnect,setNotice,adoptServerChat}:Options){
+  const latestChats=useEffectEvent(()=>chats);
   // Recover only the existing server turn. A reload never submits another model request.
   useEffect(()=>{
     setReconnect(false);
@@ -45,11 +47,11 @@ export function useTurnRecovery({loading,userId,chats,recoveryAttempt,canvasAcco
         ()=>setNotice("Sunucu yanıt durumu kontrol ediliyor. Mevcut istek tekrar gönderilmiyor."));
       if(controller.signal.aborted||canvasAccountRef.current!==userId)return;
       setNotice(previous=>previous.startsWith("Sunucu yanıt durumu kontrol ediliyor.")?"":previous);
-      if(!snapshot||!snapshot.job){if(chats.some(c=>c.messages.some(m=>m.pendingTurn)))setNotice("Önceki isteğin sunucu kaydı bulunamadı. Otomatik olarak yeniden gönderilmedi.");setTurnReady(true);return;}
+      if(!snapshot||!snapshot.job){if(latestChats().some(c=>c.messages.some(m=>m.pendingTurn)))setNotice("Önceki isteğin sunucu kaydı bulunamadı. Otomatik olarak yeniden gönderilmedi.");setTurnReady(true);return;}
       const initial=snapshot,job=snapshot.job;
       if(job.status!=="running"){
         if(initial.chat){
-          const local=chats.find(c=>c.id===job.chat_id);
+          const local=latestChats().find(c=>c.id===job.chat_id);
           if(local?.messages.some(m=>m.id===job.id&&m.pendingTurn===true))adoptServerChat(initial.chat,job.id,userId);
         }
         setTurnReady(true);return;
@@ -62,31 +64,35 @@ export function useTurnRecovery({loading,userId,chats,recoveryAttempt,canvasAcco
         adoptServerChat(initial.chat,job.id,userId);
         const next=conversationArea({messages:Array.isArray(initial.chat.messages)?initial.chat.messages:[],projectId:initial.chat.project_id??undefined});
         areaSelection.current[next]=job.chat_id;setArea(next);setActiveId(job.chat_id);
-        const url=new URL(window.location.href);if(next==="work")url.searchParams.set("mode","work");else url.searchParams.delete("mode");window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash);
+        syncWorkspaceArea(next);
       }
       setNotice("Devam eden yanıt yeniden bağlandı.");
       try{
         const final=await followChatTurn({account:userId,id:job.id,signal:controller.signal,initial,observe:s=>{if(s.chat)adoptServerChat(s.chat,job.id,userId);},onConnectionLost:()=>setNotice("Bağlantı kesildi; sunucu yanıtı tekrar kontrol ediliyor.")});
-        if(!controller.signal.aborted&&canvasAccountRef.current===userId){if(final.chat)adoptServerChat(final.chat,job.id,userId);setNotice(turnMessage(final)?.turnNotice|| (final.job?.status==="completed"?"Yanıt geri yüklendi.":final.job?.status==="cancelled"?"Yanıt durduruldu.":"Sunucuda kaydedilen yanıt geri yüklendi."));}
+        if(!controller.signal.aborted&&canvasAccountRef.current===userId){setNotice(turnMessage(final)?.turnNotice|| (final.job?.status==="completed"?"Yanıt geri yüklendi.":final.job?.status==="cancelled"?"Yanıt durduruldu.":"Sunucuda kaydedilen yanıt geri yüklendi."));}
       }catch(e){if(!controller.signal.aborted){setTurnReady(false);setReconnect(true);setNotice(e instanceof Error?e.message:"Yanıt durumuna ulaşılamadı.");}}
       finally{if(abortRef.current===controller){abortRef.current=null;serverTurnRef.current=null;setBusy(false);setStreamingMessageId(null);}}
     }
     void recover().catch(()=>{if(!controller.signal.aborted){setReconnect(true);setNotice("Yanıt durumuna ulaşılamadı.");}});
     return()=>{controller.abort();if(ownsTurn&&abortRef.current===controller){abortRef.current=null;serverTurnRef.current=null;}};
     // Recovery is scoped to account initialization, never to individual chat renders.
-  },[loading,userId,adoptServerChat,setActiveId,recoveryAttempt]);
+  },[loading,userId,adoptServerChat,setActiveId,recoveryAttempt,abortRef,areaSelection,
+    canvasAccountRef,serverTurnRef,setArea,setBusy,setNotice,setReconnect,setStreamingMessageId,setTurnReady]);
 
 
   async function cancelServerTurn(turn:ServerTurn){
     turn.stopRequested=true;if(!turn.accepted||turn.cancelling)return;
     turn.cancelling=true;
     try{
-      const r=await fetch("/api/chat/turns",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"cancel",id:turn.id}),signal:AbortSignal.timeout(12000)});
+      const r=await fetch("/api/chat/turns",{method:"POST",headers:{"Content-Type":"application/json",[CHAT_ACCOUNT_HEADER]:turn.account},body:JSON.stringify({action:"cancel",id:turn.id}),signal:AbortSignal.timeout(12000)});
+      if(canvasAccountRef.current!==turn.account)return;
       if(!r.ok)throw Error();
       const snapshot=decodeTurnSnapshot(await r.json(),turn.account);
-      if(snapshot.job?.id===turn.id&&snapshot.chat)adoptServerChat(snapshot.chat,turn.id,turn.account);
-      setNotice("Durdurma isteği işlendi.");
-    }catch{setNotice("Durdurma doğrulanamadı. Yanıt durumu yeniden kontrol ediliyor.");}
+      if(canvasAccountRef.current!==turn.account||serverTurnRef.current!==turn)return;
+      if(snapshot.job?.id!==turn.id||snapshot.job.status==="running")throw Error();
+      if(snapshot.chat)adoptServerChat(snapshot.chat,turn.id,turn.account);
+      setNotice(snapshot.job.status==="cancelled"?"Yanıt durduruldu.":"Yanıt zaten tamamlandı.");
+    }catch{if(canvasAccountRef.current===turn.account&&serverTurnRef.current===turn)setNotice("Durdurma doğrulanamadı. Yanıt durumu yeniden kontrol ediliyor.");}
     finally{turn.cancelling=false;}
   }
 

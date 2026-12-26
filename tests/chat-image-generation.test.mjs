@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 test("explicit chat image intent dispatches directly to the existing image endpoint",()=>{
- const page=read("app/ChatWorkspace.tsx"),composer=read("components/Composer.tsx"),menu=read("components/WorkspaceToolMenu.tsx");
+ const page=read("lib/chat/workspace-send.ts"),composer=read("components/Composer.tsx"),menu=read("components/WorkspaceToolMenu.tsx");
  assert.doesNotMatch(composer,/onGenerateImage|onToggleWebSearch|<ChatResearch/);
  assert.match(page,/const imagePrompt=imageCreationPrompt\(rawContent\)/);
  assert.match(page,/await generateChatImage\(imagePrompt,rawContent\)/);

@@ -1,6 +1,16 @@
 # Değişiklik günlüğü
 
-## Yayımlanmamış · Advanced Research & Memory
+## 7.4.0 · Core Stabilization RC1
+
+- Sohbet gönderimi, kurtarma ve gezinme ayrıldı. Yarım kalan yanıtlar korunuyor. Ücretsiz yönlendirme, istek gönderilmeden önce fiyat sınırını doğruluyor.
+- Türkçe ve İngilizce araştırma sorguları, kaynak çelişkileri ve alıntı kontrolleri geliştirildi.
+- Hesap ve proje sınırları, hafıza onayı, unutma ve cihazlar arası değişiklik kontrolü güçlendirildi.
+- Akış sırasında yerel geçmiş yazımları birleştirildi. Canlı ses arayüzü gerektiğinde yükleniyor.
+- Tarayıcı kaynak denetimi ve tüm API yöntemleri için oturumsuz erişim testi eklendi.
+
+[Yayın kapsamı ve geri alma](docs/7.4-readiness.md). Bu sürüm adayının kapsamı 0–6. fazlardır.
+
+## Önceki geliştirme · Advanced Research & Memory
 
 - Kaynak tekilleştirme, Unicode bağlantılar, boş başlıklar, tekrar eden sağlayıcı kayıtları ve kanıt sınırları düzeltildi.
 - İsteğe bağlı araştırma planı, kaynak sıralama, alıntı inceleme ve hesap kapsamlı istek birleştirme eklendi.

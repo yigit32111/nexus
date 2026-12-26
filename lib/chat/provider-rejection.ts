@@ -30,16 +30,16 @@ export function canRetryAutoRejection(status:number,rateLimit:ProviderRateLimit|
   (canRetryFreeModel(status)||incompatible||(status===429&&rateLimit?.scope==="model"));
 }
 /** Handles rejected upstream responses without forwarding provider error bodies. Billing remains with the caller. */
-export async function providerRejection(response:Response,options:RejectionOptions):Promise<{body:{error:string};status:number;headers:Record<string,string>}>{
+export async function providerRejection(response:Response,options:RejectionOptions):Promise<{body:{error:string;code:"provider_rate_limited"|"provider_capacity"|"provider_unavailable"};status:number;headers:Record<string,string>}>{
  const headers:Record<string,string>={"Cache-Control":"no-store"};
  if(response.status===429){
   const {wait,scope}=options.rateLimit??await inspectProviderRateLimit(response);
   if(!options.paid&&!options.alreadyNoted)await options.noteRateLimit(options.model,wait,scope);
   const detail=scope==="account"?"OpenRouter hesabının ortak kullanım kotasına ulaşıldı.":scope==="model"?"Seçili model sağlayıcısı geçici olarak yoğun.":"AI sağlayıcısının kullanım sınırına ulaşıldı; sınırın kapsamı doğrulanamadı.";
   if(wait)headers["Retry-After"]=wait;
-  return {body:{error:detail+(wait?" "+wait+" saniye sonra tekrar dene.":" Daha sonra tekrar dene.")+(!options.paid?" Auto ücretli modele geçmez.":"")},status:429,headers};
+  return {body:{code:"provider_rate_limited",error:detail+(wait?" "+wait+" saniye sonra tekrar dene.":" Daha sonra tekrar dene.")+(!options.paid?" Auto ücretli modele geçmez.":"")},status:429,headers};
  }
  void response.body?.cancel().catch(()=>{});
  const error=response.status===401?"AI sağlayıcısına bağlanılamadı.":response.status===402?"AI sağlayıcısının hesap bakiyesi veya kullanım sınırı nedeniyle istek tamamlanamadı.":`AI sağlayıcı hatası (${response.status}).`;
- return {body:{error},status:502,headers};
+ return {body:{error,code:response.status===402?"provider_capacity":"provider_unavailable"},status:502,headers};
 }

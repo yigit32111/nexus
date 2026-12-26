@@ -1,3 +1,4 @@
+import {unsafeEvidence} from "./evidence-safety.ts";
 import type {WebSource as SearchResult} from "./web-source.ts";
 import {researchUrlKey,sanitizeWebSources} from "./web-source.ts";
 /** RRF (k=60), adapted to a small metasearch candidate pool.
@@ -12,7 +13,7 @@ export function fuseResearchRanks(groups:readonly (readonly SearchResult[])[]){
   const seen=new Set<string>();
   group.slice(0,40).forEach((raw,i)=>{
    const row=sanitizeWebSources([raw])[0],key=row&&researchUrlKey(row.url);
-   if(!row||!key)return;
+   if(!row||!key||unsafeEvidence(row))return;
    const repeated=seen.has(key);
    seen.add(key);
    const previous=entries.get(key),score=1/(60+i+1);

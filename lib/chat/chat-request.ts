@@ -1,5 +1,4 @@
-import {scopedMemories} from "../workspace/memory-lifecycle.ts";
-import {recallCandidates} from "../workspace/memory-records.ts";
+import {memoryLines,summaryRestricted} from "../workspace/memory-consent.ts";
 import type {Chat,Prefs,Message,ModelInfo,MemoryItem,Gem,UploadAttachment} from "../../types/nexus";
 import type {AccountPlan} from "../core/account-bootstrap";
 import type {ChatSpendingPreference} from "../core/chat-spending";
@@ -25,7 +24,7 @@ export function buildChatRequest({activeChat,prefs,outgoing,approvedMemory,area,
       stream: true,
       semanticImageRouting,
       messages:wireChatMessages(outgoing),
-      memory: prefs.cloudMemory!==true && prefs.memoryMode !== "off" && !activeChat.projectId ? recallCandidates(scopedMemories(approvedMemory,outgoing.at(-1)?.content??"")).map((m) => `• [${m.category}] ${m.text}`).join("\n") : "",
+      memory: prefs.cloudMemory!==true && prefs.memoryMode !== "off" && !activeChat.projectId ? memoryLines(approvedMemory,outgoing.at(-1)?.content??"").join("\n") : "",
       projectId: area==="work"?activeChat.projectId:undefined,
       chatId: activeChat.id,
       model: requestModel || undefined,
@@ -40,6 +39,8 @@ export function buildChatRequest({activeChat,prefs,outgoing,approvedMemory,area,
         tone: prefs.tone,
         temperature: prefs.temperature,
         memoryMode: prefs.memoryMode,
+        ...(prefs.memoryForgetBefore?{memoryForgetBefore:prefs.memoryForgetBefore}:{}),
+        ...(summaryRestricted(outgoing,prefs)?{skipHistorySummary:true}:{}),
         ...(prefs.projectResearch===true?{projectResearch:true}:{}),
         cloudMemory: prefs.cloudMemory===true,
         cloudMemoryAccountId: userId,

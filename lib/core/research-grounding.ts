@@ -1,3 +1,4 @@
+import {evidenceConflicts} from "./research-quality.ts";
 import {conflictsWithRfcStatus} from "./rfc-section.ts";
 import {indexEvidence,unsupportedClaim} from "./claim-evidence.ts";
 import {researchUrlKey,safeResearchUrl,sanitizeWebSources,type WebSource} from "./web-source.ts";
@@ -33,9 +34,10 @@ export function missingPublishers(query:string,rows:readonly WebSource[]){
 
 export function evidenceInstruction(query:string,rows:readonly WebSource[]){
  const publishers=requestedPublishers(query);
+ const disagreements=evidenceConflicts(rows);
  const assignments=publishers.map(d=>d+" → "+(rows.map((r,i)=>fromPublisher(r,d)?"[web "+(i+1)+"]":"").filter(Boolean).join(" ")||"kaynak yok"));
  return "\nYalnızca getirilen belgelerdeki bilgileri kullan. Ham adres yazma. Her kurumun iddiasından hemen sonra o kurumun [web N] işaretini kullan. Belgede olmayan kimlik, tarih, numara veya kriteri tahmin etme. Eksik bilgiyi açıkça belirt. "+
-  assignments.join(", ");
+  assignments.join(", ")+(disagreements.length?" Olası çelişki gösteren kaynak çiftleri ("+disagreements.join(", ")+"). İki görüşü de kaynağıyla belirt, sonucu kesinleştirme.":"");
 }
 
 const code=/(\x60{3}[\s\S]*?(?:\x60{3}|$)|~~~[\s\S]*?(?:~~~|$)|\x60+[^\x60\n]*\x60+)/gu;
@@ -54,6 +56,7 @@ function unsupported(statement:string,rows:readonly WebSource[]){
 export function reviewResearchAnswer(text:string,sources:readonly WebSource[],query:string){
  if(!sources.length||!text.trim())return text;
  const rows=sanitizeWebSources(sources);
+ if(rows.length!==sources.length)return "Kaynak sırası doğrulanamadı. Kaynaklar panelini kontrol et.";
  const required=requestedPublishers(query);
  const missing=missingPublishers(query,rows);
  if(required.length&&missing.length===required.length)
@@ -62,7 +65,7 @@ export function reviewResearchAnswer(text:string,sources:readonly WebSource[],qu
  const cited=new Set<number>();
  const index=indexEvidence(rows);
  const attributionGaps=new Set<string>();
- let removed=false,uncovered=false;
+ let removed=false,uncovered=false,invalidQuote=false;
  const reject=()=>{removed=true;return "(bağlantı doğrulanamadı)";};
  function destination(url:string){
   const key=researchUrlKey(url);
@@ -84,6 +87,12 @@ export function reviewResearchAnswer(text:string,sources:readonly WebSource[],qu
    ids.forEach(id=>cited.add(id));
    const clause=prose.slice(Math.max(start,group.index-500),group.index).trim().replace(/[.!?]+$/u,"").split(/[\n;]|[.!?](?=\s)/u).at(-1)??"";
    const local=ids.map(id=>rows[id]);
+   const literal=(s:string)=>s.normalize("NFC").replace(/\s+/g," ").trim();
+   // A direct quotation has stricter requirements than a paraphrase. A
+   // matching string in another source cannot justify the cited number.
+   for(const quote of clause.matchAll(/["“]([^"“”\n]{12,350})["”]/gu)){
+    if(!local.some(row=>literal(row.excerpt??"").includes(literal(quote[1]))))invalidQuote=true;
+   }
    // Check named attributions against this clause's citations, not every link in the answer.
    const origins=requestedPublishers(clause+" kaynak").filter(domain=>required.includes(domain));
    for(const origin of origins)if(!local.some(row=>fromPublisher(row,origin)))attributionGaps.add(origin);
@@ -93,6 +102,9 @@ export function reviewResearchAnswer(text:string,sources:readonly WebSource[],qu
   if(required.length&&unsupported(prose,rows.filter(row=>required.some(d=>fromPublisher(row,d)))))uncovered=true;
   return prose;
  }).join("");
+ if(invalidQuote)return /\b(?:what|which|where|quote|sources?|research|search)\b/i.test(query)
+  ?"The quotation could not be verified in the cited excerpt. Check the source panel."
+  :"Alıntı, belirtilen kaynakta doğrulanamadı. Kaynaklar panelini kontrol et.";
  if(conflictsWithRfcStatus(query,cleaned,[...cited].map(i=>rows[i])))
   return "HTTP durum kodu istenen RFC bölümünde doğrulanamadı. Bölüm başlığını RFC Editor üzerinden kontrol edebilirsin.";
  if(attributionGaps.size)return "Resmî atıf doğrulanamadı ("+[...attributionGaps].join(", ")+"). Kaynaklar panelindeki belgeleri kontrol edebilirsin.";

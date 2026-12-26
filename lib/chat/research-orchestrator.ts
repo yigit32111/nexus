@@ -1,6 +1,7 @@
 import {coalesceSearch,localEvidenceTTL,searchInProgress} from "../core/research-scope";
 import {searchPolicy} from "../core/research-provider";
-import {planResearch,missingEvidence,researchLimits} from "../core/research-plan";
+import {unsafeEvidence} from "../core/evidence-safety";
+import {planResearch,nextResearchQuery,missingEvidence,researchLimits} from "../core/research-plan";
 import "server-only";
 import type {automaticIntelligence} from "../core/automatic-intelligence";
 import {integratedSearch,type IntegratedResearch} from "../core/integrated-web-search";
@@ -43,9 +44,12 @@ export async function gatherEvidence({research,intelligence,userId,signal,cacheK
   if(research.mode&&!cached&&intelligence.publicShort&&intelligence.multiStep&&!research.newsWindow&&research.topic==="general"){
     const plan=planResearch(research.query,research.mode);
     let remaining=plan.candidates-Math.max(considered,webSources.length);
-    for(const query of plan.queries.slice(1,plan.rounds)){
+    const attempted=[research.query];
+    while(attempted.length<plan.rounds){
       if(signal.aborted||remaining<=0||!missingEvidence(research.query,webSources,research.fresh))break;
-      if(!await reserve().catch(()=>false)||signal.aborted)break;
+      const query=nextResearchQuery(plan,webSources,attempted);
+      if(!query||!await reserve().catch(()=>false)||signal.aborted)break;
+      attempted.push(query);
       researchPasses++;
       // Later rounds use only public non-keyed adapters. Never automatically replay a paid search.
       const next={...research,query,candidateLimit:remaining};
@@ -85,5 +89,5 @@ export async function gatherEvidence({research,intelligence,userId,signal,cacheK
     researchPasses++;
     webSources=await nativeResearch(research.query,signal,fetch,undefined,undefined,onNative);
   }
-  return {webSources:caller.aborted?[]:webSources,sourceCacheHit,researchPasses};
+  return {webSources:caller.aborted?[]:webSources.filter(row=>!unsafeEvidence(row)),sourceCacheHit,researchPasses};
 }

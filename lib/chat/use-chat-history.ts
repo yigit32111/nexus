@@ -9,6 +9,8 @@ import {readCloudChatHistory,writeCloudChat,type CloudChat} from "./cloud-histor
 import {readCloudChatChanges} from "./cloud-changes";
 import {deleteCloudChats} from "./cloud-delete";
 import {confirmedMissingChats,removeConfirmedChats,recoverConflictChat} from "./history-deletion";
+import {createHistoryWriter} from "./history-writer";
+import {compareChatVersions} from "./chat-timestamps";
 import {cloudSupersedesTurnDraft} from "./resumable-turn";
 import {createHistoryRefreshGate,HISTORY_REFRESH_INTERVAL_MS} from "./history-refresh";
 import {planChatWrites,resolveChatWriteVersion,acknowledgeChatDraft,mergeRemoteChatRows,type ChatWriteAcknowledgement} from "./sync-state";
@@ -98,28 +100,51 @@ export function useChatHistory({supabase,userId,loading,busy,canvasAccountRef,se
     setActiveId(focused?.id??loadedChats.find(c => !c.archived)!.id);
   },[setSyncStatus,loadComposers,forgetComposers]);
 
-  useEffect(() => {
-    if (!userId || loading) return;
-    const drafts = pendingChatDrafts.current;
-    for (const chat of chats) {
-      if (removedIds.current.has(chat.id)) continue;
-      if (chat.pendingImport && !drafts.has(chat.id)) dirtyChatIdsRef.current.add(chat.id);
-      if ((dirtyChatIdsRef.current.has(chat.id) && !chat.localReason) || chat.localReason === "conflict") {
-        drafts.set(chat.id, chat);
+  const writer=useRef<ReturnType<typeof createHistoryWriter>|null>(null);
+  useEffect(()=>{
+    if(!userId||loading)return;
+    const checkpoint=createHistoryWriter(rows=>{
+      const drafts=pendingChatDrafts.current;
+      const conflict=rows.some(chat=>chat.localReason==="conflict");
+      try{
+        localStorage.setItem(chatStorageKey(userId),JSON.stringify(rows));
+        for(const [id,draft] of drafts)if(draft.localReason)drafts.delete(id);
+        if(conflict)setNotice("Sohbetin yerel kopyası korundu. Bulut sürümünü ayrı görmek için sayfayı yenile.");
+      }catch{
+        if(conflict)setNotice("Yerel kopya tarayıcıya kaydedilemedi. Sayfayı yenilemeden önce sohbeti dışa aktar.");
+        else setNotice("Sohbet geçmişi bu cihazda önbelleğe alınamadı.");
+      }
+      if(!storeChatDrafts(userId,drafts)&&drafts.size&&!conflict){
+        setNotice("Taslak tarayıcıya kaydedilemedi. Sayfayı yenilemeden önce sohbeti dışa aktar.");
+      }
+    },()=>canvasAccountRef.current===userId);
+    writer.current=checkpoint;
+    const hidden=()=>{if(document.visibilityState==="hidden")checkpoint.flush();};
+    window.addEventListener("pagehide",checkpoint.flush);
+    document.addEventListener("visibilitychange",hidden);
+    return ()=>{
+      window.removeEventListener("pagehide",checkpoint.flush);
+      document.removeEventListener("visibilitychange",hidden);
+      checkpoint.close();
+      writer.current=null;
+    };
+  },[userId,loading,canvasAccountRef,setNotice]);
+
+  useEffect(()=>{
+    if(!userId||loading||canvasAccountRef.current!==userId)return;
+    const drafts=pendingChatDrafts.current;
+    let urgent=false;
+    for(const chat of chats){
+      if(removedIds.current.has(chat.id))continue;
+      if(chat.pendingImport&&!drafts.has(chat.id))dirtyChatIdsRef.current.add(chat.id);
+      if((dirtyChatIdsRef.current.has(chat.id)&&!chat.localReason)||chat.localReason==="conflict"){
+        // The first dirty version must survive even an immediate interruption.
+        if(!drafts.has(chat.id)||chat.localReason==="conflict")urgent=true;
+        drafts.set(chat.id,chat);
       }
     }
-    const hasConflict = chats.some(chat => chat.localReason === "conflict");
-    try {
-      localStorage.setItem(chatStorageKey(userId), JSON.stringify(chats));
-      for (const [id, draft] of drafts) if (draft.localReason) drafts.delete(id);
-      if (hasConflict) setNotice("Sohbetin yerel kopyası korundu. Bulut sürümünü ayrı görmek için sayfayı yenile.");
-    } catch {
-      if (hasConflict) setNotice("Yerel kopya tarayıcıya kaydedilemedi. Sayfayı yenilemeden önce sohbeti dışa aktar.");
-    }
-    if (!storeChatDrafts(userId, drafts) && drafts.size && !hasConflict) {
-      setNotice("Taslak tarayıcıya kaydedilemedi. Sayfayı yenilemeden önce sohbeti dışa aktar.");
-    }
-  }, [chats, userId, loading, setNotice]);
+    writer.current?.schedule(chats,busy,urgent);
+  },[chats,userId,loading,busy,canvasAccountRef,setNotice]);
 
   useEffect(() => {
     const retry = () => setReconnectAttempt(previous => previous + 1);
@@ -242,12 +267,12 @@ export function useChatHistory({supabase,userId,loading,busy,canvasAccountRef,se
   const adoptServerChat=useCallback((row:CloudChat,turnId:string,account:string)=>{
     if(canvasAccountRef.current!==account||row.user_id!==account||removedIds.current.has(row.id)||!Array.isArray(row.messages)||!row.messages.some(m=>m?.id===turnId&&m?.serverTurnId===turnId))return false;
     const known=refreshSnapshot.current.find(c=>c.id===row.id);
-    if(known?.cloudVersion&&row.updated_at&&Date.parse(known.cloudVersion)>Date.parse(row.updated_at))return false;
+    if(known?.cloudVersion&&row.updated_at&&compareChatVersions(known.cloudVersion,row.updated_at)>0)return false;
     dirtyChatIdsRef.current.delete(row.id);chatWriteConflicts.current.delete(row.id);chatWriteVersions.current.delete(row.id);
-    pendingChatDrafts.current.delete(row.id);storeChatDrafts(account,pendingChatDrafts.current);
+    if(pendingChatDrafts.current.delete(row.id))storeChatDrafts(account,pendingChatDrafts.current);
     setChats(previous=>{
       const local=previous.find(c=>c.id===row.id);
-      if(local?.cloudVersion&&row.updated_at&&Date.parse(local.cloudVersion)>Date.parse(row.updated_at))return previous;
+      if(local?.cloudVersion&&row.updated_at&&compareChatVersions(local.cloudVersion,row.updated_at)>0)return previous;
       const next=readCloudChat(row,local?.gemId);
       return [next,...previous.filter(c=>c.id!==row.id)].sort((a,b)=>b.updatedAt-a.updatedAt);
     });
