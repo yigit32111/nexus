@@ -1,7 +1,9 @@
 // Run after next build. Never print matched values or source lines.
 import {readFileSync,readdirSync} from "node:fs";
 import {join} from "node:path";
-const allowed=new Set(["NEXT_PUBLIC_APP_URL","NEXT_PUBLIC_SUPABASE_URL","NEXT_PUBLIC_SUPABASE_ANON_KEY","NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"]);
+// Public Paddle.js configuration only. Never expose the API key or webhook secret.
+const allowed=new Set(["NEXT_PUBLIC_APP_URL","NEXT_PUBLIC_SUPABASE_URL","NEXT_PUBLIC_SUPABASE_ANON_KEY","NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
+ "NEXT_PUBLIC_PADDLE_ENVIRONMENT","NEXT_PUBLIC_PADDLE_CLIENT_TOKEN","NEXT_PUBLIC_PADDLE_PRICE_ID"]);
 function files(dir,pattern){
  return readdirSync(dir,{recursive:true}).filter(name=>pattern.test(name)).map(name=>join(dir,name));
 }

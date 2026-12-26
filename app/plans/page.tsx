@@ -8,7 +8,10 @@ import {createAdminClient} from "../../utils/supabase/admin";
 import {balance,billingAvailability} from "../../lib/billing/server";
 import {offers,offerIds} from "../../lib/billing/offers";
 import {createClient} from "../../utils/supabase/server";
-import {isCoreAdminId} from "../../lib/core/permissions";
+import {headers} from "next/headers";
+import {PaddleSandbox} from "../../components/PaddleSandbox";
+import {sandboxReady} from "../../lib/billing/paddle-sandbox";
+import {isCoreOwnerId,isCoreAdminId} from "../../lib/core/permissions";
 import "./plans.css";
 
 export const dynamic="force-dynamic";
@@ -37,6 +40,11 @@ export default async function PlansPage(){
     {!paymentsEnabled && <p className="plans-state" role="status"><ShieldCheck size={18}/> <InterfaceText text="Ödemeler henüz açılmadı."/></p>}
     {mode==="test" && <p className="plans-state"><InterfaceText text="Test ortamı · Gerçek tahsilat ve ücretli model çağrıları kapalı."/></p>}
   </section>
+  {user && isCoreOwnerId(user.id) && <section className="plans-notice">
+   <h2>Paddle Sandbox</h2>
+   <p>Yalnızca yönetici testi. Gerçek ödeme alınmaz ve üyelik ya da kredi tanımlanmaz.</p>
+   {sandboxReady(process.env)?<PaddleSandbox nonce={(await headers()).get("x-nonce")??""} token={process.env.NEXT_PUBLIC_PADDLE_CLIENT_TOKEN!}/>:<p>Sandbox ayarlarını, test istemci anahtarını ve fiyat kimliğini kontrol et.</p>}
+  </section>}
   {user && (mode || adminPro) && <section className="plans-notice"><h2><InterfaceText text="Hesabım"/></h2>
     {adminPro && <p><InterfaceText text="Pro · Yönetici erişimi. Ücretli modeller günlük kullanım kotasına bağlıdır."/></p>}
     {wallet ? <div className="plans-balances"><div><small><InterfaceText text="Aylık kalan"/></small><strong>{dollars(wallet.monthly)} USD</strong></div><div><small><InterfaceText text="Ek bakiye"/></small><strong>{dollars(wallet.extra)} USD</strong></div><div><small><InterfaceText text="Bekleyen kullanım"/></small><strong>{dollars(wallet.pending)} USD</strong></div></div>

@@ -1,6 +1,6 @@
 import {randomBytes} from "node:crypto";
 /** Shared baseline for existing routes and nonce-protected landing responses. */
-export function contentSecurityPolicy(development:boolean,nonce?:string){
+export function contentSecurityPolicy(development:boolean,nonce?:string,paddle=false){
  if(nonce!==undefined&&!/^[A-Za-z0-9+/]{22}==$/.test(nonce))throw Error("INVALID_CSP_NONCE");
  return [
   "default-src 'self'",
@@ -10,15 +10,16 @@ export function contentSecurityPolicy(development:boolean,nonce?:string){
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com data:",
   "img-src 'self' data: blob: https:",
-  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://openrouter.ai https://api.groq.com https://api.openai.com https://generativelanguage.googleapis.com",
+  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://openrouter.ai https://api.groq.com https://api.openai.com https://generativelanguage.googleapis.com"+(paddle?" https://*.paddle.com":""),
+  ...(paddle?["frame-src 'self' https://*.paddle.com"]:[]),
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",
  ].join("; ");
 }
-export function landingSecurityHeaders(original:Headers,development:boolean){
+export function landingSecurityHeaders(original:Headers,development:boolean,paddle=false){
  const nonce=randomBytes(16).toString("base64");
- const policy=contentSecurityPolicy(development,nonce);
+ const policy=contentSecurityPolicy(development,nonce,paddle);
  const headers=new Headers(original);
  // Replace, never trust a caller-provided policy or nonce.
  headers.set("Content-Security-Policy",policy);
