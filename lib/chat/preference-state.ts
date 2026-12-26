@@ -100,7 +100,12 @@ export async function savePreferences(db:SupabaseClient,base:PreferenceSnapshot,
     if(error&&error.code!=="23505"||data)throw Error("settings-write");
     const latest=await readPreferences(db,base.account,signal);
     if(!latest.available)throw Error("settings-unavailable");
-    if(latest.version===undefined)return {snapshot:latest,conflicted:true};
+    if(latest.version===undefined){
+      // An unconfirmed first insert is not a deletion of a prior revision.
+      // Keep this device's pending appearance and never mark a choice saved.
+      if(expected.version===undefined)throw Error("settings-unconfirmed");
+      return {snapshot:latest,conflicted:true};
+    }
     const result=reconcilePreferences(expected.value,value,latest.value);
     conflicted||=result.conflicted;
     if(equal(result.merged,latest.value))return {snapshot:latest,conflicted};

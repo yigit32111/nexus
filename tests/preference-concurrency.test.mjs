@@ -110,3 +110,13 @@ test("English and Turkish profile fields share conflict resolution, normalized p
  assert.equal(recallCandidates([item("1","I am 29 years old"),item("2","30 yaşındayım")]).length,0);
  assert.equal(addMemoryRecord([approved],item("3","Adım Deniz")).length,1);
 });
+
+test("an unconfirmed first write cannot replace a restored appearance with an empty server profile",async()=>{
+ const base=snapshot(null);
+ const prefs={...base.value,appearance:{...base.value.appearance,accent:"ocean"}};
+ const table={select(){return this;},insert(){return this;},eq(){return this;},abortSignal(){return this;},
+  async maybeSingle(){return {data:null,error:null};}};
+ await assert.rejects(send({from:()=>table},base,prefs),/settings-unconfirmed/);
+ assert.equal(prefs.appearance.accent,"ocean");
+ assert.equal(base.version,undefined);
+});
