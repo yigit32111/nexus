@@ -43,12 +43,14 @@ export function parseStanding(html:string,request:Standing,key:keyof typeof urls
   const year=date.getUTCFullYear()-(date.getUTCMonth()<6?1:0);
   if(+season[1]!==year||request.season&&request.season!==season[1]+"/"+season[2])return null;
   const table=mac?html:html.slice(html.indexOf(heading!));
+  const tffAliases:Record<string,string>={"Amed SK":"Amed Sportif Faaliyetler","Gaziantep FK":"Gaziantep Futbol Kulübü"};
+  const target=fold(mac?request.club:tffAliases[request.club]??request.club);
   for(const m of table.matchAll(/<tr\b[^>]*>[\s\S]*?<\/tr>/gi)){
     const row=m[0];
     const plain=row.replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim();
     const fields=plain.match(/^(\d{1,2})\.\s*(.+?)\s+(\d{1,2})(?:\s+-?\d+){7}$/);
     const team=mac?row.match(/data-team-name="([^"]+)"/)?.[1]:fields?.[2];
-    if(!team||!fold(team).includes(fold(request.club)))continue;
+    if(!team||!fold(team).includes(target))continue;
     const rank=Number(mac?row.match(/class="[^"]*__rank"[^>]*>\s*(\d+)/)?.[1]:fields?.[1]);
     const played=Number(mac?row.match(/__team"[\s\S]*?<\/td>\s*<td[^>]*>\s*(\d+)/)?.[1]:fields?.[3]);
     if(!(rank>=1&&rank<=20&&played>0&&played<=38))continue;
