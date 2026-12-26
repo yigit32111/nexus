@@ -22,7 +22,7 @@ export class ModelHealth {
  score(id:string,now=Date.now()){
   const s=this.entries.get(id);
   if(!s||now-s.updated>=3600000)return 0;
-  return weightedHealthPenalty({samples:s.samples,failure:s.failure,latency:s.latency,ageMs:now-s.updated,maxAgeMs:3600000,failureWeight:4,failureCap:3,latencyScale:15000,latencyCap:2});
+  return weightedHealthPenalty({samples:s.samples,failure:s.failure,latency:s.latency,ageMs:now-s.updated,maxAgeMs:3600000,failureWeight:4,failureCap:3,latencyScale:6000,latencyCap:2});
  }
  available(id:string,now=Date.now()){return (this.entries.get(id)?.blockedUntil??0)<=now;}
 }

@@ -25,5 +25,5 @@ export function persistedHealthPenalty(row:unknown,now=Date.now()){
     typeof r.failure_rate!=="number"||!Number.isFinite(r.failure_rate)||r.failure_rate<0||r.failure_rate>1||
     typeof r.updated_at!=="string")return 0;
  const ageMs=now-Date.parse(r.updated_at);
- return weightedHealthPenalty({samples:r.samples,failure:r.failure_rate,latency:r.latency_ms,ageMs,maxAgeMs:86400000,failureWeight:3,failureCap:2,latencyScale:30000,latencyCap:1});
+ return weightedHealthPenalty({samples:r.samples,failure:r.failure_rate,latency:r.latency_ms,ageMs,maxAgeMs:86400000,failureWeight:3,failureCap:2,latencyScale:8000,latencyCap:1.5});
 }

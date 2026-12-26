@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {status,models,db,resetAccountFixture} from "./account-performance-fixture.mjs";
 
-test("concurrent account endpoints share only the environment check within each authenticated GET",async()=>{
+test("concurrent account endpoints share the limits and environment checks within each authenticated GET",async()=>{
   const reads=resetAccountFixture();
   const [s,m]=await Promise.all([status(),models()]);
   assert.equal(s.headers.get("cache-control"),"private, no-store");
@@ -13,7 +13,7 @@ test("concurrent account endpoints share only the environment check within each 
   assert.equal(count("nexus_billing_environment"),2);
   assert.equal(count("nexus_billing_balance"),2);
   assert.equal(count("nexus_gift_pro_status"),2);
-  assert.equal(count("nexus_core_limits"),4);
+  assert.equal(count("nexus_core_limits"),2);
   const next="00000000-0000-4000-8000-000000000043";
   db.user={id:next};
   assert.equal((await (await models()).json()).accountId,next);
@@ -28,7 +28,7 @@ test("status can read gift limits while the wallet is pending but never answers 
   const result=status().then(r=>{answered=true;return r;});
   await new Promise(resolve=>setImmediate(resolve));
   try {
-    assert.ok(reads.some(([table,fields])=>table==="nexus_core_limits"&&fields==="user_budget_microusd"));
+    assert.ok(reads.some(([table,fields])=>table==="nexus_core_limits"&&fields.includes("user_budget_microusd")));
     assert.equal(answered,false);
   }finally{wallet.resolve();}
   assert.equal((await result).status,200);
