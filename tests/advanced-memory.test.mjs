@@ -32,3 +32,13 @@ test("real extractor rejects sensitive, transient and tool content",async()=>{
 test("unknown named project does not inherit a matching stack",()=>{
  assert.deepEqual(scopedMemories([item("NEXUS projemde TypeScript",1)],"Orion projemde TypeScript var mı?"),[]);
 });
+test("longer project names isolate shared prefixes in versions and technology records",()=>{
+ const rows=[item("Atlas 1.0",1),item("Atlas Blue 2.0",2),item("Atlas Red 3.0",3),item("Atlas Blue version 2.1",4),
+  item("Atlas Blue projemde Redis",5),item("Atlas Red projemde Python",6)];
+ assert.deepEqual(scopedMemories(rows,"What is the stack for project Atlas Blue?"),[rows[3],rows[4]]);
+ assert.deepEqual(scopedMemories(rows,"Atlas Red projemde hangi teknolojiler var?"),[rows[2],rows[5]]);
+ assert.deepEqual(scopedMemories(rows,"Atlas sürümü?"),[rows[0]]);
+ assert.deepEqual(deletionGroup(rows,"4"),["2","4"]);
+ assert.deepEqual(scopedMemories(rows,"Project Vega technologies?"),[]);
+ assert.deepEqual(scopedMemories(rows,"Atlas Blue geçmiş sürümleri"),[rows[1],rows[3],rows[4]]);
+});

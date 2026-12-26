@@ -1,16 +1,24 @@
+import {projectLabel,projectSelection} from "./project-label.ts";
 import {foldIntent} from "./local-intent.ts";
 import type {IntegratedResearch} from "./integrated-web-search.ts";
 import type {WebSource} from "./web-source.ts";
 
 const technologies=["Next.js","TypeScript","Supabase","Redis","OpenRouter","SSE","PostgreSQL","WebSocket","Python","Docker"];
+function projects(memory:unknown){
+ if(typeof memory!=="string")return [];
+ return memory.slice(0,24000).split("\n").flatMap(line=>{
+  if(!line.startsWith("• [Proje] "))return [];
+  const label=projectLabel(line.slice("• [Proje] ".length)).label;
+  return label?[{label,line}]:[];
+ });
+}
 // Start from a fixed vocabulary. No user text is interpolated into the public query.
 export function hostingQuery(query:string,memory:unknown,consent:boolean){
  const q=foldIntent(query);
  if(!/\b(hosting|barindirma)\b/.test(q)||!/\b(icin|for|proje\w*|project)\b/.test(q))return;
- const rows=consent&&typeof memory==="string"?memory.slice(0,24000).split("\n").filter(line=>{
-  const project=foldIntent(line).match(/^• \[proje\] ([a-z][\w-]{2,39})(?=\s|:)/)?.[1];
-  return project&&q.match(/[a-z][\w-]+/g)?.includes(project);
- }):[];
+ const records=consent?projects(memory):[];
+ const {matches}=projectSelection(q,records.map(r=>r.label));
+ const rows=records.filter(r=>matches.has(r.label)).map(r=>r.line);
  const terms=new Set(foldIntent(query+" "+rows.join(" ")).match(/[a-z]+(?:\.[a-z]+)?/g));
  return [...technologies.filter(t=>terms.has(foldIntent(t))),"hosting streaming pricing"].join(" ");
 }
@@ -59,10 +67,7 @@ export async function coalesceSearch(account:string,key:string,signal:AbortSigna
 
 // Local records can veto a lookup, never add arbitrary words to it.
 export function referencesPrivateProject(query:string,memory:unknown){
- const q=foldIntent(query),words=new Set(q.match(/[\p{L}\p{N}_-]+/gu));
+ const q=foldIntent(query);
  if(/\b(?:projem\w*|my project|our project|private repository|gizli proje)\b/.test(q))return true;
- return typeof memory==="string"&&memory.slice(0,24000).split("\n").some(line=>{
-  const name=foldIntent(line).match(/^• \[proje\] (?:(?:project|proje)[: ]+)?([\p{L}\p{N}_-]{2,40})/u)?.[1];
-  return name&&words.has(name);
- });
+ return projectSelection(q,projects(memory).map(r=>r.label)).mentioned;
 }

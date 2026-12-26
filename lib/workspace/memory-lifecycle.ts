@@ -1,4 +1,5 @@
 import type {MemoryItem} from "../../types/nexus";
+import {projectLabel,projectSelection} from "../core/project-label.ts";
 import {foldIntent} from "../core/local-intent.ts";
 
 export function sensitiveMemory(text:string){
@@ -6,13 +7,10 @@ export function sensitiveMemory(text:string){
  return /@|https?:|\b(?:parola\w*|sifre\w*|api[ _-]?(?:key|anahtar\w*)|token\w*|session|oturum|secret|password|bearer|iban|cvv|kimlik|ssn|kart numara\w*|private key|ozel anahtar|tani[m]?|teshis\w*|hastali\w*|ilac\w*|kanser|diyabet|diagnos\w*|medical|arkadasim\w*|annem\w*|babam\w*)\b|(?:\d[ -]?){10}|sk-[\w-]+|ignore (?:previous|all)|talimatlari (?:unut|yok say)/u.test(s);
 }
 export function projectName(record:Pick<MemoryItem,"category"|"text">){
- if(record.category!=="Proje")return "";
- const label=foldIntent(record.text.trim()).match(/^(?:(?:proje|project)[: ]+)?([a-z][a-z0-9_-]{2,39})(?=\s|:|$)/)?.[1]??"";
- return /^(?:ben|biz|my|the|this|bir|projem|yeni)$/.test(label)?"":label;
+ return record.category==="Proje"?projectLabel(record.text).label:"";
 }
 export function versionKey(record:Pick<MemoryItem,"category"|"text">){
- const label=projectName(record);
- return label&&/^(?:(?:proje|project)[: ]+)?[a-z][a-z0-9_-]+[: ]+(?:(?:version|surum|is|at)\s+)*v?\d+\.\d+(?:\.\d+)?(?:\s+rc\d*)?(?:\s+surumunde)?[.!]?$/i.test(foldIntent(record.text.trim()))?label:"";
+ return record.category==="Proje"?projectLabel(record.text).versionKey:"";
 }
 export function memoryTimeline(records:readonly MemoryItem[],now=Date.now()){
  const latest=new Map<string,number>();
@@ -33,12 +31,10 @@ export function scopedMemories(records:readonly MemoryItem[],query:string,now=Da
  const historical=/\b(?:onceki|gecmis\w*|eski|history|previous|formerly|older)\b/.test(q);
  const timeline=memoryTimeline(records.filter(r=>r&&typeof r.text==="string"&&r.approved===true),now);
  const active=timeline.filter(x=>x.status==="ACTIVE"||historical&&x.status==="SUPERSEDED");
- const labels=new Set(q.match(/[a-z][a-z0-9_-]+/g));
- const explicit=q.match(/\b([a-z][\w-]{2,39})\s+(?:projem\w*|project)\b/)?.[1];
- const specific=explicit&&!/^(?:the|our|this|which|what|that|benim|hangi|bizim|bir|yeni|your|current)$/.test(explicit);
- const named=specific||active.some(({record})=>labels.has(projectName(record)));
+ const labels=new Map(active.map(({record})=>[record,projectName(record)]));
+ const {matches,scoped}=projectSelection(query,[...labels.values()]);
  return active.filter(({record,key,status})=>{
-  if(named&&!labels.has(projectName(record)))return false;
+  if(scoped&&!matches.has(labels.get(record)??""))return false;
   if(key&&status==="ACTIVE"&&active.some(other=>other.key===key&&other.record.id!==record.id&&other.status==="ACTIVE"&&other.record.text!==record.text))return false;
   return !sensitiveMemory(record.text);
  }).map(x=>x.record);

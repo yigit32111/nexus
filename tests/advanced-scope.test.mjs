@@ -62,3 +62,16 @@ test("negative caching requires explicit empty responses and stale definitions r
  cache.invalidate("A","key");
  assert.equal(cache.get("A","key",1),undefined);
 });
+test("hosting never borrows technology from another project with the same first word",()=>{
+ const records="• [Proje] Atlas Blue projemde Redis\n• [Proje] Atlas Red projemde Python\n• [Proje] Atlas Docker";
+ assert.equal(hostingQuery("Atlas Blue için hosting",records,true),"Redis hosting streaming pricing");
+ assert.equal(hostingQuery("Find hosting for Atlas Red",records,true),"Python hosting streaming pricing");
+ assert.equal(hostingQuery("Find hosting for Atlas",records,true),"Docker hosting streaming pricing");
+ assert.ok(referencesPrivateProject("Atlas Blue costs",records));
+});
+test("unknown project sharing a prefix does not inherit hosting requirements",()=>{
+ const rows="• [Proje] Atlas Redis\n• [Proje] Atlas Red projemde Python";
+ for(const query of ["Atlas Green için hosting", "Find hosting for Atlas Green"]){
+  assert.equal(hostingQuery(query,rows,true),"hosting streaming pricing");
+ }
+});
