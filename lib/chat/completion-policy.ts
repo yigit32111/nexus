@@ -1,3 +1,4 @@
+import {hasAssistantReply} from "./message-content.ts";
 import {providerCompletionStatus} from "./completion-state.ts";
 import {completionNotice} from "../core/chat-profiles.ts";
 
@@ -23,7 +24,7 @@ export function classifyChatCompletion(input:CompletionInput){
  const disconnected=input.requestAborted||input.clientCancelled===true;
  const missingEnd=input.streamed&&input.receivedDone!==true;
  // A stop frame without the terminal SSE marker is not a confirmed complete response.
- const hasReply=Boolean(input.reply.trim());
+ const hasReply=hasAssistantReply(input.reply);
  const reason=input.providerError||((missingEnd||!hasReply)&&input.finishReason==="stop")?"error":input.finishReason;
  const status=providerCompletionStatus(reason);
  const lengthNotice=reason==="length"&&Number.isSafeInteger(input.outputLimit)&&input.outputLimit!>0

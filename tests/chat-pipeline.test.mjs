@@ -183,3 +183,24 @@ test("a client releasing DONE before persistence finishes does not cancel the ob
   assert.equal(after.firstTokenMs.count,before.firstTokenMs.count+1);
   assert.equal(after.cancelled,before.cancelled);
 });
+
+test("a changed account stops direct requests before routing, billing or provider calls",async()=>{
+ for(const source of ["header","preferences"]){
+  const req=request(source==="preferences"?{preferences:{cloudMemoryAccountId:"stale"}}:{});
+  if(source==="header")req.headers.set("X-Nexus-Chat-Account","stale");
+  const response=await POST(req);
+  assert.equal(response.status,409);
+  assert.equal((await response.json()).code,"account_changed");
+ }
+ assert.deepEqual(fixture.events,[]);
+});
+test("Auto requires a complete zero price ceiling even when the router quotes no reservation",async()=>{
+ for(const maxPrice of [{},{image:0,prompt:0,completion:0,request:1},{image:0,prompt:0,completion:0,request:0,other:2}]){
+  fixture.maxPrice=maxPrice;
+  const response=await POST(request());
+  assert.equal(response.status,429);
+ }
+ assert.deepEqual(fixture.events,["route","route","route"]);
+ assert.equal(fixture.reservations.length,0);
+ assert.equal(fixture.requests.length,0);
+});

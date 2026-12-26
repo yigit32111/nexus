@@ -1,3 +1,5 @@
+import {hasVisibleReply} from "../../../../lib/chat/message-content";
+import {CHAT_ACCOUNT_HEADER,createTurnRegistry,matchesChatOwner} from "../../../../lib/chat/turn-ownership";
 import {turnOutput,turnDeadline,withJobDeadline} from "../../../../lib/chat/job-limits";
 import {after,NextRequest} from "next/server";
 import {createClient} from "../../../../utils/supabase/server";
@@ -6,7 +8,7 @@ import {accountJson} from "../../../../lib/core/account-http";
 import {readJsonLimited} from "../../../../lib/core/request-guard";
 import {safeMessageList} from "../../../../lib/nexus-utils";
 import {wireChatMessages,streamMessagePatch} from "../../../../lib/chat/stream-message-state";
-import {consumeChatResponse,newChatResponseState,AutoUnavailableError} from "../../../../lib/chat/response-transport";
+import {consumeChatResponse,newChatResponseState,AutoUnavailableError,chatFailureText} from "../../../../lib/chat/response-transport";
 import {CHAT_CLOUD_FIELDS} from "../../../../lib/chat/cloud-history";
 import {decodeTurn,validTurnId,validTurnChatId,validTurnVersion,type ChatTurn,type TurnStatus} from "../../../../lib/chat/resumable-turn";
 import type {Message} from "../../../../types/nexus";
@@ -15,7 +17,8 @@ export const runtime="nodejs";
 export const dynamic="force-dynamic";
 export const maxDuration=245;
 const fields="id,chat_id,status,expires_at";
-const controllers=new Map<string,AbortController>();
+const controllers=createTurnRegistry();
+const wrongAccount=()=>accountJson({error:"Oturum değişti. Sayfayı yenile.",code:"account_changed"},409);
 async function account(){const db=await createClient();const {data:{user},error}=await db.auth.getUser();return error||!user?null:user.id;}
 function failureMessage(id:string,text:string,status:"interrupted"|"stopped"="interrupted"):Partial<Message>{
  return {id,role:"assistant",serverTurnId:id,content:text,completionStatus:status};
@@ -31,10 +34,9 @@ async function snapshot(uid:string,since?:string){
  let job=decodeTurn(data);if(data&&!job)throw Error("invalid-turn");
  if(!job)return {job:null,chat:null};
  if(job.status==="running"&&Date.parse(job.expires_at)<=Date.now()){
-  const expiredChat=await db.from("nexus_chats").select("messages").eq("user_id",uid).eq("id",job.chat_id).abortSignal(AbortSignal.timeout(5000)).maybeSingle();
-  if(expiredChat.error)throw Error("chat-store");
-  const prior=safeMessageList(expiredChat.data?.messages).find(m=>m.id===job?.id);
-  await checkpoint(uid,job.id,"interrupted",{content:prior?.content||"Sunucu yanıtı tamamlayamadı. İstersen yeniden deneyebilirsin.",completionStatus:"interrupted"});
+  // The RPC merges the status into the row under lock. Copying content from
+  // an earlier SELECT could overwrite a checkpoint still arriving in flight.
+  if(await checkpoint(uid,job.id,"interrupted",{completionStatus:"interrupted"}))controllers.stop(uid,job.id);
   const latest=await db.from("nexus_chat_turns").select(fields).eq("user_id",uid).abortSignal(AbortSignal.timeout(5000)).maybeSingle();
   if(latest.error)throw Error("turn-store");job=decodeTurn(latest.data);if(!job)return {job:null,chat:null};
  }
@@ -51,7 +53,9 @@ async function snapshot(uid:string,since?:string){
  return {job,chat:chat.data};
 }
 async function execute(uid:string,id:string,body:Record<string,unknown>){
- const controller=new AbortController();controllers.set(id,controller);
+ const lease=controllers.acquire(uid,id);
+ if(!lease)return;
+ const {controller}=lease;
 
  const state=newChatResponseState();let lastWrite=0,notice="",writing:Promise<boolean>|null=null,valid=true;
  const patch=(final=false):Partial<Message>=>({...streamMessagePatch(state,final),...(final&&notice?{turnNotice:notice}:{}),...turnOutput(state.content,state.reasoning,final),id,role:"assistant",serverTurnId:id});
@@ -69,43 +73,47 @@ async function execute(uid:string,id:string,body:Record<string,unknown>){
   const now=Date.now(),deadline=turnDeadline(active.expires_at,now);
   if(deadline<=now)throw Error("Yanıt için yeterli süre kalmadı.");
   signal=AbortSignal.any([controller.signal,AbortSignal.timeout(deadline-now)]);
-  const response=await chatPost(withJobDeadline(new NextRequest("http://localhost/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},signal,body:JSON.stringify(body)}),deadline));
+  const response=await chatPost(withJobDeadline(new NextRequest("http://localhost/api/chat",{method:"POST",headers:{"Content-Type":"application/json",[CHAT_ACCOUNT_HEADER]:uid},signal,body:JSON.stringify(body)}),deadline));
   if(response.status===204&&response.headers.get("X-Nexus-Tool-Intent")==="image"&&response.headers.get("X-Nexus-Tool-Dispatch")==="client_image"){
    await checkpoint(uid,id,"image",{content:"Görsel oluşturmak için isteği Çalışma modunda yeniden gönder.",completionStatus:"interrupted"});return;
   }
   await consumeChatResponse(response,state,{onUpdate:queue,onNotice:text=>{notice=text;},onUsage:()=>{}});
   if(writing)await writing;
   if(!valid)return;
-  const final=patch(true);if(!state.content.trim()){final.content="Yanıt alınamadı. Tekrar denemeyi seçebilirsin.";final.completionStatus="interrupted";}
+  const final=patch(true);if(!hasVisibleReply(state.content)){final.content="Yanıt alınamadı. Tekrar denemeyi seçebilirsin.";final.completionStatus="interrupted";}
   await checkpoint(uid,id,final.completionStatus==="complete"?"completed":"interrupted",final);
  }catch(e){
   if(writing)await writing;
   if(!valid)return;
-  const msg=e instanceof Error?e.message.slice(0,500):"Yanıt tamamlanamadı.";
-  const final=state.content.trim()?{...patch(true),completionStatus:"interrupted" as const}:failureMessage(id,controller.signal.aborted?"Yanıt durduruldu.":msg);
+  const msg=chatFailureText(e);
+  const final=hasVisibleReply(state.content)?{...patch(true),completionStatus:"interrupted" as const}:failureMessage(id,controller.signal.aborted?"Yanıt durduruldu.":msg);
   try{await checkpoint(uid,id,controller.signal.aborted?"cancelled":"failed",{...final,...(e instanceof AutoUnavailableError?{turnNotice:"Auto modeli şu anda yanıt veremedi. Modeli değiştirip yeniden deneyebilirsin."}:{})});}catch{console.error("NEXUS CHAT TURN CHECKPOINT FAILED");}
- }finally{if(controllers.get(id)===controller)controllers.delete(id);}
+ }finally{lease.release();}
 }
 export async function GET(req:NextRequest){
- try{const uid=await account();if(!uid)return accountJson({error:"Giriş gerekli."},401);const since=req.nextUrl.searchParams.get("since");return accountJson(await snapshot(uid,validTurnVersion(since)?since:undefined));}
+ try{const uid=await account();if(!uid)return accountJson({error:"Giriş gerekli."},401);
+  if(!matchesChatOwner(uid,req.headers))return wrongAccount();
+  const since=req.nextUrl.searchParams.get("since");return accountJson(await snapshot(uid,validTurnVersion(since)?since:undefined));}
  catch{return accountJson({error:"Yanıt deposuna ulaşılamadı."},503);}
 }
 export async function POST(req:NextRequest){
  try{
   const uid=await account();if(!uid)return accountJson({error:"Giriş gerekli."},401);
+  if(!matchesChatOwner(uid,req.headers))return wrongAccount();
   const parsed=await readJsonLimited(req,2500000);if(!parsed.ok)return accountJson({error:parsed.error},parsed.status);
   const value=parsed.value;
   if(value.action==="cancel"){
    if(!validTurnId(value.id))return accountJson({error:"Geçersiz işlem."},400);
-   const current=await snapshot(uid);if(current.job?.id!==value.id)return accountJson({...current,error:"Görev artık etkin değil."},409);
-   if(current.job?.status==="running"){
-    const message=safeMessageList(current.chat?.messages).find(m=>m.id===value.id);
-    await checkpoint(uid,value.id,"cancelled",{content:message?.content||"Yanıt durduruldu.",completionStatus:"stopped"});controllers.get(value.id)?.abort();
-   }
-   return accountJson(await snapshot(uid));
+   // The RPC is conditional on owner, job ID and running status. No
+   // preliminary history read can race the writer or replace its content.
+   if(await checkpoint(uid,value.id,"cancelled",{completionStatus:"stopped"}))controllers.stop(uid,value.id);
+   const current=await snapshot(uid);
+   if(current.job?.id!==value.id)return accountJson({...current,error:"Görev artık etkin değil."},409);
+   return accountJson(current);
   }
   const {id,chat,request,expected}=value;
   if(!validTurnId(id)||!chat||!validTurnChatId(chat.id)||typeof chat.title!=="string"||chat.title.length>100||!Array.isArray(chat.messages)||chat.messages.length>500||!request||typeof request!=="object"||Array.isArray(request)||request.preferences?.liveVoice===true||request.comparison===true||request.attachments?.length||request.chatId!==chat.id||(expected!==undefined&&expected!==null&&(typeof expected!=="string"||!Number.isFinite(Date.parse(expected))))||(chat.projectId!==undefined&&chat.projectId!==null&&!validTurnId(chat.projectId)))return accountJson({error:"Geçersiz metin görevi."},400);
+  if(!matchesChatOwner(uid,req.headers,request.preferences))return wrongAccount();
   const messages=safeMessageList(chat.messages);
   const tail=messages.at(-1),user=messages.at(-2);
   if(tail?.id!==id||tail.role!=="assistant"||tail.content!==""||user?.role!=="user"||!user.content.trim()||messages.filter(m=>m.id===id).length!==1)return accountJson({error:"Geçersiz sohbet sırası."},400);

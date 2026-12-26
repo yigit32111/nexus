@@ -1,3 +1,4 @@
+import {hasVisibleReply} from "./message-content.ts";
 import {titleForTurn} from "./chat-title.ts";
 import type {ChatSendOptions} from "./chat-request.ts";
 import {createStreamBatcher} from "../core/stream-batcher.ts";
@@ -45,9 +46,9 @@ export function createWorkspaceStream({
       onNotice:setNotice,
       onUsage:(model,metrics)=>recordUsage(model||requestModel||"default",metrics.promptTokens,metrics.completionTokens),
     });
-    if(state.completionStatus==="interrupted"&&state.content.trim())setNotice("Yanıt kesildi. Alınan bölüm korundu.");
+    if(state.completionStatus==="interrupted"&&hasVisibleReply(state.content))setNotice("Yanıt kesildi. Alınan bölüm korundu.");
     batcher.cancel(); // final update carries every received chunk and metadata
-    if (!state.content.trim()) {
+    if (!hasVisibleReply(state.content)) {
       if(state.completionStatus==="interrupted")restoreAttachments();
       state.content = "Yanıt alınamadı. Modeli değiştirip tekrar dene.";
     }

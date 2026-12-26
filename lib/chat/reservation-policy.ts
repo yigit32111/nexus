@@ -1,4 +1,11 @@
 import {isFreeModel,type CatalogModel} from "../core/model-policy.ts";
+/** Free routes require explicit zero ceilings for every billable dimension. */
+export function zeroPriceCeiling(value:unknown){
+ if(!value||typeof value!=="object"||Array.isArray(value))return false;
+ const prices=value as Record<string,unknown>;
+ return ["prompt","completion","request","image"].every(key=>Object.hasOwn(prices,key)&&prices[key]===0)&&
+  Object.values(prices).every(price=>price===0);
+}
 /** Last independent dispatch check also applies to retries and comparisons. */
 export function permitsDispatch(automatic:boolean,paidChoice:boolean,quote:{reserve:number;model:CatalogModel}){
  if(paidChoice)return !automatic;

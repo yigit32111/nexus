@@ -1,3 +1,4 @@
+import {CHAT_ACCOUNT_HEADER} from "./turn-ownership";
 import type {RefObject} from "react";
 import type {Chat,Gem,Message,MemoryItem,MemoryCategory} from "../../types/nexus";
 import type {WorkspaceArea} from "../workspace/student-workspace";
@@ -69,6 +70,7 @@ export function createWorkspaceSender({
     text?: string,
     opts?: ChatSendOptions
   ): Promise<string> {
+    if(!userId||canvasAccountRef.current!==userId)return "";
     if(attachmentReadRef.current){setNotice("Dosya hazırlanıyor.");return "";}
     if(!turnReady){setNotice("Önce sunucu yanıt durumu doğrulanıyor.");return "";}
     const rawContent = (text ?? input).trim();
@@ -170,7 +172,7 @@ export function createWorkspaceSender({
         let initial:TurnSnapshot|undefined;
         let rejected=false;
         try{
-          const start=await fetch("/api/chat/turns",{method:"POST",headers:{"Content-Type":"application/json"},signal:AbortSignal.any([controller.signal,AbortSignal.timeout(18000)]),body:JSON.stringify({id:assistantId,chat:pending,request:requestBody,expected})});
+          const start=await fetch("/api/chat/turns",{method:"POST",headers:{"Content-Type":"application/json",[CHAT_ACCOUNT_HEADER]:userId},signal:AbortSignal.any([controller.signal,AbortSignal.timeout(18000)]),body:JSON.stringify({id:assistantId,chat:pending,request:requestBody,expected})});
           const body=await start.json().catch(()=>null);
           if(start.ok)initial=decodeTurnSnapshot(body,userId);
           else if(start.status>=400&&start.status<500){rejected=true;throw Error(typeof body?.error==="string"?body.error:"Yanıt sunucuda başlatılamadı.");}
@@ -180,7 +182,7 @@ export function createWorkspaceSender({
           if(s.chat)adoptServerChat(s.chat,assistantId,userId);
           if(serverTurn.stopRequested&&s.job?.status==="running"&&!serverTurn.cancelling)void cancelServerTurn(serverTurn);
         },onConnectionLost:()=>setNotice("Bağlantı kesildi; sunucudaki yanıt yeniden kontrol ediliyor.")});
-        if(final.chat)adoptServerChat(final.chat,assistantId,userId);
+        if(controller.signal.aborted||canvasAccountRef.current!==userId)return "";
         const message=turnMessage(final);
         if(final.job?.status==="image"&&semanticImageRouting&&!serverTurn.stopRequested&&!controller.signal.aborted){
           serverTurnRef.current=null;await generateChatImage(rawContent,rawContent,{targetChatId,assistantId,controller});return "";
@@ -193,7 +195,7 @@ export function createWorkspaceSender({
         if(message?.content&&prefs.voiceResponses&&!serverTurn.stopRequested)speakReply(message.content,message.webSources?.length??0);
         return message?.content||"";
       }
-      const res=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},signal:controller.signal,body:JSON.stringify(requestBody)});
+      const res=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json",[CHAT_ACCOUNT_HEADER]:userId},signal:AbortSignal.any([controller.signal,AbortSignal.timeout(245000)]),body:JSON.stringify(requestBody)});
 
       // A server decision carries no generated text or tool arguments. Reuse
       // the exact fresh user input and existing turn/controller, never a model
@@ -224,6 +226,7 @@ export function createWorkspaceSender({
         }
         return "";
       }
+      if(canvasAccountRef.current!==userId)return "";
       handleStreamFailure({
         error, aborted: controller.signal.aborted, targetChatId, assistantId, stream,
         updateChat, restoreAttachments, setNotice,
@@ -240,7 +243,7 @@ export function createWorkspaceSender({
       opts?.signal?.removeEventListener("abort", cancelVoiceRequest);
       batcher.cancel();
       if(abortRef.current===controller){abortRef.current=null;serverTurnRef.current=null;setBusy(false);setStreamingMessageId(null);}
-      if(!durable)markDirty(targetChatId);
+      if(!durable&&canvasAccountRef.current===userId)markDirty(targetChatId);
     }
   };
 }

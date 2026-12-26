@@ -41,9 +41,23 @@ export function hasMessageText(text: string) {
   return /[^\s\u200B-\u200D\uFEFF]/u.test(text);
 }
 
+/** A reasoning-only stream has no user-facing answer. */
+export function hasVisibleReply(content:string){
+  return hasMessageText(extractThinkingTags(content).cleanContent);
+}
+
+export function hasAssistantReply(content:string){
+  const {cleanContent,isThinkingOpen}=extractThinkingTags(content);
+  return !isThinkingOpen&&hasMessageText(cleanContent);
+}
+
 export function isVisibleMessage(message: Message, index: number, streamingId: string | null) {
   if (message.role === "user") return true;
   if (isIntroduction(message, index)) return false;
+  // A status-only SQL checkpoint intentionally leaves a blank pending
+  // placeholder untouched. The status pill still explains what happened.
+  if(message.serverTurnId===message.id&&!message.pendingTurn&&
+     (message.completionStatus==="stopped"||message.completionStatus==="interrupted"))return true;
   return Boolean(message.id === streamingId || message.imageUrl || message.imageAssetId ||
     message.ragSources?.length || message.webSources?.length || hasMessageText(messageText(message)));
 }

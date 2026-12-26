@@ -9,6 +9,7 @@ import {readCloudChatHistory,writeCloudChat,type CloudChat} from "./cloud-histor
 import {readCloudChatChanges} from "./cloud-changes";
 import {deleteCloudChats} from "./cloud-delete";
 import {confirmedMissingChats,removeConfirmedChats,recoverConflictChat} from "./history-deletion";
+import {compareChatVersions} from "./chat-timestamps";
 import {cloudSupersedesTurnDraft} from "./resumable-turn";
 import {createHistoryRefreshGate,HISTORY_REFRESH_INTERVAL_MS} from "./history-refresh";
 import {planChatWrites,resolveChatWriteVersion,acknowledgeChatDraft,mergeRemoteChatRows,type ChatWriteAcknowledgement} from "./sync-state";
@@ -242,12 +243,12 @@ export function useChatHistory({supabase,userId,loading,busy,canvasAccountRef,se
   const adoptServerChat=useCallback((row:CloudChat,turnId:string,account:string)=>{
     if(canvasAccountRef.current!==account||row.user_id!==account||removedIds.current.has(row.id)||!Array.isArray(row.messages)||!row.messages.some(m=>m?.id===turnId&&m?.serverTurnId===turnId))return false;
     const known=refreshSnapshot.current.find(c=>c.id===row.id);
-    if(known?.cloudVersion&&row.updated_at&&Date.parse(known.cloudVersion)>Date.parse(row.updated_at))return false;
+    if(known?.cloudVersion&&row.updated_at&&compareChatVersions(known.cloudVersion,row.updated_at)>0)return false;
     dirtyChatIdsRef.current.delete(row.id);chatWriteConflicts.current.delete(row.id);chatWriteVersions.current.delete(row.id);
     pendingChatDrafts.current.delete(row.id);storeChatDrafts(account,pendingChatDrafts.current);
     setChats(previous=>{
       const local=previous.find(c=>c.id===row.id);
-      if(local?.cloudVersion&&row.updated_at&&Date.parse(local.cloudVersion)>Date.parse(row.updated_at))return previous;
+      if(local?.cloudVersion&&row.updated_at&&compareChatVersions(local.cloudVersion,row.updated_at)>0)return previous;
       const next=readCloudChat(row,local?.gemId);
       return [next,...previous.filter(c=>c.id!==row.id)].sort((a,b)=>b.updatedAt-a.updatedAt);
     });

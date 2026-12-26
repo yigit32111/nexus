@@ -1,3 +1,4 @@
+import {matchesChatOwner} from "../turn-ownership";
 import {fail} from "../route-error";
 import {parseChatTarget} from "../request-target";
 import type {createChatTimings} from "../timings";
@@ -28,6 +29,8 @@ export async function validateChatRequest(
   } = await timed("auth",()=>supabase.auth.getUser());
   if (authError || !user) return fail("Devam etmek için hesabına giriş yap.", 401);
 
+  if(!matchesChatOwner(user.id,req.headers))return fail("Oturum değişti. Sayfayı yenile.",409,"account_changed");
+
   const rateDecision=await timed("rateGate",()=>chatRateDecision(user.id,process.env,rateGate,req.signal));
   if(rateDecision==="unavailable")return fail("İstek kontrolü geçici olarak kullanılamıyor.",503);
   if (rateDecision==="limited") {
@@ -40,6 +43,8 @@ export async function validateChatRequest(
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return fail("İstek biçimi geçersiz.");
   }
+
+  if(!matchesChatOwner(user.id,req.headers,body.preferences))return fail("Oturum değişti. Sayfayı yenile.",409,"account_changed");
 
   const history=parseChatHistory(body.messages);
   if(!history.ok)return fail(history.error,history.status);

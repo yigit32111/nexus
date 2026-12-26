@@ -1,6 +1,6 @@
 import {fail} from "../route-error";
 import {remainingTime} from "../job-limits";
-import {reserveCompletion, permitsDispatch} from "../reservation-policy";
+import {reserveCompletion, permitsDispatch, zeroPriceCeiling} from "../reservation-policy";
 import {requestProviderCompletion, providerCompletionTimeout} from "../provider-request";
 import {providerRejection, inspectProviderRateLimit, canRetryAutoRejection, incompatibleEndpoint, type ProviderRateLimit} from "../provider-rejection";
 import {paidRejectionCost} from "../../core/credit-settlement";
@@ -45,6 +45,7 @@ export async function runChatInference(
     if(req.signal.aborted)throw new Error("CORE_CANCELLED_BEFORE_DISPATCH");
     // Independent last check: never reserve or dispatch a model request over the cap.
     if(!permitsDispatch(automatic,paidChoice,route))return null;
+    if(!paidChoice&&!zeroPriceCeiling(route.maxPrice))return null;
     const requestCap=paidChoice?paidBudget:MAX_CHAT_REQUEST_MICROUSD;
     if(requestCap===undefined||!Number.isSafeInteger(route.reserve)||route.reserve<0||route.reserve>requestCap)return null;
     const reservationStarted=Date.now();
@@ -108,7 +109,7 @@ export async function runChatInference(
   // Retry only an eligible zero-priced Auto model, before any response is streamed.
   if(!nativeClips.length&&response && !response.ok && canRetryAutoRejection(response.status,rateLimit,{paid:paidChoice,automatic,comparison,aborted:req.signal.aborted},incompatible)){
     const alternative=await timed("routing",()=>routeModel({...routing,exclude:first.model.id})).catch(()=>null);
-    if(alternative&&alternative.model.id!==first.model.id&&alternative.reserve===0&&Object.values(alternative.maxPrice).every(v=>v===0)){
+    if(zeroPriceCeiling(alternative?.maxPrice)&&alternative&&alternative.model.id!==first.model.id&&alternative.reserve===0&&Object.values(alternative.maxPrice).every(v=>v===0)){
       const firstAttemptStarted=attemptStarted;
       const firstEffectiveModel=effectiveModel;
       const firstEffectiveRoute=effectiveRoute;
@@ -131,7 +132,7 @@ export async function runChatInference(
     if(paidChoice)await settle(paidRejectionCost(response.status));
     const rejection=await providerRejection(response,{paid:paidChoice,model:effectiveModel,noteRateLimit:noteFreeRateLimit,rateLimit,alreadyNoted:rateLimitNoted});
     const recoverable = autoRecovery && (response.status===429 || incompatible || canRetryFreeModel(response.status));
-    return NextResponse.json({...rejection.body,code:recoverable?"auto_unavailable":undefined},{status:rejection.status,headers:rejection.headers});
+    return NextResponse.json({...rejection.body,code:recoverable?"auto_unavailable":rejection.body.code},{status:rejection.status,headers:rejection.headers});
   }
 
   return {
