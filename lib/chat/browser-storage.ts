@@ -1,3 +1,6 @@
+import {retainUnsentShell,type ComposerDraft} from "./composer-drafts.ts";
+import {cloudSupersedesTurnDraft} from "./resumable-turn.ts";
+import {recoverConflictChat} from "./history-deletion.ts";
 import type {Chat,Prefs} from "../../types/nexus";
 import type {CloudChat} from "./cloud-history";
 import {conversationArea,messageConversationArea,validConversationArea} from "./conversation-area.ts";
@@ -7,7 +10,7 @@ import {localChatTime,remoteChatTime} from "./chat-timestamps.ts";
 type Reader=Pick<Storage,"getItem">;
 type Writer=Pick<Storage,"setItem"|"removeItem">;
 type Decode=(value:unknown)=>Chat["messages"];
-type Options={decode:Decode;uid:()=>string;now?:()=>number};
+type Options={decode:Decode;uid:()=>string;now?:()=>number;pending?:Set<string>};
 const CHAT_KEY="nexus_chats_v3";
 export const chatStorageKey=(accountId:string)=>`${CHAT_KEY}_${accountId}`;
 export const draftStorageKey=(accountId:string)=>`${chatStorageKey(accountId)}_drafts`;
@@ -16,7 +19,11 @@ export function readStoredChats(storage:Reader,key:string,options:Options):Chat[
  try{
   const rows=JSON.parse(storage.getItem(key)??"[]");
   if(!Array.isArray(rows))return [];
-  return rows.filter(row=>row&&typeof row==="object").map(row=>decodeStoredChat(row,options));
+  return rows.filter(row=>row&&typeof row==="object").map(row=>{
+    const chat=decodeStoredChat(row,options);
+    if(row.pendingWrite===true)options.pending?.add(chat.id);
+    return chat;
+  });
  }catch{return [];}
 }
 
@@ -96,4 +103,60 @@ export function readCloudChat(row:CloudChat,decode:Decode,gemId?:string):Chat{
   area:conversationArea({messages:Array.isArray(row.messages)?row.messages:[],projectId:row.project_id??undefined}),
   updatedAt:remoteChatTime(row.updated_at),cloudVersion:row.updated_at,
   pinned:Boolean(row.pinned),archived:Boolean(row.archived),gemId,projectId:row.project_id??undefined};
+}
+
+// Store the write marker with the content in one atomic localStorage update.
+// The marker never becomes a Chat field, export property or cloud column.
+export function serializeChatCache(rows:readonly Chat[],drafts:ReadonlyMap<string,Chat>){
+ return JSON.stringify(rows.map(chat=>drafts.has(chat.id)&&!chat.localReason
+  ?{...chat,pendingWrite:true}:chat));
+}
+
+function sameSavedContent(a:Chat,b:Chat){
+ return a.title===b.title&&!!a.archived===!!b.archived&&!!a.pinned===!!b.pinned&&
+  a.projectId===b.projectId&&conversationArea(a)===conversationArea(b)&&
+  a.messages.length===b.messages.length&&a.messages.every((m,i)=>{
+   const other=b.messages[i];
+   return m.id===other.id&&m.role===other.role&&m.content===other.content&&
+    m.imageAssetId===other.imageAssetId&&m.imageUrl===other.imageUrl&&m.feedback===other.feedback&&
+    m.memoryExcluded===other.memoryExcluded&&m.reasoning===other.reasoning&&
+    JSON.stringify(m.attachments??[])===JSON.stringify(other.attachments??[]);
+  });
+}
+
+export function restoreChatCache(cache:Chat[],session:Chat[],pending:ReadonlySet<string>,cloud:Chat[],
+ complete:boolean,composers:ReadonlyMap<string,ComposerDraft>,uid:()=>string){
+ const rows=new Map(cloud.map(c=>[c.id,c]));
+ const local=new Map(cache.map(c=>[c.id,c]));
+ const drafts=new Map<string,Chat>();
+ const missing=new Set<string>();
+ for(const chat of session){
+  const cached=local.get(chat.id);
+  if(cached?.localReason!=="conflict"&&!(cached&&pending.has(chat.id)&&cached.updatedAt>chat.updatedAt))local.set(chat.id,chat);
+  drafts.set(chat.id,chat);
+ }
+ for(const chat of local.values()){
+  const id=chat.id,remote=rows.get(id);
+  const queued=drafts.has(id)||pending.has(id)||chat.pendingImport;
+  drafts.delete(id);
+  if(chat.localReason==="recovered"){rows.set(id,chat);continue;}
+  const deleted=complete&&!remote&&chat.cloudVersion!==undefined;
+  if(deleted)missing.add(id);
+  if(remote&&(cloudSupersedesTurnDraft(remote,chat)||
+    ((queued||chat.localReason==="conflict")&&sameSavedContent(chat,remote))))continue;
+  // An old browser cache has no marker. Rescue unsynced text without
+  // inferring permission to overwrite the server or revive a deleted row.
+  const legacy=!queued&&chat.messages.some(m=>m.id!=="intro")&&
+   (remote?chat.updatedAt>remote.updatedAt&&!sameSavedContent(chat,remote):complete&&chat.cloudVersion===undefined);
+  if(chat.localReason==="conflict"||legacy||(queued&&(deleted||remote&&remote.cloudVersion!==chat.cloudVersion))){
+   const copy=recoverConflictChat(chat,uid());
+   rows.set(copy.id,copy);
+  }else if(queued){
+   drafts.set(id,chat);
+   rows.set(id,chat);
+  }else if(!remote&&(!complete||retainUnsentShell(chat,composers))){
+   rows.set(id,chat);
+  }
+ }
+ return {rows,drafts,missing};
 }

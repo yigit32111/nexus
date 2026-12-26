@@ -1054,6 +1054,8 @@ try {
   const draftIsStored=()=>page.evaluate(key=>JSON.parse(sessionStorage.getItem(key)??"[]").some(chat=>chat.id==="page-001"),draftStorageKey);
   assert.equal(await draftIsStored(),true);
   assert.equal(firstPage[1].title,"Geçmiş 1");
+  // A new tab has no session draft. The account cache must retain the failed write.
+  await page.evaluate(key=>sessionStorage.removeItem(key),draftStorageKey);
   await page.reload();
   await page.locator(".chat-select").getByText("Bağlantı yokken düzenlenen sohbet",{exact:true}).waitFor();
   assert.equal(await draftIsStored(),true);
