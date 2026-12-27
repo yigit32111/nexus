@@ -1,3 +1,4 @@
+import {wantsCurrentWeb} from "../../workspace/work-message";
 import {standingIntent} from "../../core/league-table";
 import {hostingQuery,referencesPrivateProject} from "../../core/research-scope";
 import {researchNeed} from "../../core/research-plan";
@@ -106,6 +107,14 @@ export async function planChat(
       fallback.expandResearch=true;fallback.avoidAutomaticWeb=false;
     }
   }
+  const workLookup=preferences.workspaceArea==="work"&&!scope.attachments&&!scope.specialContext&&!scope.live&&!scope.comparison&&
+    !refinement&&!linkRequest&&!input.privateProject&&fallback.webAllowed&&fallback.publicShort&&wantsCurrentWeb(latestUserQuery);
+  if(workLookup){
+    fallback.plannerAllowed=false;
+    fallback.expandResearch=true;
+    fallback.avoidAutomaticWeb=false;
+    fallback.exactCache=false;
+  }
   let intelligence=greeting?{...fallback,thinking:"fast" as const}:fallback;
   const configuredKey = process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY;
   if (!configuredKey) return fail("Yapay zekâ sağlayıcısı sunucuda yapılandırılmamış.", 503);
@@ -177,6 +186,12 @@ export async function planChat(
   if(directMatchDetail&&!cachedDecision)intelligence={...fallback,thinking:"fast",avoidAutomaticWeb:false};
   const canResearch=!greeting&&!refinement&&intelligence.webAllowed&&(intelligence.forceWeb||(!attachments.length&&body.comparison!==true&&preferences.liveVoice!==true&&(!intelligence.enabled||(intelligence.publicShort&&!intelligence.avoidAutomaticWeb))));
   const research=!linkRequest&&canResearch?integratedResearchRequest(messages.slice(0,lastUserIndex+1),intelligence.forceWeb||intelligence.expandResearch):null;
+  if(research&&preferences.workspaceArea==="work"){
+    research.work=true;
+    if(workLookup)research.fresh=true;
+    if(!advanced&&(input.privateProject||referencesPrivateProject(research.query,body.memory)))research.query="";
+    if(!advanced)research.mode=preferences.thinkingMode==="deep"?"DEEP":"STANDARD";
+  }
   if(advanced&&research){
     const publicHosting=hostingQuery(latestUserQuery,body.memory,preferences.projectResearch===true&&preferences.memoryMode!=="off"&&!preferences.cloudMemory&&!projectId);
     if(publicHosting&&research.query)research.query=publicHosting;

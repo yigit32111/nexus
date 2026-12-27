@@ -65,28 +65,28 @@ try {
     return document.documentElement.dataset.nexusCspFixture??null;
   }),null);
   console.log("OK workspace fixture rejects unapproved inline script");
-  // The request-first workspace intentionally collapses the manual tool menu.
-  // Open the visible native disclosure through the UI; do not force clicks.
-  const toolMenu=page.locator(".sidebar details.work-tool-list");
-  await toolMenu.locator("summary").waitFor({state:"visible"});
-  assert.equal(await toolMenu.evaluate(el=>el.open),false);
-  await toolMenu.locator("summary").click();
-  assert.equal(await toolMenu.evaluate(el=>el.open),true);
-  await page.getByRole("button",{name:"Code Lab",exact:true}).waitFor();
+  const panel=page.getByRole("region",{name:"Çalışma sonuçları"});
+  const openFromWork=async request=>{
+    await page.locator(".composer-box textarea").fill(request);
+    await page.getByTitle("Gönder",{exact:true}).click();
+    assert.equal(await page.locator(".composer-box textarea").inputValue(),"");
+  };
+  await panel.getByText("Code Lab",{exact:true}).waitFor();
+  assert.equal(await page.locator(".sidebar .work-tool-list").count(),0);
   const runtime=page.getByLabel("Çalıştırma ortamı",{exact:true});
   await runtime.waitFor({state:"visible"});
   assert.equal(await runtime.inputValue(),"python","Python is the default Code Lab runtime");
   await page.getByLabel("Python",{exact:true}).waitFor({state:"visible"});
   await runtime.selectOption("numeric");
   await page.getByLabel("Sayısal kod",{exact:true}).waitFor({state:"visible"});
-  assert.equal(await page.getByRole("button",{name:"Code Lab",exact:true}).getAttribute("aria-pressed"),"true");
+  assert.ok(await panel.getByText("Code Lab",{exact:true}).isVisible());
   for(const width of [320,390,1280]){
     await page.setViewportSize({width,height:740});
     const size=await page.locator(".conversation-scroll .nx-inline").evaluate(el=>({scroll:el.scrollWidth,width:el.clientWidth}));
     assert.ok(size.scroll<=size.width+2,`workspace overflow at ${width}: ${JSON.stringify(size)}`);
   }
   assert.equal(await page.locator(".nx-dock-frame, .nx-workspace-version").count(),0);
-  await page.getByRole("button", { name: "Multi-AI" }).click();
+  await openFromWork("Multi-AI aç");
   await page.getByLabel("Karşılaştırma sorusu").fill("Örnek konu");
   await page.getByRole("button", { name: "İlk modeli çalıştır" }).click();
   await page.getByRole("heading", { name: "fixture/first" }).waitFor();
@@ -100,7 +100,7 @@ try {
   await page.getByRole("button", { name: "Özeti dosyaya aktar" }).click();
   assert.equal(await page.getByLabel("Dosya içeriği").inputValue(), "Örnek yanıt 3");
 
-  await page.getByRole("button", { name: "Agent Mode" }).click();
+  await openFromWork("Agent Mode aç");
   await page.getByLabel("Yazı konusu").fill("Bahçe");
   await page.getByRole("button", { name: "Plan oluştur" }).click();
   await page.getByRole("heading", { name: "Yazı planı" }).waitFor();
@@ -117,7 +117,7 @@ try {
   assert.equal(await page.getByRole("heading",{name:"Yazı planı"}).count(),0);
   await page.unroute(base + "/api/chat");
 
-  await page.getByRole("button", { name: "Code Lab" }).click();
+  await openFromWork("Code Lab aç");
   await page.getByLabel("Sayısal kod").fill("print(6*7)");
   await page.getByRole("button", { name: "Çalıştır", exact: true }).click();
   assert.equal(await page.locator("pre[aria-live]").textContent(), "42");
@@ -143,7 +143,7 @@ try {
   await page.unroute(base+"/api/artifacts");
   console.log("OK workspace offers structured document export without changing the plain default");
 
-  await page.getByRole("button",{name:"Code Lab",exact:true}).click();
+  await openFromWork("Code Lab aç");
   await page.getByLabel("Çalıştırma ortamı").selectOption("javascript");
   const jsCode = page.getByLabel("JavaScript kodu",{exact:true});
   const runCode = page.getByRole("button",{name:"Çalıştır",exact:true});
@@ -202,6 +202,40 @@ try {
   assert.match(workRequests[2].messages[0].content,/Bağımsız görüş 2/);
   assert.equal(new URL(page.url()).searchParams.get("mode"),"work");
   await page.unroute(base+"/api/chat");
+  // The research form sends just the reviewed subject. A failed synthesis
+  // retains the sources and retry must not repeat the search.
+  let searches=0,syntheses=0;
+  await page.route(base+"/api/research",route=>{
+    const body=route.request().postDataJSON();
+    assert.equal(body.query,"NASA");
+    assert.equal(body.scope,"web");
+    assert.equal(body.depth,"deep");
+    assert.equal(route.request().headers()["x-nexus-chat-account"],user.id);
+    searches++;
+    return route.fulfill({json:{asOf:"2026-12-20",sources:[{title:"NASA test source",text:"Test excerpt",lang:"web",url:"https://www.nasa.gov/",publishedAt:"2026-12-18"}]}});
+  });
+  await page.route(base+"/api/chat",route=>{
+    assert.match(route.request().postDataJSON().messages[0].content,/Test excerpt/);
+    if(++syntheses===1)return route.fulfill({status:503,json:{error:"Test retry"}});
+    return route.fulfill({json:{reply:"Araştırma bulgusu [web 1]",model:"fixture/first"}});
+  });
+  page.once("dialog",dialog=>dialog.accept());
+  await openFromWork("NASA hakkında derin araştırma yap");
+  assert.equal(await page.getByLabel("Araştırma konusu").inputValue(),"NASA");
+  assert.equal(await page.getByLabel("Araştırma düzeyi").inputValue(),"deep");
+  assert.equal(searches,0);
+  await page.getByRole("button",{name:"Araştırmayı başlat"}).click();
+  await panel.getByText("Test retry").waitFor();
+  await panel.getByText("Test excerpt").waitFor();
+  await page.getByRole("button",{name:"Kaldığın yerden devam et"}).click();
+  await page.locator(".web-source-panel summary").waitFor();
+  assert.equal(searches,1);
+  assert.equal(syntheses,2);
+  await page.locator(".web-source-panel summary").click();
+  await page.getByRole("link",{name:/NASA test source/}).waitFor();
+  await page.unroute(base+"/api/chat");
+  await page.unroute(base+"/api/research");
+  console.log("OK Work research, sources, retry and citation persistence");
   for(const endpoint of ["status","models","chat/turns"])await page.unroute(base+"/api/"+endpoint);
   await page.evaluate(()=>{sessionStorage.clear();localStorage.clear()});
   await page.goto("about:blank");
@@ -366,7 +400,7 @@ try {
   await page.getByRole("button",{name:"İki modele sor"}).click();
   assert.match(await page.locator(".composer-box textarea").inputValue(),/iki farklı yapay zekâ/);
   await page.locator(".composer-box textarea").fill("");
-  assert.equal(await page.locator(".sidebar .work-tool-list").count(),1);
+  assert.equal(await page.locator(".sidebar .work-tool-list").count(),0);
   await areaSwitch.getByRole("button",{name:"Sohbet",exact:true}).click();
   await page.getByRole("heading",{name:"Sohbet edelim.",exact:true}).waitFor();
   assert.equal(await page.locator(".nexus-rail").count(),0);

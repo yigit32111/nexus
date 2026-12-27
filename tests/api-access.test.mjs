@@ -6,7 +6,7 @@ import {allowedBrowserWrite} from "../lib/core/browser-write.ts";
 
 test("every deployed method has a reviewed access class including handler factories",()=>{
  const root=new URL("../app/api/",import.meta.url);
- const paths=readdirSync(root,{recursive:true}).filter(s=>s.endsWith("/route.ts")).map(s=>s.slice(0,-9));
+ const paths=readdirSync(root,{recursive:true}).map(path=>path.replaceAll("\\","/")).filter(s=>s.endsWith("/route.ts")).map(s=>s.slice(0,-9));
  assert.deepEqual(paths.sort(),apiAccess.map(([path])=>path).sort());
  for(const [path,methods,role] of apiAccess){
   const text=readFileSync(new URL(path+"/route.ts",root),"utf8");

@@ -2,7 +2,7 @@ import {routeWorkRequest,type WorkIntent,type WorkDestination} from "./work-inte
 import type {Message} from "../../types/nexus.ts";
 
 export type Stage="research"|"compare"|"chart"|"files";
-export type WorkPlan=WorkIntent & {steps?:Stage[];context?:string;growth?:{start:number;rate:number};manual?:boolean};
+export type WorkPlan=WorkIntent & {steps?:Stage[];context?:string;growth?:{start:number;rate:number};manual?:boolean;deep?:boolean;query?:string;academic?:boolean};
 const norm=(s:string)=>s.toLocaleLowerCase("tr").replaceAll("ı","i").normalize("NFKD").replace(/\p{M}/gu,"").trim();
 const refuse=/\b(?:istemiyorum|sadece anlat|kullanma|karsilastirma yapma|sorma|olusturma|hazirlama|calistirma|uretme|cizme|yapma|arastirma yapma|gonderme|without|don't|do not|never)\b/;
 const explain=/\b(?:nedir|ne demek|nasil (?:yapilir|olusturulur|kullanilir|calisir)|arasindaki fark|what is|how to|difference between)\b/;

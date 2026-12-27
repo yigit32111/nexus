@@ -26,5 +26,5 @@ test("release CI retains actual browser, load and database checks in dedicated s
  assert.match(workspace,/SMOKE_BROWSER=webkit node --experimental-strip-types tests\/browser-workspace\.mjs/);
  assert.match(workspace,/trap cleanup EXIT/);
  assert.match(read("scripts/ci-work-dispatch.sh"),/tests\/work-dispatch-checkpoint\.sql/);
- assert.match(read("tests/browser-workspace.mjs"),/await toolMenu\.locator\("summary"\)\.click\(\)/);
+ assert.match(read("tests/browser-workspace.mjs"),/await openFromWork\("NASA hakkında derin araştırma yap"\)/);
 });

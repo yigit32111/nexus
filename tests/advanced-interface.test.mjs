@@ -11,7 +11,7 @@ const bundle=await build({stdin:{resolveDir:process.cwd(),contents:`
  define:{"process.env":JSON.stringify({NEXUS_ADVANCED_RESEARCH:"true"})},
  banner:{js:'const fetch=(...args)=>fixture.fetch(...args);'},
  plugins:[{name:"local",setup(b){
-  b.onResolve({filter:/^(fixture|next\/server|.*supabase\/server|.*core\/budget)$/},()=>({path:"fixture",namespace:"local"}));
+  b.onResolve({filter:/^(fixture|server-only|next\/server|.*supabase\/server|.*core\/budget)$/},()=>({path:"fixture",namespace:"local"}));
   b.onLoad({filter:/.*/,namespace:"local"},()=>({contents:`
    export const fixture={};
    export const NextResponse=Response;
@@ -47,4 +47,46 @@ test("forget, update and overview commands require review, temporary flags are s
  for(const q of ["Bunu unut.","NEXUS hakkındaki eski sürüm bilgilerini unut.","Benimle ilgili neleri hatırlıyorsun?","Bu bilgiyi güncelle.","Bu projeye ait hafızayı temizle."])assert.ok(memoryCommand(q),q);
  assert.equal(memoryCommand("Birisi bunu unut dedi"),false);
  assert.notEqual(temporaryMemoryKey("a","b"),temporaryMemoryKey("b","a"));
+});
+
+const webRequest=(query,depth="standard",account="fixture")=>new Request("https://fixture.invalid/api/research",{
+ method:"POST",headers:{"Content-Type":"application/json","X-Nexus-Chat-Account":account},body:JSON.stringify({query,scope:"web",depth}),
+});
+test("Work web search respects account, privacy, quota and dated results",async()=>{
+ fixture.user={id:"fixture"};fixture.allow=true;
+ let calls=0;
+ fixture.fetch=async(url,options)=>{
+  calls++;
+  assert.equal(options.cache,"no-store");
+  if(new URL(url).hostname==="www.python.org")return new Response('<a href="/downloads/release/python-3130/">Download Python 3.13.0</a>');
+  if(new URL(url).hostname==="tr.wikipedia.org")return Response.json({query:{pages:[{pageid:8,title:"Old",extract:"Not current"}]}});
+  return new Response(null,{status:503});
+ };
+ assert.equal((await POST(webRequest("NASA","deep","other"))).status,409);
+ assert.equal((await POST(webRequest("arkadaşımın telefon numarası"))).status,400);
+ assert.equal((await POST(webRequest("do not search NASA"))).status,400);
+ fixture.allow=false;
+ assert.equal((await POST(webRequest("Python güncel sürümü"))).status,429);
+ assert.equal(calls,0);
+ fixture.allow=true;
+ const result=await (await POST(webRequest("En güncel Python sürümü nedir?"))).json();
+ assert.equal(result.sources.length,1);
+ assert.equal(result.sources[0].url,"https://www.python.org/downloads/");
+ assert.equal(result.passes,1);
+ assert.match(result.asOf,/^\d{4}-\d{2}-\d{2}$/);
+ assert.equal((await POST(webRequest("Bugünün teknoloji haberleri"))).status,502);
+});
+test("deep Work search performs a bounded second lookup for missing evidence",async()=>{
+ fixture.user={id:"fixture"};fixture.allow=true;
+ const queries=new Set();
+ fixture.fetch=async url=>{
+  const u=new URL(url);
+  if(u.hostname!=="tr.wikipedia.org")return new Response(null,{status:503});
+  queries.add(u.searchParams.get("gsrsearch"));
+  return Response.json({query:{pages:[{pageid:123,title:"Mars",extract:"Mars is a planet."}]}});
+ };
+ const result=await (await POST(webRequest("Mars","deep"))).json();
+ assert.equal(result.sources.length,1);
+ assert.ok(queries.size>=2);
+ assert.ok(result.passes>=2&&result.passes<=7);
 });

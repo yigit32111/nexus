@@ -273,7 +273,7 @@ export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) 
     >
       <ChatFileDropOverlay visible={area==="work"&&isDragging}/>
 
-      <Sidebar selectedTool={currentDock?.plan.tool} onTool={tool=>openWork({tool,request:"",manual:true})}
+      <Sidebar
         area={area}
         mobileMenu={mobileMenu}
         isAdmin={verifiedAdmin}
@@ -331,7 +331,7 @@ export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) 
           <MessageList
             workActive={Boolean(currentDock&&!mini)}
             workContent={currentDock?<div hidden={mini} key={currentDock.key}>
-              <WorkPanel taskBusy={taskBusy} chatBusy={busy} plan={currentDock.plan} uid={userId} pdf={currentDock.pdf} models={models} close={()=>setMini(true)} saveResult={saveResult}/>
+              <WorkPanel webAccess={prefs.webAccess!==false} taskBusy={taskBusy} chatBusy={busy} plan={currentDock.plan} uid={userId} pdf={currentDock.pdf} models={models} close={()=>setMini(true)} saveResult={saveResult}/>
             </div>:null}
             area={area}
             searchTarget={searchTarget}

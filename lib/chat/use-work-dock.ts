@@ -3,6 +3,7 @@ import {workspaceTools} from "../../components/WorkspaceToolCatalog";
 import {useInterfaceLanguage} from "../../components/InterfaceLanguage";
 import {uid} from "../nexus-utils";
 import type {WorkPlan} from "../workspace/work-plan";
+import type {WebSource} from "../core/web-source";
 import type {Chat} from "../../types/nexus";
 import type {WorkspaceSession} from "./use-workspace-session";
 import type {WorkspaceAttachments} from "./use-workspace-chats";
@@ -39,14 +40,17 @@ export function useWorkDock({legacyWork,area,session,activeChat,attachments,busy
     }
   },[incoming,area,activeChat,userId,loading]);
   function openWork(plan:WorkPlan){
+    if(area!=="work")return;
     if(taskBusy.current){setMini(false);return}
     if(currentDock?.plan.manual&&plan.manual){
-      setDock({...currentDock,plan});setMini(false);setMobileMenu(false);return;
+      setDock({...currentDock,plan});setMini(false);setMobileMenu(false);
+      if(plan.request)setInput("");
+      return;
     }
     if(currentDock&&!window.confirm(t("Açık çalışmanın kaydedilmemiş düzenlemeleri kapanacak. Devam edilsin mi?")))return;
     setDock({plan,chat:activeId,account:userId,key:uid(),pdf:plan.tool==="pdf-reader"?files[0]:undefined});
     setMini(false);setNotice("");setMobileMenu(false);
-    if(!plan.manual){
+    if(!plan.manual||plan.request){
       setInput("");
       if(files.length){
         attachments.setFiles([]);
@@ -64,14 +68,14 @@ export function useWorkDock({legacyWork,area,session,activeChat,attachments,busy
       if(plan)openWork(plan);else void send();
     });
   }
-  function saveResult(text:string){
+  function saveResult(text:string,webSources?:WebSource[],search?:string){
     if(!currentDock)return;
-    const now=Date.now(),question=currentDock.plan.request;
+    const now=Date.now(),question=search||currentDock.plan.request;
     const askId=uid(),replyId=uid();
     updateChat(currentDock.chat,c=>({...c,updatedAt:now,title:c.messages.some(m=>m.role==="user")?c.title:question.slice(0,70),
       messages:[...c.messages.filter(m=>m.id!=="intro"),
        {id:askId,role:"user",workspaceArea:"work",content:question,createdAt:now},
-       {id:replyId,role:"assistant",workspaceArea:"work",content:text.slice(0,79000),createdAt:now+1}]}));
+       {id:replyId,role:"assistant",workspaceArea:"work",content:text.slice(0,79000),...(webSources?.length?{webSources}:{}),createdAt:now+1}]}));
   }
   function navigate(event:MouseEvent){
         if(!(event.target instanceof Element)||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey||event.button!==0)return;
@@ -83,10 +87,7 @@ export function useWorkDock({legacyWork,area,session,activeChat,attachments,busy
         setMobileMenu(false);
         if(area==="chat"){changeArea("work");if(tool)setIncoming({tool,manual:true,request:""})}
         else if(tool)openWork({tool,manual:true,request:""});
-        if(!tool&&link.closest("nav")){
-          setMobileMenu(true);
-          requestAnimationFrame(()=>{const list=document.querySelector<HTMLDetailsElement>(".work-tool-list");if(list)list.open=true});
-        }
+
   }
   function allowSubmit(action:()=>void){
     if(taskBusy.current){setNotice(t("Önce açık çalışmayı tamamla veya durdur."));setMini(false);return}
