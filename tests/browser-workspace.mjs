@@ -354,7 +354,10 @@ try {
   await page.locator(".composer-box textarea").fill("");
   await areaSwitch.getByRole("button",{name:"Çalışma",exact:true}).click();
   await page.getByRole("heading",{name:"Öğren. Araştır. Üret.",exact:true}).waitFor();
-  assert.equal(await page.locator(".prompt-grid").count(),0);
+  assert.equal(await page.locator(".prompt-grid button").count(),3);
+  await page.getByRole("button",{name:"İki modele sor"}).click();
+  assert.match(await page.locator(".composer-box textarea").inputValue(),/iki farklı yapay zekâ/);
+  await page.locator(".composer-box textarea").fill("");
   assert.equal(await page.locator(".sidebar a[href='/workspace']").count(),1);
   await areaSwitch.getByRole("button",{name:"Sohbet",exact:true}).click();
   await page.getByRole("heading",{name:"Sohbet edelim.",exact:true}).waitFor();

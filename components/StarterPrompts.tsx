@@ -11,7 +11,16 @@ const icons: Record<string,typeof BookOpen>={conversation:MessageCircle,ideas:Sp
 
 export function StarterPrompts({onSelectStarterPrompt,onTriggerFileUpload,area="chat",imageEnabled=false}: Props) {
  const {t,language}=useInterfaceLanguage();
- if(area==="work")return <p className="welcome-foot">{language==="en"?"Describe your task; NEXUS will open the appropriate tool when available.":"Ne yapmak istediğini yaz; NEXUS uygun aracı gerektiğinde açar."}</p>;
+ if(area==="work")return <>
+   <div className="prompt-grid">{([
+    [Layers,language==="en"?"Two models":"İki modele sor",language==="en"?"Ask two different models to evaluate this idea: ":"Bu fikri iki farklı yapay zekâ değerlendirsin: "],
+    [Globe,language==="en"?"Research":"Araştır",language==="en"?"Research this topic with sources: ":"Bu konuyu kaynaklarla araştır: "],
+    [Presentation,language==="en"?"Presentation":"Sunum",language==="en"?"Prepare a presentation about ":"Sunum hazırla. Konu "],
+   ] as const).map(([Icon,title,prompt])=><button key={title} type="button" onClick={()=>onSelectStarterPrompt(prompt)}>
+    <Icon size={17}/><span><b>{title}</b></span><ArrowUpRight aria-hidden="true" className="starter-direction"/>
+   </button>)}</div>
+   <p className="welcome-foot">{language==="en"?"Describe your task. NEXUS will suggest tools.":"Ne yapmak istediğini yaz. NEXUS uygun araçları seçer."}</p>
+ </>;
  const items=areaStarters(area,language,imageEnabled);
  return <>
   <div className="prompt-grid">

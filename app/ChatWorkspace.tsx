@@ -183,7 +183,7 @@ export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) 
   const confirmCanvasReplacement=useCallback(()=>!canvasDoc||(!canvasHasUnsavedChanges(canvasDoc)&&(canvasDoc.versions?.length??0)<=1)||window.confirm("Canvas düzenlemeleri ve oturum içi sürümleri kapanacak. Devam edilsin mi?"),[canvasDoc]);
   const openMessageCanvas=useCallback((doc:CanvasDoc)=>{if(confirmCanvasReplacement())changeCanvas(initializeCanvasVersions(doc,uid()));},[confirmCanvasReplacement,changeCanvas]);
 
-  const {currentDock,openWork,mini,setMini,routingNow,suggestWork,saveResult,navigate}=useWorkDock({
+  const {allowSubmit,taskBusy,currentDock,openWork,mini,setMini,routingNow,suggestWork,saveResult,navigate}=useWorkDock({
     legacyWork,area,session,activeChat,attachments,busy,changeArea,setNotice,setMobileMenu,send});
   const {submitComposer, recoverTurn} = composerActions({
     composer, area, activeChat, userId, activeId, busy, files, abortRef, attachmentReadRef,
@@ -381,7 +381,7 @@ export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) 
             area={area}
             input={input}
             onInputChange={setInput}
-            onSubmit={submitComposer}
+            onSubmit={()=>allowSubmit(submitComposer)}
             imageEnabled={Boolean(area==="work"&&userId&&imageStudioAccountId===userId)}
             imageReservation={imageReservation}
             onStop={stopGeneration}
@@ -413,7 +413,7 @@ export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) 
           <NexusMobileNav historyOpen={mobileMenu} busy={busy} onHistory={()=>setMobileMenu(v=>!v)} onNew={()=>{setSearch("");setMobileMenu(false);createChat();}} onAccount={()=>{setMobileMenu(false);setSettingsTab("account");setShowSettings(true);}}/>
         </section>
         {currentDock&&<div className="nx-dock-frame" hidden={mini} key={currentDock.key}>
-          <WorkPanel plan={currentDock.plan} uid={userId} pdf={currentDock.pdf} models={models} close={()=>setMini(true)} saveResult={saveResult}/>
+          <WorkPanel taskBusy={taskBusy} chatBusy={busy} plan={currentDock.plan} uid={userId} pdf={currentDock.pdf} models={models} close={()=>setMini(true)} saveResult={saveResult}/>
         </div>}
         {(!currentDock||mini)&&area==="work"&&canvasDoc && (
           <CanvasPanel

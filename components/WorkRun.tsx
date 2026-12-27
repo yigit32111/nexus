@@ -9,7 +9,7 @@ import {InteractiveChart} from "./InteractiveChart";
 import {useInterfaceLanguage} from "./InterfaceLanguage";
 
 const labels={research:["Kaynak araştırması","Research"],first:["Birinci görüş","First opinion"],second:["İkinci görüş","Second opinion"],summary:["Ortak noktalar ve farklar","Comparison"],chart:["Grafik","Chart"],files:["Belge taslağı","Draft"]};
-export function WorkRun({plan,account,models,save,edit}:{plan:WorkPlan;account:string;models:ModelInfo[];save:(text:string)=>void;edit:(text:string)=>void}){
+export function WorkRun({taskBusy,chatBusy,plan,account,models,save,edit}:{taskBusy:React.RefObject<boolean>;chatBusy:boolean;plan:WorkPlan;account:string;models:ModelInfo[];save:(text:string)=>void;edit:(text:string)=>void}){
  const en=useInterfaceLanguage().language==="en";
  const steps=runSteps(plan);
  const lookup=useResearchSearch(account);
@@ -17,10 +17,11 @@ export function WorkRun({plan,account,models,save,edit}:{plan:WorkPlan;account:s
  const [query,setQuery]=useState(plan.request.slice(0,200));
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[done,setDone]=useState(false);
  const active=useRef<AbortController|null>(null);
- useEffect(()=>()=>{active.current?.abort()},[]);
+ useEffect(()=>()=>{active.current?.abort();active.current=null;taskBusy.current=false},[taskBusy]);
  const stop=()=>{active.current?.abort();lookup.cancel()};
  async function run(){
-  if(active.current||done)return;
+  if(active.current||done||chatBusy||taskBusy.current)return;
+  taskBusy.current=true;
   const controller=new AbortController(),signal=controller.signal;
   active.current=controller;
   setBusy(true);setError("");setAnswers([]);
@@ -52,7 +53,7 @@ export function WorkRun({plan,account,models,save,edit}:{plan:WorkPlan;account:s
    save(rows.map((r,i)=>"### "+labels[steps[i]][+en]+" · "+r.model+"\n"+r.reply).join("\n\n"));
    setDone(true);
   }catch(e){if(!signal.aborted)setError(e instanceof Error?e.message:"Error");}
-  finally{active.current=null;setBusy(false)}
+  finally{if(!signal.aborted||active.current===controller)taskBusy.current=false;active.current=null;setBusy(false)}
  }
  return <section className="nx-tool-card nx-run">
  <h2>{steps.includes("first")?"Multi-AI":en?"Work plan":"Çalışma planı"}</h2>
@@ -60,7 +61,7 @@ export function WorkRun({plan,account,models,save,edit}:{plan:WorkPlan;account:s
  {steps.includes("research")&&<label>{en?"Public search query · Wikipedia and Crossref":"Dış kaynaklara gönderilecek sorgu · Vikipedi ve Crossref"}<input disabled={busy||done} value={query} onChange={e=>setQuery(e.target.value)} maxLength={200}/></label>}
  {steps.includes("first")&&choices.map((v,i)=><label key={i}>{en?"Model ":"Model "}{i+1}<select disabled={busy||done} value={v} onChange={e=>setChoices(choices.map((m,j)=>j===i?e.target.value:m))}><option value="auto">Auto</option>{models.filter(m=>m.free&&m.available!==false&&m.id!==choices[1-i]).map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label>)}
  <ol aria-live="polite">{steps.map((s,i)=><li key={s}>{answers[i]?"✓ ":busy&&i===answers.length?"◉ ":"○ "}{labels[s][+en]} {s==="research"&&lookup.progress}</li>)}</ol>
- {!done&&!busy&&<><p>{steps.length} {en?"free model calls · uses quota · 0 premium credits":"ücretsiz model çağrısı · kota kullanır · 0 premium kredi"}</p><button type="button" onClick={run}>{answers.length?(en?"Restart":"Baştan başlat"):(en?"Start work":"Çalışmayı başlat")}</button></>}
+ {!done&&!busy&&<><p>{steps.length} {en?"free model calls · uses quota · 0 premium credits":"ücretsiz model çağrısı · kota kullanır · 0 premium kredi"}</p><button type="button" disabled={chatBusy} onClick={run}>{answers.length?(en?"Restart":"Baştan başlat"):(en?"Start work":"Çalışmayı başlat")}</button></>}
  {busy&&<button type="button" onClick={stop}>{en?"Stop":"Durdur"}</button>}
  {error&&<p role="alert">{error}</p>}
  {answers.map((a,i)=><article key={i}><h3>{labels[steps[i]][+en]} · {a.model}</h3>{steps[i]==="chart"?<InteractiveChart raw={a.reply}/>:<p style={{whiteSpace:"pre-wrap"}}>{a.reply}</p>}</article>)}

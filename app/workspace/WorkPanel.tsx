@@ -35,7 +35,7 @@ import type {ModelInfo,UploadAttachment} from "../../types/nexus";
 import "./workspace.css";
 const WorkRun=dynamic(()=>import("../../components/WorkRun").then(m=>m.WorkRun),{ssr:false,loading:ToolLoading});
 const Growth=dynamic(()=>import("../../components/WorkRun").then(m=>m.Growth),{ssr:false,loading:ToolLoading});
-export default function WorkPanel({plan,uid,models,close,saveResult,pdf}:{plan:WorkPlan;uid:string;models:ModelInfo[];close:()=>void;saveResult:(s:string)=>void;pdf?:UploadAttachment}){
+export default function WorkPanel({taskBusy,chatBusy,plan,uid,models,close,saveResult,pdf}:{taskBusy:React.RefObject<boolean>;chatBusy:boolean;plan:WorkPlan;uid:string;models:ModelInfo[];close:()=>void;saveResult:(s:string)=>void;pdf?:UploadAttachment}){
  const [workIntent,setWorkIntent]=useState<WorkPlan|null>(plan.manual?null:plan);
  const requestVersion=0;
  const showRun=workIntent?.steps?.length&&workIntent.tool===plan.tool;
@@ -92,13 +92,13 @@ export default function WorkPanel({plan,uid,models,close,saveResult,pdf}:{plan:W
  async function download(){setBusy(true);setError("");try{const r=await fetch("/api/artifacts",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({format,text:artifact,structured:supportsDocumentStructure&&structuredDocument,typedSheet:format==="xlsx"&&typedSheet})});if(!r.ok){const d=await r.json();throw Error(d.error)}const url=URL.createObjectURL(await r.blob());const a=document.createElement("a");a.href=url;a.download="nexus-output."+format;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){setError(e instanceof Error?e.message:"Dosya oluşturulamadı.")}finally{setBusy(false)}}
  return <aside aria-label={language==="en"?"Work results":"Çalışma sonuçları"} className="nx-workspace nx-dock">
  <header className="nx-workspace-header nx-no-print"><strong>{t(workspaceTools.find(item=>item.id===tab)?.label??"")}</strong><small className="nx-workspace-version">NEXUS Workspace {APP_VERSION}</small>
- <button type="button" className="nx-close" onClick={close}>{language==="en"?"Minimize":"Küçült"} ↓</button></header>
+ <button type="button" className="nx-close" aria-label={language==="en"?"Minimize":"Küçült"} onClick={close}>{language==="en"?"Minimize":"Küçült"} ↓</button></header>
  <div className="nx-workspace-layout nx-workspace-request-first">
  <details className="nx-workspace-sidebar nx-no-print" open={plan.manual&&plan.tool==="projects"?true:undefined}><summary>{t("Çalışma araçları")}</summary>
  <nav className="nx-workspace-nav" aria-label={t("Çalışma alanı araçları")}>{workspaceTools.map(({id,label,description,icon:Icon})=><button type="button" key={id} disabled={busy} aria-label={t(label)} aria-pressed={tab===id} className={tab===id?"nx-active":""} onClick={()=>{setWorkIntent(null);openTool(id)}}><span className="nx-workspace-icon"><Icon size={20}/></span><span><b>{t(label)}</b><small>{t(description)}</small></span><ArrowRight size={15}/></button>)}</nav></details>
  <div className="nx-workspace-content">
  {error&&<p role="alert" className="nx-tool-card">{error}</p>}
- {showRun?<WorkRun plan={plan} account={uid} models={models} save={saveResult} edit={text=>{setArtifact(text);openTool("files")}}/>:<>
+ {showRun?<WorkRun taskBusy={taskBusy} chatBusy={chatBusy} plan={plan} account={uid} models={models} save={saveResult} edit={text=>{setArtifact(text);openTool("files")}}/>:<>
  {tab==="science-simulator"&&uid&&<ScienceSimulator key={uid+":"+requestVersion} initialMode={workIntent?.tool==="science-simulator"?workIntent.scienceMode:undefined} exportText={text=>{setArtifact(text.slice(0,24000));openTool("files")}}/>}
  {tab==="math-studio"&&uid&&<MathStudio key={uid+":"+requestVersion} initialExpression={workIntent?.tool==="math-studio"?workIntent.expression:undefined} exportText={text=>{setArtifact(text.slice(0,24000));openTool("files")}}/>}
  {tab==="student-dashboard"&&uid&&<StudentDashboard key={uid} account={uid} openTool={openTool}/>}

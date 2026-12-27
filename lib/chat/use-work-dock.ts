@@ -20,6 +20,7 @@ export function useWorkDock({legacyWork,area,session,activeChat,attachments,busy
   const [mini,setMini]=useState(false);
   const [incoming,setIncoming]=useState<WorkPlan|null>(null);
   const currentDock=dock&&dock.account===userId&&dock.chat===activeId&&area==="work"?dock:null;
+  const taskBusy=useRef(false);
   const routing=useRef<AbortController|null>(null);
   const [routingNow,setRoutingNow]=useState(false);
   useEffect(()=>()=>{routing.current?.abort();routing.current=null},[activeId,userId,input,area,files,busy]);
@@ -38,6 +39,7 @@ export function useWorkDock({legacyWork,area,session,activeChat,attachments,busy
     }
   },[incoming,area,activeChat,userId,loading]);
   function openWork(plan:WorkPlan){
+    if(taskBusy.current){setMini(false);return}
     if(currentDock&&!window.confirm(t("Açık çalışmanın kaydedilmemiş düzenlemeleri kapanacak. Devam edilsin mi?")))return;
     setDock({plan,chat:activeId,account:userId,key:uid(),pdf:plan.tool==="pdf-reader"?files[0]:undefined});
     setMini(false);setNotice("");setMobileMenu(false);
@@ -81,5 +83,9 @@ export function useWorkDock({legacyWork,area,session,activeChat,attachments,busy
         else if(currentDock)setMini(false);
         else openWork({tool:"projects",manual:true,request:""});
   }
-  return {currentDock,openWork,mini,setMini,routingNow,suggestWork,saveResult,navigate};
+  function allowSubmit(action:()=>void){
+    if(taskBusy.current){setNotice(t("Önce açık çalışmayı tamamla veya durdur."));setMini(false);return}
+    action();
+  }
+  return {allowSubmit,taskBusy,currentDock,openWork,mini,setMini,routingNow,suggestWork,saveResult,navigate};
 }
