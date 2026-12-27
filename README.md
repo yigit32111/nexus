@@ -1,6 +1,6 @@
-# NEXUS AI 7.4.0
+# NEXUS AI 8.0.0
 
-![Version](https://img.shields.io/badge/version-7.4.0-6366f1) ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Supabase](https://img.shields.io/badge/database-Supabase-3ecf8e) ![OpenRouter](https://img.shields.io/badge/AI-OpenRouter-purple) [![Release CI](https://github.com/yigit32111/nexus/actions/workflows/alpha-ci.yml/badge.svg)](https://github.com/yigit32111/nexus/actions)
+![Version](https://img.shields.io/badge/version-8.0.0-6366f1) ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Supabase](https://img.shields.io/badge/database-Supabase-3ecf8e) ![OpenRouter](https://img.shields.io/badge/AI-OpenRouter-purple) [![Release CI](https://github.com/yigit32111/nexus/actions/workflows/alpha-ci.yml/badge.svg)](https://github.com/yigit32111/nexus/actions)
 
 NEXUS is an AI workspace that combines Turkish and English interface options, chat, source-backed research, personal memory, document generation and voice conversations in one account.
 

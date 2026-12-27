@@ -22,7 +22,9 @@ test("routing input validation precedes planner quota and provider work",()=>{
  assert.ok(route.includes("userId:user.id,gemId,projectId,chatId,recallEnabled"));
  assert.ok(loader.includes('eq("id",projectId).eq("user_id",userId)'));
  assert.ok(route.includes("const [wallet,gift]=await Promise.all("));
- assert.ok(route.includes('const automatic = comparison || model === "auto";'));
+ assert.ok(route.includes('const automatic = model === "auto";'));
+ assert.ok(route.includes("freeOnly: !paidChoice"));
+ assert.ok(route.includes("const manualChoice = !comparison"));
  assert.ok(route.includes('requested: automatic ? "auto" : model,'));
  assert.doesNotMatch(route,/\\brequestedModel\\b/);
 });

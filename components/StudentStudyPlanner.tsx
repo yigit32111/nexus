@@ -5,9 +5,9 @@ import {buildStudyPlan,planProgress,type StudySession} from "../lib/workspace/st
 import s from "./StudentStudyLab.module.css";
 import {LearningSave} from "./LearningSave";
 
-export function StudentStudyPlanner({account,exportText}:{account:string;exportText:(text:string)=>void}){
+export function StudentStudyPlanner({account,exportText,initial=""}:{initial?:string;account:string;exportText:(text:string)=>void}){
  const {language}=useInterfaceLanguage(),en=language==="en",l=(tr:string,eng:string)=>en?eng:tr;
- const [raw,setRaw]=useState(""),[days,setDays]=useState(5),[minutes,setMinutes]=useState(60),[sessions,setSessions]=useState<StudySession[]>([]),[completed,setCompleted]=useState<Set<number>>(new Set()),[error,setError]=useState("");
+ const [raw,setRaw]=useState(initial.slice(0,100)),[days,setDays]=useState(5),[minutes,setMinutes]=useState(60),[sessions,setSessions]=useState<StudySession[]>([]),[completed,setCompleted]=useState<Set<number>>(new Set()),[error,setError]=useState("");
  const [sessionId,setSessionId]=useState("");
  const progress=planProgress(sessions,completed);
  const duration=(session:StudySession)=>session.minutes+" "+l("dk çalışma","min study")+(session.breakMinutes?" + "+session.breakMinutes+" "+l("dk mola","min break"):"");

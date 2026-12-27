@@ -27,13 +27,13 @@ async function ask(content: string, signal: AbortSignal, excludeModel?: string):
   return data;
 }
 
-export function WorkspaceAssist({ mode, exportText }: {
+export function WorkspaceAssist({ mode, exportText, initial }: { initial?:string;
   mode: "compare" | "agent";
   exportText: (text: string) => void;
 }) {
   const compare = mode === "compare";
  const {t}=useInterfaceLanguage();
-  const [input, setInput] = useState("");
+  const [input, setInput] = useState(initial?.slice(0,2000)??"");
   const [first, setFirst] = useState<Answer>();
   const [second, setSecond] = useState<Answer>();
   const [synthesis, setSynthesis] = useState<Answer>();

@@ -27,7 +27,7 @@ export function ChatResearch({ draft, disabled, accountId }: { draft: string; di
       setTransferError("Kaynaklar çalışma alanına aktarılamadı.");
       return;
     }
-    window.location.assign("/workspace");
+    window.location.assign("/workspace#files");
   }
 
   async function search() {

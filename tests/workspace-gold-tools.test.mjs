@@ -12,7 +12,7 @@ test("all fourteen workspace tools have whitelisted direct navigation",()=>{
  for(const unknown of ["","#invalid","#/admin","#https://example.com"])assert.equal(workspaceToolFromHash(unknown),"projects");
 });
 test("workspace and main menu use one shared catalog and gold theme",()=>{
- const page=read("app/workspace/page.tsx"),menu=read("components/WorkspaceToolMenu.tsx"),css=read("app/workspace/workspace.css");
+ const page=read("app/workspace/WorkPanel.tsx"),menu=read("components/WorkspaceToolMenu.tsx"),css=read("app/workspace/workspace.css");
  assert.ok(page.includes("workspaceTools.map("));
  assert.ok(menu.includes("workspaceTools.map("));
  assert.ok(menu.includes("href={workspaceToolHref(id)}"));
@@ -23,5 +23,5 @@ test("workspace and main menu use one shared catalog and gold theme",()=>{
  assert.ok(read("components/NexusHomeActions.tsx").includes("<WorkspaceToolMenu"));
  assert.ok(css.includes("var(--accent)"));
  assert.ok(!css.includes("#818cf8")&&!css.includes("#202b3d"));
- assert.ok(page.includes("transfer?.accountId === user.id"));
+ assert.ok(page.includes("transfer?.accountId === uid"));
 });

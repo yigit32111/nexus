@@ -39,8 +39,6 @@ const LiveVoiceModal=dynamic(()=>import("../components/LiveVoiceModal").then(m=>
 const CanvasPanel=dynamic(()=>import("../components/CanvasPanel").then(m=>m.CanvasPanel),{ssr:false});
 const GemModal=dynamic(()=>import("../components/GemModal").then(m=>m.GemModal),{ssr:false});
 const SettingsModal=dynamic(()=>import("../components/SettingsModal").then(m=>m.SettingsModal),{ssr:false});
-
-
 function speakReply(content:string, sourceCount?:number) {
   if (!("speechSynthesis" in window)) return;
   const text=sourceCount===undefined?content:spokenReply(withoutInlineWebCitations(content,sourceCount));
@@ -51,10 +49,12 @@ function speakReply(content:string, sourceCount?:number) {
   window.speechSynthesis.speak(utterance);
 }
 
-export default function ChatWorkspace() {
+import {useWorkDock} from "../lib/chat/use-work-dock";
+const WorkPanel=dynamic(()=>import("./workspace/WorkPanel"),{ssr:false,loading:()=> <div role="status">…</div>});
+export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) {
   const router = useRouter();
   const {t}=useInterfaceLanguage();
-  const [area,setArea]=useState<WorkspaceArea>("chat");
+  const [area,setArea]=useState<WorkspaceArea>(legacyWork?"work":"chat");
   const areaSelection=useRef<Record<WorkspaceArea,string>>({chat:"",work:""});
   const forwardWorkDraft=useRef<{id:string;text:string}|null>(null);
   useEffect(()=>{if(new URLSearchParams(window.location.search).get("mode")==="work")setArea("work")},[]);
@@ -183,10 +183,12 @@ export default function ChatWorkspace() {
   const confirmCanvasReplacement=useCallback(()=>!canvasDoc||(!canvasHasUnsavedChanges(canvasDoc)&&(canvasDoc.versions?.length??0)<=1)||window.confirm("Canvas düzenlemeleri ve oturum içi sürümleri kapanacak. Devam edilsin mi?"),[canvasDoc]);
   const openMessageCanvas=useCallback((doc:CanvasDoc)=>{if(confirmCanvasReplacement())changeCanvas(initializeCanvasVersions(doc,uid()));},[confirmCanvasReplacement,changeCanvas]);
 
+  const {currentDock,openWork,mini,setMini,routingNow,suggestWork,saveResult,navigate}=useWorkDock({
+    legacyWork,area,session,activeChat,attachments,busy,changeArea,setNotice,setMobileMenu,send});
   const {submitComposer, recoverTurn} = composerActions({
     composer, area, activeChat, userId, activeId, busy, files, abortRef, attachmentReadRef,
-    forwardWorkDraft, textareaRef, recovery, router, setNotice, setModelPickerOpen,
-    confirmCanvasReplacement, send,
+    forwardWorkDraft, textareaRef, recovery, openWork, suggestWork, setNotice, setModelPickerOpen,
+    send,
   });
 
   const brandHome = useMemo(() => Boolean(activeChat && !activeGem && !busy &&
@@ -252,6 +254,7 @@ export default function ChatWorkspace() {
         area==="work"&&canvasDoc ? "canvas-active" : ""
       }`}
       data-area={area}
+      onClickCapture={navigate}
       data-accent={appearance.accent}
       data-density={appearance.density}
       data-motion={appearance.motion}
@@ -313,6 +316,8 @@ export default function ChatWorkspace() {
           {header}
 
           <StudentWorkspaceNav area={area} onAreaChange={changeArea} disabled={busy||attachmentReadRef.current}/>
+          {routingNow&&<div role="status" className="nx-resume">{t("Uygun araç seçiliyor…")}</div>}
+          {currentDock&&mini&&<button type="button" className="nx-resume" onClick={()=>setMini(false)}>{t("Çalışmaya dön")} ↗</button>}
           {area==="work"&&Boolean(projectFilter||activeChat?.projectId)&&<ChatProjectTools projects={projects} filter={projectFilter} activeProjectId={activeChat?.projectId}
             hasActiveChat={Boolean(activeChat)} busy={busy} onFilter={setProjectFilter}
             onAssign={projectId=>{if(activeChat)updateChat(activeChat.id,c=>({...c,projectId:projectId||undefined,updatedAt:Date.now()}));}}/>}
@@ -407,9 +412,10 @@ export default function ChatWorkspace() {
           />
           <NexusMobileNav historyOpen={mobileMenu} busy={busy} onHistory={()=>setMobileMenu(v=>!v)} onNew={()=>{setSearch("");setMobileMenu(false);createChat();}} onAccount={()=>{setMobileMenu(false);setSettingsTab("account");setShowSettings(true);}}/>
         </section>
-
-
-        {area==="work"&&canvasDoc && (
+        {currentDock&&<div className="nx-dock-frame" hidden={mini} key={currentDock.key}>
+          <WorkPanel plan={currentDock.plan} uid={userId} pdf={currentDock.pdf} models={models} close={()=>setMini(true)} saveResult={saveResult}/>
+        </div>}
+        {(!currentDock||mini)&&area==="work"&&canvasDoc && (
           <CanvasPanel
             key={userId}
             cloudAccountId={userId&&canvasCloudAccountId===userId?userId:undefined}

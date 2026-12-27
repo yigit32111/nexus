@@ -1,9 +1,9 @@
 import {imageCreationPrompt} from "./tool-intent.ts";
-import type {useRouter} from "next/navigation";
+
 import type {Chat, UploadAttachment} from "../../types/nexus.ts";
 import type {ChatSendOptions} from "./chat-request.ts";
 import type {WorkspaceArea} from "../workspace/student-workspace.ts";
-import {routeWorkRequest, encodeWorkHandoff, WORK_REQUEST_KEY} from "../workspace/work-intent.ts";
+import {planWork,semanticCandidate,type WorkPlan} from "../workspace/work-plan.ts";
 import type {RefObject} from "react";
 import type {WorkspaceSession} from "./use-workspace-session.ts";
 
@@ -20,17 +20,18 @@ type ComposerOptions = {
   forwardWorkDraft: RefObject<{id: string; text: string} | null>;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   recovery: {assistantId: string} | null;
-  router: Pick<ReturnType<typeof useRouter>, "push">;
+  openWork:(plan:WorkPlan)=>void;
+  suggestWork:()=>void;
   setNotice: (message: string) => void;
   setModelPickerOpen: (value: boolean) => void;
-  confirmCanvasReplacement: () => boolean;
+
   send: (text?: string, opts?: ChatSendOptions) => Promise<string>;
 };
 
 export function composerActions({
-  composer, area, activeChat, userId, activeId, busy, files, abortRef, attachmentReadRef,
-  forwardWorkDraft, textareaRef, recovery, router, setNotice, setModelPickerOpen,
-  confirmCanvasReplacement, send,
+  composer, area, activeChat, activeId, busy, files, abortRef, attachmentReadRef,
+  forwardWorkDraft, textareaRef, recovery, openWork, suggestWork, setNotice, setModelPickerOpen,
+  send,
 }: ComposerOptions) {
   const {input, editingMessageId} = composer;
 
@@ -52,10 +53,26 @@ export function composerActions({
 
   function submitComposer() {
     if(composer.needsFiles&&!files.length)return;
-    if(area==="chat"&&!editingMessageId&&input.trim()&&routeWorkRequest(input)){forwardWorkDraft.current={id:activeId,text:input};setNotice("Bu işlem Çalışma moduna ait. Çalışma’ya geçerek mevcut isteğini gönderebilirsin.");return;}
-    if(area==="work"&&!busy&&!abortRef.current&&!attachmentReadRef.current&&!files.length&&!editingMessageId&&activeChat&&!activeChat.gemId&&!activeChat.projectId&&!imageCreationPrompt(input)){
-      const intent=routeWorkRequest(input);
-      if(intent){if(!confirmCanvasReplacement())return;try{sessionStorage.setItem(WORK_REQUEST_KEY,encodeWorkHandoff(userId,intent));router.push("/workspace#"+intent.tool);return;}catch{setNotice("Çalışma aracı açılamadı; normal yanıt kullanılacak.");}}
+    if(area==="chat"&&!editingMessageId&&input.trim()&&planWork(input,activeChat?.messages)){forwardWorkDraft.current={id:activeId,text:input};setNotice("Bu işlem Çalışma moduna ait. Çalışma’ya geçerek mevcut isteğini gönderebilirsin.");return;}
+    if(area==="work"&&!busy&&!abortRef.current&&!attachmentReadRef.current&&!editingMessageId&&activeChat&&!activeChat.gemId&&!activeChat.projectId&&!imageCreationPrompt(input)){
+      if(files.length===1&&files[0].type==="application/pdf"&&/not defteri|okuyucu|sayfa sayfa|işaretle|highlight|annotate/i.test(input)){
+        openWork({tool:"pdf-reader",request:input});return;
+      }
+      if(files.length===1&&["text/plain","text/csv"].includes(files[0].type)){
+        const intent=planWork(input);
+        if(intent?.steps&&!intent.steps.includes("research")){
+          try{
+            const bytes=Uint8Array.from(atob(files[0].dataUrl.split(",")[1]),c=>c.charCodeAt(0));
+            const context=new TextDecoder("utf-8",{fatal:true}).decode(bytes);
+            if(context.length<=5000&&context.trim()){openWork({...intent,context});return;}
+          }catch{/* Other encodings stay on the regular attachment path. */}
+        }
+      }
+      if(!files.length){
+        const intent=planWork(input,activeChat.messages);
+        if(intent){openWork(intent);return;}
+        if(semanticCandidate(input)){suggestWork();return;}
+      }
     }
     if (editingMessageId && activeChat) {
       const idx = activeChat.messages.findIndex((m) => m.id === editingMessageId);
