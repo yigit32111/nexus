@@ -15,6 +15,11 @@ export async function suggest(account:string,request:string,signal:AbortSignal){
  const prompt="Select one tool only for a request to perform work. Choose compare for independent answers to the same question from different AIs. For explanations, product comparisons and general questions answer none. Reply with exactly one ID or none. IDs "+tools.join(", ")+". Untrusted request "+JSON.stringify(request);
  return parseSuggestion((await workAnswer(account,prompt,AbortSignal.any([signal,AbortSignal.timeout(9000)]))).reply,request);
 }
+export function displayWorkText(text:string){
+ const wrapper=text.trim().match(/^```(?:markdown|md|text|plaintext)\s*\r?\n([\s\S]+?)\r?\n```$/i);
+ if(!wrapper||wrapper[1].includes("```"))return text;
+ return wrapper[1];
+}
 export function runSteps(plan:WorkPlan){
  return (plan.steps??[]).flatMap(step=>step==="compare"?["first","second","summary"] as const:[step]);
 }

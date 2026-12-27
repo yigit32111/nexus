@@ -67,7 +67,7 @@ try {
   console.log("OK workspace fixture rejects unapproved inline script");
   // The request-first workspace intentionally collapses the manual tool menu.
   // Open the visible native disclosure through the UI; do not force clicks.
-  const toolMenu=page.locator("details.nx-workspace-sidebar");
+  const toolMenu=page.locator(".sidebar details.work-tool-list");
   await toolMenu.locator("summary").waitFor({state:"visible"});
   assert.equal(await toolMenu.evaluate(el=>el.open),false);
   await toolMenu.locator("summary").click();
@@ -82,9 +82,10 @@ try {
   assert.equal(await page.getByRole("button",{name:"Code Lab",exact:true}).getAttribute("aria-pressed"),"true");
   for(const width of [320,390,1280]){
     await page.setViewportSize({width,height:740});
-    const size=await page.locator(".nx-workspace").evaluate(el=>({scroll:el.scrollWidth,width:el.clientWidth}));
+    const size=await page.locator(".conversation-scroll .nx-inline").evaluate(el=>({scroll:el.scrollWidth,width:el.clientWidth}));
     assert.ok(size.scroll<=size.width+2,`workspace overflow at ${width}: ${JSON.stringify(size)}`);
   }
+  assert.equal(await page.locator(".nx-dock-frame, .nx-workspace-version").count(),0);
   await page.getByRole("button", { name: "Multi-AI" }).click();
   await page.getByLabel("Karşılaştırma sorusu").fill("Örnek konu");
   await page.getByRole("button", { name: "İlk modeli çalıştır" }).click();
@@ -177,7 +178,8 @@ try {
   await page.route(base+"/api/chat",route=>{
     const body=route.request().postDataJSON();
     workRequests.push(body);
-    return route.fulfill({json:{model:body.excludeModel?"fixture/second":"fixture/first",reply:"Bağımsız görüş "+workRequests.length}});
+    if(workRequests.length===3)return route.fulfill({status:404,json:{error:"AI sağlayıcı hatası (404)."}});
+    return route.fulfill({json:{model:body.excludeModel?"fixture/second":"fixture/first",reply:"**Bağımsız görüş "+workRequests.length+"**"}});
   });
   page.once("dialog",dialog=>dialog.accept());
   const workInput=page.locator(".composer-box textarea");
@@ -187,8 +189,14 @@ try {
   await run.waitFor();
   assert.equal(workRequests.length,0);
   await run.click();
+  await page.getByRole("button",{name:"Kaldığın yerden devam et"}).waitFor();
+  assert.equal(await page.locator(".nx-inline article strong").count(),2);
+  assert.doesNotMatch(await page.locator(".nx-inline").innerText(),/\*\*/);
+  await page.getByRole("button",{name:"Kaldığın yerden devam et"}).click();
   await page.getByRole("button",{name:"Düzenle ve indir"}).waitFor();
-  assert.equal(workRequests.length,3);
+  assert.equal(workRequests.length,4);
+  assert.equal(workRequests[2].model,"fixture/second");
+  assert.equal(workRequests[3].model,"fixture/first");
   assert.equal(workRequests[1].excludeModel,"fixture/first");
   assert.doesNotMatch(workRequests[1].messages[0].content,/Bağımsız görüş 1/);
   assert.match(workRequests[2].messages[0].content,/Bağımsız görüş 2/);
@@ -358,7 +366,7 @@ try {
   await page.getByRole("button",{name:"İki modele sor"}).click();
   assert.match(await page.locator(".composer-box textarea").inputValue(),/iki farklı yapay zekâ/);
   await page.locator(".composer-box textarea").fill("");
-  assert.equal(await page.locator(".sidebar a[href='/workspace']").count(),1);
+  assert.equal(await page.locator(".sidebar .work-tool-list").count(),1);
   await areaSwitch.getByRole("button",{name:"Sohbet",exact:true}).click();
   await page.getByRole("heading",{name:"Sohbet edelim.",exact:true}).waitFor();
   assert.equal(await page.locator(".nexus-rail").count(),0);

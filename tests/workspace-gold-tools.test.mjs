@@ -13,13 +13,13 @@ test("all fourteen workspace tools have whitelisted direct navigation",()=>{
 });
 test("workspace and main menu use one shared catalog and gold theme",()=>{
  const page=read("app/workspace/WorkPanel.tsx"),menu=read("components/WorkspaceToolMenu.tsx"),css=read("app/workspace/workspace.css");
- assert.ok(page.includes("workspaceTools.map("));
+ assert.ok(read("components/Sidebar.tsx").includes("workspaceTools.map("));
  assert.ok(menu.includes("workspaceTools.map("));
  assert.ok(menu.includes("href={workspaceToolHref(id)}"));
  assert.ok(menu.includes("showModal()"));
  assert.ok(!read("components/Sidebar.tsx").includes("<WorkspaceToolMenu"));
  assert.ok(read("components/Sidebar.tsx").includes('href="/workspace"'));
- assert.ok(page.includes('<details className="nx-workspace-sidebar'));
+ assert.ok(!page.includes("nx-workspace-sidebar")&&!css.includes("nx-dock-frame"));
  assert.ok(read("components/NexusHomeActions.tsx").includes("<WorkspaceToolMenu"));
  assert.ok(css.includes("var(--accent)"));
  assert.ok(!css.includes("#818cf8")&&!css.includes("#202b3d"));
