@@ -1,3 +1,5 @@
+import {needsWork} from "../../core/work-access";
+import {hasWorkAccess,workRequired} from "../../billing/work-access";
 import {needsMemorySettings,memoryConsent} from "../../workspace/memory-consent";
 import {referencesPrivateProject} from "../../core/research-scope";
 import {readMemorySettings} from "../memory-service";
@@ -49,6 +51,7 @@ export async function validateChatRequest(
 
   if(!matchesChatOwner(user.id,req.headers,body.preferences))return fail("Oturum değişti. Sayfayı yenile.",409,"account_changed");
 
+  if(needsWork(body)&&!await hasWorkAccess(user.id))return workRequired();
   const history=parseChatHistory(body.messages);
   if(!history.ok)return fail(history.error,history.status);
   const messages:SafeMessage[]=history.messages;

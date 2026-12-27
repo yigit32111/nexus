@@ -1,3 +1,5 @@
+import {needsWork} from "../../../../lib/core/work-access";
+import {hasWorkAccess,workRequired} from "../../../../lib/billing/work-access";
 import {hasVisibleReply} from "../../../../lib/chat/message-content";
 import {CHAT_ACCOUNT_HEADER,createTurnRegistry,matchesChatOwner} from "../../../../lib/chat/turn-ownership";
 import {turnOutput,turnDeadline,withJobDeadline} from "../../../../lib/chat/job-limits";
@@ -114,6 +116,7 @@ export async function POST(req:NextRequest){
   const {id,chat,request,expected}=value;
   if(!validTurnId(id)||!chat||!validTurnChatId(chat.id)||typeof chat.title!=="string"||chat.title.length>100||!Array.isArray(chat.messages)||!request||typeof request!=="object"||Array.isArray(request)||request.preferences?.liveVoice===true||request.comparison===true||request.attachments?.length||request.chatId!==chat.id||(expected!==undefined&&expected!==null&&(typeof expected!=="string"||!Number.isFinite(Date.parse(expected))))||(chat.projectId!==undefined&&chat.projectId!==null&&!validTurnId(chat.projectId)))return accountJson({error:"Geçersiz metin görevi."},400);
   if(!matchesChatOwner(uid,req.headers,request.preferences))return wrongAccount();
+  if((needsWork(request)||chat.projectId||chat.area==="work"||chat.messages[0]?.workspaceArea==="work")&&!await hasWorkAccess(uid))return workRequired();
   // Bound allocation independently of bytes, without switching to a non-resumable transport.
   if(chat.messages.length>20000)return accountJson({error:"Sohbet çok uzun. Geçmişin korunuyor, yeni bir sohbet aç."},413);
   const messages=safeMessageList(chat.messages);

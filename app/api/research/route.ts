@@ -1,3 +1,4 @@
+import {hasWorkAccess,workRequired} from "../../../lib/billing/work-access";
 import {gatherEvidence} from "../../../lib/chat/research-orchestrator";
 import {integratedResearchRequest} from "../../../lib/core/integrated-web-search";
 import {automaticIntelligence} from "../../../lib/core/automatic-intelligence";
@@ -19,6 +20,7 @@ export const runtime="nodejs";export const dynamic="force-dynamic";
 export async function POST(req:NextRequest){
  try{
   const db=await createClient();const {data:{user},error}=await db.auth.getUser();if(error||!user)return NextResponse.json({error:"Giriş gerekli"},{status:401});
+  if(!await hasWorkAccess(user.id))return workRequired();
   const account=user.id;
   if(!matchesChatOwner(account,req.headers))return NextResponse.json({error:"Oturum değişti. Sayfayı yenile."},{status:409});
   const parsedBody=await readJsonLimited(req,4096);

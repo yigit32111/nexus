@@ -1,3 +1,4 @@
+import {hasWorkAccess} from "../../../../lib/billing/work-access";
 import {isCoreOwnerId} from "../../../../lib/core/permissions";
 import {createCanvasCloudHandlers} from "../../../../lib/workspace/canvas-cloud-http";
 import {createClient} from "../../../../utils/supabase/server";
@@ -9,7 +10,7 @@ const {GET,POST}=createCanvasCloudHandlers({
  isOwner:isCoreOwnerId,
  async verifiedUser(){
   const {data,error}=await (await createClient()).auth.getUser();
-  return error?null:data.user;
+  return !error&&data.user&&await hasWorkAccess(data.user.id)?data.user:null;
  },
  async read(account,signal){
   return await createAdminClient().from("nexus_canvas_snapshots").select("revision,doc").eq("user_id",account.id).abortSignal(signal).maybeSingle();

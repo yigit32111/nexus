@@ -1,3 +1,4 @@
+import {hasWorkAccess,workRequired} from "../../../lib/billing/work-access";
 import {artifactLimitError} from "../../../lib/workspace/cards";
 import {readJsonLimited} from "../../../lib/core/request-guard";
 import {NextRequest,NextResponse} from "next/server";
@@ -12,6 +13,7 @@ export const runtime="nodejs";export const dynamic="force-dynamic";
 export async function POST(req:NextRequest){
  try{
   const db=await createClient();const {data:{user},error}=await db.auth.getUser();if(error||!user)return NextResponse.json({error:"Giriş gerekli"},{status:401});
+  if(!await hasWorkAccess(user.id))return workRequired();
   const parsedBody=await readJsonLimited(req,196608);
     if(!parsedBody.ok)return NextResponse.json({error:parsedBody.error},{status:parsedBody.status});
     const body=parsedBody.value;const text: string=typeof body?.text==="string"?body.text:""; const format: string=typeof body?.format==="string"?body.format:"";

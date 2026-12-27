@@ -27,6 +27,8 @@ import {serializeChatMarkdown, serializeAccountBackup, backupFilename, downloadC
 import {copyMessageText} from "../lib/chat/clipboard";
 import {Sidebar} from "../components/Sidebar";
 import {canSelectPaidModel} from "../lib/core/usage-balance";
+import {WorkSubscription} from "../components/WorkSubscription";
+import {workAllowed} from "../lib/core/work-access";
 import {UsageLimits} from "../components/UsageLimits";
 import {TopBar} from "../components/TopBar";
 import {MessageList} from "../components/MessageList";
@@ -56,7 +58,7 @@ const WorkPanel=dynamic(()=>import("./workspace/WorkPanel"),{ssr:false,loading:(
 export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) {
   const router = useRouter();
   const {t}=useInterfaceLanguage();
-  const [area,setArea]=useState<WorkspaceArea>(legacyWork?"work":"chat");
+  const [requestedArea,setArea]=useState<WorkspaceArea>(legacyWork?"work":"chat");
   const areaSelection=useRef<Record<WorkspaceArea,string>>({chat:"",work:""});
   const forwardWorkDraft=useRef<{id:string;text:string}|null>(null);
   useEffect(()=>{if(new URLSearchParams(window.location.search).get("mode")==="work")setArea("work")},[]);
@@ -92,6 +94,18 @@ export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) 
     imageStudioAccountId, imageHistoryAccountId, imageReservation, projects,
     canvasCloudAccountId, canvasAccountRef, canvasDoc, setCanvasDoc, canvasSaveFailed, setCanvasSaveFailed,
   } = session;
+  const [workPrompt,setWorkPrompt]=useState("");
+  const workEnabled=workAllowed(userId,planStatus);
+  const area:WorkspaceArea=workEnabled?requestedArea:"chat";
+  useEffect(()=>{
+    if(loading||!userId||workEnabled||requestedArea!=="work")return;
+    setArea("chat");
+    setWorkPrompt(userId);
+    setFiles([]);
+    setProjectFilter("");
+    forwardWorkDraft.current=null;
+    window.history.replaceState(window.history.state,"","/");
+  },[loading,userId,workEnabled,requestedArea]);
   const view = useWorkspaceView(loading, prefs);
   const {
     sidebarOpen, setSidebarOpen, mobileMenu, setMobileMenu, search, setSearch, findOpen, setFindOpen,
@@ -170,7 +184,7 @@ export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) 
     effectiveModelId,attachmentTargetRef,attachmentEpochRef,canvasAccountRef,removedIds,setNotice,setFiles,onAttached:()=>composer.setNeedsFiles(true)});
 
   const attachments={files,setFiles,attachmentEpochRef,attachmentTargetRef,attachmentReadRef};
-  const {createChat,changeArea,chatActions,onForkMessage,onClearAllChats}=useWorkspaceChats({
+  const {createChat,changeArea:switchArea,chatActions,onForkMessage,onClearAllChats}=useWorkspaceChats({
     session,view,turns,activeChat,visibleChats,area,setArea,areaSelection,forwardWorkDraft,busy,
     streamingMessageId,attachments,setNotice,setRecovery,projectFilter,setProjectFilter,releasePreviews,
   });
@@ -193,8 +207,17 @@ export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) 
   const confirmCanvasReplacement=useCallback(()=>!canvasDoc||(!canvasHasUnsavedChanges(canvasDoc)&&(canvasDoc.versions?.length??0)<=1)||window.confirm("Canvas düzenlemeleri ve oturum içi sürümleri kapanacak. Devam edilsin mi?"),[canvasDoc]);
   const openMessageCanvas=useCallback((doc:CanvasDoc)=>{if(confirmCanvasReplacement())changeCanvas(initializeCanvasVersions(doc,uid()));},[confirmCanvasReplacement,changeCanvas]);
 
+  function changeArea(next:WorkspaceArea){
+    if(next==="work"&&!workEnabled){
+      forwardWorkDraft.current=null;
+      setMobileMenu(false);
+      setWorkPrompt(userId);
+      return;
+    }
+    switchArea(next);
+  }
   const {allowSubmit,taskBusy,currentDock,openWork,mini,setMini,routingNow,suggestWork,saveResult,navigate}=useWorkDock({
-    legacyWork,area,session,activeChat,attachments,busy,changeArea,setNotice,setMobileMenu,send});
+    legacyWork:legacyWork&&workEnabled,area,session,activeChat,attachments,busy,changeArea,setNotice,setMobileMenu,send});
   const {submitComposer, recoverTurn} = composerActions({
     composer, area, activeChat, userId, activeId, busy, files, abortRef, attachmentReadRef,
     forwardWorkDraft, textareaRef, recovery, openWork, suggestWork, setNotice, setModelPickerOpen,
@@ -283,6 +306,7 @@ export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) 
     >
       <ChatFileDropOverlay visible={area==="work"&&isDragging}/>
 
+      {workPrompt===userId&&!workEnabled&&<WorkSubscription close={()=>setWorkPrompt("")}/>}
       {usageAccount===userId&&<UsageLimits balance={credits} free={planStatus?.plan==="free"}
         close={()=>setUsageAccount("")} refresh={refreshModels}/>}
       <Sidebar onUsage={openUsage}

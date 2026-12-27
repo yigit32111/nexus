@@ -1,3 +1,4 @@
+import {hasWorkAccess,workRequired} from "../../../../lib/billing/work-access";
 import {NextRequest,NextResponse} from "next/server";
 import {createClient} from "../../../../utils/supabase/server";
 import {readJsonLimited} from "../../../../lib/core/request-guard";
@@ -16,6 +17,7 @@ export async function POST(req:NextRequest){
   const db=await createClient();
   const {data:{user},error}=await db.auth.getUser();
   if(error||!user||user.is_anonymous)return reply({error:"Giriş gerekli."},401);
+  if(!await hasWorkAccess(user.id))return workRequired();
   if(!rateGate.allow(user.id))return reply({error:"PDF istek sınırı doldu. Bir dakika sonra dene."},429);
   return await uploadGate.run(async()=>{
    const parsed=await readJsonLimited(req,maxEncoded+128);

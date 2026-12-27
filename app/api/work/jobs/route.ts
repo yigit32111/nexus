@@ -1,3 +1,4 @@
+import {hasWorkAccess,workRequired} from "../../../../lib/billing/work-access";
 import {workReplyFits,withJobDeadline} from "../../../../lib/chat/job-limits";
 import {after,NextRequest} from "next/server";
 import {createClient} from "../../../../utils/supabase/server";
@@ -97,6 +98,7 @@ function changedAccount(req:NextRequest,uid:string){
 export async function GET(req:NextRequest){
  try{
   const uid=await account();if(!uid)return accountJson({error:"Giriş gerekli."},401);
+  if(!await hasWorkAccess(uid))return workRequired();
   if(changedAccount(req,uid))return accountJson({error:"Oturum değişti."},409);
   return accountJson(workSnapshot(await current(uid),req.headers.get("X-Nexus-Work-Version")));
  }catch{return accountJson({error:"Görev deposu kullanılamıyor."},503);}
@@ -104,6 +106,7 @@ export async function GET(req:NextRequest){
 export async function POST(req:NextRequest){
  try{
   const uid=await account();if(!uid)return accountJson({error:"Giriş gerekli."},401);
+  if(!await hasWorkAccess(uid))return workRequired();
   if(changedAccount(req,uid))return accountJson({error:"Oturum değişti."},409);
   const parsed=await readJsonLimited(req,240000);if(!parsed.ok)return accountJson({error:parsed.error},parsed.status);
   const db=createAdminClient();const existing=await current(uid);
