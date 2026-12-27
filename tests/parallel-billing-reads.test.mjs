@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 const route=chatPipelineSource();
 test("paid catalog and remaining budget complete before atomic reservation; only verified admin reads start early",()=>{
- const membership=route.indexOf('Bu model için etkin Pro üyeliği gerekir.');
+ const membership=route.indexOf('Bu model için Pro üyeliği veya ek kredi gerekir.');
  const parallel=route.indexOf('const [{premiumModels,budget},{data:remaining,error:remainingError},saved]=await Promise.all([');
  const end=route.indexOf(']);',parallel);
  const catalogCheck=route.indexOf('if (!budget || !premiumModels.some',end);
@@ -36,7 +36,7 @@ test("request-local billing reader shares only environment verification; account
  assert.match(billing,/if \(!\(await readMode\(\)\)\) throw new Error/);
  assert.match(billing,/const modeRead = readMode\(\)/);
  assert.match(route,/const \{balance,billingAvailability\}=createRequestBillingReader\(ownerChat\?user\.id:undefined\)/);
- const membership=route.indexOf("Bu model için etkin Pro üyeliği gerekir.");
+ const membership=route.indexOf("Bu model için Pro üyeliği veya ek kredi gerekir.");
  const settings=route.indexOf('supabase.from("nexus_user_settings").select("prefs")',membership);
  const approve=route.indexOf("accountBudgetApproved=!!saved");
  assert.ok(settings>membership&&approve>settings);

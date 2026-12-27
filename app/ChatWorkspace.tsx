@@ -3,6 +3,7 @@ import {useWorkspaceChats} from "../lib/chat/use-workspace-chats";
 import {createWorkspaceSender,type RecoveryTarget} from "../lib/chat/workspace-send";
 import {useWorkspaceTurns} from "../lib/chat/use-workspace-turns";
 import dynamic from "next/dynamic";
+import {useAreaChat,useWorkspaceAccess} from "../lib/chat/use-workspace-access";
 import {useWorkspaceSession} from "../lib/chat/use-workspace-session";
 import {useWorkspaceView} from "../lib/chat/use-workspace-view";
 import {composerActions} from "../lib/chat/workspace-composer";
@@ -19,16 +20,14 @@ import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {useRouter} from "next/navigation";
 import {ChatProjectTools, ChatFileDropOverlay} from "../components/ChatWorkspaceTools";
 import {BUILTIN_GEMS, CanvasDoc, MemoryCategory, UploadAttachment} from "../types/nexus";
-import {buildEnhancedPrompt, newChat, uid} from "../lib/nexus-utils";
+import {buildEnhancedPrompt, uid} from "../lib/nexus-utils";
 import {useInterfaceLanguage} from "../components/InterfaceLanguage";
 import {spokenReply} from "../lib/core/speech";
 import {withoutInlineWebCitations} from "../lib/core/inline-web-citations";
 import {serializeChatMarkdown, serializeAccountBackup, backupFilename, downloadChatFile} from "../lib/chat/chat-export";
 import {copyMessageText} from "../lib/chat/clipboard";
 import {Sidebar} from "../components/Sidebar";
-import {canSelectPaidModel} from "../lib/core/usage-balance";
 import {WorkSubscription} from "../components/WorkSubscription";
-import {workAllowed} from "../lib/core/work-access";
 import {UsageLimits} from "../components/UsageLimits";
 import {TopBar} from "../components/TopBar";
 import {MessageList} from "../components/MessageList";
@@ -38,7 +37,6 @@ import {NexusSplash} from "../components/NexusBrand";
 import {NexusMobileNav} from "../components/NexusMobileNav";
 import {StudentWorkspaceNav} from "../components/StudentWorkspaceNav";
 import type {WorkspaceArea} from "../lib/workspace/student-workspace";
-import {conversationArea, chooseAreaChat} from "../lib/chat/conversation-area";
 const LiveVoiceModal=dynamic(()=>import("../components/LiveVoiceModal").then(m=>m.LiveVoiceModal),{ssr:false});
 const CanvasPanel=dynamic(()=>import("../components/CanvasPanel").then(m=>m.CanvasPanel),{ssr:false});
 const GemModal=dynamic(()=>import("../components/GemModal").then(m=>m.GemModal),{ssr:false});
@@ -58,10 +56,8 @@ const WorkPanel=dynamic(()=>import("./workspace/WorkPanel"),{ssr:false,loading:(
 export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) {
   const router = useRouter();
   const {t}=useInterfaceLanguage();
-  const [requestedArea,setArea]=useState<WorkspaceArea>(legacyWork?"work":"chat");
   const areaSelection=useRef<Record<WorkspaceArea,string>>({chat:"",work:""});
   const forwardWorkDraft=useRef<{id:string;text:string}|null>(null);
-  useEffect(()=>{if(new URLSearchParams(window.location.search).get("mode")==="work")setArea("work")},[]);
   const [busy, setBusy] = useState(false);
   const [streamingMessageId, setStreamingMessageId] = useState<string | null>(null);
 
@@ -94,18 +90,9 @@ export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) 
     imageStudioAccountId, imageHistoryAccountId, imageReservation, projects,
     canvasCloudAccountId, canvasAccountRef, canvasDoc, setCanvasDoc, canvasSaveFailed, setCanvasSaveFailed,
   } = session;
-  const [workPrompt,setWorkPrompt]=useState("");
-  const workEnabled=workAllowed(userId,planStatus);
-  const area:WorkspaceArea=workEnabled?requestedArea:"chat";
-  useEffect(()=>{
-    if(loading||!userId||workEnabled||requestedArea!=="work")return;
-    setArea("chat");
-    setWorkPrompt(userId);
-    setFiles([]);
-    setProjectFilter("");
-    forwardWorkDraft.current=null;
-    window.history.replaceState(window.history.state,"","/");
-  },[loading,userId,workEnabled,requestedArea]);
+  const resetWork=useCallback(()=>{setFiles([]);setProjectFilter("");forwardWorkDraft.current=null;},[]);
+  const {area,setArea,workPrompt,setWorkPrompt,workEnabled,extraAccount,setExtraAccount,usageAccount,
+    setUsageAccount,openUsage,paidAccess,effectiveModelId,canUseExtra}=useWorkspaceAccess(session,legacyWork,resetWork);
   const view = useWorkspaceView(loading, prefs);
   const {
     sidebarOpen, setSidebarOpen, mobileMenu, setMobileMenu, search, setSearch, findOpen, setFindOpen,
@@ -113,18 +100,11 @@ export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) 
     settingsTab, setSettingsTab, isDragging, setIsDragging, modelPickerOpen, setModelPickerOpen,
     liveVoiceOpen, setLiveVoiceOpen, gemModalState, setGemModalState, appearance,
   } = view;
-  const {composer,chats,setChats,activeId,setActiveId,markDirty,updateChat,importChatBackup,removedIds}=history;
+  const {composer,chats,activeId,updateChat,importChatBackup,removedIds}=history;
   const {input,setInput,editingMessageId}=composer;
   const {isRecording, toggleDictate, cancelDictation} = dictation;
-  const activeChat = useMemo(()=>chats.find(c=>c.id===activeId&&conversationArea(c)===area)||null,[chats,activeId,area]);
+  const activeChat=useAreaChat(session,area,areaSelection);
   const displayChat=useChatDisplay(activeChat,imagePreviews,userId,imageHistoryAccountId);
-  useEffect(()=>{
-    if(loading||!userId)return;
-    if(activeChat){areaSelection.current[area]=activeChat.id;return;}
-    const chosen=chooseAreaChat(chats,area,areaSelection.current[area]);
-    if(chosen){setActiveId(chosen.id);return;}
-    const fresh=newChat(undefined,area);markDirty(fresh.id);setChats(prev=>[fresh,...prev]);setActiveId(fresh.id);
-  },[loading,userId,area,activeChat,chats,markDirty,setChats,setActiveId]);
   useEffect(()=>{
     cancelDictation();
     forwardWorkDraft.current=null;
@@ -148,20 +128,6 @@ export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) 
     () => prefs.memoryItems.filter((m) => m.approved),
     [prefs.memoryItems]
   );
-  const desiredModelId = prefs.model;
-  const [extraAccount,setExtraAccount]=useState("");
-  const [usageAccount,setUsageAccount]=useState("");
-  const openUsage=useCallback(()=>{
-    if(userId){setUsageAccount(userId);void refreshModels();}
-  },[userId,refreshModels]);
-  useEffect(()=>{
-    if(!planStatus?.hasExtraCredits||planStatus.accountId!==userId)setExtraAccount("");
-  },[planStatus,userId]);
-  const paidAccess=canSelectPaidModel(userId,planStatus,credits);
-  const effectiveModelId = models.some(m=>m.id===desiredModelId&&m.available!==false&&(m.free===true || paidAccess)) ? desiredModelId : "auto";
-  const selectedModel = models.find((m) => m.id === effectiveModelId);
-  const canUseExtra = Boolean(userId && planStatus?.accountId===userId && planStatus.hasExtraCredits && selectedModel && !selectedModel.free);
-
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
@@ -210,8 +176,7 @@ export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) 
   function changeArea(next:WorkspaceArea){
     if(next==="work"&&!workEnabled){
       forwardWorkDraft.current=null;
-      setMobileMenu(false);
-      setWorkPrompt(userId);
+      setMobileMenu(false);setWorkPrompt(userId);
       return;
     }
     switchArea(next);
@@ -265,7 +230,7 @@ export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) 
     />
   ), [credits,paidAccess,openUsage,modelPickerOpen, setModelPickerOpen, activeChat, findOpen, brandHome, setFindOpen,
     search, setSearch, setSidebarOpen, activeGem, provider, effectiveModelId, models, refreshModels,
-    modelsError, planStatus, userId, favoriteModelIds, prefs.theme, setPrefs, area, canvasDoc,
+    modelsError, favoriteModelIds, prefs.theme, setPrefs, area, canvasDoc,
     confirmCanvasReplacement, changeCanvas, setMobileMenu]);
 
   if(session.startupFailed)return <main className="loading-screen" role="alert">
@@ -307,8 +272,7 @@ export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) 
       <ChatFileDropOverlay visible={area==="work"&&isDragging}/>
 
       {workPrompt===userId&&!workEnabled&&<WorkSubscription close={()=>setWorkPrompt("")}/>}
-      {usageAccount===userId&&<UsageLimits balance={credits} free={planStatus?.plan==="free"}
-        close={()=>setUsageAccount("")} refresh={refreshModels}/>}
+      {usageAccount===userId&&<UsageLimits balance={credits} free={planStatus?.plan==="free"} close={()=>setUsageAccount("")} refresh={refreshModels}/>}
       <Sidebar onUsage={openUsage}
         area={area}
         mobileMenu={mobileMenu}
@@ -326,7 +290,7 @@ export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) 
         visibleChats={visibleChats}
         draftIds={composer.entries}
         activeId={activeId}
-        {...chatActions}
+        {...chatActions} onMoveChat={workEnabled?chatActions.onMoveChat:()=>changeArea("work")}
         gems={allGems}
         activeGemId={activeChat?.gemId}
         onOpenGemModal={(gem) => setGemModalState({ open: true, gem })}

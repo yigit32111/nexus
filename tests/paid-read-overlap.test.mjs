@@ -9,7 +9,7 @@ test("admin-only speculative reads overlap wallet lookup and keep authorization 
  const availability=route.indexOf('const adminAvailability=paidChoice&&adminPro?');
  const remaining=route.indexOf('const adminRemaining=paidChoice&&adminPro?');
  const wallet=route.indexOf('const [wallet,gift]=await Promise.all(');
- const membership=route.indexOf('if (!adminPro && !giftChoice && !wallet?.pro)');
+ const membership=route.indexOf('if (!adminPro && !giftChoice && !wallet?.pro && !extraFunded)');
  const budget=route.indexOf('if (paidBudget <= 0)');
  const reserve=route.indexOf('await reserveCompletion(');
  assert.ok(owner>=0&&owner<availability&&availability<remaining&&remaining<wallet&&wallet<membership&&membership<budget&&budget<reserve);

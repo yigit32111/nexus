@@ -14,7 +14,7 @@ const bundle = await build({
   define:{"process.env":JSON.stringify({OPENROUTER_API_KEY:"fixture",NEXUS_PAID_STREAMING_ENABLED:"true"})},
   banner:{js:'const fetch = () => { throw Error("Unexpected network request"); };'},
   plugins:[{name:"chat-fixtures", setup(builder){
-    builder.onResolve({filter:/^(chat-fixture|next\/server|server-only|.*\/utils\/supabase\/(admin|server)|.*\/core\/(model-router|persistent-model-health|pdf-text)|.*\/billing\/(server|gift-pro))$/},
+    builder.onResolve({filter:/^(.*\/billing\/work-access|chat-fixture|next\/server|server-only|.*\/utils\/supabase\/(admin|server)|.*\/core\/(model-router|persistent-model-health|pdf-text)|.*\/billing\/(server|gift-pro))$/},
       ()=>({path:"fixture",namespace:"fixture"}));
     builder.onResolve({filter:/\/provider-request$/},()=>({path:"provider",namespace:"fixture"}));
     builder.onLoad({filter:/^provider$/,namespace:"fixture"},()=>({resolveDir:process.cwd(),contents:`
@@ -27,6 +27,9 @@ const bundle = await build({
       }
     `}));
     builder.onLoad({filter:/^fixture$/,namespace:"fixture"},()=>({contents:`
+     export const hasWorkAccess=async()=>true;
+     export const workRequired=()=>Response.json({code:"subscription_required"},{status:403});
+
       export const fixture = {};
       export const NextResponse = Response;
       export const createClient = () => ({

@@ -11,8 +11,11 @@ const bundle=await build({
  `},
  platform:"node",format:"esm",bundle:true,write:false,
  plugins:[{name:"turn-fixture",setup(builder){
-  builder.onResolve({filter:/^(turn-db|next\/server|.*\/utils\/supabase\/(server|admin)|\.\.\/route)$/},()=>({path:"db",namespace:"fixture"}));
+  builder.onResolve({filter:/^(.*\/billing\/work-access|turn-db|next\/server|.*\/utils\/supabase\/(server|admin)|\.\.\/route)$/},()=>({path:"db",namespace:"fixture"}));
   builder.onLoad({filter:/^db$/,namespace:"fixture"},()=>({contents:`
+     export const hasWorkAccess=async()=>true;
+     export const workRequired=()=>Response.json({code:"subscription_required"},{status:403});
+
    export const db={};
    export const createClient=()=>({auth:{getUser:async()=>({data:{user:db.account?{id:db.account}:null}})}});
    export const createAdminClient=()=>db;

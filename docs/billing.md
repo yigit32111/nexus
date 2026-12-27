@@ -19,7 +19,7 @@ Keep new sales disabled until the authorized seller completes the [Paddle go-liv
 
 ### Optional extra credit for Free and subscribed accounts
 
-Run the legacy ledger suite on a disposable database first. Apply `supabase/setup/free-extra-v1.sql` after the unknown-cost hold migration and run `tests/free-extra.sql` on a fresh fixture. Install the reservation function before offering packs. Keep both checkout switches off during rollout. Verify refunds, replay and daily caps before approving sales.
+Run the legacy ledger suite on a disposable database first. Apply migration `20261227150405_free_extra_credits_and_monthly_allowance.sql` (the equivalent standalone setup is `supabase/setup/free-extra-v1.sql`) and run `tests/free-extra.sql` on a fresh fixture. Install the reservation function before offering packs. Keep both checkout switches off during rollout. Verify refunds, replay and daily caps before approving sales.
 
 Configure PADDLE_PRICE_EXTRA as a separate one-time TRY 149 tax-inclusive price with quantity fixed at one, no discounts, trial, overrides or currency conversion. Keep that ID and the binding secret for refund processing. New Paddle packs require both PADDLE_CHECKOUT_ENABLED and PADDLE_EXTRA_CHECKOUT_ENABLED to be true. The latter defaults to off. The owner sandbox checkout does not grant real credits.
 

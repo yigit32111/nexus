@@ -10,8 +10,11 @@ async function loadRoute(){
   stdin:{contents:'export * from "./app/api/work/jobs/route.ts"; export {fixture} from "work-fixture";',resolveDir:process.cwd()},
   bundle:true,write:false,platform:"node",format:"esm",
   plugins:[{name:"work-fixtures",setup(builder){
-   builder.onResolve({filter:/^(next\/server|work-fixture|.*\/utils\/supabase\/(admin|server)|\.\.\/\.\.\/chat\/route)$/},()=>({path:"fixture",namespace:"work"}));
+   builder.onResolve({filter:/^(.*\/billing\/work-access|next\/server|work-fixture|.*\/utils\/supabase\/(admin|server)|\.\.\/\.\.\/chat\/route)$/},()=>({path:"fixture",namespace:"work"}));
    builder.onLoad({filter:/.*/,namespace:"work"},()=>({contents:`
+     export const hasWorkAccess=async()=>true;
+     export const workRequired=()=>Response.json({code:"subscription_required"},{status:403});
+
     export const fixture={callbacks:[],prompts:[]};
     export const NextRequest=Request;
     export const after=callback=>fixture.callbacks.push(callback);

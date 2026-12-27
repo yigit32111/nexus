@@ -11,8 +11,11 @@ const bundle=await build({stdin:{resolveDir:process.cwd(),contents:`
  define:{"process.env":JSON.stringify({NEXUS_ADVANCED_RESEARCH:"true"})},
  banner:{js:'const fetch=(...args)=>fixture.fetch(...args);'},
  plugins:[{name:"local",setup(b){
-  b.onResolve({filter:/^(fixture|server-only|next\/server|.*supabase\/server|.*core\/budget)$/},()=>({path:"fixture",namespace:"local"}));
+  b.onResolve({filter:/^(.*\/billing\/work-access|fixture|server-only|next\/server|.*supabase\/server|.*core\/budget)$/},()=>({path:"fixture",namespace:"local"}));
   b.onLoad({filter:/.*/,namespace:"local"},()=>({contents:`
+     export const hasWorkAccess=async()=>fixture.subscribed===true;
+     export const workRequired=()=>Response.json({code:"subscription_required"},{status:403});
+
    export const fixture={};
    export const NextResponse=Response;
    export const createClient=()=>({auth:{getUser:async()=>({data:{user:fixture.user}})}});
@@ -27,11 +30,13 @@ const request=(query="Local study",accept="text/event-stream")=>new Request("htt
 test("standalone research authenticates and reserves before any network or event",async()=>{
  assert.equal((await POST(request())).status,401);
  fixture.user={id:"fixture"};
+ assert.equal((await POST(request())).status,403);
+ fixture.subscribed=true;
  assert.equal((await POST(request("API key secret"))).status,400);
  assert.equal((await POST(request())).status,429);
 });
 test("real stream stages and legacy JSON survive provider failure without fabricated sources",async()=>{
- fixture.user={id:"fixture"};fixture.allow=true;
+ fixture.user={id:"fixture"};fixture.subscribed=true;fixture.allow=true;
  fixture.fetch=async url=>new URL(url).origin==="https://en.wikipedia.org"?Response.json({query:{pages:[{pageid:42,title:"Example",extract:"Local text"}]}}):new Response(null,{status:503});
  assert.equal((await fixture.fetch("https://en.wikipedia.org.example.invalid/")).status,503);
  const response=await POST(request());
@@ -53,7 +58,7 @@ const webRequest=(query,depth="standard",account="fixture")=>new Request("https:
  method:"POST",headers:{"Content-Type":"application/json","X-Nexus-Chat-Account":account},body:JSON.stringify({query,scope:"web",depth}),
 });
 test("Work web search respects account, privacy, quota and dated results",async()=>{
- fixture.user={id:"fixture"};fixture.allow=true;
+ fixture.user={id:"fixture"};fixture.subscribed=true;fixture.allow=true;
  let calls=0;
  fixture.fetch=async(url,options)=>{
   calls++;
@@ -77,7 +82,7 @@ test("Work web search respects account, privacy, quota and dated results",async(
  assert.equal((await POST(webRequest("Bugünün teknoloji haberleri"))).status,502);
 });
 test("deep Work search performs a bounded second lookup for missing evidence",async()=>{
- fixture.user={id:"fixture"};fixture.allow=true;
+ fixture.user={id:"fixture"};fixture.subscribed=true;fixture.allow=true;
  const queries=new Set();
  fixture.fetch=async url=>{
   const u=new URL(url);
