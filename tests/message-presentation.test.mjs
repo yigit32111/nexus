@@ -4,7 +4,8 @@ import {readFileSync} from "node:fs";
 const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
 test("message projection is memoized and preview indexing retains account and chat scope",()=>{
  const page=read("app/ChatWorkspace.tsx"), source=read("lib/chat/workspace-projection.ts"), hook=read("lib/chat/use-workspace-projection.ts");
- assert.match(page,/activeChat = useMemo\(/);
+ assert.match(page,/activeChat=useAreaChat\(session,area,areaSelection\)/);
+ assert.match(read("lib/chat/use-workspace-access.ts"),/activeChat = useMemo\(/);
  assert.match(source,/preview\.accountId===userId&&preview\.chatId===activeChatId&&!index\.has\(preview\.messageId\)/);
  assert.match(hook,/\[imagePreviews,userId,activeChatId\]/);
  assert.match(source,/const preview=previewByMessage\.get\(m\.id\)/);
