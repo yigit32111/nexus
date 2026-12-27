@@ -1,4 +1,5 @@
 "use client";
+import {usageBalance,type UsageBalance} from "../core/usage-balance";
 import {usePreferenceSync} from "./use-preference-sync";
 import {readCanvasDraft, writeCanvasDraft} from "../workspace/canvas-draft";
 import {normalizeChatSpendingPreference, type ChatSpendingPreference} from "../core/chat-spending";
@@ -47,6 +48,8 @@ export function useWorkspaceSession(
   const [imageHistoryAccountId,setImageHistoryAccountId]=useState("");
   const [canvasCloudAccountId,setCanvasCloudAccountId]=useState("");
   const [imageReservation,setImageReservation]=useState("$0.25");
+  const [credits,setCredits]=useState<UsageBalance|null>(null);
+  const catalogVersion=useRef(0);
   const [planStatus, setPlanStatus] = useState<AccountPlan|null>(null);
   const [projects, setProjects] = useState<{id:string;name:string}[]>([]);
   const [canvasSaveFailed,setCanvasSaveFailed]=useState(false);
@@ -73,6 +76,8 @@ export function useWorkspaceSession(
       setPrefsLoaded(false);
       setEmail("");
       setProjects([]);
+      catalogVersion.current++;
+      setCredits(null);
       setPlanStatus(null);
       setModels([]);
       setModelsError("");
@@ -134,6 +139,7 @@ export function useWorkspaceSession(
         setImageHistoryAccountId(status.imageHistoryAccountId);
         setCanvasCloudAccountId(status.canvasCloudAccountId);
         setImageReservation(status.imageReservation);
+        setCredits(usageBalance(s,id));
         setPlanStatus(status.plan);
         if(snapshot.available&&!hydrated.model&&status.model)replacePrefs(p=>({...p,model:status.model}));
       }
@@ -141,7 +147,10 @@ export function useWorkspaceSession(
         const m = await modelResponse.json().catch(()=>null);
         if (signal.aborted) return;
         const catalog=normalizeAccountModels(m,id);
-        if(catalog.matches||catalog.foreign)setPlanStatus(catalog.plan);
+        if(catalog.matches||catalog.foreign){
+          setPlanStatus(catalog.plan);
+          if(catalog.foreign||m?.wallet!==undefined)setCredits(usageBalance(m,id));
+        }
         setModels(catalog.models);
         setModelsError(catalog.note);
       } else if (modelResponse) {
@@ -156,23 +165,36 @@ export function useWorkspaceSession(
   usePreferenceSync({prefs, userId, loading, prefsLoaded, supabase, initialPrefs, replacePrefs, setSavedSpendingChoice, setSyncStatus});
 
   const refreshModels = useCallback(async () => {
+    if(!userId||canvasAccountRef.current!==userId)return;
+    const version=++catalogVersion.current;
     try {
       const response = await fetch("/api/models", {cache: "no-store",signal:AbortSignal.timeout(15000)});
       const data = await response.json();
-      if(!userId||canvasAccountRef.current!==userId)return;
+      if(version!==catalogVersion.current||canvasAccountRef.current!==userId)return;
       if (!response.ok) throw new Error(data.error || "Model listesi alınamadı.");
       const catalog=normalizeAccountModels(data,userId);
       if(!catalog.matches)throw new Error("Hesap durumu doğrulanamadı. Sayfayı yenile.");
+      setCredits(usageBalance(data,userId));
       setPlanStatus(catalog.plan);
       setModels(catalog.models);
       setModelsError(catalog.note);
     } catch (error) {
-      if(canvasAccountRef.current!==userId)return;
+      if(version!==catalogVersion.current||canvasAccountRef.current!==userId)return;
+      setCredits(null);
+      setPlanStatus(p=>p?.plan==="free"?{...p,hasExtraCredits:false}:p);
       setModelsError(error instanceof Error ? error.message : "Model listesi alınamadı.");
     }
   }, [userId]);
 
+  useEffect(()=>{
+    if(!userId||loading)return;
+    const focus=()=>{void refreshModels();};
+    window.addEventListener("focus",focus);
+    return ()=>window.removeEventListener("focus",focus);
+  },[userId,loading,refreshModels]);
+
   return {
+    credits:credits?.accountId===userId?credits:null,
     supabase, userId, email, loading, startupFailed, syncStatus, history, dictation, textareaRef,
     prefs, setPrefs, prefsLoaded, showSpendingChoice, setShowSpendingChoice, savedSpendingChoice,
     provider, configured, adminAccountId, planStatus, models, modelsError, refreshModels,

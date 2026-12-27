@@ -1,3 +1,19 @@
+-- Report the effective allowance after refunds, including spent and held amounts.
+create or replace function public.nexus_billing_balance(p_user uuid) returns jsonb language sql stable set search_path=public as $$
+ with valid as (
+ select g.* from nexus_billing_grants g left join nexus_billing_subscriptions s on s.id=g.subscription
+ where g.user_id=p_user and not g.refunded and g.starts_at<=now() and (g.ends_at is null or g.ends_at>now()) and
+ (g.subscription is null or (s.status in ('active','cancelled') and (s.ends_at is null or s.ends_at>now()))))
+ select jsonb_build_object('pro',count(*) filter(where subscription is not null)>0,
+ 'monthlyAllowance',coalesce(sum(amount) filter(where subscription is not null),0),
+ 'monthly',coalesce(sum(greatest(0,amount-held-spent)) filter(where subscription is not null),0),
+ 'extra',coalesce(sum(greatest(0,amount-held-spent)) filter(where subscription is null),0),
+ 'pending',(select coalesce(sum(amount),0) from nexus_billing_holds where user_id=p_user and actual is null)) from valid
+$$;
+
+revoke all on function public.nexus_billing_balance(uuid) from public,anon,authenticated;
+grant execute on function public.nexus_billing_balance(uuid) to service_role;
+
 -- Do not infer zero cost from a timeout or elapsed time. Existing balances are not rewritten.
 
 create or replace function public.nexus_billing_reserve(p_user uuid,p_request uuid,p_model text,p_amount bigint,p_extra boolean)

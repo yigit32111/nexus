@@ -243,6 +243,9 @@ export function createWorkspaceSender({
       });
       return "";
     } finally {
+      if(requestModel!=="auto"&&requestModelInfo?.free!==true&&canvasAccountRef.current===userId){
+        void session.refreshModels();
+      }
       opts?.signal?.removeEventListener("abort", cancelVoiceRequest);
       batcher.cancel();
       if(abortRef.current===controller){abortRef.current=null;serverTurnRef.current=null;setBusy(false);setStreamingMessageId(null);}

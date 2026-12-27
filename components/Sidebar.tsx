@@ -60,6 +60,7 @@ type SidebarProps = {
   approvedMemoryCount: number;
   onOpenSettings: (tab: "general" | "gems" | "memory" | "account" | "system") => void;
   email: string;
+  onUsage:()=>void;
   accountPlan: "free" | "pro" | null;
   onLogout: () => void;
 };
@@ -104,10 +105,10 @@ export function Sidebar({
   approvedMemoryCount,
   onOpenSettings,
   email,
-  accountPlan,
+  onUsage,accountPlan,
   onLogout,
 }: SidebarProps) {
- const {t}=useInterfaceLanguage();
+ const {t,language}=useInterfaceLanguage();
   const drawer = useRef<HTMLElement>(null);
   const [showGems, setShowGems] = useState(Boolean(activeGemId));
   useEffect(() => {
@@ -199,6 +200,9 @@ export function Sidebar({
             <HelpCircle size={18} /> <span>{t("Yardım merkezi")}</span>
           </Link>
 
+          <button type="button" className="sidebar-workspace" aria-haspopup="dialog" onClick={()=>{setAccountOpen(false);onCloseMobile();onUsage();}}>
+            <Wallet size={18}/><span>{language==="en"?"Usage limits":"Kullanım limitleri"}</span>
+          </button>
           {isAdmin&&<Link href="/admin" className="sidebar-workspace" onClick={onCloseMobile}><ShieldCheck size={18}/><span>{t("Yönetici")}</span></Link>}
           <button type="button" className="sidebar-workspace" onClick={()=>{onOpenSettings("general");onCloseMobile();}}><Settings size={18}/> {t("Ayarlar")}</button>
           <div className="sidebar-search">

@@ -1,0 +1,17 @@
+.credit,.panel button,.panel a{display:inline-flex;align-items:center;justify-content:center;gap:7px;color:inherit;font:inherit;cursor:pointer;border-radius:12px;background:transparent;border:1px solid color-mix(in srgb,currentColor 15%,transparent);padding:8px 11px;text-decoration:none}
+.credit{white-space:nowrap;font-size:12px;font-variant-numeric:tabular-nums;flex-shrink:0}
+.credit span,.panel p,.panel dt{opacity:.76}
+.credit:hover,.panel button:hover,.panel a:hover{background:color-mix(in srgb,currentColor 7%,transparent)}
+.panel{margin:auto;box-sizing:border-box;width:min(420px,92vw);max-height:86dvh;overflow:auto;padding:22px;border:1px solid color-mix(in srgb,currentColor 16%,transparent);background:var(--panel,Canvas);color:var(--text,CanvasText);border-radius:22px;box-shadow:0 18px 80px #0003;font-size:14px}
+.panel::backdrop{background:#080d1b80;backdrop-filter:blur(3px)}
+.panel header,.panel footer,.panel dl div{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.panel h2{font-size:19px;margin:0}
+.panel header button{border:0;padding:7px}
+.panel section{padding:16px;margin:16px 0;border-radius:14px;background:color-mix(in srgb,#22b598 12%,transparent)}
+.panel strong{font-size:26px;display:block;margin-top:5px;overflow-wrap:anywhere}
+.panel dl div{padding:10px 0;border-bottom:1px solid color-mix(in srgb,currentColor 10%,transparent)}
+.panel dd{margin:0;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.panel p{line-height:1.55;font-size:13px}
+.panel footer{margin-top:20px}
+@media(max-width:1250px){.credit span{display:none}}
+@media(max-width:820px){.credit{font-size:11px;padding:6px;min-height:36px;border:none}.credit svg{display:none}}

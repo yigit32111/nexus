@@ -5,10 +5,14 @@ import {useInterfaceLanguage,LanguageSwitch} from "./InterfaceLanguage";
 import { Download, Menu, Moon, PanelRight, Search, TextSearch, Sun } from "lucide-react";
 import type { Gem } from "../types/nexus";
 import { ModelPicker, type ModelPickerProps } from "./ModelPicker";
+import {CreditButton} from "./UsageLimits";
+import type {UsageBalance} from "../lib/core/usage-balance";
 import { renderGemIcon } from "./Sidebar";
 import {NexusWordmark} from "./NexusBrand";
 
 type TopBarProps = ModelPickerProps & {
+  credits:UsageBalance|null;
+  onUsage:()=>void;
   chatTitle: string;
   findOpen: boolean;
   onToggleFind?:()=>void;
@@ -25,7 +29,7 @@ type TopBarProps = ModelPickerProps & {
 };
 
 export function TopBar({
-  chatTitle,
+  credits,onUsage,chatTitle,
   findOpen, onToggleFind,
   search,onSearchChange,
   activeGem,
@@ -62,6 +66,7 @@ export function TopBar({
           value={search} onChange={e=>onSearchChange(e.target.value)}/>
       </label>
       <div className="topbar-right">
+        <CreditButton balance={credits} open={onUsage}/>
         <ModelPicker {...modelPicker}/>
         <LanguageSwitch/>
         {onToggleFind&&<button id="conversation-find-toggle" type="button" className="icon-button"

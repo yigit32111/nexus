@@ -16,5 +16,16 @@ begin
  perform public.nexus_billing_grant('paddle/fixture',u,null,now(),0,true);
  perform public.nexus_billing_grant('paddle/fixture',u,null,now(),1500000,false);
  if public.nexus_billing_reserve(u,gen_random_uuid(),'model',1,true) then raise exception 'refund replay'; end if;
+ perform public.nexus_billing_grant('paddle/last',u,null,now(),100,false);
+ r:=gen_random_uuid();
+ if not public.nexus_billing_reserve(u,r,'model',100,true) then raise exception 'last credit blocked'; end if;
+ perform public.nexus_billing_settle(r,100);
+ if public.nexus_billing_reserve(u,gen_random_uuid(),'model',1,true) then raise exception 'empty wallet accepted'; end if;
+ perform public.nexus_billing_subscription('sample-plan',u,'pro','active',now(),now()+interval '1 month');
+ perform public.nexus_billing_grant('sample-invoice',u,'sample-plan',now(),2000000,false);
+ r:=gen_random_uuid();
+ if not public.nexus_billing_reserve(u,r,'model',100,false) then raise exception 'monthly reserve failed'; end if;
+ if (public.nexus_billing_balance(u)->>'monthlyAllowance')::int is distinct from 2000000
+ or (public.nexus_billing_balance(u)->>'monthly')::int is distinct from 1999900 then raise exception 'monthly balance mismatch'; end if;
 end $$;
 rollback;

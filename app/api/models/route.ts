@@ -35,7 +35,7 @@ export async function GET(){
     id:m.id, name:m.name, contextLength:m.context, free:false, available:allowed.has(m.id), vision:m.vision, supportedParameters:m.supported,
     costPerMillion: {input: m.prompt * 1e6, output: m.completion * 1e6},
   });
-  return accountJson({models,total:models.length,configured:true,provider:"OPENROUTER",accountId:user.id,plan,hasExtraCredits:(wallet?.extra??0)>0,note:plan==="pro"&&allowed.size===0?"Pro üyeliği etkin, ancak ücretli model erişimi şu anda yapılandırma, katalog veya bütçe nedeniyle kapalı.":undefined,updatedAt:new Date().toISOString()});
+  return accountJson({models,total:models.length,configured:true,provider:"OPENROUTER",accountId:user.id,plan,wallet,hasExtraCredits:(wallet?.extra??0)>0,note:plan==="pro"&&allowed.size===0?"Pro üyeliği etkin, ancak ücretli model erişimi şu anda yapılandırma, katalog veya bütçe nedeniyle kapalı.":undefined,updatedAt:new Date().toISOString()});
  }catch{
   return accountJson({error:"Ücretsiz model kataloğu alınamadı."},502);
  }
