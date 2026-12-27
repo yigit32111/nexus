@@ -273,7 +273,7 @@ export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) 
     >
       <ChatFileDropOverlay visible={area==="work"&&isDragging}/>
 
-      <Sidebar
+      <Sidebar selectedTool={currentDock?.plan.tool} onTool={tool=>openWork({tool,request:"",manual:true})}
         area={area}
         mobileMenu={mobileMenu}
         isAdmin={verifiedAdmin}
@@ -312,7 +312,7 @@ export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) 
       />
 
       <div className="workspace-split" inert={mobileMenu}>
-        <section className={`main-area${brandHome&&!(area==="work"&&canvasDoc)?" brand-home nexus-gold-atmosphere":""}`}>
+        <section className={`main-area${(!currentDock||mini)&&brandHome&&!(area==="work"&&canvasDoc)?" brand-home nexus-gold-atmosphere":""}`}>
           {header}
 
           <StudentWorkspaceNav area={area} onAreaChange={changeArea} disabled={busy||attachmentReadRef.current}/>
@@ -329,6 +329,10 @@ export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) 
             </div>
           )}
           <MessageList
+            workActive={Boolean(currentDock&&!mini)}
+            workContent={currentDock?<div hidden={mini} key={currentDock.key}>
+              <WorkPanel taskBusy={taskBusy} chatBusy={busy} plan={currentDock.plan} uid={userId} pdf={currentDock.pdf} models={models} close={()=>setMini(true)} saveResult={saveResult}/>
+            </div>:null}
             area={area}
             searchTarget={searchTarget}
             onCloseFind={findOpen?()=>setFindOpen(false):undefined}
@@ -412,9 +416,6 @@ export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) 
           />
           <NexusMobileNav historyOpen={mobileMenu} busy={busy} onHistory={()=>setMobileMenu(v=>!v)} onNew={()=>{setSearch("");setMobileMenu(false);createChat();}} onAccount={()=>{setMobileMenu(false);setSettingsTab("account");setShowSettings(true);}}/>
         </section>
-        {currentDock&&<div className="nx-dock-frame" hidden={mini} key={currentDock.key}>
-          <WorkPanel taskBusy={taskBusy} chatBusy={busy} plan={currentDock.plan} uid={userId} pdf={currentDock.pdf} models={models} close={()=>setMini(true)} saveResult={saveResult}/>
-        </div>}
         {(!currentDock||mini)&&area==="work"&&canvasDoc && (
           <CanvasPanel
             key={userId}

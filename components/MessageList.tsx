@@ -15,7 +15,7 @@ import { renderGemIcon } from "./Sidebar";
 import { MessageRow, type MessageActions } from "./MessageRow";
 
 type MessageListProps = MessageActions & {
-  activeChat: Chat | null;
+  activeChat: Chat | null; workActive?:boolean; workContent?:React.ReactNode;
   searchTarget?: SearchTarget;
   onCloseFind?:()=>void;
   area?: WorkspaceArea;
@@ -30,7 +30,7 @@ type MessageListProps = MessageActions & {
 };
 
 export function MessageList({
-  activeChat,
+  activeChat, workActive, workContent,
   searchTarget,
   onCloseFind,
   area="chat",
@@ -83,7 +83,7 @@ export function MessageList({
     {onCloseFind&&chatId&&<ConversationFind key={chatId} messages={visibleMessages}
       scrollRef={scrollRef} onReveal={onConversationScroll} onClose={onCloseFind}/>}
     <div className="conversation-scroll" ref={scrollRef} onScroll={onConversationScroll} tabIndex={-1} role="region" aria-label={t("Sohbet mesajları")}>
-      {activeChat && visibleMessages.length === 0 && (
+      {activeChat && !workActive && visibleMessages.length === 0 && (
         <section className="welcome-panel">
           {activeGem ? (
             <div className="active-gem-banner">
@@ -113,7 +113,7 @@ export function MessageList({
 
       <div className="messages-area" ref={contentRef}>
         {messageRows}
-
+        {workContent}
         {busy && !streamingMessageId && (
           <div className="thinking-row">
             <div className="message-avatar nexus-avatar">

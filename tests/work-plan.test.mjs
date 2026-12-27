@@ -30,3 +30,12 @@ test("comparison rejects duplicate models and incomplete replies",async t=>{
  globalThis.fetch.mock.mockImplementation(async()=>Response.json({model:"a",reply:"one",completionNotice:"partial"}));
  await assert.rejects(workAnswer("user","q",signal));
 });
+test("display removes outer prose fences, preserves actual code and inline markup",async()=>{
+ const {displayWorkText}=await import("../lib/workspace/work-run.ts");
+ for(const lang of ["text","markdown","md","plaintext"]){
+  assert.equal(displayWorkText("```"+lang+"\n**Başlık**\nAçıklama\n```"),"**Başlık**\nAçıklama");
+ }
+ const code="```python\nprint('ok')\n```";
+ assert.equal(displayWorkText(code),code);
+ assert.equal(displayWorkText("Metin\n"+code),"Metin\n"+code);
+});
