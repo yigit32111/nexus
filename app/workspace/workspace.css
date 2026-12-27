@@ -12,3 +12,10 @@
 .nx-print-only{display:none}
 @media print{.nx-no-print{display:none!important}.nx-print-only{display:block}.nexus-app:has(.nx-inline) :is(.sidebar,.composer-zone,.topbar,.message-row){display:none}.nexus-app:has(.nx-inline),.nexus-app:has(.nx-inline) :is(.workspace-split,.main-area,.conversation-viewport,.conversation-scroll,.messages-area){height:auto;overflow:visible;display:block}}
 @media(max-width:720px){.nx-inline .nx-code-grid{grid-template-columns:minmax(0,1fr)}}
+
+.nx-inline .nx-search-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px;margin:12px 0}
+.nx-inline .nx-search-options label{margin:0}
+.nx-inline .nx-found{margin-block:14px;padding:12px;border:1px solid var(--line);border-radius:12px}
+.nx-inline .nx-found summary{cursor:pointer;color:var(--accent);font-weight:600}
+.nx-inline .nx-found small{display:block;margin-top:6px;color:var(--muted)}
+.nx-inline .nx-found article{padding-top:12px}

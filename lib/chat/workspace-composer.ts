@@ -1,3 +1,4 @@
+import {planWorkMessage,wantsCurrentWeb} from "../workspace/work-message.ts";
 import {imageCreationPrompt} from "./tool-intent.ts";
 
 import type {Chat, UploadAttachment} from "../../types/nexus.ts";
@@ -69,9 +70,9 @@ export function composerActions({
         }
       }
       if(!files.length){
-        const intent=planWork(input,activeChat.messages);
+        const intent=planWorkMessage(input,activeChat.messages);
         if(intent){openWork(intent);return;}
-        if(semanticCandidate(input)){suggestWork();return;}
+        if(!wantsCurrentWeb(input)&&semanticCandidate(input)){suggestWork();return;}
       }
     }
     if (editingMessageId && activeChat) {

@@ -34,10 +34,7 @@ import {
 import { Chat, Gem } from "../types/nexus";
 import type { HistoryRow } from "../lib/chat/history-search";
 
-import {workspaceTools,type WorkspaceTool} from "./WorkspaceToolCatalog";
 type SidebarProps = {
-  selectedTool?:WorkspaceTool;
-  onTool?:(id:WorkspaceTool)=>void;
   area?:WorkspaceArea;
   mobileMenu: boolean;
   isAdmin:boolean;
@@ -83,7 +80,7 @@ export function renderGemIcon(icon: Gem["icon"], size = 14) {
 }
 
 export function Sidebar({
-  area="chat",selectedTool,onTool,
+  area="chat",
   mobileMenu,
   isAdmin,
   onCloseMobile,
@@ -194,14 +191,7 @@ export function Sidebar({
         </button>
 
         <div className="sidebar-scroll">
-          {area==="work"?<details className="work-tool-list">
-            <summary className="sidebar-workspace"><PanelsTopLeft size={18}/><span>{t("Çalışma araçları")}</span></summary>
-            <nav aria-label={t("Çalışma araçları")}>{workspaceTools.map(({id,label,description,icon:Icon})=>
-              <button type="button" className="sidebar-workspace" key={id} title={t(description)} aria-pressed={selectedTool===id}
-                onClick={()=>{setAccountOpen(false);onTool?.(id);onCloseMobile();}}>
-                <Icon size={16}/><span>{t(label)}</span>
-              </button>)}</nav>
-          </details>:<Link href="/workspace" prefetch={false} className="sidebar-workspace" onClick={() => {setAccountOpen(false); onCloseMobile();}}>
+          {area==="chat"&&<Link href="/workspace" prefetch={false} className="sidebar-workspace" onClick={() => {setAccountOpen(false); onCloseMobile();}}>
             <PanelsTopLeft size={18} /> <span>{t("Çalışma moduna geç")}</span>
           </Link>}
 
