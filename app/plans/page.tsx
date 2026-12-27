@@ -9,7 +9,7 @@ import {balance,billingAvailability} from "../../lib/billing/server";
 import {offers,offerIds} from "../../lib/billing/offers";
 import {createClient} from "../../utils/supabase/server";
 import {headers} from "next/headers";
-import {livePaddle} from "../../lib/billing/paddle-pro";
+import {livePaddle,extraCheckoutOpen} from "../../lib/billing/paddle-pro";
 import {PaddleCheckout} from "../../components/PaddleSandbox";
 import {sandboxReady} from "../../lib/billing/paddle-sandbox";
 import {isCoreOwnerId,isCoreAdminId} from "../../lib/core/permissions";
@@ -39,7 +39,7 @@ export default async function PlansPage(){
     <p className="plans-kicker">NEXUS · MEMBERSHIP</p>
     <h1><InterfaceText text="Üyelik planları"/></h1>
     <p className="plans-headline"><InterfaceText text="Bir üyelik."/><br/><InterfaceText text="Birçok güçlü model."/></p>
-    <p className="plans-intro"><InterfaceText text="Ücretsiz NEXUS Auto ile başla. Pro ile seçili ücretli modelleri kullan, kullanımını takip et ve ihtiyacına uygun kredi bütçesini seç."/></p>
+    <p className="plans-intro"><InterfaceText text="Ücretsiz NEXUS Auto ile başla. Seçili ücretli modelleri Pro üyeliğiyle veya tek seferlik ek krediyle kullan."/></p>
     {!paymentsEnabled && <p className="plans-state" role="status"><ShieldCheck size={18}/> <InterfaceText text="Ödemeler henüz açılmadı."/></p>}
     {mode==="test" && <p className="plans-state"><InterfaceText text="Test ortamı · Gerçek tahsilat ve ücretli model çağrıları kapalı."/></p>}
   </section>
@@ -62,7 +62,7 @@ export default async function PlansPage(){
         <div className="pass-value"><span className="pass-amount">Auto</span><p><InterfaceText text="Günlük ücretsiz model kotası dahilinde."/></p></div>
         <div className="pass-detail"><InterfaceText text="Ücretsiz modeller · Abonelik gerekmez"/></div>
       </div>
-      <div className="pass-benefits"><Features items={["NEXUS Auto ve ücretsiz modeller","Sohbet ve Gems asistanları","Workspace araçları","Günlük kullanım kotası"]}/><DocumentLink href="/" className="plans-action plans-secondary"><InterfaceText text="Auto ile sohbet et"/></DocumentLink><p className="pass-note"><InterfaceText text="Ücretli model kullanım hakkı dahil değildir."/></p></div>
+      <div className="pass-benefits"><Features items={["NEXUS Auto ve ücretsiz modeller","Sohbet ve Gems asistanları","Workspace araçları","Günlük kullanım kotası","Aboneliksiz ek kredi seçeneği"]}/><DocumentLink href="/" className="plans-action plans-secondary"><InterfaceText text="Auto ile sohbet et"/></DocumentLink><p className="pass-note"><InterfaceText text="Ücretli model kullanım hakkı dahil değildir."/></p></div>
       <PassFooter code="FREE" period="ÜCRETSİZ"/>
     </article>
     {offerIds.filter(id=>id!=="extra").map(id=>{
@@ -77,7 +77,7 @@ export default async function PlansPage(){
           <div className="pass-detail"><InterfaceText text="Kullanım, seçilen modelin giriş ve çıkış token ücretlerine göre hesaplanır."/></div>
         </div>
         <div className="pass-benefits">
-          <Features items={["Mevcut Free özellikleri","Seçili ücretli modellere erişim","Kullanım ve model maliyeti analitiği","Aylık otomatik yenilenen kullanım hakkı", "Etkin abonelikle ek kredi seçeneği"]}/>
+          <Features items={["Mevcut Free özellikleri","Seçili ücretli modellere erişim","Kullanım ve model maliyeti analitiği","Aylık otomatik yenilenen kullanım hakkı", "İsteğe bağlı ek kredi"]}/>
           {paddle && !plus && paymentsEnabled && user && wallet && !wallet.pro && !adminPro
            ? <PaddleCheckout live nonce={nonce} token={process.env.NEXT_PUBLIC_PADDLE_CLIENT_TOKEN!}/>
            : <BillingButton offer={id} enabled={(!paddle||!plus) && paymentsEnabled && (!adminPro && (!user || (wallet !== null && !wallet.pro)))} label={plus?"Pro Plus üyeliği":"Pro üyeliği"}/>}
@@ -89,8 +89,10 @@ export default async function PlansPage(){
   </section>
   <section className="plans-extra" aria-labelledby="extra-title">
     <div className="extra-icon"><Wallet size={24}/></div>
-    <div className="extra-copy"><p className="plans-kicker"><InterfaceText text="EK KULLANIM"/></p><h2 id="extra-title"><InterfaceText text={offers.extra.name}/></h2><p>{dollars(offers.extra.allowance)} <InterfaceText text="USD model kullanım hakkı. Etkin üyelikte, yalnızca seçtiğinde kullanılır."/></p></div>
-    <div className="extra-action"><div className="plans-price">{offers.extra.price} <small>TL</small><span><InterfaceText text="tek sefer"/></span></div><BillingButton offer="extra" enabled={!paddle && paymentsEnabled && Boolean(wallet?.pro)} label="Ek kredi"/></div>
+    <div className="extra-copy"><p className="plans-kicker"><InterfaceText text="EK KULLANIM"/></p><h2 id="extra-title"><InterfaceText text={offers.extra.name}/></h2><p>{dollars(offers.extra.allowance)} <InterfaceText text="USD model kullanım hakkı. Free dahil tüm planlarda geçerli. Abonelik başlatmaz. Yalnızca sohbette onayladığında kullanılır."/></p></div>
+    <div className="extra-action"><div className="plans-price">{offers.extra.price} <small>TL</small><span><InterfaceText text="tek sefer"/></span></div>{paddle&&paymentsEnabled&&user&&wallet&&extraCheckoutOpen(process.env)
+      ? <PaddleCheckout live extra nonce={nonce} token={process.env.NEXT_PUBLIC_PADDLE_CLIENT_TOKEN!}/>
+      : <BillingButton offer="extra" enabled={!paddle && paymentsEnabled && Boolean(wallet)} label="Ek kredi"/>}</div>
   </section>
   <section className="plans-faq" aria-label="Üyelik hakkında">
     <h2><InterfaceText text="Üyelik hakkında"/></h2>

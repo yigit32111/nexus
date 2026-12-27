@@ -14,6 +14,9 @@ const validCredit=(v:unknown):v is number=>typeof v==="number"&&Number.isSafeInt
 export function subscriptionChatBudget(coreBudget:unknown,wallet:unknown,useExtra=false){
  if(!validCredit(coreBudget)||!wallet||typeof wallet!=="object"||Array.isArray(wallet))return 0;
  const w=wallet as {pro?:unknown;monthly?:unknown;extra?:unknown};
+ if(w.pro===false&&w.monthly===0&&useExtra===true&&validCredit(w.extra)){
+  return Math.min(coreBudget,w.extra,WALLET_RESERVATION_MAX_MICROUSD);
+ }
  if(w.pro!==true||!validCredit(w.monthly)||(useExtra===true&&!validCredit(w.extra)))return 0;
  const available=w.monthly+(useExtra===true?(w.extra as number):0);
  if(!validCredit(available))return 0;

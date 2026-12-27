@@ -35,3 +35,12 @@ test("eligible paid chat uses catalog capacity independent of style, not Free or
   assert.equal(paidChatUsesModelCapacity(paid,live,subscription,approved),paid&&!live&&(subscription||approved));
  }
 });
+
+test("Free can spend only opted-in extra credit within the remaining daily budget",()=>{
+ const free={pro:false,monthly:0,extra:1500000};
+ assert.equal(subscriptionChatBudget(5000000,free),0);
+ assert.equal(subscriptionChatBudget(5000000,free,true),1500000);
+ assert.equal(subscriptionChatBudget(400000,free,true),400000);
+ for(const extra of [0,-1,Infinity,"5",null])assert.equal(subscriptionChatBudget(5000000,{...free,extra},true),0);
+ assert.equal(subscriptionChatBudget(5000000,{...free,monthly:5},true),0);
+});

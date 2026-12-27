@@ -43,13 +43,14 @@ export async function authorizeChatModel(
   const giftBilling=paidChoice?await giftAvailability(gift):null;
   const giftChoice=!!giftBilling?.premiumModels.some(candidate=>candidate.id===model);
   const complimentary = ownerChat || (adminPro && !wallet?.pro);
+  const extraFunded=paidChoice&&!complimentary&&!giftChoice&&wallet?.pro===false&&wallet.extra>0&&body.useExtra===true;
   const subscriptionFunded=paidChoice&&!complimentary&&!giftChoice&&wallet?.pro===true;
   let paidBudget: number | undefined;
   let accountBudgetApproved=false;
   if(nativeClips.length&&paidChoice)return fail("Doğrudan video analizi yalnızca doğrulanmış ücretsiz modellerde etkin. Ücretli model için kare analizi kullan.",400);
   if (paidChoice) {
     if (!adminPro && !giftChoice && !wallet) return fail("Üyelik şu anda doğrulanamıyor. Auto ile devam edebilirsin.", 503);
-    if (!adminPro && !giftChoice && !wallet?.pro) return fail("Bu model için etkin Pro üyeliği gerekir.", 403);
+    if (!adminPro && !giftChoice && !wallet?.pro && !extraFunded) return fail(wallet?.extra?"Bu model için ek kredi kullanımını onayla.":"Bu model için Pro üyeliği veya ek kredi gerekir.", 403);
     // Ordinary users start these checks after membership validation; admin reads
     // may already be in flight. No reservation is speculative.
     const [{premiumModels,budget},{data:remaining,error:remainingError},saved]=await Promise.all([
@@ -71,8 +72,8 @@ export async function authorizeChatModel(
     paidBudget = capChatRequestBudget(Math.min(budget,Number(remaining)),accountBudgetApproved);
     // The live credit balance excludes spent and held amounts. Never assume the
     // advertised monthly allowance is still available or silently include extra credit.
-    if(subscriptionFunded)paidBudget=subscriptionChatBudget(paidBudget,wallet,body.useExtra===true);
-    if (paidBudget <= 0) return fail(subscriptionFunded?"Kullanılabilir API kredisi veya günlük bütçe yetersiz. Auto ile devam edebilirsin.":"Günlük API bütçesi doldu. UTC 00:00'da yenilenir. Auto ile devam edebilirsin.",429);
+    if(subscriptionFunded||extraFunded)paidBudget=subscriptionChatBudget(paidBudget,wallet,body.useExtra===true);
+    if (paidBudget <= 0) return fail(subscriptionFunded||extraFunded?"Kullanılabilir API kredisi veya günlük bütçe yetersiz. Auto ile devam edebilirsin.":"Günlük API bütçesi doldu. UTC 00:00'da yenilenir. Auto ile devam edebilirsin.",429);
   }
   addStage("billingAccess",Date.now()-billingAccessStarted);
   const wantStream = body.stream !== false && (!paidChoice || process.env.NEXUS_PAID_STREAMING_ENABLED === "true");

@@ -48,7 +48,7 @@ export async function GET() {
     model: "auto",
     plan: adminPro || wallet?.pro || gift.active ? "pro" : wallet ? "free" : null,
     wallet,
-    premiumEnabled: ((adminPro || wallet?.pro === true) && billing.premiumModels.length > 0) || giftBilling.premiumModels.length > 0,
+    premiumEnabled: ((adminPro || wallet?.pro === true || (wallet?.extra??0)>0) && billing.premiumModels.length > 0) || giftBilling.premiumModels.length > 0,
     paymentsEnabled: billing.paymentsEnabled,
     provider,
     isAdmin: adminPro,

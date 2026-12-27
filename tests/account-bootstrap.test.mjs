@@ -36,3 +36,9 @@ test("spending consent hydrates only recognized account choices; no default opt-
  assert.equal(hydrateAccountPrefs({chatSpendingPreference:"capped"},{chatSpendingPreference:"account_budget"}).chatSpendingPreference,"capped");
  assert.equal(hydrateAccountPrefs(null,{chatSpendingPreference:"account_budget"}).chatSpendingPreference,"account_budget");
 });
+
+test("extra credits stay bound to the Free account",()=>{
+ const data={accountId:"a",plan:"free",wallet:{pro:false,extra:1500000}};
+ assert.deepEqual(normalizeAccountStatus(data,"a").plan,{accountId:"a",plan:"free",hasExtraCredits:true});
+ assert.equal(normalizeAccountStatus(data,"b").plan,null);
+});

@@ -15,7 +15,15 @@ Keep new sales disabled until the authorized seller completes the [Paddle go-liv
 1. Verify that the existing Supabase billing migration is installed, the billing environment is live or unbound, and the paid catalog, budget and paid model switch are configured. A database bound to test is incompatible.
 2. Configure a monthly TRY 249 Pro price with quantity fixed to one, no trial, discounts, automatic currency conversion or price overrides. Set PADDLE_PRICE_PRO, a stable independent PADDLE_BINDING_SECRET (at least 32 random bytes), PADDLE_API_KEY with price read, transaction read/write and subscription read permissions, and PADDLE_WEBHOOK_SECRET for this destination. Keep the binding secret stable for the lifetime of subscriptions.
 3. Set NEXT_PUBLIC_PADDLE_ENVIRONMENT=production, NEXT_PUBLIC_PADDLE_CLIENT_TOKEN to the live client token and NEXUS_BILLING_MODE=live. Leave PADDLE_CHECKOUT_ENABLED=false. Subscribe /api/billing/webhook to transaction.completed, subscription.created, subscription.activated, subscription.updated, subscription.canceled, subscription.paused, subscription.resumed, subscription.past_due, adjustment.created and adjustment.updated.
-4. Validate the account, portal access, webhook delivery and Supabase permissions before enabling PADDLE_CHECKOUT_ENABLED=true. Disable this switch to stop new sales while processing existing subscriptions. Only Pro is available through this integration.
+4. Validate the account, portal access, webhook delivery and Supabase permissions before enabling PADDLE_CHECKOUT_ENABLED=true. Disable this switch to stop new sales while processing existing subscriptions. Paddle supports Pro and an optional one-time credit pack. Pro Plus remains unavailable on Paddle.
+
+### Optional extra credit for Free and subscribed accounts
+
+Run the legacy ledger suite on a disposable database first. Apply `supabase/setup/free-extra-v1.sql` after the unknown-cost hold migration and run `tests/free-extra.sql` on a fresh fixture. Install the reservation function before offering packs. Keep both checkout switches off during rollout. Verify refunds, replay and daily caps before approving sales.
+
+Configure PADDLE_PRICE_EXTRA as a separate one-time TRY 149 tax-inclusive price with quantity fixed at one, no discounts, trial, overrides or currency conversion. Keep that ID and the binding secret for refund processing. New Paddle packs require both PADDLE_CHECKOUT_ENABLED and PADDLE_EXTRA_CHECKOUT_ENABLED to be true. The latter defaults to off. The owner sandbox checkout does not grant real credits.
+
+One purchase adds USD 1.50 without changing the plan. Free accounts must explicitly allow extra spending in chat. Daily limits and paid model availability still apply. Unspent packs remain usable after subscription expiry.
 
 Each completed initial or renewal transaction funds one monthly grant. Current Paddle subscription status controls eligibility. Scheduled cancellation leaves access through the paid period. Approve refunds in Paddle. Approved adjustments reduce the corresponding grant using the remaining transaction total. A refund does not cancel future renewals. Inspect failed webhook deliveries and replay after correcting the cause. The checkout callback alone never grants access.
 

@@ -26,7 +26,7 @@ export async function GET(){
   const models: ModelInfo[] = free.map(m=>({id:m.id,name:m.name,description:"Ücretsiz OpenRouter modeli",contextLength:m.context,free:true,vision:m.vision,nativeVideo:process.env.NEXUS_NATIVE_CLIP_INPUT==="true"&&m.nativeVideo===true,supportedParameters:m.supported})).sort((a,b)=>Number(b.vision)-Number(a.vision)||a.name.localeCompare(b.name));
   const eligible = adminPro || wallet?.pro === true;
   const [billing,giftBilling] = await Promise.all([
-    eligible ? billingAvailability(adminPro ? user.id : undefined) : null,
+    (eligible || (wallet?.extra??0)>0) ? billingAvailability(adminPro ? user.id : undefined) : null,
     giftAvailability(gift,limits),
   ]);
   const plan = eligible || gift.active ? "pro" : wallet ? "free" : null;
@@ -35,7 +35,7 @@ export async function GET(){
     id:m.id, name:m.name, contextLength:m.context, free:false, available:allowed.has(m.id), vision:m.vision, supportedParameters:m.supported,
     costPerMillion: {input: m.prompt * 1e6, output: m.completion * 1e6},
   });
-  return accountJson({models,total:models.length,configured:true,provider:"OPENROUTER",accountId:user.id,plan,hasExtraCredits:wallet?.pro===true && Number(wallet.extra)>0,note:plan==="pro"&&allowed.size===0?"Pro üyeliği etkin, ancak ücretli model erişimi şu anda yapılandırma, katalog veya bütçe nedeniyle kapalı.":undefined,updatedAt:new Date().toISOString()});
+  return accountJson({models,total:models.length,configured:true,provider:"OPENROUTER",accountId:user.id,plan,hasExtraCredits:(wallet?.extra??0)>0,note:plan==="pro"&&allowed.size===0?"Pro üyeliği etkin, ancak ücretli model erişimi şu anda yapılandırma, katalog veya bütçe nedeniyle kapalı.":undefined,updatedAt:new Date().toISOString()});
  }catch{
   return accountJson({error:"Ücretsiz model kataloğu alınamadı."},502);
  }

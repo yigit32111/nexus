@@ -30,7 +30,7 @@ export function normalizeAccountStatus(value:unknown,id:string){
   imageHistoryAccountId:matches&&s.imageHistoryEnabled===true?id:"",
   canvasCloudAccountId:matches&&s.canvasCloudEnabled===true?id:"",
   imageReservation:matches&&s.imageQuotaDisabled===true?"":matches&&s.imageGenerationReservation===100000?"$0.10":"$0.25",
-  plan:matches?accountPlan(id,s.plan,s.wallet?.pro===true&&Number(s.wallet?.extra)>0):null,
+  plan:matches?accountPlan(id,s.plan,Number(s.wallet?.extra)>0):null,
   model:matches&&typeof s.model==="string"?s.model:"",
  };
 }

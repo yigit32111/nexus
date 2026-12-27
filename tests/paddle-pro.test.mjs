@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {applyPaddleEvent,livePaddle,startPro,paddlePortal,checkoutOpen} from "../lib/billing/paddle-pro.ts";
+import {applyPaddleEvent,livePaddle,startExtra,startPro,paddlePortal,checkoutOpen} from "../lib/billing/paddle-pro.ts";
 import {verifiedWebhook} from "../lib/billing/paddle-sandbox.ts";
 import {createHmac} from "node:crypto";
 const account="00000000-0000-4000-8000-000000000001";
@@ -73,4 +73,43 @@ test("invalid binding, pending refunds and forged webhooks cannot grant credit",
  assert.equal((await verifiedWebhook(req(body+" "),env,async()=>calls.push("bad"),now)).status,403);
  assert.equal(calls.length,0);
  assert.equal((await verifiedWebhook(req(body),env,async()=>{throw Error("offline");},now)).status,503);
+});
+
+test("one-time packs require separate approval and never create a subscription",async()=>{
+ const cfg={...env,PADDLE_PRICE_EXTRA:"pri_"+"z".repeat(26)};
+ const pack={...price,id:cfg.PADDLE_PRICE_EXTRA,billing_cycle:null,unit_price:{amount:"14900",currency_code:"TRY"}};
+ const t={id,status:"completed",origin:"api",currency_code:"TRY",created_at:"2026-12-01T00:00:00Z",
+  items:[{quantity:1,price:pack}],details:{totals:{total:"14900"}}};
+ const send=async(url,opt)=>{
+  if(opt.body)t.custom_data=JSON.parse(opt.body).custom_data;
+  return Response.json({data:url.includes("/prices/")?pack:t});
+ };
+ await assert.rejects(startExtra(cfg,account,send),/disabled/);
+ cfg.PADDLE_EXTRA_CHECKOUT_ENABLED="true";
+ await assert.rejects(startExtra({...cfg,PADDLE_CHECKOUT_ENABLED:"false"},account,send),/disabled/);
+ await assert.rejects(startExtra({...cfg,PADDLE_PRICE_EXTRA:env.PADDLE_PRICE_PRO},account,send),/disabled/);
+ pack.billing_cycle=price.billing_cycle;
+ await assert.rejects(startExtra(cfg,account,send),/Price mismatch/);
+ pack.billing_cycle=null;
+ assert.equal((await (await startExtra(cfg,account,send)).json()).transactionId,id);
+ const calls=[];
+ const dispatch=(event_type="transaction.completed")=>applyPaddleEvent(cfg,{event_type,data:{id,transaction_id:id,status:"approved",action:"refund"}},async(n,a)=>calls.push([n,a]),send);
+ cfg.PADDLE_EXTRA_CHECKOUT_ENABLED="false";
+ await dispatch();
+ assert.deepEqual(calls.map(c=>c[0]),["nexus_billing_mode","nexus_billing_grant"]);
+ assert.deepEqual(calls[1][1],{p_source:"paddle/"+id,p_user:account,p_sub:null,p_start:t.created_at,p_amount:1500000,p_refund:false});
+ await dispatch();
+ assert.deepEqual(calls[3],calls[1]);
+ t.details.adjusted_totals={total:"7450"};
+ await dispatch("adjustment.updated");
+ assert.equal(calls.at(-1)[1].p_amount,750000);
+ t.details.adjusted_totals.total="0";
+ await dispatch("adjustment.created");
+ assert.equal(calls.at(-1)[1].p_refund,true);
+ t.items[0].quantity=2;
+ await assert.rejects(dispatch());
+ t.items[0].quantity=1;
+ t.custom_data.nexus_account="00000000-0000-4000-8000-000000000002";
+ await assert.rejects(dispatch());
+ assert.equal(calls.length,8);
 });

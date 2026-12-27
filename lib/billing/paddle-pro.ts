@@ -19,13 +19,19 @@ export function livePaddle(env:Env){
 export function checkoutOpen(env:Env){
  return livePaddle(env)&&env.PADDLE_CHECKOUT_ENABLED==="true";
 }
-function proof(env:Env,user:string){
- return createHmac("sha256",env.PADDLE_BINDING_SECRET!).update(["paddle-live",user,env.PADDLE_PRICE_PRO].join("|")).digest("hex");
+function extraConfigured(env:Env){
+ return /^pri_[a-z0-9]{26}$/.test(env.PADDLE_PRICE_EXTRA??"")&&env.PADDLE_PRICE_EXTRA!==env.PADDLE_PRICE_PRO;
 }
-function owner(env:Env,data:Row){
+export function extraCheckoutOpen(env:Env){
+ return checkoutOpen(env)&&extraConfigured(env)&&env.PADDLE_EXTRA_CHECKOUT_ENABLED==="true";
+}
+function proof(env:Env,user:string,price=env.PADDLE_PRICE_PRO){
+ return createHmac("sha256",env.PADDLE_BINDING_SECRET!).update(["paddle-live",user,price].join("|")).digest("hex");
+}
+function owner(env:Env,data:Row,price=env.PADDLE_PRICE_PRO){
  const custom=asRow(data.custom_data);
  const user=String(custom.nexus_account),sig=String(custom.nexus_proof);
- if(!uuid.test(user)||!/^([0-9a-f]{64})$/.test(sig)||!timingSafeEqual(Buffer.from(sig),Buffer.from(proof(env,user))))return null;
+ if(!uuid.test(user)||!/^([0-9a-f]{64})$/.test(sig)||!timingSafeEqual(Buffer.from(sig),Buffer.from(proof(env,user,price))))return null;
  return user;
 }
 function proPrice(env:Env,p:Row){
@@ -42,6 +48,29 @@ async function api(env:Env,path:string,send:typeof fetch,body?:Row){
  });
  if(!response.ok)throw Error("Paddle unavailable");
  return asRow((await response.json()).data);
+}
+
+function extraPrice(env:Env,p:Row){
+ const unit=asRow(p.unit_price);
+ return extraConfigured(env)&&p.id===env.PADDLE_PRICE_EXTRA&&p.billing_cycle===null&&p.trial_period==null&&
+  unit.currency_code==="TRY"&&money(unit.amount)===offers.extra.price*100;
+}
+function extraOwner(env:Env,t:Row){
+ const line=Array.isArray(t.items)&&t.items.length===1?asRow(t.items[0]):{};
+ if(asRow(t.custom_data).nexus_offer!=="extra"||t.origin!=="api"||t.subscription_id!=null||t.discount_id!=null||
+    line.quantity!==1||line.proration||!extraPrice(env,asRow(line.price))||t.currency_code!=="TRY"||
+    money(asRow(asRow(t.details).totals).total)!==offers.extra.price*100)return null;
+ return owner(env,t,env.PADDLE_PRICE_EXTRA);
+}
+export async function startExtra(env:Env,user:string,send=fetch){
+ if(!extraCheckoutOpen(env)||!uuid.test(user))throw Error("Checkout disabled");
+ const price=await api(env,"prices/"+env.PADDLE_PRICE_EXTRA,send);
+ if(!extraPrice(env,price)||price.status!=="active"||
+   (price.unit_price_overrides!=null&&(!Array.isArray(price.unit_price_overrides)||price.unit_price_overrides.length)))throw Error("Price mismatch");
+ const t=await api(env,"transactions",send,{items:[{price_id:price.id,quantity:1}],collection_mode:"automatic",
+  custom_data:{nexus_account:user,nexus_offer:"extra",nexus_proof:proof(env,user,env.PADDLE_PRICE_EXTRA)}});
+ if(!txn.test(String(t.id))||extraOwner(env,t)!==user)throw Error("Transaction mismatch");
+ return Response.json({transactionId:t.id},{headers:{"Cache-Control":"private, no-store"}});
 }
 
 export async function startPro(env:Env,user:string,send=fetch){
@@ -77,6 +106,18 @@ export async function applyPaddleEvent(env:Env,event:Row,rpc:Rpc,send=fetch){
   if(!txn.test(id))throw Error("Invalid transaction");
   t=await api(env,"transactions/"+id,send);
   if(t.id!==id||t.status!=="completed")throw Error("Transaction pending");
+  if(asRow(t.custom_data).nexus_offer==="extra"){
+   // Keep processing completed purchases and refunds while new checkouts are disabled.
+   const user=extraOwner(env,t);
+   if(!user||!Number.isFinite(time(t.created_at)))throw Error("Invalid extra credit transaction");
+   const details=asRow(t.details),total=offers.extra.price*100;
+   const net=details.adjusted_totals==null?total:money(asRow(details.adjusted_totals).total);
+   if(!(net>=0&&net<=total)||adjustment&&net===total)throw Error("Awaiting adjusted totals");
+   await rpc("nexus_billing_mode",{p_mode:"live"});
+   await rpc("nexus_billing_grant",{p_source:"paddle/"+id,p_user:user,p_sub:null,p_start:t.created_at,
+    p_amount:Math.floor(offers.extra.allowance*net/total),p_refund:net===0});
+   return;
+  }
   if(!owner(env,t))return;
   if(!["api","subscription_recurring"].includes(String(t.origin)))return;
  }else if(!name.startsWith("subscription."))return;

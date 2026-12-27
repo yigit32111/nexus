@@ -1,8 +1,8 @@
 import {createClient} from "../../../../utils/supabase/server";
 import {createAdminClient} from "../../../../utils/supabase/admin";
-import {billingAvailability, billingMode, balance, lemon, signature, variant, checkEnvironment} from "../../../../lib/billing/server";
+import {billingAvailability, billingMode, lemon, signature, variant, checkEnvironment} from "../../../../lib/billing/server";
 import {offers, offerIds, type Offer} from "../../../../lib/billing/offers";
-import {livePaddle,startPro,paddlePortal} from "../../../../lib/billing/paddle-pro";
+import {livePaddle,startExtra,startPro,paddlePortal} from "../../../../lib/billing/paddle-pro";
 import {sandboxCheckout} from "../../../../lib/billing/paddle-sandbox";
 import {isCoreOwnerId,isCoreAdminId} from "../../../../lib/core/permissions";
 
@@ -29,7 +29,7 @@ export async function POST(req:Request) {
       return Response.json({error:"Ödeme henüz açılmadı."},{status:503});
     }
     const paddle=livePaddle(process.env);
-    if(paddle&&action!=="portal"&&action!=="pro")return new Response(null,{status:400});
+    if(paddle&&action!=="portal"&&action!=="pro"&&action!=="extra")return new Response(null,{status:400});
     const db = createAdminClient();
     const {data:subs,error} = await db.from("nexus_billing_subscriptions").select("id,status").eq("user_id",user.id).order("updated_at",{ascending:false});
     if(error) throw error;
@@ -44,9 +44,9 @@ export async function POST(req:Request) {
       return Response.json({url:portal.href});
     }
     if (sub && action !== "extra") return Response.json({error:"Mevcut aboneliğini üyelik panelinden yönet."},{status:409});
-    if (action === "extra" && !(await balance(user.id)).pro) return Response.json({error:"Ek kredi için etkin Pro üyeliği gerekir."},{status:403});
     if(paddle){
       await checkEnvironment();
+      if(action==="extra")return await startExtra(process.env,user.id);
       const token=crypto.randomUUID();
       const {data:locked,error:lockError}=await db.rpc("nexus_billing_checkout_lock",{p_user:user.id,p_token:token});
       if(lockError)throw lockError;

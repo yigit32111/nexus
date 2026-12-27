@@ -134,7 +134,7 @@ export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) 
   );
   const desiredModelId = prefs.model;
   const [extraAccount,setExtraAccount]=useState("");
-  const effectiveModelId = models.some(m=>m.id===desiredModelId&&m.available!==false&&(m.free===true || (planStatus?.accountId===userId && planStatus?.plan==="pro"))) ? desiredModelId : "auto";
+  const effectiveModelId = models.some(m=>m.id===desiredModelId&&m.available!==false&&(m.free===true || (planStatus?.accountId===userId && (planStatus?.hasExtraCredits===true||planStatus?.plan==="pro")))) ? desiredModelId : "auto";
   const selectedModel = models.find((m) => m.id === effectiveModelId);
   const canUseExtra = Boolean(userId && planStatus?.accountId===userId && planStatus.hasExtraCredits && selectedModel && !selectedModel.free);
 
@@ -210,7 +210,7 @@ export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) 
       models={models}
       onRefreshModels={refreshModels}
       modelsError={modelsError}
-      hasPro={planStatus?.accountId === userId && planStatus?.plan === "pro"}
+      hasPro={planStatus?.accountId === userId && (planStatus?.hasExtraCredits===true || planStatus?.plan === "pro")}
       favoriteModelIds={favoriteModelIds}
       onToggleFavorite={(id)=>setPrefs(p=>{const ids=Array.isArray(p.favoriteModelIds)?p.favoriteModelIds.filter(x=>typeof x==="string"):[];return {...p,favoriteModelIds:ids.includes(id)?ids.filter(x=>x!==id):[id,...ids].slice(0,100)}})}
       onSelectModel={(modelId) => setPrefs((p) => ({ ...p, model: modelId }))}
@@ -362,7 +362,7 @@ export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) 
             onContinue={(message)=>{
               if(busy||abortRef.current||!canContinue(message.completionStatus,message.modelId,message.content)||activeChat?.messages.at(-1)?.id!==message.id)return;
               if(input.trim()||files.length||editingMessageId){setNotice("Devam etmeden önce mevcut taslağı gönder veya temizle.");return;}
-              const original=models.find(m=>m.id===message.modelId&&m.available!==false&&(m.free===true||(planStatus?.accountId===userId&&planStatus?.plan==="pro")));
+              const original=models.find(m=>m.id===message.modelId&&m.available!==false&&(m.free===true||(planStatus?.accountId===userId&&(planStatus?.hasExtraCredits===true||planStatus?.plan==="pro"))));
               if(!original){setNotice("Önceki model şu anda erişilebilir değil; otomatik olarak başka modele geçilmedi.");return;}
               void send(CONTINUATION_PROMPT,{quickRefine:true,continuationModel:original.id});
             }}
