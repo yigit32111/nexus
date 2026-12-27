@@ -157,7 +157,7 @@ export async function routeChat(
   if(pdfs.length)responseHeaders.set("X-Nexus-Pdf-Notice",pdfContextNotice(pdfs,pdfContext,PDF_PAGE_LIMIT));
   const textOnly = pdfContext.appendix?serializedText():originalText;
   const promptTokensEst = estimateTokens(textOnly);
-  const automatic = comparison || model === "auto";
+  const automatic = model === "auto";
   const routing = {
     base, key, requested: automatic ? "auto" : model,
     defaultId: process.env.AI_MODEL || model,

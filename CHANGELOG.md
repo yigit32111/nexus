@@ -1,5 +1,11 @@
 # Değişiklik günlüğü
 
+## 8.0.0 · Sohbet ve Çalışma
+
+- Çalışma modundaki 14 araç aynı konuşmanın yanında açılır. Eski araç bağlantıları desteklenir.
+- İki bağımsız model yanıtını ve sentezi tek görevde alabilirsin. Araştırma, grafik ve belge adımları birleştirilebilir.
+- Başlamadan önce model çağrılarını ve dış araştırma sorgusunu gözden geçir. Üretilen belgeleri indirmeden önce düzenleyebilirsin.
+
 ## 7.4.0 · Core Stabilization RC1
 
 - Sohbet gönderimi, kurtarma ve gezinme ayrıldı. Yarım kalan yanıtlar korunuyor. Ücretsiz yönlendirme, istek gönderilmeden önce fiyat sınırını doğruluyor.

@@ -1,4 +1,4 @@
-export type WorkDestination="code"|"math-studio"|"science-simulator"|"study"|"planner"|"pdf-reader"|"student-dashboard"|"research"|"files"|"workflow";
+export type WorkDestination="compare"|"chart"|"projects"|"agent"|"code"|"math-studio"|"science-simulator"|"study"|"planner"|"pdf-reader"|"student-dashboard"|"research"|"files"|"workflow";
 export type WorkIntent={tool:WorkDestination;request:string;code?:string;language?:"javascript"|"numeric"|"python";expression?:string;studyText?:string;studyMode?:"quiz"|"cards"|"adaptive";scienceMode?:"wave"|"inheritance"|"diffusion"|"circuit"|"optics";format?:"pdf"|"docx"|"pptx"|"xlsx"|"txt"|"csv"};
 export const WORK_REQUEST_KEY="nexus-work-request-v1";
 const destinations=new Set(["code","math-studio","science-simulator","study","planner","pdf-reader","student-dashboard","research","files","workflow"]);

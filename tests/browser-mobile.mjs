@@ -146,7 +146,7 @@ export async function checkMobile(browser, base, { cookie, user, renderHome }) {
     const areas=page.getByRole("group",{name:"Çalışma alanı seçimi"});
     await areas.getByRole("button",{name:"Çalışma",exact:true}).click();
     await page.getByRole("heading",{name:"Öğren. Araştır. Üret.",exact:true}).waitFor();
-    assert.equal(await page.locator(".welcome-panel .prompt-grid").count(),0);
+    assert.equal(await page.locator(".welcome-panel .prompt-grid button").count(),3);
     assert.equal(await page.getByRole("button",{name:/Dosya ekle/}).count(),1);
     assert.equal(await page.getByRole("button",{name:/Tam ekran eller serbest/}).count(),0);
     await bounds(".composer-box");

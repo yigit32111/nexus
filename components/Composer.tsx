@@ -172,7 +172,7 @@ export function Composer({
             }
           }}
           aria-label={t("NEXUS mesaj alanı")}
-          placeholder={area==="chat"?(language==="en"?"Write a message…":"Mesaj yaz…"):(language==="en"?"Ask about a lesson, file or project…":"Ders, dosya veya proje hakkında sor…")}
+          placeholder={area==="chat"?(language==="en"?"Write a message…":"Mesaj yaz…"):(language==="en"?"Research, compare or create…":"Araştır, farklı modellere sor veya oluştur…")}
           rows={1}
           disabled={busy}
         />

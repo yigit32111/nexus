@@ -10,7 +10,7 @@ const readBase64=(file:File)=>new Promise<string>((resolve,reject)=>{
  reader.onload=()=>typeof reader.result==="string"?resolve(reader.result.split(",")[1]??""):reject(Error("read"));
  reader.onerror=()=>reject(Error("read"));reader.onabort=()=>reject(Error("read"));reader.readAsDataURL(file);
 });
-export function StudentPdfNotebook({exportText,openStudy}:{exportText:(text:string)=>void;openStudy:(text:string)=>void}){
+export function StudentPdfNotebook({exportText,openStudy,initialPdf,initialQuestion=""}:{initialPdf?:{name:string;dataUrl:string};initialQuestion?:string;exportText:(text:string)=>void;openStudy:(text:string)=>void}){
  const {language}=useInterfaceLanguage(),en=language==="en",l=(tr:string,eng:string)=>en?eng:tr;
  const [doc,setDoc]=useState<NotebookDocument|null>(null),[name,setName]=useState(""),[page,setPage]=useState(1),[search,setSearch]=useState(""),[notes,setNotes]=useState<Record<number,string>>({});
  const [question,setQuestion]=useState(""),[result,setResult]=useState<{page:number;task:NotebookTask;text:string}|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
@@ -20,6 +20,19 @@ export function StudentPdfNotebook({exportText,openStudy}:{exportText:(text:stri
  const hits=search.trim()?doc?.pages.filter(p=>p.text.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))??[]:[];
  const report=Object.entries(notes).filter(([,value])=>value.trim()).map(([number,value])=>l("Sayfa ","Page ")+number+"\n"+value).join("\n\n");
  function changePage(n:number){if(!doc||n<1||n>doc.pages.length||busy)return;setPage(n);setResult(null);setQuestion("");setError("")}
+ useEffect(()=>{
+  if(!initialPdf?.dataUrl.startsWith("data:application/pdf;base64,"))return;
+  let live=true;
+  queueMicrotask(()=>{
+    if(!live)return;
+    try{
+      const bytes=Uint8Array.from(atob(initialPdf.dataUrl.split(",")[1]),c=>c.charCodeAt(0));
+      void load(new File([bytes],initialPdf.name,{type:"application/pdf"}));
+    }catch{setError("PDF okunamadı.")}
+  });
+  return ()=>{live=false};
+  // Use only the file captured on opening this panel.
+ },[]);
  async function load(file:File){
   if(active.current)return;
   if(!/\.pdf$/i.test(file.name)||file.size<8||file.size>NOTEBOOK_PDF_BYTES){setError(l("En fazla 8 MB boyutunda PDF seç.","Choose a PDF up to 8 MB."));return}
@@ -32,7 +45,7 @@ export function StudentPdfNotebook({exportText,openStudy}:{exportText:(text:stri
    const data=await response.json();
    if(!response.ok)throw Error(data.error||l("PDF açılamadı.","Could not open PDF."));
    if(!Array.isArray(data.pages)||!data.pages.length||!Number.isInteger(data.totalPages))throw Error(l("PDF yanıtı geçersiz.","Invalid PDF response."));
-   if(!controller.signal.aborted){setDoc(data);setName(file.name);setPage(1);setSearch("");setNotes({});setResult(null);setQuestion("")}
+   if(!controller.signal.aborted){setDoc(data);setName(file.name);setPage(1);setSearch("");setNotes({});setResult(null);setQuestion(initialQuestion.slice(0,1000))}
   }catch(e){if(!controller.signal.aborted)setError(e instanceof Error?e.message:l("PDF açılamadı.","Could not open PDF."))}
   finally{if(active.current===controller){active.current=null;setBusy(false)}}
  }

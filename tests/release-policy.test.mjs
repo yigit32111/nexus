@@ -42,7 +42,7 @@ test("public version labels and diagnostics match the package release",()=>{
  assert.ok(read("README.md").startsWith(`# ${APP_TITLE}\n`));
  assert.ok(read("README.md").includes(`badge/version-${version}-`));
  assert.ok(read("components/NexusBrand.tsx").includes(">{APP_VERSION}<"));
- assert.ok(read("app/workspace/page.tsx").includes("NEXUS Workspace {APP_VERSION}"));
+ assert.ok(read("app/workspace/WorkPanel.tsx").includes("NEXUS Workspace {APP_VERSION}"));
  assert.ok(read("app/layout.tsx").includes("applicationName: APP_TITLE"));
  assert.ok(read("components/SettingsModal.tsx").includes('[t("Uygulama sürümü"), APP_TITLE]'));
 });

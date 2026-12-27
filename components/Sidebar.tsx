@@ -192,7 +192,7 @@ export function Sidebar({
 
         <div className="sidebar-scroll">
           <Link href="/workspace" prefetch={false} className="sidebar-workspace" onClick={() => {setAccountOpen(false); onCloseMobile();}}>
-            <PanelsTopLeft size={18} /> <span>{t(area==="work"?"Çalışma araçları":"Çalışma alanı")}</span>
+            <PanelsTopLeft size={18} /> <span>{t(area==="work"?"Çalışma araçları":"Çalışma moduna geç")}</span>
           </Link>
 
           <Link href="/help" prefetch={false} className="sidebar-workspace" onClick={() => {setAccountOpen(false); onCloseMobile();}}>

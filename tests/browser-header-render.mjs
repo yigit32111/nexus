@@ -13,7 +13,7 @@ const result=await build({
     window.headerRenders=0;
     createRoot(document.body).render(React.createElement(ChatWorkspace));
   `},
-  bundle:true, write:false, platform:"browser", jsx:"automatic",
+  bundle:true, write:false, outdir:"fixture", platform:"browser", jsx:"automatic",
   define:{"process.env.NODE_ENV":'"production"'},
   plugins:[{name:"workspace-render",setup(builder){
     builder.onLoad({filter:/\/TopBar\.tsx$/},async({path})=>{
@@ -61,7 +61,7 @@ try {
     :r.request().url()==="http://fixture.invalid/api/chat"
       ?r.fulfill({contentType:"application/json",body:'{"reply":"fixture"}'}):r.abort());
   await page.goto("http://fixture.invalid");
-  await page.addScriptTag({content:result.outputFiles[0].text});
+  await page.addScriptTag({content:result.outputFiles.find(file=>file.path.endsWith(".js")).text});
   const input=page.locator("textarea");
   await input.waitFor({timeout:10000});
   await page.locator(".model-switcher-btn").waitFor();

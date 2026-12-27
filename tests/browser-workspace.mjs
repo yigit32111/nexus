@@ -43,6 +43,8 @@ try {
     json: route.request().url().includes("/auth/v1/user") ? user : [],
   }));
 
+  await page.route(base+"/api/chat/turns",route=>route.fulfill({json:{accountId:user.id,job:null,chat:null}}));
+  for(const endpoint of ["status","models"])await page.route(base+"/api/"+endpoint,route=>route.fulfill({json:{accountId:user.id,models:[],model:"auto",configured:true,plan:"free"}}));
   const prompts = [];
   await page.route(base + "/api/chat", route => {
     const request = route.request().postDataJSON();
@@ -170,6 +172,32 @@ try {
   assert.equal(await page.getByLabel("Sayısal kod",{exact:true}).inputValue(),"print(6*7)");
   console.log("OK separate JavaScript runtime, disabled host APIs, memory and time limits, bounded output and stop");
 
+  await page.getByRole("button",{name:"Küçült",exact:true}).click();
+  const workRequests=[];
+  await page.route(base+"/api/chat",route=>{
+    const body=route.request().postDataJSON();
+    workRequests.push(body);
+    return route.fulfill({json:{model:body.excludeModel?"fixture/second":"fixture/first",reply:"Bağımsız görüş "+workRequests.length}});
+  });
+  page.once("dialog",dialog=>dialog.accept());
+  const workInput=page.locator(".composer-box textarea");
+  await workInput.fill("NEXUS için iki farklı yapay zekâdan görüş al");
+  await page.getByTitle("Gönder",{exact:true}).click();
+  const run=page.getByRole("button",{name:"Çalışmayı başlat"});
+  await run.waitFor();
+  assert.equal(workRequests.length,0);
+  await run.click();
+  await page.getByRole("button",{name:"Düzenle ve indir"}).waitFor();
+  assert.equal(workRequests.length,3);
+  assert.equal(workRequests[1].excludeModel,"fixture/first");
+  assert.doesNotMatch(workRequests[1].messages[0].content,/Bağımsız görüş 1/);
+  assert.match(workRequests[2].messages[0].content,/Bağımsız görüş 2/);
+  assert.equal(new URL(page.url()).searchParams.get("mode"),"work");
+  await page.unroute(base+"/api/chat");
+  for(const endpoint of ["status","models","chat/turns"])await page.unroute(base+"/api/"+endpoint);
+  await page.evaluate(()=>{sessionStorage.clear();localStorage.clear()});
+  await page.goto("about:blank");
+  console.log("OK in-chat Multi-AI uses two independent models and synthesizes results");
   // Work mode is restored from the query string after a document reload.
   await page.route(url=>url.origin===new URL(base).origin&&url.pathname==="/",route=>fulfillNonceDocument(route,home));
   const chats = ["visible", "archived"].map((id, index) => ({
@@ -326,7 +354,10 @@ try {
   await page.locator(".composer-box textarea").fill("");
   await areaSwitch.getByRole("button",{name:"Çalışma",exact:true}).click();
   await page.getByRole("heading",{name:"Öğren. Araştır. Üret.",exact:true}).waitFor();
-  assert.equal(await page.locator(".prompt-grid").count(),0);
+  assert.equal(await page.locator(".prompt-grid button").count(),3);
+  await page.getByRole("button",{name:"İki modele sor"}).click();
+  assert.match(await page.locator(".composer-box textarea").inputValue(),/iki farklı yapay zekâ/);
+  await page.locator(".composer-box textarea").fill("");
   assert.equal(await page.locator(".sidebar a[href='/workspace']").count(),1);
   await areaSwitch.getByRole("button",{name:"Sohbet",exact:true}).click();
   await page.getByRole("heading",{name:"Sohbet edelim.",exact:true}).waitFor();
@@ -659,7 +690,7 @@ try {
   console.log("OK deleting the last visible chat opens a fresh conversation");
   const account = page.getByRole("button",{name:"Hesap menüsü",exact:true});
   const accountMenu = page.getByRole("navigation",{name:"Hesap seçenekleri"});
-  const sidebarWorkspace=page.locator(".sidebar").getByRole("link",{name:"Çalışma alanı",exact:true});
+  const sidebarWorkspace=page.locator(".sidebar").getByRole("link",{name:"Çalışma moduna geç",exact:true});
   assert.equal(await sidebarWorkspace.getAttribute("href"),"/workspace");
   assert.equal(await page.locator(".project-tools").getByText("Kontrol paneli").count(),0);
   await account.click();
