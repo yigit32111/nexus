@@ -17,16 +17,24 @@ export function indexChatPreviews(imagePreviews:readonly ChatImagePreview[],user
 export function projectChatImages(activeChat:Chat|null,previewByMessage:ReadonlyMap<string,ChatImagePreview>,userId:string,imageHistoryAccountId:string){
     if(!activeChat)return null;
     if(!previewByMessage.size&&(!userId||imageHistoryAccountId!==userId))return activeChat;
-    let changed=false;
-    const messages=activeChat.messages.map(m=>{
+    // Text-only streams keep the original snapshot. Copy once on the first change.
+    let messages:Chat["messages"]|undefined;
+    function project(m:Chat["messages"][number]){
       const preview=previewByMessage.get(m.id);
       const assetUrl=userId&&imageHistoryAccountId===userId&&m.role==="assistant"?imageAssetUrl(m.imageAssetId):undefined;
       const url=preview?.url??assetUrl;
       if(!url||url===m.imageUrl)return m;
-      changed=true;
       return preview?{...m,imageUrl:preview.url}:{...m,imageUrl:assetUrl};
-    });
-    return changed?{...activeChat,messages}:activeChat;
+    }
+    for(let i=0;i<activeChat.messages.length;i++){
+      const message=activeChat.messages[i];
+      if(!previewByMessage.size&&!message.imageAssetId)continue;
+      const projected=project(message);
+      if(projected===message)continue;
+      messages??=activeChat.messages.slice();
+      messages[i]=projected;
+    }
+    return messages?{...activeChat,messages}:activeChat;
 }
 
 export function selectVisibleChats(
