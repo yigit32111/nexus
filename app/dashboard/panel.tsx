@@ -1,4 +1,6 @@
 "use client";
+import dynamic from "next/dynamic";
+const PersonalUsage=dynamic(()=>import("../../components/PersonalUsage"),{ssr:false});
 import {useState,useMemo} from "react";
 import Link from "next/link";
 import {useRouter} from "next/navigation";
@@ -14,7 +16,7 @@ const sections=[
  {id:"models",name:"Model kullanımı",icon:BarChart3},
  {id:"analytics",name:"Analitik",icon:ChartLine},
  {id:"metrics",name:"Kullanım ve metrikler",icon:Zap},
- {id:"keys",name:"API anahtarları",icon:KeyRound},
+ {id:"keys",name:"Kişisel API Kullanımım",icon:KeyRound},
  {id:"providers",name:"Sağlayıcı anahtarları",icon:KeyRound},
  {id:"prompts",name:"Prompt kütüphanesi",icon:FileText},
  {id:"settings",name:"Ayarlar",icon:Settings},
@@ -27,7 +29,7 @@ const integer=(v:unknown)=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=0;
 const money=(v:number)=>integer(v)?formatMicrousd(BigInt(v)):"—";
 const format=(v:bigint|number)=>v.toLocaleString("tr-TR");
 const datetime=(v:number)=>new Date(v).toLocaleString("tr-TR",{timeZone:"Europe/Istanbul",dateStyle:"short",timeStyle:"short"});
-export function DashboardPanel({rows,count,available,now,wallet,initialSection="overview"}:{rows:UsageRecord[];count:number|null;available:boolean;now:string;wallet:WalletState;initialSection?:"overview"|"credits"}){
+export function DashboardPanel({account,rows,count,available,now,wallet,initialSection="overview"}:{account:string;rows:UsageRecord[];count:number|null;available:boolean;now:string;wallet:WalletState;initialSection?:"overview"|"credits"}){
  const router=useRouter();
  const [section,setSection]=useState<Section>(initialSection),[hours,setHours]=useState<Range>(24),[model,setModel]=useState(""),[query,setQuery]=useState(""),[menu,setMenu]=useState(false),[navSearch,setNavSearch]=useState("");
  const data=useMemo(()=>dashboardMetrics(rows,now,hours,model,query),[rows,now,hours,model,query]);
@@ -71,7 +73,7 @@ export function DashboardPanel({rows,count,available,now,wallet,initialSection="
    {section==="agents"&&<section className={s.box}><h2>Agent çalışma alanı</h2><p>Mevcut onaylı görev zincirlerini çalışma alanında kullan. Agent kayıt yönetimi henüz hazır değil.</p><Link className={s.outline} href="/workspace">Çalışma alanını aç</Link></section>}
    {section==="prompts"&&<section className={s.box}><h2>Prompt kütüphanesi</h2><p>Özel prompt koleksiyonları sonraki aşamada eklenecek. Mevcut Gems asistanlarını sohbet ayarlarından yönetebilirsin.</p><Link className={s.outline} href="/">Sohbeti aç</Link></section>}
    {section==="settings"&&<section className={s.box}><h2>Hesap tercihleri</h2><p>Tema, hafıza ve model ayarları mevcut sohbet ekranında yönetilir. Organizasyon ve proje ayrımı henüz desteklenmiyor.</p><Link className={s.outline} href="/">Sohbet ayarlarına dön</Link></section>}
-   {(section==="keys"||section==="providers")&&<section className={s.box}><h2>{sections.find(x=>x.id===section)?.name}</h2><p>Bu bölüm geliştirme aşamasında. API anahtarı üretimi, saklama, dış API erişimi ve BYOK henüz etkin değil.</p></section>}
+   {(section==="keys"||section==="providers")&&<PersonalUsage key={account} account={account}/>}
    <footer className={s.footer}>NEXUS Control Panel · Kişisel kullanım görünümü · Veri zamanı: {datetime(Date.parse(now))}</footer></div>
   </div>
  </main>

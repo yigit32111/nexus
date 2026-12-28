@@ -5,7 +5,8 @@ import {balance,configured} from "../../lib/billing/server";
 import {DashboardPanel} from "./panel";
 export const dynamic="force-dynamic";
 export default async function DashboardPage({searchParams}:{searchParams:Promise<{section?:string|string[]}>}){
- const initialSection=(await searchParams).section==="credits"?"credits":"overview";
+ const key=(await searchParams).section;
+ const initialSection=key==="credits"?"credits":key==="keys"?"keys":"overview";
  const client=await createClient();
  const {data:{user},error}=await client.auth.getUser();
  if(error||!user)redirect(initialSection==="credits"?"/login?next=%2Fdashboard%3Fsection%3Dcredits":"/login?next=/dashboard");
@@ -16,5 +17,5 @@ export default async function DashboardPage({searchParams}:{searchParams:Promise
   return error?null:{rows:data??[],count};
  }catch{return null}})();
  const wallet=configured()?await balance(user.id).catch(()=>null):null;
- return <DashboardPanel rows={usage?.rows??[]} count={usage?.count??null} available={usage!==null} now={now.toISOString()} wallet={wallet} initialSection={initialSection}/>;
+ return <DashboardPanel account={user.id} rows={usage?.rows??[]} count={usage?.count??null} available={usage!==null} now={now.toISOString()} wallet={wallet} initialSection={initialSection}/>;
 }

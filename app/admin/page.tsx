@@ -1,3 +1,4 @@
+import PersonalUsage from "../../components/PersonalUsage";
 import {chatPerformance} from "../../lib/chat/performance";
 import {APP_VERSION} from "../../lib/core/app-version";
 import {ReleaseReadiness} from "../../components/ReleaseReadiness";
@@ -66,6 +67,7 @@ export default async function AdminPage(){
       </section>
       <section className="n51-section"><div className="n51-card"><h2>Destek yönetimi</h2><p>Yardım merkezinden gelen talepleri ayrı destek panelinde incele ve yanıtla.</p><Link href="/admin/support">Destek taleplerini aç →</Link></div></section>
       {isCoreOwnerId(admin.id)&&<ChatHealth/>}
+      {isCoreOwnerId(admin.id)&&<PersonalUsage account={admin.id} admin/>}
       {isCoreOwnerId(admin.id)&&<ReleaseReadiness/>}
       {isCoreOwnerId(admin.id)&&<OpenAIReadiness/>}
       {isCoreOwnerId(admin.id)&&<ImageStorageReadiness/>}
