@@ -108,7 +108,7 @@ export function createWorkspaceSender({
     // Only a fresh, explicit typed creation request can invoke the paid image tool.
     // Never create an image from an assistant reply, a regeneration, voice or an attachment.
     const imagePrompt=imageCreationPrompt(rawContent);
-    const semanticImageRouting=area==="work"&&!transfer&&text===undefined&&!files.length&&!editingMessageId&&opts?.editIndex===undefined&&!opts?.liveVoice&&!opts?.quickRefine&&!opts?.regenerateFrom&&!opts?.continuationModel;
+    const semanticImageRouting=area==="work"&&text===undefined&&!files.length&&!editingMessageId&&!transfer&&opts?.editIndex===undefined&&!opts?.liveVoice&&!opts?.quickRefine&&!opts?.regenerateFrom&&!opts?.continuationModel;
     if(area==="chat"&&(files.length||imagePrompt)&&!opts?.liveVoice){forwardWorkDraft.current={id:activeId,text:input};setNotice("Dosya analizi ve görsel üretimi için Çalışma moduna geç.");return "";}
     if(area==="work"&&imagePrompt&&!files.length&&text===undefined&&!opts?.liveVoice&&!opts?.quickRefine&&!opts?.regenerateFrom&&!opts?.continuationModel){
       if(opts?.editIndex!==undefined||editingMessageId){
