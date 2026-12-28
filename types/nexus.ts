@@ -85,6 +85,8 @@ export type Gem = {
 };
 
 export type ModelInfo = {
+  personal?:boolean;
+  providerId?:string;
   id: string;
   name: string;
   description?: string;

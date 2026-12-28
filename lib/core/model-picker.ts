@@ -1,5 +1,5 @@
 import type {ModelInfo} from "../../types/nexus";
-export type ModelPickerFilter="all"|"free"|"pro"|"vision"|"favorites";
+export type ModelPickerFilter="all"|"free"|"pro"|"vision"|"favorites"|"personal"|"recent";
 export const normalizeModelSearch=(value:string)=>value.normalize("NFKD").replace(/\p{M}/gu,"").toLowerCase().replace(/ı/g,"i").trim();
 export function filterModelCatalog(models:readonly ModelInfo[],favoriteIds:readonly string[],filter:ModelPickerFilter,query:string){
  const favorites=new Set(favoriteIds);
@@ -7,7 +7,8 @@ export function filterModelCatalog(models:readonly ModelInfo[],favoriteIds:reado
  return models.filter(model=>{
   if(filter==="favorites"&&!favorites.has(model.id))return false;
   if(filter==="free"&&!model.free)return false;
-  if(filter==="pro"&&model.free)return false;
+  if(filter==="personal"&&!model.personal)return false;
+  if(filter==="pro"&&(model.free||model.personal))return false;
   if(filter==="vision"&&!model.vision)return false;
   const text=normalizeModelSearch(model.name+" "+model.id);
   return terms.every(term=>text.includes(term));

@@ -20,7 +20,7 @@ export function useWorkspaceView(loading: boolean, prefs: Prefs) {
 
   const [showSettings, setShowSettings] = useState(false);
   const [settingsTab, setSettingsTab] = useState<
-    "general" | "gems" | "memory" | "analytics" | "account" | "system"
+    "general" | "gems" | "memory" | "analytics" | "account" | "system" | "connections"
   >("general");
 
   const [isDragging, setIsDragging] = useState(false);

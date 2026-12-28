@@ -1,4 +1,6 @@
 "use client";
+import dynamic from "next/dynamic";
+const Connections=dynamic(()=>import("./PersonalConnections"),{ssr:false});
 import {APP_TITLE} from "../lib/core/app-version";
 import {useInterfaceLanguage} from "./InterfaceLanguage";
 
@@ -29,8 +31,8 @@ type SettingsModalProps = {
   isAdmin: boolean;
   accountId: string;
   accountPlan: "free"|"pro"|null;
-  tab: "general" | "gems" | "memory" | "analytics" | "account" | "system";
-  onChangeTab: (tab: "general" | "gems" | "memory" | "analytics" | "account" | "system") => void;
+  tab: "general" | "gems" | "memory" | "analytics" | "account" | "system" | "connections";
+  onChangeTab: (tab: "general" | "gems" | "memory" | "analytics" | "account" | "system" | "connections") => void;
   onClose: () => void;
   prefs: Prefs;
   onUpdatePrefs: (updater: (prev: Prefs) => Prefs) => void;
@@ -123,6 +125,7 @@ export function SettingsModal({
               ["general", t("Genel"), t("Görünüm ve AI tercihleri"), SlidersHorizontal],
               ["memory", t("Hafıza"), t("Kişiselleştirme ve kayıtlar"), Brain],
               ["analytics", t("Analitik"), t("Token ve model kullanımı"), BarChart3],
+              ["connections",language==="en"?"API Connections":"API Bağlantıları","BYOK",Settings2],
               ["account", t("Hesap ve veri"), t("Üyelik, güvenlik ve yedek"), ShieldCheck],
               ["system", t("Sistem"), t("Bağlantı ve altyapı"), Activity],
             ] as const).map(([id, name, description, Icon]) => (
@@ -141,9 +144,10 @@ export function SettingsModal({
 
           <div className="settings-content" key={tab}>
             <div className="settings-page-heading">
-              <h3>{{general:t("Genel tercihler"),gems:t("Asistanlar"),memory:t("Hafıza ve kişiselleştirme"),analytics:t("Kullanım analitiği"),account:t("Hesap ve veri"),system:t("Sistem durumu")}[tab]}</h3>
-              <p>{{general:t("Görünümü, yanıt tarzını ve AI davranışını düzenle."),gems:t("Asistanlarını yönet."),memory:t("NEXUS’un hangi bilgileri hatırlayacağını kontrol et."),analytics:t("Bu cihazda kayıtlı model ve token istatistiklerini incele."),account:t("Üyeliğini, güvenliğini ve verilerini yönet."),system:t("Sağlayıcı bağlantısı ve altyapı bilgilerini görüntüle.")}[tab]}</p>
+              <h3>{{connections:language==="en"?"API Connections":"API Bağlantıları",general:t("Genel tercihler"),gems:t("Asistanlar"),memory:t("Hafıza ve kişiselleştirme"),analytics:t("Kullanım analitiği"),account:t("Hesap ve veri"),system:t("Sistem durumu")}[tab]}</h3>
+              <p>{{connections:"",general:t("Görünümü, yanıt tarzını ve AI davranışını düzenle."),gems:t("Asistanlarını yönet."),memory:t("NEXUS’un hangi bilgileri hatırlayacağını kontrol et."),analytics:t("Bu cihazda kayıtlı model ve token istatistiklerini incele."),account:t("Üyeliğini, güvenliğini ve verilerini yönet."),system:t("Sağlayıcı bağlantısı ve altyapı bilgilerini görüntüle.")}[tab]}</p>
             </div>
+            {tab==="connections"&&<Connections key={accountId} account={accountId} selected={prefs.model} choose={model=>onUpdatePrefs(p=>({...p,model}))}/>}
             {tab === "general" && <GeneralSettings prefs={prefs} onUpdatePrefs={onUpdatePrefs} />}
 
             {tab === "memory" && <><MemorySettings key={memoryKey} memoryKey={memoryKey} prefs={prefs} onUpdate={onUpdatePrefs} onAdd={onAddMemory}/><MemoryCloudPreview key={accountId} accountId={accountId} off={prefs.memoryMode==="off"} records={prefs.memoryItems} recall={prefs.cloudMemory===true} onRecall={enabled=>onUpdatePrefs(p=>({...p,cloudMemory:enabled}))}/></>}

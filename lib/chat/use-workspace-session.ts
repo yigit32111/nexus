@@ -39,6 +39,7 @@ export function useWorkspaceSession(
   const [showSpendingChoice,setShowSpendingChoice]=useState(false);
   const [savedSpendingChoice,setSavedSpendingChoice]=useState<{accountId:string;choice:ChatSpendingPreference}|null>(null);
 
+  const [personalAccount,setPersonalAccount]=useState("");
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [modelsError, setModelsError] = useState("");
   const [provider, setProvider] = useState("AI SAĞLAYICISI");
@@ -79,6 +80,7 @@ export function useWorkspaceSession(
       catalogVersion.current++;
       setCredits(null);
       setPlanStatus(null);
+      setPersonalAccount("");
       setModels([]);
       setModelsError("");
       setAdminAccountId("");
@@ -132,6 +134,7 @@ export function useWorkspaceSession(
         const s = await statusResponse.json().catch(()=>null);
         if (signal.aborted) return;
         const status=normalizeAccountStatus(s,id);
+        setPersonalAccount(s?.byok===true&&s.accountId===id?id:"");
         setProvider(status.provider);
         setConfigured(status.configured);
         setAdminAccountId(status.adminAccountId);
@@ -202,6 +205,7 @@ export function useWorkspaceSession(
   },[userId,loading,refreshModels]);
 
   return {
+    personalActive:Boolean(userId&&personalAccount===userId),
     credits:credits?.accountId===userId?credits:null,
     supabase, userId, email, loading, startupFailed, syncStatus, history, dictation, textareaRef,
     prefs, setPrefs, prefsLoaded, showSpendingChoice, setShowSpendingChoice, savedSpendingChoice,
