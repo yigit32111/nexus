@@ -48,3 +48,14 @@ test("local usage preserves prior totals and does not mutate input",()=>{
  assert.deepEqual(second.usageStats.byModel.model,{messages:2,tokens:16});
  assert.equal(second.usageStats.daily["2026-12-17"],2);
 });
+
+test("sparse preview updates preserve untouched rows and reuse the settled chat",()=>{
+ const original=chat("c",{messages:Array.from({length:5000},(_,i)=>msg(String(i)))});
+ const index=indexChatPreviews([100,4999].map(i=>({accountId:"a",chatId:"c",messageId:String(i),url:"blob:"+i})),"a","c");
+ const projected=projectChatImages(original,index,"a","a");
+ assert.equal(projected.messages[100].imageUrl,"blob:100");
+ assert.equal(projected.messages[4999].imageUrl,"blob:4999");
+ assert.equal(original.messages[100].imageUrl,undefined);
+ assert.equal(projected.messages[4998],original.messages[4998]);
+ assert.equal(projectChatImages(projected,index,"a","a"),projected);
+});

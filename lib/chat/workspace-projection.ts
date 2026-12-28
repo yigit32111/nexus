@@ -17,16 +17,19 @@ export function indexChatPreviews(imagePreviews:readonly ChatImagePreview[],user
 export function projectChatImages(activeChat:Chat|null,previewByMessage:ReadonlyMap<string,ChatImagePreview>,userId:string,imageHistoryAccountId:string){
     if(!activeChat)return null;
     if(!previewByMessage.size&&(!userId||imageHistoryAccountId!==userId))return activeChat;
-    let changed=false;
-    const messages=activeChat.messages.map(m=>{
-      const preview=previewByMessage.get(m.id);
-      const assetUrl=userId&&imageHistoryAccountId===userId&&m.role==="assistant"?imageAssetUrl(m.imageAssetId):undefined;
-      const url=preview?.url??assetUrl;
-      if(!url||url===m.imageUrl)return m;
-      changed=true;
-      return preview?{...m,imageUrl:preview.url}:{...m,imageUrl:assetUrl};
-    });
-    return changed?{...activeChat,messages}:activeChat;
+    // Text-only streams keep the original snapshot. Copy once on the first change.
+    let messages:Chat["messages"]|undefined;
+    const allowAssets=Boolean(userId&&imageHistoryAccountId===userId);
+    for(let i=0;i<activeChat.messages.length;i++){
+      const message=activeChat.messages[i];
+      const preview=previewByMessage.size?previewByMessage.get(message.id):undefined;
+      const url=preview?.url??(allowAssets&&message.role==="assistant"&&message.imageAssetId
+        ?imageAssetUrl(message.imageAssetId):undefined);
+      if(!url||url===message.imageUrl)continue;
+      messages??=activeChat.messages.slice();
+      messages[i]={...message,imageUrl:url};
+    }
+    return messages?{...activeChat,messages}:activeChat;
 }
 
 export function selectVisibleChats(
