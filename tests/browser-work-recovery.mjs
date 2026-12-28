@@ -42,6 +42,7 @@ export async function checkWorkRecovery(context, base, user, render) {
     assert.equal(reads.length,0);
     assert.equal(posts.length,0);
     console.log("OK Free account cannot restore a Work job");
+    await page.waitForURL(base+"/#workflow");
     plan="pro";
     await page.goto(base+"/workspace#workflow");
     const input=page.getByRole("textbox",{name:"Konu",exact:true});

@@ -13,3 +13,6 @@ test("history deletion is scoped, including legacy project chats, archives and p
 test("leaving Work removes duplicate mode flags without losing a shared link",()=>{
  assert.equal(workspaceAreaPath("https://example.org/share?mode=work&x=1&mode=work#doc","chat"),"/share?x=1#doc");
 });
+test("Free redirect exits the legacy Work route while preserving the task link",()=>{
+ assert.equal(workspaceAreaPath("https://example.org/workspace?x=1&mode=work#workflow","chat"),"/?x=1#workflow");
+});

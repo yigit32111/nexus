@@ -24,7 +24,10 @@ export function chooseAreaChat(chats:readonly Chat[],area:ConversationArea,prefe
 export function workspaceAreaPath(href:string,area:ConversationArea){
   const url=new URL(href);
   if(area==="work")url.searchParams.set("mode","work");
-  else url.searchParams.delete("mode");
+  else {
+    url.searchParams.delete("mode");
+    if(url.pathname==="/workspace"||url.pathname==="/workspace/")url.pathname="/";
+  }
   return url.pathname+url.search+url.hash;
 }
 
