@@ -44,7 +44,7 @@ try {
   }));
 
   await page.route(base+"/api/chat/turns",route=>route.fulfill({json:{accountId:user.id,job:null,chat:null}}));
-  for(const endpoint of ["status","models"])await page.route(base+"/api/"+endpoint,route=>route.fulfill({json:{accountId:user.id,models:[],model:"auto",configured:true,plan:"free"}}));
+  for(const endpoint of ["status","models"])await page.route(base+"/api/"+endpoint,route=>route.fulfill({json:{accountId:user.id,models:[],model:"auto",configured:true,plan:"pro"}}));
   const prompts = [];
   await page.route(base + "/api/chat", route => {
     const request = route.request().postDataJSON();
@@ -273,7 +273,7 @@ try {
     }
     return route.fulfill({ json: [] });
   });
-  await page.route(base + "/api/status", route => route.fulfill({json:{model:"auto",provider:"OPENROUTER",configured:true,accountId:user.id,plan:"free",premiumEnabled:false}}));
+  await page.route(base + "/api/status", route => route.fulfill({json:{model:"auto",provider:"OPENROUTER",configured:true,accountId:user.id,plan:"pro",premiumEnabled:false}}));
   // Model picker now renders the verified API catalog, not hard-coded featured entries.
   await page.route(base + "/api/models", route => route.fulfill({json:{models:[
     {id:"fixture/flash:free",name:"Fixture Flash",free:true,available:true},
@@ -297,7 +297,7 @@ try {
   await page.unroute(base + "/api/status");
   await page.route(base + "/api/status",async route=>{
     await statusGate;
-    await route.fulfill({json:{model:"auto",provider:"OPENROUTER",configured:true,accountId:user.id,plan:"free",premiumEnabled:false}});
+    await route.fulfill({json:{model:"auto",provider:"OPENROUTER",configured:true,accountId:user.id,plan:"pro",premiumEnabled:false}});
   });
   const initialRequests = Promise.all(["/rest/v1/nexus_projects", "/rest/v1/nexus_user_settings", "/api/status", "/api/models"].map(path =>
     page.waitForRequest(request => request.method() === "GET" && new URL(request.url()).pathname === path, { timeout: 10000 })));
@@ -824,7 +824,7 @@ try {
   page.off("dialog",acceptCloudDialog);
   console.log("OK cloud memory browser fixture: approve, edit, clear, reload and no stale import");
   await page.getByRole("button",{name:"Hesap ve veri"}).click();
-  await page.getByText("Free",{exact:true}).first().waitFor();
+  await page.getByText("Pro",{exact:true}).first().waitFor();
   await page.getByRole("button",{name:"Üyelik ve kullanım"}).click();
   await page.getByRole("heading",{name:"Üyelik planları"}).waitFor();
   const plans=page.getByRole("region",{name:"Üyelik seçenekleri"});
@@ -919,7 +919,7 @@ try {
     return imageFail?route.fulfill({status:504,json:{error:"provider_timeout"}}):route.fulfill({contentType:"image/jpeg",body:fixtureJpeg});
   });
   await page.unroute(base+"/api/status");
-  await page.route(base+"/api/status",route=>route.fulfill({json:{model:"auto",provider:"OPENROUTER",configured:true,accountId:user.id,plan:"free",imageHistoryEnabled:true,imageStudioEnabled:false}}));
+  await page.route(base+"/api/status",route=>route.fulfill({json:{model:"auto",provider:"OPENROUTER",configured:true,accountId:user.id,plan:"pro",imageHistoryEnabled:true,imageStudioEnabled:false}}));
   await page.reload();
   const imageDraft=page.locator(".composer-box textarea");
   await imageDraft.waitFor();
@@ -937,7 +937,7 @@ try {
   assert.equal(generated,0);
   assert.equal(durable.starts,beforeImageTurn);
   await page.unroute(base+"/api/status");
-  await page.route(base+"/api/status",route=>route.fulfill({json:{model:"auto",provider:"OPENROUTER",configured:true,accountId:user.id,plan:"free",imageHistoryEnabled:true,imageStudioEnabled:true}}));
+  await page.route(base+"/api/status",route=>route.fulfill({json:{model:"auto",provider:"OPENROUTER",configured:true,accountId:user.id,plan:"pro",imageHistoryEnabled:true,imageStudioEnabled:true}}));
   await page.reload();
   await imageDraft.waitFor();
   assert.equal(await imageArea.getByRole("button",{name:"Çalışma",exact:true}).getAttribute("aria-pressed"),"true");
@@ -1000,7 +1000,7 @@ try {
   // Exercise explicit cloud controls using a revision-aware simulated server.
   let canvasCloudRow={revision:0,doc:null},canvasCloudWrites=0;
   await page.unroute(base+"/api/status");
-  await page.route(base+"/api/status",route=>route.fulfill({json:{model:"auto",provider:"OPENROUTER",configured:true,accountId:user.id,plan:"free",canvasCloudEnabled:true}}));
+  await page.route(base+"/api/status",route=>route.fulfill({json:{model:"auto",provider:"OPENROUTER",configured:true,accountId:user.id,plan:"pro",canvasCloudEnabled:true}}));
   await page.route(base+"/api/canvas/cloud",route=>{
     const request=route.request();
     assert.equal(request.headers()["x-nexus-canvas-account"],user.id);
@@ -1051,7 +1051,7 @@ try {
   await cloudEditor.waitFor({state:"detached"});
   await page.unroute(base+"/api/canvas/cloud");
   await page.unroute(base+"/api/status");
-  await page.route(base+"/api/status",route=>route.fulfill({json:{model:"auto",provider:"OPENROUTER",configured:true,accountId:imageStatusAccount,plan:"free",imageHistoryEnabled:true,imageStudioEnabled:false}}));
+  await page.route(base+"/api/status",route=>route.fulfill({json:{model:"auto",provider:"OPENROUTER",configured:true,accountId:imageStatusAccount,plan:"pro",imageHistoryEnabled:true,imageStudioEnabled:false}}));
   console.log("OK Canvas cloud manual save, reload, stale-device conflict, restore and deletion (simulated server)");
   await imageArea.getByRole("button",{name:"Sohbet",exact:true}).click();
 

@@ -47,7 +47,7 @@ export async function checkMobile(browser, base, { cookie, user, renderHome }) {
       json: route.request().url().includes("/auth/v1/user") ? user : [],
     }));
     await page.route(base + "/api/status", route => route.fulfill({ json: {
-      model: "auto", provider: "OPENROUTER", configured: true, accountId: user.id, plan: "free",
+      model: "auto", provider: "OPENROUTER", configured: true, accountId: user.id, plan: "pro",
     }}));
     // Layout fixture only: no active server-owned generation.
     await page.route(base + "/api/chat/turns", route => {

@@ -24,7 +24,7 @@ export async function checkComposerDrafts(browser,base,{cookie,user,renderHome})
         await gate;
         return route.fulfill({status:409,json:{error:"Deneme reddedildi"}});
       }
-      return route.fulfill({json:{job:null,chat:null,accountId:user.id,models:[],model:"auto",configured:true,plan:"free"}});
+      return route.fulfill({json:{job:null,chat:null,accountId:user.id,models:[],model:"auto",configured:true,plan:"pro"}});
     });
     await page.route("https://example.supabase.co/**",route=>{
       const request=route.request();

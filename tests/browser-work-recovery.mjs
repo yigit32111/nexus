@@ -14,6 +14,8 @@ export async function checkWorkRecovery(context, base, user, render) {
   const reads=[];
   try{
     await page.route(base+"/workspace",render);
+    let plan="free";
+    for(const path of ["status","models"])await page.route(base+"/api/"+path,route=>route.fulfill({json:{accountId:user.id,plan,models:[],configured:true,model:"auto"}}));
     await page.route("https://example.supabase.co/**",route=>route.fulfill({
       json:route.request().url().includes("/auth/v1/user")?user:[],
     }));
@@ -34,6 +36,13 @@ export async function checkWorkRecovery(context, base, user, render) {
         steps:[task.steps[0],{instruction:"Write",reply:"Son aşama kaydedildi",model:"fixture"}]}};
       return route.fulfill({json:{job}});
     });
+    await page.goto(base+"/workspace#workflow");
+    await page.getByRole("dialog",{name:"Çalışma modu için abonelik gerekiyor"}).waitFor();
+    assert.equal(await page.getByRole("textbox",{name:"Konu",exact:true}).count(),0);
+    assert.equal(reads.length,0);
+    assert.equal(posts.length,0);
+    console.log("OK Free account cannot restore a Work job");
+    plan="pro";
     await page.goto(base+"/workspace#workflow");
     const input=page.getByRole("textbox",{name:"Konu",exact:true});
     await input.fill("Yerel düzenleme");

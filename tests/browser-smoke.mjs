@@ -1,3 +1,4 @@
+import {pythonSandboxHtml,pythonSandboxPolicy} from "../lib/workspace/python-sandbox.ts";
 import assert from "node:assert/strict";
 import {createServer} from "node:http";
 import {chromium,webkit,devices} from "playwright";
@@ -142,6 +143,14 @@ for(const engine of [chromium,webkit]){
  try{
   const page=await browser.newPage();
   await page.goto(base+"/login",{waitUntil:"domcontentloaded"});
+  // Real anonymous boundary, then exercise the production sandbox document
+  // with its own CSP in a browser-only fixture. Never grant a server session.
+  const sandbox=base+"/api/python-sandbox";
+  assert.equal((await page.request.get(sandbox,{maxRedirects:0})).status(),401);
+  await page.route(sandbox,route=>route.fulfill({
+   contentType:"text/html; charset=utf-8",body:pythonSandboxHtml(),
+   headers:{"Content-Security-Policy":pythonSandboxPolicy(),"X-Frame-Options":"SAMEORIGIN","Referrer-Policy":"no-referrer","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Permissions-Policy":"camera=(), microphone=(), geolocation=()"}
+  }));
   const diagnostics=[];
   page.on("pageerror",e=>{if(diagnostics.length<20)diagnostics.push(String(e.message).slice(0,200));});
   page.on("requestfailed",r=>{if(diagnostics.length<20)diagnostics.push((new URL(r.url()).origin+" "+(r.failure()?.errorText??"failed")).slice(0,200));});
