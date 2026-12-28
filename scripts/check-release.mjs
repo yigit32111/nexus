@@ -1,4 +1,3 @@
-import {execFileSync} from "node:child_process";
 import {pathToFileURL} from "node:url";
 
 const workflows=["NEXUS Release CI","NEXUS Security Audit","NEXUS Credit Engine CI","NEXUS Support CI","NEXUS Benchmark Budget CI"];
@@ -12,11 +11,25 @@ export function checkRelease(sha,head,runs){
  if(blocked.length)throw Error("Missing or unsuccessful checks: "+blocked.join(", "));
  return sha;
 }
-if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
- const sha=process.argv[2];
+
+export async function verifyMain(sha,request=fetch){
  if(!/^[a-f0-9]{40}$/.test(sha))throw Error("Provide the full release SHA");
- const api=path=>JSON.parse(execFileSync("gh",["api","repos/yigit32111/nexus/"+path],{encoding:"utf8",maxBuffer:8*1024*1024}));
- const runs=api("actions/runs?event=push&branch=main&head_sha="+sha+"&per_page=100");
+ async function api(path){
+  const res=await request("https://api.github.com/repos/yigit32111/nexus/"+path,{
+   headers:{Accept:"application/vnd.github+json","User-Agent":"Nexus-Release-Check"},
+   signal:AbortSignal.timeout(15000),redirect:"error"
+  });
+  if(!res.ok)throw Error("GitHub release check unavailable: "+res.status);
+  return res.json();
+ }
+ const runs=await api("actions/runs?event=push&branch=main&head_sha="+sha+"&per_page=100");
  if(runs.total_count!==runs.workflow_runs.length)throw Error("Incomplete workflow list");
- console.log("Verified",checkRelease(sha,api("commits/main").sha,runs.workflow_runs));
+ return checkRelease(sha,(await api("commits/main")).sha,runs.workflow_runs);
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+ const renderBuild=process.argv[2]==="--render";
+ if(!renderBuild||process.env.RENDER==="true"||process.env.RENDER_SERVICE_ID){
+  const sha=renderBuild?process.env.RENDER_GIT_COMMIT:process.argv[2];
+  console.log("Verified",await verifyMain(sha));
+ }
 }

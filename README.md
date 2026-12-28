@@ -260,7 +260,7 @@ Depending on request scope, the AI planner may be skipped or served from cache. 
 
 ## Installation and setup
 
-NEXUS is a Next.js 16 / React / TypeScript web application backed by Supabase/PostgreSQL and OpenRouter. This repository is private; cloning requires GitHub access. The application version is defined in `package.json`. See [release checks](docs/7.0-release-readiness.md) for deployment and verification criteria.
+NEXUS is a Next.js 16 / React / TypeScript web application backed by Supabase/PostgreSQL and OpenRouter. The release check reads public GitHub Actions results. The application version is defined in `package.json`. See [release checks](docs/7.0-release-readiness.md) for deployment and verification criteria.
 
 ### 1. Prerequisites
 

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {checkRelease} from "../scripts/check-release.mjs";
+import {checkRelease,verifyMain} from "../scripts/check-release.mjs";
 
 test("release requires all five successful main push checks for the same commit",()=>{
  const sha="a".repeat(40), other="b".repeat(40);
@@ -14,4 +14,11 @@ test("release requires all five successful main push checks for the same commit"
   assert.throws(()=>checkRelease(sha,sha,[{...runs[0],...change},...runs.slice(1)]));
  }
  assert.throws(()=>checkRelease(sha,sha,[...runs,{...runs[0],run_number:2,conclusion:"failure"}]));
+});
+
+test("release check fails closed on unavailable or incomplete GitHub data",async()=>{
+ const sha="b".repeat(40);
+ await assert.rejects(verifyMain(sha,async()=>new Response("",{status:403})),/unavailable/);
+ await assert.rejects(verifyMain(sha,async()=>Response.json({total_count:6,workflow_runs:[]})),/Incomplete/);
+ await assert.rejects(verifyMain(""),/full release SHA/);
 });

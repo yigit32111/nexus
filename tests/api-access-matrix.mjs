@@ -25,7 +25,7 @@ export const apiAccess=[
  ["mcp","DELETE GET POST","public read-only diagnostics",null],
  ["memory","GET POST","account and rollout",503],
  ["models","GET","user",401],
- ["python-sandbox","GET","isolated public shell",200],
+ ["python-sandbox","GET","signed-in Work account",401],
  ["research","POST","user",401],
  ["share","POST","user",401],
  ["status","GET","user",401],
