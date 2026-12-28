@@ -120,13 +120,13 @@ returns jsonb language sql stable security invoker set search_path='' set timezo
   select * from public.nexus_byok_usage where (p_user is null or user_id=p_user)
    and created_at>=p_since and created_at<p_until
  ), groups as (
-  select created_at::date day,provider,model,case when p_user is not null then connection_id end connection,
+  select created_at::date as "day",provider,model,case when p_user is not null then connection_id end as "connection",
     status,count(*) requests,sum(input_tokens) as input,sum(output_tokens) as output,sum(cached_tokens) cached,
     sum(coalesce(reported,estimated)) cost,count(*) filter(where coalesce(reported,estimated) is null) as unknown,
     sum(latency_ms) elapsed,count(latency_ms) measured
   from filtered group by 1,2,3,4,5
  )
- select jsonb_build_object('rows',coalesce((select jsonb_agg(g order by day desc) from groups g),'[]'::jsonb),
+ select jsonb_build_object('rows',coalesce((select jsonb_agg(g order by "day" desc) from groups g),'[]'::jsonb),
  'users',(select count(distinct user_id) from filtered),
  'active',(select count(*) from public.nexus_provider_connections where enabled and status='CONNECTED' and (p_user is null or user_id=p_user)),
  'connections',(select jsonb_object_agg(provider,n) from (select provider,count(*) n from public.nexus_provider_connections where enabled and (p_user is null or user_id=p_user) group by provider) a),

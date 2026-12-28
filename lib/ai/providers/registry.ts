@@ -7,7 +7,7 @@ export const registry:Record<Provider,Definition>={
  anthropic:{base:"https://api.anthropic.com/v1",auth:"anthropic",chat:"/messages"},
  gemini:{base:"https://generativelanguage.googleapis.com/v1beta",auth:"google",chat:"/openai/chat/completions"},
  openrouter:{base:"https://openrouter.ai/api/v1",models:"/models/user",verify:"/key"},
- llmgateway:{base:"https://api.llmgateway.io/v1"},
+ llmgateway:{base:"https://api.llmgateway.io/v1",verify:"/credits"},
  groq:{base:"https://api.groq.com/openai/v1"},
  deepseek:{base:"https://api.deepseek.com"},
  mistral:{base:"https://api.mistral.ai/v1"},

@@ -89,8 +89,13 @@ export function createAdapter(provider:Provider,key:string,outer:AbortSignal,fet
  }
  async function validateConnection(){
   if(config.verify){
-   const info=object(await readBoundedJson(await request(config.verify),65536,signal));
-   if(!info.data||typeof info.data!=="object"||Array.isArray(info.data))throw new PersonalError("UNVERIFIED");
+   const proof=await request(config.verify);
+   // The LLM Gateway catalog is public. Never read or store the organization's balance.
+   if(provider==="llmgateway")void proof.body?.cancel().catch(()=>{});
+   else{
+    const info=object(await readBoundedJson(proof,65536,signal));
+    if(!info.data||typeof info.data!=="object"||Array.isArray(info.data))throw new PersonalError("UNVERIFIED");
+   }
   }else{
    // Public catalogues do not prove possession of a working key.
    const probe=await request(config.models??"/models",undefined,true);

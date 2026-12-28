@@ -3,7 +3,7 @@ import dynamic from "next/dynamic";
 const PersonalUsage=dynamic(()=>import("../../components/PersonalUsage"),{ssr:false});
 import {useState,useMemo} from "react";
 import Link from "next/link";
-import {useRouter} from "next/navigation";
+import {useRouter,useSearchParams} from "next/navigation";
 import {Activity,ArrowRight,BarChart3,Bot,ChartLine,CreditCard,FileText,KeyRound,LayoutDashboard,Menu,MessageSquare,RefreshCw,Search,Settings,Wallet,X,Zap} from "lucide-react";
 import {NexusLogo} from "../../components/NexusBrand";
 import {dashboardMetrics,ranges,type Range} from "../../lib/core/dashboard-metrics";
@@ -31,7 +31,8 @@ const format=(v:bigint|number)=>v.toLocaleString("tr-TR");
 const datetime=(v:number)=>new Date(v).toLocaleString("tr-TR",{timeZone:"Europe/Istanbul",dateStyle:"short",timeStyle:"short"});
 export function DashboardPanel({account,rows,count,available,now,wallet,initialSection="overview"}:{account:string;rows:UsageRecord[];count:number|null;available:boolean;now:string;wallet:WalletState;initialSection?:"overview"|"credits"|"keys"}){
  const router=useRouter();
- const [section,setSection]=useState<Section>(initialSection),[hours,setHours]=useState<Range>(24),[model,setModel]=useState(""),[query,setQuery]=useState(""),[menu,setMenu]=useState(false),[navSearch,setNavSearch]=useState("");
+ const showPersonal=useSearchParams().get("section")==="keys";
+ const [section,setSection]=useState<Section>(showPersonal?"keys":initialSection),[hours,setHours]=useState<Range>(24),[model,setModel]=useState(""),[query,setQuery]=useState(""),[menu,setMenu]=useState(false),[navSearch,setNavSearch]=useState("");
  const data=useMemo(()=>dashboardMetrics(rows,now,hours,model,query),[rows,now,hours,model,query]);
  const names=useMemo(()=>dashboardMetrics(rows,now,720).models.map(m=>m[0]),[rows,now]);
  const partial=count===null||count!==rows.length;

@@ -5,8 +5,7 @@ import {balance,configured} from "../../lib/billing/server";
 import {DashboardPanel} from "./panel";
 export const dynamic="force-dynamic";
 export default async function DashboardPage({searchParams}:{searchParams:Promise<{section?:string|string[]}>}){
- const key=(await searchParams).section;
- const initialSection=key==="credits"?"credits":key==="keys"?"keys":"overview";
+ const initialSection=(await searchParams).section==="credits"?"credits":"overview";
  const client=await createClient();
  const {data:{user},error}=await client.auth.getUser();
  if(error||!user)redirect(initialSection==="credits"?"/login?next=%2Fdashboard%3Fsection%3Dcredits":"/login?next=/dashboard");
