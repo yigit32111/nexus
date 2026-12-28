@@ -44,6 +44,7 @@ export async function GET() {
     giftRead, giftRead.then(gift=>giftAvailability(gift,limits)),
   ]);
   return accountJson({
+    byok: process.env.NEXUS_BYOK_ENABLED==="true",
     gift,
     model: "auto",
     plan: adminPro || wallet?.pro || gift.active ? "pro" : wallet ? "free" : null,

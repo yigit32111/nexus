@@ -8,6 +8,7 @@ export function hydrateAccountPrefs(cloud:unknown,local:unknown):Prefs{
  const source=record(cloud)??record(local)??{};
  return {
   ...DEFAULT_PREFS,...source,
+  model:typeof source.model==="string"?source.model:DEFAULT_PREFS.model,
   memoryItems:Array.isArray(source.memoryItems)?source.memoryItems.slice(0,100):[],
   gems:Array.isArray(source.gems)?source.gems.slice(0,30):[],
   usageStats:{...EMPTY_USAGE_STATS,...(record(source.usageStats)??{})},

@@ -451,3 +451,10 @@
   .nexus-app :is(.history-draft-filter,.composer-draft-row button,.draft-file-alert button) { min-height: 40px; }
   .nexus-app .composer-zone:has(.draft-file-alert) { max-height: 54dvh; overflow-y: auto; }
 }
+
+dialog.personal-consent {
+  background:Canvas;color:CanvasText;border:1px solid #b99954;
+  max-width:min(92vw,420px);border-radius:20px;padding:24px;line-height:1.55;
+}
+dialog.personal-consent::backdrop {background:#0009}
+dialog.personal-consent button {display:block;width:100%;min-height:44px;color:inherit;background:#bc95411a;border:1px solid #b9995470;border-radius:12px;margin-top:8px;padding:8px;cursor:pointer}

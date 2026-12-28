@@ -29,6 +29,7 @@ function ModelLogo({ id }: { id: string }) {
 }
 
 export type ModelPickerProps = {
+  onConnections?:()=>void;
   dropdownOpen: boolean;
   setDropdownOpen: React.Dispatch<React.SetStateAction<boolean>>;
   provider: string;
@@ -43,7 +44,7 @@ export type ModelPickerProps = {
 };
 
 export function ModelPicker({
-  dropdownOpen, setDropdownOpen,
+  dropdownOpen, setDropdownOpen,onConnections,
   provider,
   selectedModelId,
   models,
@@ -57,12 +58,15 @@ export function ModelPicker({
  const {t,language}=useInterfaceLanguage();
  const priceFormat=new Intl.NumberFormat(language==="en"?"en-US":"tr-TR",{maximumFractionDigits:4});
   const [filter, setFilter] = useState<ModelPickerFilter>("all");
+  const [publisher,setPublisher]=useState("");
+  const [recent,setRecent]=useState<string[]>([]);
   const [query, setQuery] = useState("");
   const [refreshing,setRefreshing]=useState(false);
   const popRef = useRef<HTMLDivElement>(null);
   const modelButtonRef = useRef<HTMLButtonElement>(null);
 
   function chooseModel(modelId: string) {
+    setRecent(items=>[modelId,...items.filter(id=>id!==modelId)].slice(0,8));
     onSelectModel(modelId);
     setDropdownOpen(false);
     modelButtonRef.current?.focus();
@@ -86,8 +90,12 @@ export function ModelPicker({
   const favorites = useMemo(()=>new Set(favoriteModelIds),[favoriteModelIds]);
   const catalog = useMemo(()=>sortModelCatalog(models,favoriteModelIds),[models,favoriteModelIds]);
   const freeCount=catalog.filter(m=>m.free).length;
-  const proCount=catalog.length-freeCount;
-  const filteredModels = useMemo(()=>filterModelCatalog(catalog,favoriteModelIds,filter,query),[catalog,favoriteModelIds,filter,query]);
+  const proCount=catalog.filter(m=>!m.free&&!m.personal).length;
+  const brand=(m:ModelInfo)=>m.providerId??m.id.split("/")[0];
+  const group=(m:ModelInfo)=>m.personal?2:m.free?0:1;
+  const filteredModels = useMemo(()=>filterModelCatalog(catalog,favoriteModelIds,filter,query)
+   .filter(m=>(!publisher||publisher===brand(m))&&(filter!=="recent"||recent.includes(m.id)))
+   .sort((a,b)=>group(a)-group(b)),[catalog,favoriteModelIds,filter,query,publisher,recent]);
 
   return (
     <div
@@ -160,41 +168,52 @@ export function ModelPicker({
               {t("Görsel")}
             </button>
             <button type="button" className={filter==="favorites"?"active":""} aria-pressed={filter==="favorites"} onClick={()=>setFilter("favorites")}>{t("Favoriler")} ({catalog.filter(m=>favorites.has(m.id)).length})</button>
+            <button type="button" aria-pressed={filter==="personal"} onClick={()=>setFilter("personal")}>{language==="en"?"My API":"Kişisel API"}</button>
+            <button type="button" aria-pressed={filter==="recent"} onClick={()=>setFilter("recent")}>{language==="en"?"Recent":"Son kullanılan"}</button>
+            <select aria-label={language==="en"?"Provider":"Sağlayıcı"} value={publisher} onChange={e=>setPublisher(e.target.value)}>
+              <option value="">{language==="en"?"Providers":"Sağlayıcılar"}</option>
+              {[...new Set(catalog.map(brand))].map(p=><option key={p}>{p}</option>)}
+            </select>
+            {onConnections&&<button type="button" onClick={onConnections}>+ API</button>}
           </div>
 
           {modelsError && <div role="status" className="model-popover-empty">{modelsError}</div>}
           <div className="model-popover-list" aria-busy={refreshing}>
             <div className="model-picker-count" role="status">{filteredModels.length} model</div>
+            {(!publisher&&(filter==="all"||filter==="free"||filter==="recent"&&recent.includes("auto")))&&<>
+            <div className="model-picker-count">NEXUS FREE</div>
             <button type="button" className={`model-option ${selectedModelId === "auto" ? "selected" : ""}`} aria-pressed={selectedModelId==="auto"} onClick={() => chooseModel("auto")}>
               <ModelLogo id="auto" />
               <div className="model-option-text"><b>NEXUS Auto</b><small>{t("Bağlama ve zorluğa göre bir ücretsiz model seçer")}</small></div>
               {selectedModelId === "auto" && <Check size={14} />}
-            </button>
+            </button></>}
 
-            {filteredModels.map((m) => {
-              const available = m.available !== false && (m.free || hasPro);
+            {filteredModels.map((m,i) => {
+              const available = m.available !== false && (m.personal || m.free || hasPro);
               return (
+              <div key={m.id}>
+              {(!i||group(filteredModels[i-1])!==group(m))&&(!m.free||publisher||filter!=="all"&&filter!=="free")&&<div className="model-picker-count">{m.personal?(language==="en"?"MY API MODELS":"KİŞİSEL API MODELLERİ"):m.free?"NEXUS FREE":"NEXUS PREMIUM"}</div>}
               <button
-                key={m.id}
                 type="button"
                 className={`model-option ${selectedModelId === m.id ? "selected" : ""}`}
                 disabled={!available}
                 aria-pressed={selectedModelId === m.id}
                 onClick={() => chooseModel(m.id)}
               >
-                <ModelLogo id={m.id} />
+                <ModelLogo id={m.providerId??m.id} />
                 <div className="model-option-text">
                   <b>{favorites.has(m.id)?"★ ":""}{m.name}</b>
                   <small>
                     {m.description && !m.contextLength
                       ? m.description
                       : m.contextLength ? `${Math.round(m.contextLength / 1000)}K bağlam` : m.id}
-                    {m.free ? t(" · Ücretsiz") : hasPro && !available ? t(" · Şu anda kapalı") : ""}
+                    {m.personal?(language==="en"?" · Personal API · text":" · Kişisel API · metin"):m.free ? t(" · Ücretsiz") : hasPro && !available ? t(" · Şu anda kapalı") : ""}
                   </small>
+                  {m.personal&&!m.costPerMillion&&<small>{language==="en"?"Price unknown":"Fiyat bilinmiyor"}</small>}
                   {m.costPerMillion && <small>{priceFormat.format(m.costPerMillion.input)} $ giriş · {priceFormat.format(m.costPerMillion.output)} $ çıkış / 1M token</small>}
                 </div>
                 <div className="model-option-badges">
-                  {!m.free && <span className="model-pro-label">{!available && <Lock size={11} />} Pro</span>}
+                  {m.personal?<span className="model-pro-label">API</span>:!m.free && <span className="model-pro-label">{!available && <Lock size={11} />} Pro</span>}
                   {m.vision && (
                     <span title={t("Görsel analizi destekler")}>
                       <Eye size={13} />
@@ -202,7 +221,7 @@ export function ModelPicker({
                   )}
                   {selectedModelId === m.id && <Check size={14} />}
                 </div>
-              </button>
+              </button></div>
               );
             })}
 

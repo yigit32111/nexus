@@ -1,0 +1,24 @@
+.panel {display:grid;gap:16px;min-width:0;line-height:1.55;font-size:14px;overflow-wrap:anywhere;color:var(--text,inherit)}
+.grid {display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));min-width:0}
+.card,.dialog {padding:16px;border-radius:18px;border:1px solid var(--line-soft,#b395573d);background:var(--panel-2,#242220);color:var(--text,#fff);min-width:0;display:grid;align-content:start;gap:12px}
+.card h4,.dialog h4 {display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0}
+.card small,.panel small {color:var(--muted,inherit);font-size:12px}
+.mark {display:inline-grid;place-items:center;border:1px solid #c9a85877;background:#c9a85819;color:var(--gold,#bb9747);font-weight:700;border-radius:10px;width:36px;height:36px}
+.panel button,.panel input,.panel select {border:1px solid var(--line-soft,#b3955744);border-radius:10px;min-height:42px;min-width:0;max-width:100%;background:var(--panel-3,transparent);color:inherit;padding:8px 11px;font:inherit;font-size:13px;cursor:pointer}
+.panel label {display:grid;gap:4px;min-width:0;font-size:13px}
+.panel input {width:100%;cursor:text}
+.panel button:disabled {opacity:.55;cursor:not-allowed}
+.panel button.primary {background:#dbc186;color:#231c0f;font-weight:650}
+.panel :focus-visible {outline:2px solid #d6b665;outline-offset:2px}
+.panel :is(a,button):hover {text-decoration:underline}
+.panel a {color:inherit;text-decoration:underline}
+.actions {display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.dialog {margin:auto;width:min(92vw,420px);max-height:90dvh;overflow:auto;line-height:1.55}
+.dialog:not([open]) {display:none}
+.dialog::backdrop {background:#000a}
+.row {display:grid;gap:6px;grid-template-columns:minmax(0,1fr) minmax(36px,1fr) auto;align-items:center;font-size:12px}
+.row meter {width:100%;accent-color:#c5a664}
+.panel details summary {cursor:pointer;padding:8px 0}
+.panel form {display:grid;gap:10px}
+.panel [role=status] {border-inline-start:3px solid #c5a664;padding-inline-start:10px}
+@media(max-width:480px){.panel button{min-height:44px}.card{padding:12px}}

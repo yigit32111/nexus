@@ -1,12 +1,28 @@
 # NEXUS geliştirme durumu
 
-Faz 1 uygulama ve yerel temel doğrulama tamamlandı. Canlı sürüm 8.1.0 (835b5b9), hedef 8.2.0, dal development/8.2.0-phase-1. Üretim nexus-virginia. Main, fiyatlar, veriler ve sürüm değişmedi.
+Faz 1 uygulama ve yerel temel doğrulama tamamlandı. Canlı sürüm 8.1.0 (835b5b9), hedef 8.2.0, dal development/8.2.0-phase-1. Üretim nexus-virginia. Faz 1 öncesi main, fiyatlar, veriler ve sürüm değişmedi.
 
 - [x] İki depo, 44 özellik, AI akışı, maliyet, güvenlik, DB ve kapasite incelemesi
 - [x] Redis iptali, sohbet dizi tahsisi, SDK CI tekrarı ve üç yeni regresyon
 - [x] Lint, TypeScript, build, 1446 test, SDK, SQL, smoke, üç motor ve 10 boyut
 - [x] [13 inceleme belgesi](docs/phase-1/system-audit.md), [bulgu kaydı](docs/phase-1/technical-debt.md) ve [yol haritası](ROADMAP.md)
-- [ ] Yayın kararı öncesi [PR kontrollerinin](https://github.com/yigit32111/nexus/pulls?q=is%3Apr+head%3Adevelopment%2F8.2.0-phase-1) son SHA üzerinde başarılı olduğunu doğrula. PR main yayın kapısının yerine geçmez.
+- [x] Yayın kararı öncesi [PR kontrollerinin](https://github.com/yigit32111/nexus/pulls?q=is%3Apr+head%3Adevelopment%2F8.2.0-phase-1) son SHA üzerinde başarılı olduğunu doğrula. PR main yayın kapısının yerine geçmez.
 - [ ] Kalan işletim kontrolleri, geri yükleme provası ve gerçek cihaz kabulü
 
-Sonraki aşama için [koşullar](docs/phase-1/phase-2-readiness.md). BYOK, ortak cevap paylaşımı, Desktop geliştirmesi, merge ve dağıtım yapılmadı.
+Sonraki aşama için [koşullar](docs/phase-1/phase-2-readiness.md). Faz 1 PR #462 için 13 kontrol geçti, Supabase Preview atlandı. Kullanıcı onayı ile a0fe79c üzerinde birleştirildi. Yerel 102 Chromium ve WebKit senaryosu geçti.
+
+## Faz 2 • development/8.2.0-phase-2-byok
+
+- [x] Faz 1 belgeleri, CI, branch ve merge SHA kontrol edildi. Üretim Virginia, Render otomatik dağıtımı kapalı. BYOK için canlı migration veya deployment yok.
+- [x] 12 sabit sağlayıcı adresi, ortak türler, katalog, ücret ve akış dönüştürücüleri eklendi. Gerçek sağlayıcılar doğrulanmadı.
+- [x] AES-GCM zarfı, sürümlü harici anahtar halkası, servis erişimli RLS ve atomik kişisel bütçe migration taslağı eklendi. Yalnız izole DB'de sınanacak.
+- [x] Bağlantı yaşam döngüsü, metadata, bütçe, tercih ve yalnız sahip için toplu yönetim API'leri hazır. API erişim matrisi genişletildi.
+- [x] /api/chat kimlik, hız, Work ve geçmiş doğrulamasından sonra kişisel kaynağı ayırıyor. Ayrı SSE ve JSON dönüşümü, kullanım kaydı, iptal ve yinelenen istek koruması eklendi.
+- [x] API Bağlantıları sekmesi, maskeleme, anahtar değişimi, limitler, model filtreleri ve sağlayıcıya metin aktarımı onayı eklendi.
+- [x] Kişisel panel ve owner için kimliksiz toplu metrikler, dağıtım anahtarları ve günlük/haftalık/aylık grafikler eklendi.
+- [x] Sağlayıcı fixture, anahtar yaşam döngüsü, PostgreSQL eşzamanlılık ve tarayıcı regresyonları yazıldı. Mevcut testler korundu.
+- [x] 1472/1472 birim ve servis testi, PostgreSQL 17, yerel smoke, SDK, lint, TypeScript, production build ve Chromium/WebKit kişisel API fixture geçti.
+- [x] [13 belge](docs/phase-2/byok-architecture.md), [test sonuçları](docs/phase-2/test-results.md) ve [Faz 3 sınırları](docs/phase-2/phase-3-readiness.md) kaydedildi.
+- [ ] [PR kontrolleri](https://github.com/yigit32111/nexus/pulls?q=is%3Apr+head%3Adevelopment%2F8.2.0-phase-2-byok) ve sürüm öncesi [gerçek sağlayıcı kabulü](docs/phase-2/production-readiness.md) ayrı doğrulanmalı.
+
+Kişisel metin yolu kapalı önizleme. Özel uçlar, fiziksel cihaz kabulü ve gerçek sağlayıcılar onaylanmadı. Faz 2 merge, yayın, production migration ve Faz 3 yapılmadı.

@@ -16,7 +16,7 @@ for(const file of source){
 const chunks=files(".next/static",/\.(?:m?js|map|css)$/);
 if(!chunks.length)throw Error("Missing client build");
 const secrets=Object.entries(process.env).filter(([name,value])=>!name.startsWith("NEXT_PUBLIC_")&&
- /(?:_API_KEY|_SERVICE_ROLE_KEY|_SECRET|_PRIVATE_KEY|_REDIS_URL)$/.test(name)&&value.length>=20).map(([,value])=>value);
+ /(?:_API_KEY|_SERVICE_ROLE_KEY|_SECRET|_PRIVATE_KEY|_REDIS_URL|_BYOK_KEYRING)$/.test(name)&&value.length>=20).map(([,value])=>value);
 for(const file of chunks){
  const code=readFileSync(file,"utf8");
  if(/-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----|\b(?:sk-|sb_secret_|ghp_)[a-zA-Z0-9_-]{32,}/.test(code)||

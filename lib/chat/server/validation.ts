@@ -54,6 +54,12 @@ export async function validateChatRequest(
   if(needsWork(body)&&!await hasWorkAccess(user.id))return workRequired();
   const history=parseChatHistory(body.messages);
   if(!history.ok)return fail(history.error,history.status);
+  // Resolve personal funding before planner, memory, cache or platform reservations.
+  if(body.funding!==undefined||body.personalRequestId!==undefined||String(body.model??"").trim().startsWith("byok/")){
+    if(user.is_anonymous)return fail("Oturum gerekli.",401);
+    const {personalChat}=await import("../../ai/byok/chat");
+    return personalChat(req,user.id,body,history.messages);
+  }
   const messages:SafeMessage[]=history.messages;
   const lastUserIndex=history.lastUserIndex;
   const latestUserQuery=history.latestUserQuery;

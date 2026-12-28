@@ -123,7 +123,7 @@ Integrated Research/Link Reader, Knowledge, Memory, Intelligence, Live, performa
 
 ## 6.5.0 — Personal Control Panel
 
-Authenticated `/dashboard` provides account usage, activity records, model filters, usage charts, analytics and credit balance where configured. Records are bounded to the newest 1,000 from the past 30 days; incomplete data and unknown costs are marked. Usage records are not all requests or a billing ledger. API key issuance, BYOK, organizations, project tenancy, saved prompts, payment execution and agent management remain future work. Existing workspace and Gems remain available. No new schema or paid permissions.
+Authenticated `/dashboard` provides account usage, activity records, model filters, usage charts, analytics and credit balance where configured. Records are bounded to the newest 1,000 from the past 30 days; incomplete data and unknown costs are marked. Usage records are not all requests or a billing ledger. API key issuance, organizations, project tenancy, saved prompts, payment execution and agent management remain future work. Existing workspace and Gems remain available.
 
 ## 6.4.0 — Scoped Developer Admin (preview)
 
@@ -402,3 +402,7 @@ npm install @nexus-ai1/intelligence@0.1.0 @nexus-ai1/research@0.1.0 @nexus-ai1/r
 ```
 
 Build from source with `npm run build:sdk` and verify packaged artifacts with `npm run test:sdk`. The SDK is a preview of local algorithms, not a complete hosted AI service. See the SDK guide for examples and verification status.
+
+## Personal API preview
+
+Phase 2 adds opt-in text chat with a personal provider account. This is disabled by default. It does not grant Work access or spend NEXUS model credits. See the [architecture](docs/phase-2/byok-architecture.md), [provider matrix](docs/phase-2/provider-compatibility.md), [configuration](docs/phase-2/configuration.md) and [release blockers](docs/phase-2/production-readiness.md). No production rollout is included.

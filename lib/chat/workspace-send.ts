@@ -1,3 +1,5 @@
+import {personalTarget,names,messages} from "../ai/types";
+import {wireChatMessages} from "./stream-message-state";
 import {CHAT_ACCOUNT_HEADER} from "./turn-ownership";
 import type {RefObject} from "react";
 import type {Chat,Gem,Message,MemoryItem,MemoryCategory} from "../../types/nexus";
@@ -41,13 +43,14 @@ type SendOptions={
   setRecovery:(target:RecoveryTarget)=>void;
   setNotice:(message:string)=>void;
   openMemory:()=>void;
+  createChat:()=>void;en:boolean;personalReady:boolean;
 };
 
 // Capture a single committed view of the composer. Check refs again at each
 // asynchronous boundary where ownership may have changed.
 export function createWorkspaceSender({
   session,turns,area,activeChat,busy,previews,attachments,approvedMemory,effectiveModelId,
-  extraAccount,activeGem,forwardWorkDraft,addMemory,speakReply,setRecovery,setNotice,openMemory,
+  extraAccount,activeGem,forwardWorkDraft,addMemory,speakReply,setRecovery,setNotice,openMemory,createChat,en,personalReady,
 }:SendOptions){
   const {userId,history,dictation,prefs,setPrefs,prefsLoaded,models,planStatus,
     savedSpendingChoice,setShowSpendingChoice,canvasAccountRef}=session;
@@ -77,7 +80,26 @@ export function createWorkspaceSender({
     if ((!rawContent && !files.length && !opts?.regenerateFrom) || busy || abortRef.current || !activeChat || opts?.signal?.aborted) return "";
 
     const targetChatId = activeChat.id;
-    const privateTurn=temporaryMemory(temporaryMemoryKey(userId,targetChatId));
+    const requestModel=opts?.continuationModel||effectiveModelId;
+    const personal=personalTarget(requestModel);
+    if(requestModel.startsWith("byok/")&&(!personal||!personalReady)){
+      setNotice(messages.CONNECTION_DISABLED[en?1:0]);return "";
+    }
+    const transfer=Boolean(personal||activeChat.messages.some(m=>m.modelId?.startsWith("byok/")));
+    if((personal&&(area==="work"||activeGem||activeChat.projectId||opts?.liveVoice))||(transfer&&files.length)){
+      setNotice(messages.UNSUPPORTED_CAPABILITY[en?1:0]);return "";
+    }
+    let consent:"history"|"latest"="latest";
+    if(transfer){
+      if(document.querySelector("dialog.personal-consent"))return "";
+      const {chooseContext}=await import("../ai/consent");
+      if(document.querySelector("dialog.personal-consent")||canvasAccountRef.current!==userId)return "";
+      const choice=await chooseContext(personal?names[personal.provider]:"NEXUS · OpenRouter",en);
+      if(choice==="cancel"||abortRef.current||canvasAccountRef.current!==userId||attachmentTargetRef.current.chat!==targetChatId)return "";
+      if(choice==="new"){createChat();return "";}
+      consent=choice;
+    }
+    const privateTurn=transfer||temporaryMemory(temporaryMemoryKey(userId,targetChatId));
     if(!opts&&!files.length&&memoryCommand(rawContent)){openMemory();return "";}
     const fromComposer=text===undefined&&!opts?.regenerateFrom&&!opts?.liveVoice;
     if(!fromComposer&&!opts?.liveVoice&&(files.length||editingMessageId)){
@@ -86,7 +108,7 @@ export function createWorkspaceSender({
     // Only a fresh, explicit typed creation request can invoke the paid image tool.
     // Never create an image from an assistant reply, a regeneration, voice or an attachment.
     const imagePrompt=imageCreationPrompt(rawContent);
-    const semanticImageRouting=area==="work"&&text===undefined&&!files.length&&!editingMessageId&&opts?.editIndex===undefined&&!opts?.liveVoice&&!opts?.quickRefine&&!opts?.regenerateFrom&&!opts?.continuationModel;
+    const semanticImageRouting=area==="work"&&text===undefined&&!files.length&&!editingMessageId&&!transfer&&opts?.editIndex===undefined&&!opts?.liveVoice&&!opts?.quickRefine&&!opts?.regenerateFrom&&!opts?.continuationModel;
     if(area==="chat"&&(files.length||imagePrompt)&&!opts?.liveVoice){forwardWorkDraft.current={id:activeId,text:input};setNotice("Dosya analizi ve görsel üretimi için Çalışma moduna geç.");return "";}
     if(area==="work"&&imagePrompt&&!files.length&&text===undefined&&!opts?.liveVoice&&!opts?.quickRefine&&!opts?.regenerateFrom&&!opts?.continuationModel){
       if(opts?.editIndex!==undefined||editingMessageId){
@@ -97,10 +119,9 @@ export function createWorkspaceSender({
 
     if(!prefsLoaded){setNotice("Ayarlar yüklenmeden mesaj gönderilemez.");return "";}
     const spendingChoice=normalizeChatSpendingPreference(prefs.chatSpendingPreference);
-    if(!spendingChoice){setShowSpendingChoice(true);return "";}
-    const requestModel=opts?.continuationModel||effectiveModelId;
+    if(!spendingChoice&&!personal){setShowSpendingChoice(true);return "";}
     const requestModelInfo=models.find(m=>m.id===requestModel);
-    if(spendingChoice==="account_budget"&&requestModel!=="auto"&&requestModelInfo?.free!==true&&
+    if(!personal&&spendingChoice==="account_budget"&&requestModel!=="auto"&&requestModelInfo?.free!==true&&
       (savedSpendingChoice?.accountId!==userId||savedSpendingChoice.choice!==spendingChoice)){
       setNotice("Harcama tercihi henüz buluta kaydedilmedi. Ayarlar kaydedildikten sonra gönder veya 0,40 dolar sınırını seç.");return "";
     }
@@ -134,6 +155,7 @@ export function createWorkspaceSender({
     const assistantId = uid();
     const initialAssistant: Message = {
       id: assistantId,
+      ...(personal?{modelId:requestModel}:{}),
       ...(excludeMemory?{memoryExcluded:true}:{}),
       role: "assistant",
       content: "",
@@ -141,7 +163,7 @@ export function createWorkspaceSender({
       createdAt: Date.now(),
     };
 
-    const durable=!opts?.liveVoice&&!selectedFiles.length&&!activeChat.localReason&&validTurnId(assistantId)&&validTurnChatId(targetChatId)&&outgoing.at(-1)?.role==="user";
+    const durable=!transfer&&!opts?.liveVoice&&!selectedFiles.length&&!activeChat.localReason&&validTurnId(assistantId)&&validTurnChatId(targetChatId)&&outgoing.at(-1)?.role==="user";
     if(durable){initialAssistant.serverTurnId=assistantId;initialAssistant.pendingTurn=true;setChats(prev=>prev.map(c=>c.id===targetChatId?{...c,messages:[...outgoing,initialAssistant],updatedAt:Date.now()}:c));}
     else patchMessages(targetChatId, [...outgoing, initialAssistant]);
     // Live is a separate input surface; leave the unsent text and attachments intact.
@@ -159,12 +181,16 @@ export function createWorkspaceSender({
 
     const stream = createWorkspaceStream({
       targetChatId, assistantId, userText, requestModel, controller, opts, history,
-      setNotice, recordUsage, restoreAttachments,
+      setNotice, recordUsage:personal?()=>{}:recordUsage, restoreAttachments,
     });
     const {state, batcher} = stream;
 
     try {
-      const requestBody=buildChatRequest({activeChat,prefs:privateTurn?{...prefs,memoryMode:"off",historyRecall:false,cloudMemory:false,openaiMemory:false,projectResearch:false}:prefs,outgoing,approvedMemory,area,userId,requestModel,requestModelInfo,spendingChoice,planStatus,extraAccount,activeGem,semanticImageRouting,selectedFiles,opts});
+      const visible=transfer?wireChatMessages(outgoing):[];
+      const shared=consent==="history"?visible:visible.slice(-1);
+      const requestBody=personal?{stream:true,model:requestModel,messages:shared,consent,recipient:personal.provider,
+        personalRequestId:assistantId,language:en?"en":"tr",funding:"personal_api"}:transfer?
+        {stream:true,model:requestModel,messages:shared,preferences:{memoryMode:"off",historyRecall:false,cloudMemory:false,skipResponseCache:true}}:buildChatRequest({activeChat,prefs:privateTurn?{...prefs,memoryMode:"off",historyRecall:false,cloudMemory:false,openaiMemory:false,projectResearch:false}:prefs,outgoing,approvedMemory,area,userId,requestModel,requestModelInfo,spendingChoice:spendingChoice!,planStatus,extraAccount,activeGem,semanticImageRouting,selectedFiles,opts});
       if(serverTurn){
         // Let any earlier history write settle before the atomic server claim.
         await chatWrites.current;
@@ -230,6 +256,7 @@ export function createWorkspaceSender({
         return "";
       }
       if(canvasAccountRef.current!==userId)return "";
+      if(personal&&fromComposer&&!state.content&&attachmentTargetRef.current.chat===targetChatId)composer.restoreRejected(input);
       handleStreamFailure({
         error, aborted: controller.signal.aborted, targetChatId, assistantId, stream,
         updateChat, restoreAttachments, setNotice,
@@ -243,7 +270,7 @@ export function createWorkspaceSender({
       });
       return "";
     } finally {
-      if(requestModel!=="auto"&&requestModelInfo?.free!==true&&canvasAccountRef.current===userId){
+      if(!personal&&requestModel!=="auto"&&requestModelInfo?.free!==true&&canvasAccountRef.current===userId){
         void session.refreshModels();
       }
       opts?.signal?.removeEventListener("abort", cancelVoiceRequest);

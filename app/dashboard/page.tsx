@@ -16,5 +16,5 @@ export default async function DashboardPage({searchParams}:{searchParams:Promise
   return error?null:{rows:data??[],count};
  }catch{return null}})();
  const wallet=configured()?await balance(user.id).catch(()=>null):null;
- return <DashboardPanel rows={usage?.rows??[]} count={usage?.count??null} available={usage!==null} now={now.toISOString()} wallet={wallet} initialSection={initialSection}/>;
+ return <DashboardPanel account={user.id} rows={usage?.rows??[]} count={usage?.count??null} available={usage!==null} now={now.toISOString()} wallet={wallet} initialSection={initialSection}/>;
 }

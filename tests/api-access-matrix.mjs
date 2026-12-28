@@ -8,6 +8,7 @@ const admin=[
  ["reconciliation-preview","POST"],["support","GET POST"],["vector-benchmark","POST"],
 ];
 export const apiAccess=[
+ ["byok/[...path]","GET POST PATCH DELETE PUT","authenticated owner of connection or platform owner",401],
  ...admin.map(([path,methods])=>["admin/"+path,methods,path==="support"?"admin":"owner",401]),
  ["artifacts","POST","user",401],
  ["billing/checkout","POST","user and trusted origin",403],

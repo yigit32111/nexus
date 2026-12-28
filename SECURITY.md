@@ -23,3 +23,7 @@ Provide a concise description, affected version, impact, and safe reproduction s
 - Treat unverified test results and incomplete security scans as limitations, not guarantees.
 
 If a secret has been exposed, revoke or rotate it at the provider immediately, review its usage, and remove it from tracked files and history where appropriate. Removing a secret from the current branch alone does not invalidate it.
+
+## Personal provider credentials
+
+Never submit a working credential in an issue or diagnostic. Revoke it at the provider immediately if exposure is suspected. Disable the affected integration and preserve only sanitized event IDs. The server keyring must stay outside source control, browser bundles and the database. [Credential handling and rotation](docs/phase-2/credential-security.md).

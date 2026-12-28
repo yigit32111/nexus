@@ -21,6 +21,7 @@ import {useRouter} from "next/navigation";
 import {ChatProjectTools, ChatFileDropOverlay} from "../components/ChatWorkspaceTools";
 import {BUILTIN_GEMS, MemoryCategory, UploadAttachment} from "../types/nexus";
 import {buildEnhancedPrompt, uid} from "../lib/nexus-utils";
+import {usePersonalModels} from "../lib/ai/use-personal-models";
 import {useInterfaceLanguage} from "../components/InterfaceLanguage";
 import {spokenReply} from "../lib/core/speech";
 import {withoutInlineWebCitations} from "../lib/core/inline-web-citations";
@@ -55,7 +56,7 @@ import {useWorkDock} from "../lib/chat/use-work-dock";
 const WorkPanel=dynamic(()=>import("./workspace/WorkPanel"),{ssr:false,loading:()=> <div role="status">…</div>});
 export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) {
   const router = useRouter();
-  const {t}=useInterfaceLanguage();
+  const {t,language}=useInterfaceLanguage();
   const areaSelection=useRef<Record<WorkspaceArea,string>>({chat:"",work:""});
   const forwardWorkDraft=useRef<{id:string;text:string}|null>(null);
   const [busy, setBusy] = useState(false);
@@ -92,7 +93,10 @@ export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) 
   } = session;
   const resetWork=useCallback(()=>{setFiles([]);setProjectFilter("");forwardWorkDraft.current=null;},[]);
   const {area,setArea,workPrompt,setWorkPrompt,workEnabled,extraAccount,setExtraAccount,usageAccount,
-    setUsageAccount,openUsage,paidAccess,effectiveModelId,canUseExtra}=useWorkspaceAccess(session,legacyWork,resetWork);
+    setUsageAccount,openUsage,paidAccess,effectiveModelId:platformId,canUseExtra}=useWorkspaceAccess(session,legacyWork,resetWork);
+  const personal=usePersonalModels(loading?"":userId,session.personalActive,prefs.model,setPrefs,setNotice,language==="en");
+  const pickerModels=useMemo(()=>personal.models?[...models,...personal.models]:models,[models,personal.models]);
+  const effectiveModelId=prefs.model.startsWith("byok/")?prefs.model:platformId;
   const view = useWorkspaceView(loading, prefs);
   const {
     sidebarOpen, setSidebarOpen, mobileMenu, setMobileMenu, search, setSearch, findOpen, setFindOpen,
@@ -157,7 +161,7 @@ export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) 
   const send=createWorkspaceSender({
     session,turns,area,activeChat,busy,previews,attachments,approvedMemory,
     effectiveModelId,extraAccount,activeGem,forwardWorkDraft,
-    addMemory,speakReply,setRecovery,setNotice,
+    addMemory,speakReply,setRecovery,setNotice,createChat,en:language==="en",personalReady:!!personal.models?.some(m=>m.id===effectiveModelId),
     openMemory:()=>{setSettingsTab("memory");setShowSettings(true);},
   });
 
@@ -195,8 +199,9 @@ export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) 
       activeGem={activeGem}
       provider={provider}
       selectedModelId={effectiveModelId}
-      models={models}
-      onRefreshModels={refreshModels}
+      models={pickerModels}
+      onConnections={()=>{setModelPickerOpen(false);setSettingsTab("connections");setShowSettings(true);}}
+      onRefreshModels={async()=>{await Promise.all([refreshModels(),session.personalActive?personal.refresh():undefined]);}}
       modelsError={modelsError}
       hasPro={paidAccess}
       favoriteModelIds={favoriteModelIds}
@@ -219,7 +224,7 @@ export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) 
       }}
     />
   ), [credits,paidAccess,openUsage,modelPickerOpen, setModelPickerOpen, activeChat, findOpen, brandHome, setFindOpen,
-    search, setSearch, setSidebarOpen, activeGem, provider, effectiveModelId, models, refreshModels,
+    search, setSearch, setSidebarOpen, activeGem, provider, effectiveModelId, pickerModels, refreshModels, personal.refresh,session.personalActive,setSettingsTab,setShowSettings,
     modelsError, favoriteModelIds, prefs.theme, setPrefs, area, canvasDoc,
     confirmCanvasReplacement, changeCanvas, setMobileMenu]);
 
@@ -352,7 +357,7 @@ export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) 
             onContinue={(message)=>{
               if(busy||abortRef.current||!canContinue(message.completionStatus,message.modelId,message.content)||activeChat?.messages.at(-1)?.id!==message.id)return;
               if(input.trim()||files.length||editingMessageId){setNotice("Devam etmeden önce mevcut taslağı gönder veya temizle.");return;}
-              const original=models.find(m=>m.id===message.modelId&&m.available!==false&&(m.free===true||paidAccess));
+              const original=pickerModels.find(m=>m.id===message.modelId&&m.available!==false&&(m.personal?m.id===effectiveModelId:m.free===true||paidAccess));
               if(!original){setNotice("Önceki model şu anda erişilebilir değil; otomatik olarak başka modele geçilmedi.");return;}
               void send(CONTINUATION_PROMPT,{quickRefine:true,continuationModel:original.id});
             }}

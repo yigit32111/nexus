@@ -1,5 +1,9 @@
 # Değişiklik günlüğü
 
+## Yayımlanmadı · Faz 2
+
+- Kişisel API önizlemesi, şifreli bağlantı, ayrı bütçe ve kullanım raporu. Varsayılan kapalı, yalnız metin. [Sınırlamalar](docs/phase-2/production-readiness.md).
+
 ## 8.1.0 · Kararlılık ve performans
 
 - Ayarlarda yüklü Sohbet ve Çalışma geçmişlerini ayrı ayrı veya birlikte silebilirsin. Onay ekranı konuşma sayısını gösterir.

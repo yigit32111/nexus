@@ -300,3 +300,6 @@
   font-size: 12px;
   color: var(--muted-2);
 }
+.model-popover-filters select {max-width:115px;min-width:0;color:var(--text);background:var(--panel-3);border:1px solid var(--line-soft);border-radius:8px;font-size:12px}
+.model-popover-filters button[aria-pressed="true"] {background:var(--panel-3);color:var(--text)}
+.model-option-text b {overflow-wrap:anywhere}

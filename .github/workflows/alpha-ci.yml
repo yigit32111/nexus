@@ -66,6 +66,7 @@ jobs:
       - name: Check chat history and message row renders
         run: node tests/browser-chat-performance.mjs
       - run: node tests/browser-history-storage.mjs
+      - run: node tests/browser-byok.mjs
       - name: Live service smoke test (anonymous only)
         run: node tests/smoke.mjs
         env:

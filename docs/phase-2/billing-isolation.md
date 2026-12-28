@@ -1,0 +1,7 @@
+# Ödeme ayrımı
+
+Free, Pro ve Pro Plus abonelikleri değişmez. NEXUS Auto mevcut ücretsiz seçimi kullanır. Kredi, ek bakiye veya hediye erişimi eski server/access yolundadır. Personal API'de kullanıcının sağlayıcısı ücretlendirir. Komisyon yok. Sunucu yalnız nexus_byok_reserve çağırır. Planlayıcı, yardımcı model, ücretli fallback ve NEXUS settlement bu yola girmez. Ekler, araştırma, görsel üretimi ve Work hizmetleri kişisel yolda desteklenmez. Mevcut NEXUS yolları kendi yetkilerini korur.
+
+UTC dönemleri ve mikro-USD kullanılır. Üst tahmin seri hale getirilmiş metnin UTF-8 baytları, tur başına 32 ve sabit 256 ek girdi ile 1024 çıktı tavanını kullanır. Sağlayıcı tokenizer ve sabit ücret farkı nedeniyle fatura garantisi yoktur. Harcama limiti varsa geçerli sunucu fiyat tavanı olmadan çağrı reddedilir. Aktif, belirsiz ve tamamlanmış isteklerde sırasıyla rezervasyon, raporlanan veya hesaplanan tutar kullanılır. Belirsiz bedel dönem kontrolünü durdurabilir. 50/75/90/100 uyarı eşiği günlük veya aylık harcamaya göre değerlendirilir. Eşzamanlı kilit ve istek kimliği tekilliği tekrarı sınırlar. Farklı UUID ile manuel tekrar ayrı işlemdir.
+
+Tasarruf tahmini, aynı model aynı fiyatla NEXUS tarafından karşılanacaksa bilinen kişisel maliyetlerin toplamıdır. Örneğin 1000 önceki premium istek × 0,002 USD = 2 USD brüt sağlayıcı maliyeti. Tamamı Free ikamesiyse 0 USD. Gerçek gelir, maliyet ve kullanıcı faturaları ölçülmedi.
