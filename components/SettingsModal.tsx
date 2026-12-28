@@ -42,7 +42,7 @@ type SettingsModalProps = {
   email: string;
   onExportAll: () => void;
   onImportBackup: ImportBackup;
-  onClearAllChats: () => void;
+  onClearAllChats: (scope:"chat"|"work"|"all",english:boolean) => void;
   onLogout: () => void;
   onAddMemory: (text: string, category: MemoryCategory, approved?: boolean) => void;
 };
@@ -69,7 +69,7 @@ export function SettingsModal({
   onLogout,
   onAddMemory,
 }: SettingsModalProps) {
- const {t}=useInterfaceLanguage();
+ const {t,language}=useInterfaceLanguage();
   const dialog = useRef<HTMLElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -227,9 +227,17 @@ export function SettingsModal({
                 <div className="account-actions">
                   <button type="button" onClick={()=>window.location.assign("/plans")}> <ShieldCheck size={15}/> {t("Üyelik ve kullanım")}</button>
                   <BackupActions key={accountId} onExport={onExportAll} onImport={onImportBackup} onUpdatePrefs={onUpdatePrefs}/>
-                  <button type="button" onClick={onClearAllChats}>
-                    <Trash2 size={15} /> {t("Tüm sohbetleri sil")}
-                  </button>
+                  <div style={{display:"grid",gap:8,width:"100%",minWidth:0}}>
+                    {(["chat","work","all"] as const).map(scope=>(
+                      <button key={scope} type="button" style={{minHeight:44,whiteSpace:"normal",textAlign:"start"}}
+                        onClick={()=>onClearAllChats(scope,language==="en")}>
+                        <Trash2 size={15} aria-hidden />
+                        {language==="en"
+                          ?{chat:"Delete Chat history",work:"Delete Work history",all:"Delete both histories"}[scope]
+                          :{chat:"Sohbet geçmişini sil",work:"Çalışma geçmişini sil",all:"Her iki geçmişi de sil"}[scope]}
+                      </button>
+                    ))}
+                  </div>
                   <button type="button" className="logout-action" onClick={onLogout}>
                     <LogOut size={15} /> {t("Hesaptan çıkış yap")}
                   </button>

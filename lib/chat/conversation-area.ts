@@ -31,3 +31,8 @@ export function workspaceAreaPath(href:string,area:ConversationArea){
 export function syncWorkspaceArea(area:ConversationArea){
   window.history.replaceState(window.history.state,"",workspaceAreaPath(window.location.href,area));
 }
+
+export function deletionTargets(chats:readonly Chat[],scope:ConversationArea|"all",removed:ReadonlySet<string>){
+  if(scope!=="all"&&!validConversationArea(scope))return [];
+  return chats.filter(chat=>chat.id&&!removed.has(chat.id)&&(scope==="all"||conversationArea(chat)===scope));
+}

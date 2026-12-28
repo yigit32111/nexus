@@ -11,15 +11,15 @@ import {useImagePreviews} from "../lib/chat/workspace-image";
 import {useChatDisplay, useVisibleChats} from "../lib/chat/use-workspace-projection";
 import {temporaryMemoryKey} from "../lib/workspace/memory-lifecycle";
 import {addMemoryRecord} from "../lib/workspace/memory-records";
-import {initializeCanvasVersions, canvasHasUnsavedChanges, starterCanvas} from "../lib/workspace/canvas-versions";
-import {writeCanvasDraft} from "../lib/workspace/canvas-draft";
+import {starterCanvas} from "../lib/workspace/canvas-versions";
+import {useWorkspaceCanvas} from "../lib/chat/use-workspace-canvas";
 import {normalizeChatSpendingPreference} from "../lib/core/chat-spending";
 import {ChatSpendingDialog} from "../components/ChatSpendingDialog";
 import {canContinue, CONTINUATION_PROMPT} from "../lib/chat/completion-state";
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {useRouter} from "next/navigation";
 import {ChatProjectTools, ChatFileDropOverlay} from "../components/ChatWorkspaceTools";
-import {BUILTIN_GEMS, CanvasDoc, MemoryCategory, UploadAttachment} from "../types/nexus";
+import {BUILTIN_GEMS, MemoryCategory, UploadAttachment} from "../types/nexus";
 import {buildEnhancedPrompt, uid} from "../lib/nexus-utils";
 import {useInterfaceLanguage} from "../components/InterfaceLanguage";
 import {spokenReply} from "../lib/core/speech";
@@ -88,7 +88,7 @@ export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) 
     prefs, setPrefs, prefsLoaded, showSpendingChoice, setShowSpendingChoice,
     provider, configured, adminAccountId, credits, planStatus, models, modelsError, refreshModels,
     imageStudioAccountId, imageHistoryAccountId, imageReservation, projects,
-    canvasCloudAccountId, canvasAccountRef, canvasDoc, setCanvasDoc, canvasSaveFailed, setCanvasSaveFailed,
+    canvasCloudAccountId, canvasAccountRef, canvasDoc, canvasSaveFailed,
   } = session;
   const resetWork=useCallback(()=>{setFiles([]);setProjectFilter("");forwardWorkDraft.current=null;},[]);
   const {area,setArea,workPrompt,setWorkPrompt,workEnabled,extraAccount,setExtraAccount,usageAccount,
@@ -161,17 +161,7 @@ export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) 
     openMemory:()=>{setSettingsTab("memory");setShowSettings(true);},
   });
 
-  const changeCanvas=useCallback((doc:CanvasDoc|null)=>{
-    if(!userId||canvasAccountRef.current!==userId)return false;
-    setCanvasDoc(doc);
-    let saved=false;
-    try{saved=writeCanvasDraft(window.sessionStorage,userId,doc);}catch{/* storage unavailable */}
-    if(!saved)setNotice("Canvas sekme kaydı güncellenemedi. Son düzenlemeleri kaybetmemek için dosyayı indir.");
-    setCanvasSaveFailed(Boolean(doc&&!saved));
-    return saved;
-  },[userId,canvasAccountRef,setCanvasDoc,setCanvasSaveFailed]);
-  const confirmCanvasReplacement=useCallback(()=>!canvasDoc||(!canvasHasUnsavedChanges(canvasDoc)&&(canvasDoc.versions?.length??0)<=1)||window.confirm("Canvas düzenlemeleri ve oturum içi sürümleri kapanacak. Devam edilsin mi?"),[canvasDoc]);
-  const openMessageCanvas=useCallback((doc:CanvasDoc)=>{if(confirmCanvasReplacement())changeCanvas(initializeCanvasVersions(doc,uid()));},[confirmCanvasReplacement,changeCanvas]);
+  const {changeCanvas,confirmCanvasReplacement,openMessageCanvas}=useWorkspaceCanvas(session,setNotice);
 
   function changeArea(next:WorkspaceArea){
     if(next==="work"&&!workEnabled){
@@ -271,7 +261,7 @@ export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) 
     >
       <ChatFileDropOverlay visible={area==="work"&&isDragging}/>
 
-      {workPrompt===userId&&!workEnabled&&<WorkSubscription close={()=>setWorkPrompt("")}/>}
+      {workPrompt===userId&&!workEnabled&&(planStatus?.accountId===userId?<WorkSubscription close={()=>setWorkPrompt("")}/>:<div role="alert" className="n51-card">Üyelik doğrulanamadı. <button type="button" onClick={()=>{setWorkPrompt("");void refreshModels();}}>Tekrar dene</button> <button type="button" onClick={()=>setWorkPrompt("")}>Kapat</button></div>)}
       {usageAccount===userId&&<UsageLimits balance={credits} free={planStatus?.plan==="free"} close={()=>setUsageAccount("")} refresh={refreshModels}/>}
       <Sidebar onUsage={openUsage}
         area={area}

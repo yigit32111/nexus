@@ -4,7 +4,7 @@ import type {WorkspaceSession} from "./use-workspace-session";
 import type {WorkspaceArea} from "../workspace/student-workspace";
 import {workAllowed} from "../core/work-access";
 import {canSelectPaidModel} from "../core/usage-balance";
-import {conversationArea,chooseAreaChat} from "./conversation-area";
+import {syncWorkspaceArea,conversationArea,chooseAreaChat} from "./conversation-area";
 import {newChat} from "../nexus-utils";
 
 export function useWorkspaceAccess(session:WorkspaceSession,legacyWork:boolean,reset:()=>void){
@@ -19,7 +19,7 @@ export function useWorkspaceAccess(session:WorkspaceSession,legacyWork:boolean,r
     setArea("chat");
     setWorkPrompt(userId);
     reset();
-    window.history.replaceState(window.history.state,"","/");
+    syncWorkspaceArea("chat");
   },[loading,userId,workEnabled,requestedArea,reset]);
 
   const desiredModelId = prefs.model;

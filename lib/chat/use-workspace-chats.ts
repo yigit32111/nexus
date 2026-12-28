@@ -9,9 +9,7 @@ import type {WorkspaceTurns} from "./use-workspace-turns";
 import {useWorkDraftHandoff} from "./use-composer-drafts";
 import {newChat,uid} from "../nexus-utils";
 import {titleFrom} from "./chat-title";
-import {syncWorkspaceArea,conversationArea,chooseAreaChat,persistConversationArea} from "./conversation-area";
-import {deleteCloudChats} from "./cloud-delete";
-import {storeChatDrafts} from "./use-chat-history";
+import {deletionTargets,syncWorkspaceArea,conversationArea,chooseAreaChat,persistConversationArea} from "./conversation-area";
 
 export type WorkspaceAttachments={
   files:UploadAttachment[];
@@ -44,12 +42,12 @@ export function useWorkspaceChats({
   session,view,turns,activeChat,visibleChats,area,setArea,areaSelection,forwardWorkDraft,busy,
   streamingMessageId,attachments,setNotice,setRecovery,projectFilter,setProjectFilter,releasePreviews,
 }:Options){
-  const {history,userId,loading,canvasAccountRef,supabase}=session;
+  const {history,userId,loading,canvasAccountRef}=session;
   const {setArchiveView,setSearch,setMobileMenu,setSearchTarget,setFindOpen,setLiveVoiceOpen,setIsDragging}=view;
   const {serverTurnRef,abortRef}=turns;
   const {files,setFiles,attachmentReadRef,attachmentTargetRef,attachmentEpochRef}=attachments;
   const {chats,setChats,activeId,setActiveId,markDirty,updateChat,deleteChat,composer,
-    removedIds,chatWrites,dirtyChatIdsRef,pendingChatDrafts}=history;
+    removedIds}=history;
   const {editingMessageId,input,setText}=composer;
   const {cancelDictation}=session.dictation;
 
@@ -158,35 +156,24 @@ export function useWorkspaceChats({
     setNotice("Sohbetin bağımsız bir dalı oluşturuldu.");
   }
 
-  async function onClearAllChats(){
-    if(busy||serverTurnRef.current){setNotice("Önce devam eden yanıtı durdur.");return;}
-    if (!window.confirm("Tüm sohbetler silinsin mi?")) return;
-    chats.forEach(c => removedIds.current.add(c.id));
-    const drafts = pendingChatDrafts.current;
-    pendingChatDrafts.current = new Map();
-    storeChatDrafts(userId, pendingChatDrafts.current);
-    await chatWrites.current;
-    if(canvasAccountRef.current!==userId)return;
-    const deleted=await deleteCloudChats(supabase,userId,{kind:"all"});
-    if(canvasAccountRef.current!==userId)return;
-    if(!deleted){
-      chats.forEach(c=>removedIds.current.delete(c.id));
-      for (const [id,draft] of drafts){
-        pendingChatDrafts.current.set(id,draft);
-        if(!draft.localReason)dirtyChatIdsRef.current.add(id);
-      }
-      storeChatDrafts(userId, pendingChatDrafts.current);
-      setNotice("Sohbetler silinemedi.");
-      return;
+  function onClearAllChats(scope:"chat"|"work"|"all",english:boolean){
+    if(!userId||canvasAccountRef.current!==userId||loading)return;
+    if(busy||serverTurnRef.current||abortRef.current||attachmentReadRef.current){
+      window.alert(english?"Finish the current operation first.":"Önce devam eden işlemi bitir.");return;
     }
-    releasePreviews();
-    switchAttachments("");
-    setArchiveView(false); setProjectFilter(""); setSearch(""); composer.clearAll();
-    areaSelection.current={chat:"",work:""};forwardWorkDraft.current=null;
-    const fresh = newChat(undefined,area);
-    markDirty(fresh.id);
-    setChats([fresh]);
-    setActiveId(fresh.id);
+    const targets=deletionTargets(chats,scope,removedIds.current);
+    if(!targets.length){window.alert(english?"No loaded conversations in this selection.":"Bu seçimde yüklü konuşma yok.");return;}
+    const label=english?{chat:"Chat",work:"Work",all:"Chat + Work"}[scope]:{chat:"Sohbet",work:"Çalışma",all:"Sohbet + Çalışma"}[scope];
+    if(!window.confirm(english
+      ?label+" · Permanently delete "+targets.length+" loaded conversations, including archived ones? This cannot be undone."
+      :label+" · Arşivdekiler dahil yüklü "+targets.length+" konuşma kalıcı olarak silinsin mi? Bu işlem geri alınamaz."))return;
+    for(const chat of targets)deleteChat(chat,()=>releasePreviews(chat.id));
+    if(scope==="all"||scope==="work")areaSelection.current.work="";
+    if(scope==="all"||scope==="chat")areaSelection.current.chat="";
+    if(targets.some(chat=>chat.id===activeId)){
+      forwardWorkDraft.current=null;
+      cancelDictation();setProjectFilter("");createChat();
+    }
   }
 
   return {createChat,changeArea,onForkMessage,onClearAllChats,

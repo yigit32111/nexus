@@ -1,3 +1,4 @@
+import {chatPerformance} from "../../lib/chat/performance";
 import {APP_VERSION} from "../../lib/core/app-version";
 import {ReleaseReadiness} from "../../components/ReleaseReadiness";
 import {OpenAISpecialTools} from "../../components/OpenAISpecialTools";
@@ -64,6 +65,7 @@ export default async function AdminPage(){
         <div className="n51-card"><h3>Üyelik ve ödeme</h3><p>Ödeme ortamı · {configured()?process.env.NEXUS_BILLING_MODE:"Kapalı"}</p><Link href="/plans">Planlar ve kullanım limitleri</Link></div>
       </section>
       <section className="n51-section"><div className="n51-card"><h2>Destek yönetimi</h2><p>Yardım merkezinden gelen talepleri ayrı destek panelinde incele ve yanıtla.</p><Link href="/admin/support">Destek taleplerini aç →</Link></div></section>
+      {isCoreOwnerId(admin.id)&&<ChatHealth/>}
       {isCoreOwnerId(admin.id)&&<ReleaseReadiness/>}
       {isCoreOwnerId(admin.id)&&<OpenAIReadiness/>}
       {isCoreOwnerId(admin.id)&&<ImageStorageReadiness/>}
@@ -76,3 +78,15 @@ export default async function AdminPage(){
   </main>;
 }
 
+
+function ChatHealth(){
+  const stats=chatPerformance.snapshot();
+  const ms=(v:number|null)=>v===null?"—":Math.round(v)+" ms";
+  return <section className="n51-section"><div className="n51-card">
+    <h2>Sohbet performansı</h2>
+    <p>{stats.requests} istek · {stats.errors} hata · {stats.cancelled} iptal</p>
+    <p>İlk içerik (medyan) {ms(stats.firstTokenMs.p50)} · Toplam süre (P95) {ms(stats.totalMs.p95)}</p>
+    <small>Bu sunucu sürecinde tamamlanan son 256 istek. Yeniden başlatıldığında sıfırlanır.</small>
+    <a href="?view=performance">Ölçümleri yenile</a>
+  </div></section>;
+}
