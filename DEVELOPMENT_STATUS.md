@@ -21,3 +21,8 @@ Sonraki aşama için [koşullar](docs/phase-1/phase-2-readiness.md). Faz 1 PR #4
 - [x] API Bağlantıları sekmesi, maskeleme, anahtar değişimi, limitler, model filtreleri ve sağlayıcıya metin aktarımı onayı eklendi.
 - [x] Kişisel panel ve owner için kimliksiz toplu metrikler, dağıtım anahtarları ve günlük/haftalık/aylık grafikler eklendi.
 - [x] Sağlayıcı fixture, anahtar yaşam döngüsü, PostgreSQL eşzamanlılık ve tarayıcı regresyonları yazıldı. Mevcut testler korundu.
+- [x] 1472/1472 birim ve servis testi, PostgreSQL 17, yerel smoke, SDK, lint, TypeScript, production build ve Chromium/WebKit kişisel API fixture geçti.
+- [x] [13 belge](docs/phase-2/byok-architecture.md), [test sonuçları](docs/phase-2/test-results.md) ve [Faz 3 sınırları](docs/phase-2/phase-3-readiness.md) kaydedildi.
+- [ ] [PR kontrolleri](https://github.com/yigit32111/nexus/pulls?q=is%3Apr+head%3Adevelopment%2F8.2.0-phase-2-byok) ve sürüm öncesi [gerçek sağlayıcı kabulü](docs/phase-2/production-readiness.md) ayrı doğrulanmalı.
+
+Kişisel metin yolu kapalı önizleme. Özel uçlar, fiziksel cihaz kabulü ve gerçek sağlayıcılar onaylanmadı. Faz 2 merge, yayın, production migration ve Faz 3 yapılmadı.
