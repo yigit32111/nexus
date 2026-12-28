@@ -85,7 +85,7 @@ export function createWorkspaceSender({
     if(requestModel.startsWith("byok/")&&(!personal||!personalReady)){
       setNotice(messages.CONNECTION_DISABLED[en?1:0]);return "";
     }
-    const transfer=Boolean(personal||activeChat.messages.some(m=>personalTarget(m.modelId)));
+    const transfer=Boolean(personal||activeChat.messages.some(m=>m.modelId?.startsWith("byok/")));
     if((personal&&(area==="work"||activeGem||activeChat.projectId||opts?.liveVoice))||(transfer&&files.length)){
       setNotice(messages.UNSUPPORTED_CAPABILITY[en?1:0]);return "";
     }
@@ -155,6 +155,7 @@ export function createWorkspaceSender({
     const assistantId = uid();
     const initialAssistant: Message = {
       id: assistantId,
+      ...(personal?{modelId:requestModel}:{}),
       ...(excludeMemory?{memoryExcluded:true}:{}),
       role: "assistant",
       content: "",

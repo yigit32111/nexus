@@ -20,7 +20,7 @@ export async function personalChat(req:Request,user:string,body:Record<string,un
  try{
   if(req.headers.get(CHAT_ACCOUNT_HEADER)!==user)throw new PersonalError("ACCOUNT_MISMATCH");
   if(!target||!configured(process.env)||!uuid(requestId))throw new PersonalError("CONNECTION_DISABLED");
-  if(body.funding!=="personal_api"||body.recipient!==target.provider||!["history","latest"].includes(String(body.consent))||
+  if(body.funding!=="personal_api"||body.recipient!==target.provider||(body.consent!=="history"&&body.consent!=="latest")||
    history.at(-1)?.role!=="user"||body.projectId||body.memory||body.preferences||body.gemId||body.comparison||body.attachments||body.useExtra)
    throw new PersonalError("UNSUPPORTED_CAPABILITY");
   const turns=body.consent==="history"?history:history.slice(-1);
@@ -43,7 +43,8 @@ export async function personalChat(req:Request,user:string,body:Record<string,un
   const warning=result.data==="WARN"?(en?"Personal spending threshold reached.":"Kişisel harcama uyarı eşiğine ulaştın."):undefined;
   const finish=async(status:string)=>{
    const estimated=estimateCost(upper??model.rate,usage.input,usage.output);
-   const data={status,estimated:status==="success"?estimated:null,reported:usage.reported,
+   const rejected=["INVALID_API_KEY","REVOKED_API_KEY","INSUFFICIENT_BALANCE","RATE_LIMIT_EXCEEDED","MODEL_ACCESS_DENIED","MODEL_NOT_FOUND"].includes(status);
+   const data={status,estimated:status==="success"?estimated:rejected?0:null,reported:usage.reported,
     input_tokens:usage.input,output_tokens:usage.output,cached_tokens:usage.cached,latency_ms:Date.now()-started};
    const saved=await db.from("nexus_byok_usage").update(data).eq("user_id",user).eq("request_id",requestId).eq("status","pending");
    if(saved.error)console.error("BYOK_USAGE_PENDING");

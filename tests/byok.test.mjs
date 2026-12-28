@@ -1,0 +1,109 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {randomBytes,randomUUID} from "node:crypto";
+import {readFileSync} from "node:fs";
+import {createAdapter,estimateCost,getModelCapabilities,normalizeResponse,normalizeUsage,normalizeError} from "../lib/ai/providers/adapter.ts";
+import {registry} from "../lib/ai/providers/registry.ts";
+import {providers,identity,personalTarget,messages,failure} from "../lib/ai/types.ts";
+import {configured,seal,open} from "../lib/ai/byok/vault.ts";
+import {parseBudget,defaults,ceiling,quote,credential} from "../lib/ai/byok/policy.ts";
+import {filterModelCatalog} from "../lib/core/model-picker.ts";
+import {workAllowed} from "../lib/core/work-access.ts";
+const key=randomBytes(24).toString("hex");
+const binding={user_id:randomUUID(),provider:"openai",id:randomUUID()};
+const env={NEXUS_BYOK_KEY_VERSION:"v1",NEXUS_BYOK_KEYRING:JSON.stringify({v1:randomBytes(32).toString("hex"),v2:randomBytes(32).toString("hex")}),NEXUS_BYOK_ENABLED:"true"};
+const signal=()=>new AbortController().signal;
+test("BYOK disabled by default or missing current version",()=>{
+ assert.equal(configured({}),false);
+ assert.equal(configured(env),true);
+ for(const patch of [{NEXUS_BYOK_KEYRING:"{}"},{NEXUS_BYOK_ENABLED:"false"},{NEXUS_BYOK_KEY_VERSION:"v3"}])assert.equal(configured({...env,...patch}),false);
+ assert.throws(()=>seal(binding,key,{}));
+ assert.throws(()=>credential("bad\nvalue"));
+});
+test("credential round trip, version rotation, nonce separation and binding",()=>{
+ const first=seal(binding,key,env),second=seal(binding,key,env);
+ assert.notEqual(first.nonce,second.nonce);
+ assert.ok(!JSON.stringify(first).includes(key));
+ const next={...env,NEXUS_BYOK_KEY_VERSION:"v2"};
+ assert.equal(open(binding,first,next),key);
+ assert.equal(seal(binding,key,next).version,"v2");
+ for(const patch of [{user_id:randomUUID()},{provider:"gemini"},{id:randomUUID()}])assert.throws(()=>open({...binding,...patch},first,env));
+ assert.throws(()=>open(binding,{...first,tag:second.tag},env));
+});
+test("personal identity distinguishes account connections and catalog funding",()=>{
+ const id=identity(binding,"org/model:free");
+ assert.deepEqual(personalTarget(id),{model:"org/model:free",provider:"openai",id:binding.id});
+ assert.equal(personalTarget("byok/custom/"+binding.id+"/m"),undefined);
+ const models=[{id,personal:true,name:"same"},{id:"org/model:free",free:true,name:"same"},{id:"org/model",free:false,name:"same"}];
+ for(const [index,filter] of ["personal","free","pro"].entries())assert.deepEqual(filterModelCatalog(models,[],filter,"same"),[models[index]]);
+ assert.equal(workAllowed(binding.user_id,{accountId:binding.user_id,plan:"free",personal:true}),false);
+});
+for(const provider of providers)test("protected metadata and normalized chat for "+provider,async()=>{
+ const id=provider==="gemini"?"gemini-test":"gpt-fixture";
+ const calls=[];
+ const adapter=createAdapter(provider,key,signal(),async(url,options)=>{
+  assert.equal(options.redirect,"error");
+  assert.equal(new URL(url).origin,new URL(registry[provider].base).origin);
+  assert.ok(!url.includes(key)&&!options.body?.includes(key));
+  calls.push(url);
+  if(!Object.values(options.headers).some(v=>v.includes(key)))return new Response(null,{status:401});
+  if(url.endsWith("/key"))return Response.json({data:{label:"test"}});
+  if(!options.body)return Response.json({data:[{id,type:"chat",supportedGenerationMethods:["generateContent"],context_length:8192}]});
+  const req=JSON.parse(options.body);
+  assert.equal(req.model,id);
+  if(!req.stream)return Response.json({choices:[{message:{content:"OK"}}],usage:{prompt_tokens:4,completion_tokens:2}});
+  return new Response(provider==="anthropic"?'data: {"delta":{"text":"OK"}}\n\ndata: {"type":"message_stop"}\n\n':'data: {"choices":[{"delta":{"content":"OK"}}]}\n\ndata: [DONE]\n\n');
+ });
+ const catalog=await adapter.validateConnection();
+ assert.equal(catalog[0].context,8192);
+ assert.equal((await adapter.createCompletion(id,[])).usage.input,4);
+ const chunks=await Array.fromAsync(adapter.createStreamingCompletion(id,[]));
+ assert.equal(chunks[0].text,"OK");
+ assert.equal(calls.length,4);
+});
+test("public catalog alone cannot validate a supplied key",async()=>{
+ const adapter=createAdapter("groq",key,signal(),async()=>Response.json({data:[{id:"test"}]}));
+ await assert.rejects(adapter.validateConnection(),{code:"UNVERIFIED"});
+});
+test("rejected keys and provider errors never reflect raw response or key",async()=>{
+ const adapter=createAdapter("openai",key,signal(),async()=>Response.json({error:{message:key}},{status:401}));
+ await assert.rejects(adapter.validateConnection(),error=>error.code==="INVALID_API_KEY"&&!String(error).includes(key));
+ for(const [status,expected] of [[402,"INSUFFICIENT_BALANCE"],[403,"MODEL_ACCESS_DENIED"],[404,"MODEL_NOT_FOUND"],[429,"RATE_LIMIT_EXCEEDED"],[504,"CONNECTION_TIMEOUT"],[503,"PROVIDER_UNAVAILABLE"]]){
+  assert.equal(normalizeError(status).code,expected);
+ }
+ assert.equal(normalizeError(401,"key_revoked").code,"REVOKED_API_KEY");
+ assert.equal(failure(new DOMException(key,"TimeoutError")),"CONNECTION_TIMEOUT");
+ for(const pair of Object.values(messages))assert.equal(pair.length,2);
+});
+test("cancel before dispatch and incomplete SSE never silently retry",async()=>{
+ let calls=0;
+ const adapter=createAdapter("groq",key,signal(),async()=>{calls++;return new Response('data: {"choices":[{"delta":{"content":"partial"}}]}\n');});
+ const stream=adapter.createStreamingCompletion("fixture",[]);
+ assert.equal((await stream.next()).value.text,"partial");
+ await assert.rejects(stream.next(),{code:"STREAM_INTERRUPTED"});
+ adapter.cancelRequest();await assert.rejects(adapter.listModels());
+ assert.equal(calls,1);
+});
+test("unknown costs, token normalization and reviewed ceiling expiry",()=>{
+ assert.equal(normalizeUsage({input_tokens:3,cache_read_input_tokens:2}).input,5);
+ assert.equal(normalizeUsage({prompt_tokens_details:{cached_tokens:7}}).cached,7);
+ assert.equal(normalizeUsage({}).reported,undefined);
+ assert.equal(normalizeResponse({choices:[{finish_reason:"length"}]}).limited,true);
+ assert.equal(getModelCapabilities("openai",{id:"text-embedding-3"}),undefined);
+ assert.equal(estimateCost(undefined,10,5),null);
+ const price={input:2,output:5};
+ assert.equal(estimateCost(price,10,5),45);
+ assert.ok(quote(price,[{role:"user",content:"text"}])>5120);
+ assert.equal(ceiling("groq","m",JSON.stringify({"groq/m":{...price,expires:"2001-01-01"}})),undefined);
+ assert.deepEqual(parseBudget(defaults),defaults);
+ assert.throws(()=>parseBudget({...defaults,daily:-1}));
+ assert.throws(()=>parseBudget({...defaults,threshold:5}));
+});
+test("personal path stays ahead of platform spend and cache",()=>{
+ const source=readFileSync("lib/chat/server/validation.ts","utf8");
+ assert.ok(source.indexOf("if(needsWork")<source.indexOf("return personalChat("));
+ assert.ok(source.indexOf("return personalChat(")<source.indexOf('await timed("memoryRead"'));
+ const service=readFileSync("lib/ai/byok/chat.ts","utf8");
+ assert.doesNotMatch(service,/createCompletionLedger|reserveRequest|privateResponseCache|distributedResponseCache|routeModel|nexus_billing/);
+ assert.match(service,/nexus_byok_reserve/);
+});

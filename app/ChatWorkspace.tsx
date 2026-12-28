@@ -357,7 +357,7 @@ export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) 
             onContinue={(message)=>{
               if(busy||abortRef.current||!canContinue(message.completionStatus,message.modelId,message.content)||activeChat?.messages.at(-1)?.id!==message.id)return;
               if(input.trim()||files.length||editingMessageId){setNotice("Devam etmeden önce mevcut taslağı gönder veya temizle.");return;}
-              const original=models.find(m=>m.id===message.modelId&&m.available!==false&&(m.free===true||paidAccess));
+              const original=pickerModels.find(m=>m.id===message.modelId&&m.available!==false&&(m.personal?m.id===effectiveModelId:m.free===true||paidAccess));
               if(!original){setNotice("Önceki model şu anda erişilebilir değil; otomatik olarak başka modele geçilmedi.");return;}
               void send(CONTINUATION_PROMPT,{quickRefine:true,continuationModel:original.id});
             }}

@@ -38,7 +38,11 @@ export async function handleByok(req:Request,ctx:{params:Promise<{path:string[]}
    (id&&(!uuid(id)||resource!=="connections"))||(op&&!["rotate","test","refresh"].includes(op)))return accountJson({},404);
  const admin=resource==="admin";
  if(admin&&!isCoreOwnerId(uid))return accountJson({},403);
- let db:Db|undefined,provider:Provider|undefined;
+ let db:Db|undefined,provider:Provider|undefined,revision:string|undefined;
+ if(method==="POST"&&resource==="connections"&&(!id||op==="rotate")&&process.env.NODE_ENV==="production"){
+  const origin=new URL(req.headers.get("origin")!);
+  if(origin.protocol!=="https:"&&!["127.0.0.1","localhost","[::1]"].includes(origin.hostname))return accountJson({},403);
+ }
  const action=resource==="connections"&&method==="POST"&&!id?"connect":method+" "+resource+(op?" "+op:"");
  try{
   const parsed=["POST","PATCH","PUT"].includes(method)?await readJsonLimited(req,4096,5000):null;
@@ -92,6 +96,7 @@ export async function handleByok(req:Request,ctx:{params:Promise<{path:string[]}
   }
   if(resource!=="connections")return accountJson({},405);
   if(id&&!row)throw invalid();
+  revision=row?.revision;
   if(id&&row&&method==="PATCH"&&!op&&typeof body.enabled==="boolean"){
    check((await db.from("nexus_provider_connections").update({enabled:body.enabled,revision:crypto.randomUUID()}).eq("id",id).eq("user_id",uid).eq("revision",row.revision).select("id").single()).error);
    return ok();
@@ -116,8 +121,8 @@ export async function handleByok(req:Request,ctx:{params:Promise<{path:string[]}
  }catch(e){
   const code=failure(e);
   if(db){
-   if(id&&["test","refresh"].includes(op)&&["INVALID_API_KEY","REVOKED_API_KEY"].includes(code)){
-    await db.from("nexus_provider_connections").update({status:code}).eq("user_id",uid).eq("id",id);
+   if(id&&revision&&["test","refresh"].includes(op)&&["INVALID_API_KEY","REVOKED_API_KEY"].includes(code)){
+    await db.from("nexus_provider_connections").update({status:code}).eq("user_id",uid).eq("id",id).eq("revision",revision);
    }
    await audit(db,uid,action,false,provider);
   }

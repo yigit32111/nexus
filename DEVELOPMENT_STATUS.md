@@ -20,3 +20,4 @@ Sonraki aşama için [koşullar](docs/phase-1/phase-2-readiness.md). Faz 1 PR #4
 - [x] /api/chat kimlik, hız, Work ve geçmiş doğrulamasından sonra kişisel kaynağı ayırıyor. Ayrı SSE ve JSON dönüşümü, kullanım kaydı, iptal ve yinelenen istek koruması eklendi.
 - [x] API Bağlantıları sekmesi, maskeleme, anahtar değişimi, limitler, model filtreleri ve sağlayıcıya metin aktarımı onayı eklendi.
 - [x] Kişisel panel ve owner için kimliksiz toplu metrikler, dağıtım anahtarları ve günlük/haftalık/aylık grafikler eklendi.
+- [x] Sağlayıcı fixture, anahtar yaşam döngüsü, PostgreSQL eşzamanlılık ve tarayıcı regresyonları yazıldı. Mevcut testler korundu.

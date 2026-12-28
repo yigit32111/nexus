@@ -162,3 +162,10 @@ jobs:
             echo 'commit;'
             cat tests/knowledge-jobs-execution.sql
           } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
+      - name: Isolated personal API ledger and concurrent spending limits
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1 < supabase/migrations/20261228195000_nexus_byok.sql
+          docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1 < tests/byok.sql
+          bash tests/byok-concurrency.sh

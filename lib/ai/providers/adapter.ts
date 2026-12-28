@@ -90,11 +90,11 @@ export function createAdapter(provider:Provider,key:string,outer:AbortSignal,fet
  async function validateConnection(){
   if(config.verify){
    const info=object(await readBoundedJson(await request(config.verify),65536,signal));
-   if(!info.data)throw new PersonalError("UNVERIFIED");
+   if(!info.data||typeof info.data!=="object"||Array.isArray(info.data))throw new PersonalError("UNVERIFIED");
   }else{
    // Public catalogues do not prove possession of a working key.
    const probe=await request(config.models??"/models",undefined,true);
-   if(![401,403].includes(probe.status))throw new PersonalError("UNVERIFIED");
+   if(![401,403].includes(probe.status)&&!(provider==="gemini"&&probe.status===400))throw new PersonalError("UNVERIFIED");
   }
   return listModels();
  }
