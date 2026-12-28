@@ -22,3 +22,20 @@ test("aborted and rejected cache responses are misses",async()=>{
  assert.equal(await readCacheRestResult(Response.json({result:"OK"}),1024,controller.signal),undefined);
  assert.equal(await readCacheRestResult(new Response("error",{status:503}),1024,signal()),undefined);
 });
+test("cache deadline releases a pending read even if cancellation never settles",{timeout:1000},async()=>{
+ const controller=new AbortController();
+ let cancellations=0;
+ const body=new ReadableStream({cancel(){cancellations++;return new Promise(()=>{});}});
+ const result=readCacheRestResult(new Response(body),1024,controller.signal);
+ controller.abort();
+ assert.equal(await result,undefined);
+ assert.equal(cancellations,1);
+ assert.equal(body.locked,false);
+});
+test("cache rejects invalid byte limits and declared oversize before reading",async()=>{
+ for(const limit of [NaN,Infinity,0,-1,4]){
+  const response=new Response('{"result":"OK"}',{headers:{"content-length":"1000000"}});
+  assert.equal(await readCacheRestResult(response,limit,signal()),undefined);
+  assert.equal(response.body.locked,false);
+ }
+});
