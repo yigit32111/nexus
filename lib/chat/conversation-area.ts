@@ -24,10 +24,18 @@ export function chooseAreaChat(chats:readonly Chat[],area:ConversationArea,prefe
 export function workspaceAreaPath(href:string,area:ConversationArea){
   const url=new URL(href);
   if(area==="work")url.searchParams.set("mode","work");
-  else url.searchParams.delete("mode");
+  else {
+    url.searchParams.delete("mode");
+    if(url.pathname==="/workspace"||url.pathname==="/workspace/")url.pathname="/";
+  }
   return url.pathname+url.search+url.hash;
 }
 
 export function syncWorkspaceArea(area:ConversationArea){
   window.history.replaceState(window.history.state,"",workspaceAreaPath(window.location.href,area));
+}
+
+export function deletionTargets(chats:readonly Chat[],scope:ConversationArea|"all",removed:ReadonlySet<string>){
+  if(scope!=="all"&&!validConversationArea(scope))return [];
+  return chats.filter(chat=>chat.id&&!removed.has(chat.id)&&(scope==="all"||conversationArea(chat)===scope));
 }

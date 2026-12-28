@@ -1,5 +1,11 @@
 # Değişiklik günlüğü
 
+## 8.1.0 · Kararlılık ve performans
+
+- Ayarlarda yüklü Sohbet ve Çalışma geçmişlerini ayrı ayrı veya birlikte silebilirsin. Onay ekranı konuşma sayısını gösterir.
+- Üyelik doğrulanamadığında eski Pro bilgisi kullanılmaz. Arka arkaya odaklanma istekleri azaltıldı.
+- Çalışma modundan çıkarken bağlantı parametreleri korunur. Yönetim sayfasında son yanıt süreleri ve hata sayıları görülebilir.
+
 ## 8.0.0 · Sohbet ve Çalışma
 
 - Çalışma modundaki 14 araç aynı konuşmanın yanında açılır. Eski araç bağlantıları desteklenir.

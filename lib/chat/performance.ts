@@ -68,4 +68,6 @@ export function createChatPerformance(){
   return {start,snapshot};
 }
 
-export const chatPerformance=createChatPerformance();
+// Route and admin bundles may initialize this module independently in one process.
+const runtime=globalThis as typeof globalThis & {nexusChatStats?:ReturnType<typeof createChatPerformance>};
+export const chatPerformance=runtime.nexusChatStats??=createChatPerformance();

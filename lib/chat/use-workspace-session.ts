@@ -181,14 +181,22 @@ export function useWorkspaceSession(
     } catch (error) {
       if(version!==catalogVersion.current||canvasAccountRef.current!==userId)return;
       setCredits(null);
-      setPlanStatus(p=>p?.plan==="free"?{...p,hasExtraCredits:false}:p);
+      setPlanStatus(null);
       setModelsError(error instanceof Error ? error.message : "Model listesi alınamadı.");
     }
   }, [userId]);
 
   useEffect(()=>{
     if(!userId||loading)return;
-    const focus=()=>{void refreshModels();};
+    let lastFocus=-Infinity;
+    let pending=false;
+    const focus=()=>{
+      const now=performance.now();
+      if(pending||now-lastFocus<10000)return;
+      lastFocus=now;
+      pending=true;
+      void refreshModels().finally(()=>{pending=false;});
+    };
     window.addEventListener("focus",focus);
     return ()=>window.removeEventListener("focus",focus);
   },[userId,loading,refreshModels]);

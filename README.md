@@ -1,6 +1,6 @@
-# NEXUS AI 8.0.0
+# NEXUS AI 8.1.0
 
-![Version](https://img.shields.io/badge/version-8.0.0-6366f1) ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Supabase](https://img.shields.io/badge/database-Supabase-3ecf8e) ![OpenRouter](https://img.shields.io/badge/AI-OpenRouter-purple) [![Release CI](https://github.com/yigit32111/nexus/actions/workflows/alpha-ci.yml/badge.svg)](https://github.com/yigit32111/nexus/actions)
+![Version](https://img.shields.io/badge/version-8.1.0-6366f1) ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Supabase](https://img.shields.io/badge/database-Supabase-3ecf8e) ![OpenRouter](https://img.shields.io/badge/AI-OpenRouter-purple) [![Release CI](https://github.com/yigit32111/nexus/actions/workflows/alpha-ci.yml/badge.svg)](https://github.com/yigit32111/nexus/actions)
 
 NEXUS is an AI workspace that combines Turkish and English interface options, chat, source-backed research, personal memory, document generation and voice conversations in one account.
 
@@ -19,6 +19,7 @@ NEXUS is an AI workspace that combines Turkish and English interface options, ch
 | [7.3.0](https://github.com/yigit32111/nexus/commit/b2be2c0d9ac2eaf3a6e08d464a3d5989a2737cf4) | Restore unsent drafts per chat and distinguish local Canvas edits from cloud saves. |
 | [7.4.0 RC1](docs/7.4-readiness.md) | Keep partial replies after interruptions, improve bilingual source checks, and isolate project memories. |
 | [8.0.0](docs/8.0.0.md) | Separate Chat and Work histories, Pro workspace access, live research and tools launched from Work messages. |
+| [8.1.0](docs/8.1.0.md) | Scoped history cleanup, plan refresh and performance reporting. |
 
 ## 8.0.0 · Chat and Work
 
