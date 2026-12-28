@@ -9,6 +9,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: nexus-sdk-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   sdk:
     runs-on: ubuntu-24.04
@@ -18,6 +21,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
+          cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run test:sdk
       - name: Verify offline research skill without publishing
