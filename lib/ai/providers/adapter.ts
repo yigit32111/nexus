@@ -64,7 +64,7 @@ export function createAdapter(provider:Provider,key:string,outer:AbortSignal,fet
   const deadline=body?signal:AbortSignal.any([signal,AbortSignal.timeout(12000)]);
   deadline.throwIfAborted();
   const response=await fetcher(config.base+path,{method:body?"POST":"GET",redirect:"error",cache:"no-store",signal:deadline,
-   headers:{...(anonymous?{}:headers(provider,key)),...(body?{"Content-Type":"application/json"}:{})},
+   headers:{...(anonymous?{}:body&&provider==="gemini"?{Authorization:"Bearer "+key}:headers(provider,key)),...(body?{"Content-Type":"application/json"}:{})},
    body:body?JSON.stringify(body):undefined});
   if(anonymous){void response.body?.cancel().catch(()=>{});return response;}
   if(!response.ok){

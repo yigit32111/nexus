@@ -17,3 +17,4 @@ Sonraki aşama için [koşullar](docs/phase-1/phase-2-readiness.md). Faz 1 PR #4
 - [x] 12 sabit sağlayıcı adresi, ortak türler, katalog, ücret ve akış dönüştürücüleri eklendi. Gerçek sağlayıcılar doğrulanmadı.
 - [x] AES-GCM zarfı, sürümlü harici anahtar halkası, servis erişimli RLS ve atomik kişisel bütçe migration taslağı eklendi. Yalnız izole DB'de sınanacak.
 - [x] Bağlantı yaşam döngüsü, metadata, bütçe, tercih ve yalnız sahip için toplu yönetim API'leri hazır. API erişim matrisi genişletildi.
+- [x] /api/chat kimlik, hız, Work ve geçmiş doğrulamasından sonra kişisel kaynağı ayırıyor. Ayrı SSE ve JSON dönüşümü, kullanım kaydı, iptal ve yinelenen istek koruması eklendi.
