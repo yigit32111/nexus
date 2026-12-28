@@ -106,4 +106,33 @@ revoke all on function public.nexus_byok_connect(uuid,uuid,text,text,text,jsonb,
  public.nexus_byok_reserve(uuid,uuid,uuid,uuid,text,bigint) from public,anon,authenticated;
 grant execute on function public.nexus_byok_connect(uuid,uuid,text,text,text,jsonb,jsonb,integer,uuid),
  public.nexus_byok_reserve(uuid,uuid,uuid,uuid,text,bigint) to service_role;
+create table public.nexus_provider_preferences(
+ user_id uuid primary key references auth.users on delete cascade,
+ model text not null default 'auto' check(length(model)<=180)
+);
+alter table public.nexus_provider_preferences enable row level security;
+revoke all on public.nexus_provider_preferences from public,anon,authenticated;
+grant select,insert,update,delete on public.nexus_provider_preferences to service_role;
+
+create function public.nexus_byok_summary(p_user uuid,p_since timestamptz,p_until timestamptz)
+returns jsonb language sql stable security invoker set search_path='' set timezone='UTC' as $$
+ with filtered as (
+  select * from public.nexus_byok_usage where (p_user is null or user_id=p_user)
+   and created_at>=p_since and created_at<p_until
+ ), groups as (
+  select created_at::date day,provider,model,case when p_user is not null then connection_id end connection,
+    status,count(*) requests,sum(input_tokens) as input,sum(output_tokens) as output,sum(cached_tokens) cached,
+    sum(coalesce(reported,estimated)) cost,count(*) filter(where coalesce(reported,estimated) is null) as unknown,
+    sum(latency_ms) elapsed,count(latency_ms) measured
+  from filtered group by 1,2,3,4,5
+ )
+ select jsonb_build_object('rows',coalesce((select jsonb_agg(g order by day desc) from groups g),'[]'::jsonb),
+ 'users',(select count(distinct user_id) from filtered),
+ 'active',(select count(*) from public.nexus_provider_connections where enabled and status='CONNECTED' and (p_user is null or user_id=p_user)),
+ 'connections',(select jsonb_object_agg(provider,n) from (select provider,count(*) n from public.nexus_provider_connections where enabled and (p_user is null or user_id=p_user) group by provider) a),
+ 'attempts',(select count(*) from public.nexus_byok_audit where action='connect' and created_at>=p_since and created_at<p_until and (p_user is null or user_id=p_user)),
+ 'verified',(select count(*) from public.nexus_byok_audit where action='connect' and success and created_at>=p_since and created_at<p_until and (p_user is null or user_id=p_user)))
+$$;
+revoke all on function public.nexus_byok_summary(uuid,timestamptz,timestamptz) from public,anon,authenticated;
+grant execute on function public.nexus_byok_summary(uuid,timestamptz,timestamptz) to service_role;
 commit;
