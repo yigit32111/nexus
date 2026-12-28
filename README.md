@@ -18,8 +18,13 @@ NEXUS is an AI workspace that combines Turkish and English interface options, ch
 | [7.2.0](https://github.com/yigit32111/nexus/commit/f8d43cd6f1eab314663882e82a480321f0065826) | Search within a conversation and jump between matches. |
 | [7.3.0](https://github.com/yigit32111/nexus/commit/b2be2c0d9ac2eaf3a6e08d464a3d5989a2737cf4) | Restore unsent drafts per chat and distinguish local Canvas edits from cloud saves. |
 | [7.4.0 RC1](docs/7.4-readiness.md) | Keep partial replies after interruptions, improve bilingual source checks, and isolate project memories. |
+| [8.0.0](docs/8.0.0.md) | Separate Chat and Work histories, Pro workspace access, live research and tools launched from Work messages. |
 
-## 7.4.0 · Core Stabilization RC1
+## 8.0.0 · Chat and Work
+
+Use Chat for everyday conversations. Open Work with a Pro account for projects, tools and source-backed research. See the [update notes and deployment checks](docs/8.0.0.md) before upgrading.
+
+### Earlier milestone · 7.4.0 · Core Stabilization RC1
 
 Release candidate covering chat ownership and recovery, bilingual source checks, revision-aware preferences, history writes and API boundaries. The application and backup version stays numeric. RC1 is the release channel. See the [readiness report](docs/7.4-readiness.md), [baseline](docs/7.4-stabilization-baseline.md) and [security review](docs/7.4-security.md). Hosted staging reconciliation remains open.
 
@@ -326,7 +331,7 @@ npm run build
 npm run start
 ```
 
-For a Render Node web service, use the repository root, Node.js 22, build command `npm ci && npm run build` and start command `npm run start`. Configure the environment variables in the service dashboard before building. Set `NEXT_PUBLIC_APP_URL` to the actual HTTPS application origin and configure Supabase site and callback URLs for that same origin. Next.js public environment variables must be available at build time. Use separate production credentials, verify migrations in staging, and check application health and authentication before releasing. No Render Blueprint is included in this repository.
+Before a manual deployment, run the [release check](docs/8.0.0.md#deployment) for the exact main commit. For a Render Node web service, use the repository root, Node.js 22, build command `npm ci && npm run build` and start command `npm run start`. Configure the environment variables in the service dashboard before building. Set `NEXT_PUBLIC_APP_URL` to the actual HTTPS application origin and configure Supabase site and callback URLs for that same origin. Next.js public environment variables must be available at build time. Use separate production credentials, verify migrations in staging, and check application health and authentication before releasing. No Render Blueprint is included in this repository.
 
 ### Environment variable reference
 
