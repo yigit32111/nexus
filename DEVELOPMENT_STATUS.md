@@ -85,3 +85,7 @@ Kişisel metin yolu kapalı önizleme. Özel uçlar, fiziksel cihaz kabulü ve g
 | 9–14 | [Yol haritası](ROADMAP.md) | Ürün kapsamı ve geliştirme |
 
 Faz 5 için izole PostgreSQL'de aynı başlangıç ayarını kullanan dört paralel güncellemenin biri işlendi, üçü çakışma olarak kaydedildi. Denetim kaydı başarısız olunca politika değişikliğinin geri alındığı doğrulandı. Bu provada üretim politikası değiştirilmedi.
+
+## CI eşzamanlılığı
+
+PR #467 üzerinde tam sistem çalışmasının çağırdığı kredi, destek ve benchmark işleri ile bağımsız PR çalışmaları aynı iptal grubunu kullandı. Grup anahtarlarına çağıran iş akışı eklendi. Üç akış için regresyon kontrolü geçti. Testler ve dağıtım kontrolleri korundu. Supabase Preview bu dal için atlandı. GitHub uygulamasının hedef proje eşlemesi Virginia ile doğrulanana kadar otomatik şema yayınına güvenilmemeli.

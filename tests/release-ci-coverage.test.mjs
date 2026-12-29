@@ -28,3 +28,17 @@ test("release CI retains actual browser, load and database checks in dedicated s
  assert.match(read("scripts/ci-work-dispatch.sh"),/tests\/work-dispatch-checkpoint\.sql/);
  assert.match(read("tests/browser-workspace.mjs"),/await openFromWork\("NASA hakkında derin araştırma yap"\)/);
 });
+
+test("standalone and full-system PR calls cannot cancel one another",()=>{
+ const groups=new Set();
+ for(const path of paths){
+  const yaml=readFileSync(new URL("../"+path,import.meta.url),"utf8");
+  if(!yaml.includes("  workflow_call:"))continue;
+  const group=yaml.match(/^  group: (.+)$/m)?.[1];
+  assert.ok(group?.includes("${{ github.workflow }}"),path);
+  assert.ok(group.includes("github.ref"),path);
+  assert.ok(!groups.has(group),path);
+  groups.add(group);
+ }
+ assert.equal(groups.size,3);
+});

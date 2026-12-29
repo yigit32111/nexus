@@ -9,7 +9,8 @@ on:
 # Superseded runs of the same pull request need not consume runner minutes.
 # Push/manual runs retain their own groups and complete independently.
 concurrency:
-  group: nexus-credit-ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  # github.workflow distinguishes standalone runs from full-system callers.
+  group: ${{ github.workflow }}-nexus-credit-ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
