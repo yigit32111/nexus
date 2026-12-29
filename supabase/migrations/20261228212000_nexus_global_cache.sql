@@ -54,7 +54,7 @@ returns table(candidate jsonb,score float8) language sql stable set search_path=
  order by embedding <=> q limit 5
 $$;
 
-create function nexus_cache_vote(e uuid,v int,u uuid,choice text) returns boolean language plpgsql set search_path=public,pg_catalog as $$
+create function nexus_cache_vote(e uuid,v int,u uuid,choice text) returns boolean language plpgsql security definer set search_path=pg_catalog,public as $$
 begin
  perform 1 from nexus_cache_entries where id=e and version=v and status='VERIFIED' and expires_at>now() for update;
  if not found then return false; end if;
@@ -68,11 +68,11 @@ end$$;
 
 create function nexus_cache_summary() returns jsonb language sql stable set search_path=public,pg_catalog as $$
  with m as (select * from nexus_cache_metrics where created_at>=now()-interval '30 days'),
- days as (select (created_at at time zone 'UTC')::date day,layer,shadow,count(*) n,round(avg(ms)::numeric,2) mean,
+ days as (select (created_at at time zone 'UTC')::date "day",layer,shadow,count(*) n,round(avg(ms)::numeric,2) mean,
  percentile_cont(.5) within group(order by ms) p50,percentile_cont(.95) within group(order by ms) p95,sum(tokens) tokens from m group by 1,2,3),
  hits as (select entry,count(*) n,max(created_at) last_hit from m where entry is not null and not shadow group by entry order by n desc limit 100),
  votes as (select entry,version,vote,count(*) n from nexus_cache_feedback group by 1,2,3)
- select jsonb_build_object('days',(select jsonb_agg(days order by day desc) from days),'hits',(select jsonb_agg(hits) from hits),'votes',(select jsonb_agg(votes) from votes))
+ select jsonb_build_object('days',(select jsonb_agg(days order by "day" desc) from days),'hits',(select jsonb_agg(hits) from hits),'votes',(select jsonb_agg(votes) from votes))
 $$;
 create function nexus_cache_cleanup() returns void language plpgsql set search_path=public,pg_catalog as $$
 begin
@@ -93,8 +93,21 @@ grant execute on function nexus_cache_nearest(vector,text,text),nexus_cache_vote
 create function nexus_cache_head(i text,l text) returns table(id uuid,version int,epoch uuid,pinned boolean,aliases text[])
 language sql stable set search_path=public,pg_catalog as $$
  select e.id,e.version,p.epoch,e.pinned,e.aliases from nexus_cache_entries e cross join nexus_cache_policies p
- where p.enabled and e.intent=i and e.lang=l and e.status='VERIFIED' and e.expires_at>clock_timestamp() and e.model='concept-1'
+ where p.enabled and e.verified_at+make_interval(days=>least(365,greatest(1,(p.ttl->>e.category)::int)))>clock_timestamp() and e.intent=i and e.lang=l and e.status='VERIFIED' and e.expires_at>clock_timestamp() and e.model='concept-1'
 $$;
 revoke all on function nexus_cache_head(text,text) from public,anon,authenticated;
 grant execute on function nexus_cache_head(text,text) to service_role;
+
+-- A changed preview can never silently affect more rows.
+create function nexus_cache_disable_category(c text,expected jsonb) returns int language plpgsql set search_path=pg_catalog,public as $$
+declare rows_changed int;
+begin
+ lock table nexus_cache_entries in share row exclusive mode;
+ if (select jsonb_object_agg(id,version) from nexus_cache_entries where category=c and status='VERIFIED') is distinct from expected then raise exception 'stale preview'; end if;
+ update nexus_cache_entries set status='DISABLED' where category=c and status='VERIFIED';
+ get diagnostics rows_changed=row_count;
+ return rows_changed;
+end$$;
+revoke all on function nexus_cache_disable_category(text,jsonb) from public,anon,authenticated;
+grant execute on function nexus_cache_disable_category(text,jsonb) to service_role;
 commit;
