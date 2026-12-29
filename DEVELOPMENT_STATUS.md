@@ -4,7 +4,7 @@
 
 Faz 1–5 main üzerinde birleşti. Render Virginia üzerinde doğrulanan son sürüm 8.1.0, e4ada78. Faz 5 yönetim şeması 20261229132409 ile uygulandı. Aşağıdaki önceki faz notları yazıldıkları tarihe aittir.
 
-[Denetim takip kaydı](docs/phase-5/closeout.md) yeni geliştirme dalının kapsamını ve açık işletim koşullarını içerir. BYOK tercihleri, süreli fiyatlar, kapalı Plus yolu, şema eşlemesi ve bakım, hızlı yanıt ölçümleri, yönetim görünürlüğü ve /healthz eklendi. İzole PG17 kurulum ve geri yükleme provası geçti. Yeni migration veya dal canlıya alınmadı. Faz 6 başlamadı.
+[Denetim takip kaydı](docs/phase-5/closeout.md) yeni geliştirme dalının kapsamını ve açık işletim koşullarını içerir. BYOK tercihleri, süreli fiyatlar, kapalı Plus yolu, şema eşlemesi ve bakım, hızlı yanıt ölçümleri, yönetim görünürlüğü ve /healthz eklendi. İzole PG17 kurulum ve geri yükleme provası geçti. Virginia üzerinde yeni migration 20261229191034 uygulandı. Uygulama yayını için PR #467 ve main kontrolleri ile Render dağıtım kaydını esas alın. Faz 6 başlamadı.
 
 ## Ayarlar • PR #467
 
@@ -88,4 +88,4 @@ Faz 5 için izole PostgreSQL'de aynı başlangıç ayarını kullanan dört para
 
 ## CI eşzamanlılığı
 
-PR #467 üzerinde tam sistem çalışmasının çağırdığı kredi, destek ve benchmark işleri ile bağımsız PR çalışmaları aynı iptal grubunu kullandı. Grup anahtarlarına çağıran iş akışı eklendi. Üç akış için regresyon kontrolü geçti. Testler ve dağıtım kontrolleri korundu. Supabase Preview bu dal için atlandı. GitHub uygulamasının hedef proje eşlemesi Virginia ile doğrulanana kadar otomatik şema yayınına güvenilmemeli.
+PR #467 üzerinde tam sistem çalışmasının çağırdığı kredi, destek ve benchmark işleri ile bağımsız PR çalışmaları aynı iptal grubunu kullandı. Grup anahtarlarına çağıran iş akışı eklendi. Üç akış için regresyon kontrolü geçti. Testler ve dağıtım kontrolleri korundu. Supabase Preview bu dal için atlandı. GitHub uygulaması eski Tokyo projesine işaret ediyor. Virginia’da 14 kayıtla dosyaların sürüm eşlemesi ve son SQL gövdesi doğrulandı. RLS açık, tarayıcı rolleri bakım tablosuna erişemiyor. Otomatik şema yayını için proje bağlantısı düzeltilmeli.
