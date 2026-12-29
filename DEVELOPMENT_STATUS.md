@@ -31,3 +31,4 @@ Kişisel metin yolu kapalı önizleme. Özel uçlar, fiziksel cihaz kabulü ve g
 
 - [x] #462 ve #463 birleşti. Başlangıç ee685ed. Önceki özel cache, Redis, kişisel retrieval ve faturalama akışı incelendi.
 - [ ] Kapalı ortak havuz ve izole doğrulama. Canlı dağıtım yok.
+- [x] Sınırlı niyet sözlüğü, L0–L3, kill switch, gölge modu, ücretsiz Auto kontrolü ve ayrı kullanım ölçümü eklendi.

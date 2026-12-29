@@ -90,4 +90,11 @@ do $$declare t text;begin
 end$$;
 revoke all on function nexus_cache_revision(),nexus_cache_nearest(vector,text,text),nexus_cache_vote(uuid,int,uuid,text),nexus_cache_summary(),nexus_cache_cleanup() from public,anon,authenticated;
 grant execute on function nexus_cache_nearest(vector,text,text),nexus_cache_vote(uuid,int,uuid,text),nexus_cache_summary(),nexus_cache_cleanup() to service_role;
+create function nexus_cache_head(i text,l text) returns table(id uuid,version int,epoch uuid,pinned boolean,aliases text[])
+language sql stable set search_path=public,pg_catalog as $$
+ select e.id,e.version,p.epoch,e.pinned,e.aliases from nexus_cache_entries e cross join nexus_cache_policies p
+ where p.enabled and e.intent=i and e.lang=l and e.status='VERIFIED' and e.expires_at>clock_timestamp() and e.model='concept-1'
+$$;
+revoke all on function nexus_cache_head(text,text) from public,anon,authenticated;
+grant execute on function nexus_cache_head(text,text) to service_role;
 commit;

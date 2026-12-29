@@ -50,7 +50,7 @@ export function embedding(f:Fact){
  }else v[26+["capital-tr","capital-de","photosynthesis","apple-de"].indexOf(f.intent)]=1;
  return v;
 }
-export type Entry={id:string;version:number;status:string;verified_at:string;expires_at:string;quality:number;aliases:string[];pinned:boolean}&Fact;
+export type Entry={model:string;id:string;version:number;status:string;verified_at:string;expires_at:string;quality:number;aliases:string[];pinned:boolean}&Fact;
 export function validateCandidate(f:Fact,row:Entry,now=Date.now()){
  return row.status==="VERIFIED"&&Date.parse(row.verified_at)<=now&&Date.parse(row.expires_at)>now&&row.quality>=95&&row.intent===f.intent&&row.lang===f.lang&&row.category===f.category&&row.source===f.source&&row.answer===f.answer&&row.question===f.question&&row.aliases.every(a=>identity(resolveFact(a)??{...f,intent:""})===identity(f));
 }
