@@ -27,11 +27,13 @@ export async function personalChat(req:Request,user:string,body:Record<string,un
   const db=database();
   const [flags,rows]=await Promise.all([flagsOf(db),connections(db,user)]);
   const row=rows.find(r=>r.id===target.id&&r.provider===target.provider);
-  if(!row?.enabled||!allowed(flags).includes(row.provider))throw new PersonalError("CONNECTION_DISABLED");
+  if(!row?.enabled||row.status!=="CONNECTED"||!allowed(flags).includes(row.provider))throw new PersonalError("CONNECTION_DISABLED");
   const model=row.models.find(m=>m.id===target.model);
   if(!model)throw new PersonalError("MODEL_NOT_FOUND");
   const upper=ceiling(row.provider,model.id,process.env.NEXUS_BYOK_RATES);
   const reserved=quote(upper,turns,model.context);
+  if(!upper&&row.budget&&[row.budget.daily,row.budget.monthly,row.budget.perRequest].some(n=>n!==null))
+   throw new PersonalError("PRICE_UNAVAILABLE");
   const key=await readCredential(db,row);
   req.signal.throwIfAborted();
   const result=await db.rpc("nexus_byok_reserve",{p_user:user,p_request:requestId,p_id:row.id,p_revision:row.revision,p_model:model.id,p_quote:reserved});

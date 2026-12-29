@@ -8,7 +8,7 @@ export async function updateSession(request: NextRequest) {
     NEXT_PUBLIC_APP_URL:process.env.NEXT_PUBLIC_APP_URL,RENDER_EXTERNAL_URL:process.env.RENDER_EXTERNAL_URL,
   }))return NextResponse.json({error:"Siteler arası istek reddedildi."},{status:403,headers:{"Cache-Control":"private, no-store"}});
   // These exact public routes and assets do not need a Supabase session.
-  if(["/robots.txt","/sitemap.xml","/api/mcp","/api/developer-mcp","/.well-known/oauth-protected-resource/api/developer-mcp","/.well-known/oauth-authorization-server","/nexus-code-worker.js","/api/python-sandbox","/nexus-intro.mp4","/nexus-offline.js"].includes(request.nextUrl.pathname))return NextResponse.next({request});
+  if(["/robots.txt","/sitemap.xml","/api/mcp","/api/developer-mcp","/.well-known/oauth-protected-resource/api/developer-mcp","/.well-known/oauth-authorization-server","/nexus-code-worker.js","/api/python-sandbox","/nexus-intro.mp4","/nexus-offline.js","/healthz"].includes(request.nextUrl.pathname))return NextResponse.next({request});
   let response = NextResponse.next({ request });
   const pathname = request.nextUrl.pathname;
   const authDocument=pathname==="/login"||pathname==="/reset-password";

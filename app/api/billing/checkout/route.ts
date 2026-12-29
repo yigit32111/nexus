@@ -2,7 +2,7 @@ import {createClient} from "../../../../utils/supabase/server";
 import {createAdminClient} from "../../../../utils/supabase/admin";
 import {billingAvailability, billingMode, lemon, signature, variant, checkEnvironment} from "../../../../lib/billing/server";
 import {offers, offerIds, type Offer} from "../../../../lib/billing/offers";
-import {livePaddle,startExtra,startPro,paddlePortal} from "../../../../lib/billing/paddle-pro";
+import {livePaddle,plusCheckoutOpen,startExtra,startPro,paddlePortal} from "../../../../lib/billing/paddle-pro";
 import {sandboxCheckout} from "../../../../lib/billing/paddle-sandbox";
 import {isCoreOwnerId,isCoreAdminId} from "../../../../lib/core/permissions";
 
@@ -29,7 +29,7 @@ export async function POST(req:Request) {
       return Response.json({error:"Ödeme henüz açılmadı."},{status:503});
     }
     const paddle=livePaddle(process.env);
-    if(paddle&&action!=="portal"&&action!=="pro"&&action!=="extra")return new Response(null,{status:400});
+    if(paddle&&action==="plus"&&!plusCheckoutOpen(process.env))return new Response(null,{status:400});
     const db = createAdminClient();
     const {data:subs,error} = await db.from("nexus_billing_subscriptions").select("id,status").eq("user_id",user.id).order("updated_at",{ascending:false});
     if(error) throw error;
@@ -51,7 +51,7 @@ export async function POST(req:Request) {
       const {data:locked,error:lockError}=await db.rpc("nexus_billing_checkout_lock",{p_user:user.id,p_token:token});
       if(lockError)throw lockError;
       if(!locked)return Response.json({error:"Açık ödeme işlemini kontrol et. Yeni işlem için en fazla 16 dakika bekle."},{status:409});
-      try{return await startPro(process.env,user.id);}
+      try{return await startPro(process.env,user.id,fetch,action);}
       catch(error){
         await db.from("nexus_billing_checkouts").delete().eq("user_id",user.id).eq("token",token);
         throw error;

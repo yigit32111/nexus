@@ -1,4 +1,5 @@
 import "server-only";
+import { scheduleMetric } from "./telemetry";
 import { createHmac } from "node:crypto";
 import { createAdminClient } from "../../utils/supabase/admin";
 import { isCoreOwnerId } from "../core/permissions";
@@ -92,9 +93,10 @@ export async function cachedAnswer(
   const start = performance.now(),
     shadow = stage === "shadow";
   const db = createAdminClient();
-  const record = async (layer: string, hit?: Hit) => {
+  const record = (layer: string, hit?: Hit) => {
     if (!enabled("CACHE_ANALYTICS")) return;
-    await db
+    scheduleMetric(async () => {
+      const { error } = await db
       .from("nexus_cache_metrics")
       .insert({
         id: crypto.randomUUID(),
@@ -104,10 +106,12 @@ export async function cachedAnswer(
         ms: performance.now() - start,
         tokens: hit ? Math.ceil(hit.row.answer.length / 4) : 0,
       })
-      .abortSignal(AbortSignal.timeout(100));
+      .abortSignal(AbortSignal.timeout(1500));
+      if (error) throw new Error("metric");
+    });
   };
   if (determineEligibility(body) !== "PUBLIC_CACHEABLE") {
-    await record("bypass");
+    record("bypass");
     return;
   }
   const raw = (body.messages as { content: string }[])[0].content;
@@ -182,7 +186,7 @@ export async function cachedAnswer(
     hit.row.version !== h.version ||
     deadline.aborted
   ) {
-    await record("miss");
+    record("miss");
     return;
   }
   const current = await head();
@@ -194,7 +198,7 @@ export async function cachedAnswer(
     deadline.aborted
   )
     return;
-  await record(hit.layer, hit);
+  record(hit.layer, hit);
   if (!shadow && !signal.aborted && Date.parse(hit.row.expires_at) > Date.now())
     return response(hit, user, p.quickDetails !== false, body.stream === true);
 }

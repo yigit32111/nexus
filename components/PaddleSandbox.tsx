@@ -23,15 +23,15 @@ async function loadPaddle(nonce:string){
 // Paddle.js accepts one initialization per page. Route events to the open offer.
 let sdk:Paddle|undefined;
 let active:((event:{name:string})=>void)|undefined;
-async function transaction(live:boolean,id?:string,extra=false){
- const response=await fetch("/api/billing/checkout?offer="+(live?(extra?"extra":"pro"):"paddle-sandbox")+(id?"&transaction="+encodeURIComponent(id):""),{
+async function transaction(live:boolean,id?:string,extra=false,plus=false){
+ const response=await fetch("/api/billing/checkout?offer="+(live?(extra?"extra":plus?"plus":"pro"):"paddle-sandbox")+(id?"&transaction="+encodeURIComponent(id):""),{
   method:"POST",cache:"no-store",signal:AbortSignal.timeout(15000)
  });
  const result=await response.json().catch(()=>null);
  if(!response.ok||!result?.transactionId)throw Error(result?.error||"İşlem alınamadı.");
  return result;
 }
-export function PaddleCheckout({nonce,token,live=false,extra=false}:{nonce:string;token:string;live?:boolean;extra?:boolean}){
+export function PaddleCheckout({nonce,token,live=false,extra=false,plus=false}:{nonce:string;token:string;live?:boolean;extra?:boolean;plus?:boolean}){
  const current=useRef("");
  const [busy,setBusy]=useState(false);
  const [message,setMessage]=useState("");
@@ -68,12 +68,12 @@ export function PaddleCheckout({nonce,token,live=false,extra=false}:{nonce:strin
     paddle.Initialize({token,eventCallback:event=>active?.(event)});
     sdk=paddle;
    }
-   const result=await transaction(live,undefined,extra);
+   const result=await transaction(live,undefined,extra,plus);
    current.current=result.transactionId;
    sdk.Checkout.open({transactionId:current.current,settings:{allowDiscountCode:false}});
   }catch(error){active=undefined;setBusy(false);setMessage(error instanceof Error?error.message:"İşlem başlatılamadı.");}
  }
  return <><button type="button" className="plans-action plans-primary" disabled={busy} onClick={pending?(live?()=>location.reload():verify):open}>
-  {busy?"Bekleniyor…":pending?(live?(extra?"Bakiyeyi kontrol et":"Üyeliği kontrol et"):"İşlemi doğrula"):live?(extra?"Ek kredi al":"Pro üyeliği"):"Test ödemesini aç"}
+  {busy?"Bekleniyor…":pending?(live?(extra?"Bakiyeyi kontrol et":"Üyeliği kontrol et"):"İşlemi doğrula"):live?(extra?"Ek kredi al":plus?"Pro Plus üyeliği":"Pro üyeliği"):"Test ödemesini aç"}
  </button><p role="status">{message}</p></>;
 }

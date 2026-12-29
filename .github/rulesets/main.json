@@ -1,0 +1,79 @@
+{
+  "name": "NEXUS main CI",
+  "target": "branch",
+  "enforcement": "active",
+  "conditions": {
+    "ref_name": {
+      "include": [
+        "refs/heads/main"
+      ],
+      "exclude": []
+    }
+  },
+  "rules": [
+    {
+      "type": "deletion"
+    },
+    {
+      "type": "non_fast_forward"
+    },
+    {
+      "type": "pull_request",
+      "parameters": {
+        "required_approving_review_count": 0,
+        "dismiss_stale_reviews_on_push": false,
+        "require_code_owner_review": false,
+        "require_last_push_approval": false,
+        "required_review_thread_resolution": true
+      }
+    },
+    {
+      "type": "required_status_checks",
+      "parameters": {
+        "required_status_checks": [
+          {
+            "context": "verify",
+            "integration_id": 15368
+          },
+          {
+            "context": "credit",
+            "integration_id": 15368
+          },
+          {
+            "context": "verified-cache",
+            "integration_id": 15368
+          },
+          {
+            "context": "provider-correlation-schema",
+            "integration_id": 15368
+          },
+          {
+            "context": "isolated-support",
+            "integration_id": 15368
+          },
+          {
+            "context": "benchmark-budget",
+            "integration_id": 15368
+          },
+          {
+            "context": "npm dependency audit",
+            "integration_id": 15368
+          },
+          {
+            "context": "Gitleaks tracked history and current files",
+            "integration_id": 15368
+          },
+          {
+            "context": "Semgrep static analysis",
+            "integration_id": 15368
+          },
+          {
+            "context": "CodeQL JavaScript and TypeScript",
+            "integration_id": 15368
+          }
+        ],
+        "strict_required_status_checks_policy": true
+      }
+    }
+  ]
+}

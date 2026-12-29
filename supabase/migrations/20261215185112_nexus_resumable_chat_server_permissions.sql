@@ -1,0 +1,1 @@
+grant select, insert, update on table public.nexus_chats to service_role;

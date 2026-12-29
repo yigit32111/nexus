@@ -1,5 +1,19 @@
 # NEXUS geliştirme durumu
 
+## Güncel durum • 29 Aralık 2026
+
+Faz 1–5 main üzerinde birleşti. Render Virginia üzerinde doğrulanan son sürüm 8.1.0, e4ada78. Faz 5 yönetim şeması 20261229132409 ile uygulandı. Aşağıdaki önceki faz notları yazıldıkları tarihe aittir.
+
+[Denetim takip kaydı](docs/phase-5/closeout.md) yeni geliştirme dalının kapsamını ve açık işletim koşullarını içerir. BYOK tercihleri, süreli fiyatlar, kapalı Plus yolu, şema eşlemesi ve bakım, hızlı yanıt ölçümleri, yönetim görünürlüğü ve /healthz eklendi. İzole PG17 kurulum ve geri yükleme provası geçti. Virginia üzerinde yeni migration 20261229191034 uygulandı. Uygulama yayını için PR #467 ve main kontrolleri ile Render dağıtım kaydını esas alın. Faz 6 başlamadı.
+
+## Ayarlar • PR #467
+
+Genel ekranda dil, tema, renk, yoğunluk ve hareket doğrudan erişilebilir. Yanıtlar, ses, harcama limiti, talimatlar ve hızlı yanıtlar açılır satırlarda. Altyapı bilgileri Sistem bölümünde. Geçmiş silme seçenekleri Hesap ve veri içinde kapalı başlar. Tercihlerin saklanma biçimi, fiyatlar ve izinler değişmedi.
+
+Önceki e2796b4 üzerinde 1.509 yerel test ve 13 GitHub kontrolü geçti. Supabase Preview atlandı. Yeni ayarlar için ayrı klavye, dar ekran, Türkçe ve İngilizce kontrolleri eklendi. Son kontrol durumu [PR #467](https://github.com/yigit32111/nexus/pull/467/checks) üzerinde izlenir.
+
+## Tarihsel faz notları
+
 Faz 1 uygulama ve yerel temel doğrulama tamamlandı. Canlı sürüm 8.1.0 (835b5b9), hedef 8.2.0, dal development/8.2.0-phase-1. Üretim nexus-virginia. Faz 1 öncesi main, fiyatlar, veriler ve sürüm değişmedi.
 
 - [x] İki depo, 44 özellik, AI akışı, maliyet, güvenlik, DB ve kapasite incelemesi
@@ -65,9 +79,13 @@ Kişisel metin yolu kapalı önizleme. Özel uçlar, fiziksel cihaz kabulü ve g
 | 2 | 12 sağlayıcı izni, BYOK kasası ve şema canlıda | [Gerçek sağlayıcı kabulü](docs/phase-2/production-readiness.md), fiyat tavanları ve anahtar kurtarma provası |
 | 3 | Ortak önbellek açık, kişisel tercih ve inceleme zorunlu | 10 taslak insan onayını bekliyor. [Sentetik ölçümler](docs/phase-3/performance-benchmark.md) doğal trafik doğrulaması sağlamıyor |
 | 4 | Router ve sıkıştırma açık | [Gerçek çıktı kalitesi](docs/phase-4/validation.md), maliyet farkı ve çoklu sunucu ölçümü |
-| 5 | [PR #466](https://github.com/yigit32111/nexus/pull/466) üzerinde rol denetimi, sağlayıcı izinleri, işlem raporu ve çakışma kontrolü | Rapor ve politika migration'ı, sahip oturumuyla canlı kabul ve dağıtım |
+| 5 | [PR #466](https://github.com/yigit32111/nexus/pull/466) üzerinde rol denetimi, sağlayıcı izinleri, işlem raporu ve çakışma kontrolü | Dağıtıldı. Sahip oturumuyla canlı kabul açık |
 | 6 | Başlanmadı | Web 8.2.0 resmî sürümü |
 | 7–8 | [Mimari hazırlık](docs/phase-1/desktop-readiness.md) | Tauri uygulaması ve Windows EXE/MSI paketleri |
 | 9–14 | [Yol haritası](ROADMAP.md) | Ürün kapsamı ve geliştirme |
 
-Faz 5 için izole PostgreSQL'de aynı başlangıç ayarını kullanan dört paralel güncellemenin biri işlendi, üçü çakışma olarak kaydedildi. Denetim kaydı başarısız olunca politika değişikliğinin geri alındığı doğrulandı. Bu çalışma üretim veritabanına uygulanmadı.
+Faz 5 için izole PostgreSQL'de aynı başlangıç ayarını kullanan dört paralel güncellemenin biri işlendi, üçü çakışma olarak kaydedildi. Denetim kaydı başarısız olunca politika değişikliğinin geri alındığı doğrulandı. Bu provada üretim politikası değiştirilmedi.
+
+## CI eşzamanlılığı
+
+PR #467 üzerinde tam sistem çalışmasının çağırdığı kredi, destek ve benchmark işleri ile bağımsız PR çalışmaları aynı iptal grubunu kullandı. Grup anahtarlarına çağıran iş akışı eklendi. Üç akış için regresyon kontrolü geçti. Testler ve dağıtım kontrolleri korundu. Supabase Preview bu dal için atlandı. GitHub uygulaması eski Tokyo projesine işaret ediyor. Virginia’da 14 kayıtla dosyaların sürüm eşlemesi ve son SQL gövdesi doğrulandı. RLS açık, tarayıcı rolleri bakım tablosuna erişemiyor. Otomatik şema yayını için proje bağlantısı düzeltilmeli.

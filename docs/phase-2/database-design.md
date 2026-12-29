@@ -1,6 +1,6 @@
 # Veritabanı
 
-Virginia Faz 1 şeması 37 public tablo. Yeni migration supabase/migrations/20261228195000_nexus_byok.sql mevcut üyelik ve sohbet tablolarına dokunmaz. Tek transaction, altı tablo, RLS ve doğrudan anon/authenticated erişiminin kaldırılması. service_role kullanan sunucu oturumdan türetilmiş kimlikle işlem yapar.
+Virginia Faz 1 şeması 37 public tablo. Yeni migration supabase/migrations/20261229114054_nexus_byok.sql mevcut üyelik ve sohbet tablolarına dokunmaz. Tek transaction, altı tablo, RLS ve doğrudan anon/authenticated erişiminin kaldırılması. service_role kullanan sunucu oturumdan türetilmiş kimlikle işlem yapar.
 
 - nexus_provider_connections hesap başına her sağlayıcı için bir bağlantı, revision UUID, maskeli son dört, katalog ve bütçe JSONB saklar. Çocuk model ve bütçe tabloları yerine doğrulama ile aynı anda yenilenen sınırlı metadata kullanılır.
 - nexus_provider_credentials, connection_id FK ile şifreli zarfı tutar. Silmede cascade. nexus_provider_preferences isteğe bağlı kişisel varsayılan kimliği tutar. Silinmiş seçim okunduğunda Auto döner.

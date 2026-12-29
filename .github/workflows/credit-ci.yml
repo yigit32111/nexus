@@ -9,7 +9,8 @@ on:
 # Superseded runs of the same pull request need not consume runner minutes.
 # Push/manual runs retain their own groups and complete independently.
 concurrency:
-  group: nexus-credit-ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  # github.workflow distinguishes standalone runs from full-system callers.
+  group: ${{ github.workflow }}-nexus-credit-ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
@@ -50,9 +51,9 @@ jobs:
         run: |
           {
             cat tests/billing-fixture.sql
-            cat supabase/migrations/20261126160628_nexus_33_alpha1_core.sql
-            cat supabase/migrations/20261128000100_nexus_billing.sql
-            cat supabase/migrations/20261128185640_nexus_admin_model_access.sql
+            cat supabase/legacy/20261126160628_nexus_33_alpha1_core.sql
+            cat supabase/legacy/20261128000100_nexus_billing.sql
+            cat supabase/legacy/20261128185640_nexus_admin_model_access.sql
             cat tests/admin-model-access.sql
             echo "update public.nexus_core_limits set paid_enabled=true; set role service_role;"
             cat tests/billing-ledger.sql
@@ -64,7 +65,7 @@ jobs:
         run: |
           {
             echo "reset role;"
-            cat supabase/migrations/20261129000100_core_chat_reservations.sql
+            cat supabase/legacy/20261129000100_core_chat_reservations.sql
             cat supabase/setup/gift-pro-v1.sql
             cat tests/gift-pro.sql
           } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
@@ -90,7 +91,7 @@ jobs:
         run: |
           {
             cat tests/image-storage-inventory-fixture.sql
-            cat supabase/migrations/20261203154240_nexus_70_alpha3_inventory_column_grants.sql
+            cat supabase/legacy/20261203154240_nexus_70_alpha3_inventory_column_grants.sql
             cat supabase/manual/07_image_storage_inventory_draft.sql
             cat tests/image-storage-inventory.sql
           } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
@@ -118,7 +119,7 @@ jobs:
           PG_CONTAINER: ${{ job.services.postgres.id }}
         run: |
           {
-            cat supabase/migrations/20261129000200_billing_core_reservations.sql
+            cat supabase/legacy/20261129000200_billing_core_reservations.sql
             cat supabase/manual/07_billing_unknown_cost_hold_draft.sql
             cat tests/billing-unknown-cost-holds.sql
           } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
@@ -139,10 +140,10 @@ jobs:
         run: |
           {
             echo 'alter default privileges in schema public grant all on tables to anon, authenticated, service_role;'
-            cat supabase/migrations/20261203172424_nexus_70_alpha4_memory_snapshots.sql
-            cat supabase/migrations/20261204054032_nexus_70_canvas_cloud_snapshots.sql
+            cat supabase/legacy/20261203172424_nexus_70_alpha4_memory_snapshots.sql
+            cat supabase/legacy/20261204054032_nexus_70_canvas_cloud_snapshots.sql
             echo 'alter default privileges in schema public revoke all on tables from anon, authenticated, service_role;'
-            cat supabase/migrations/20261204153351_nexus_70_snapshot_service_grants.sql
+            cat supabase/legacy/20261204153351_nexus_70_snapshot_service_grants.sql
             cat tests/memory-snapshot.sql
             cat tests/snapshot-service-grants.sql
           } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
@@ -154,11 +155,11 @@ jobs:
           {
             cat tests/knowledge-jobs-fixture.sql
             echo 'begin;'
-            cat supabase/migrations/20261203184804_nexus_70_alpha4_knowledge_job_queue.sql
+            cat supabase/legacy/20261203184804_nexus_70_alpha4_knowledge_job_queue.sql
             echo 'commit;'
             cat tests/knowledge-jobs.sql
             echo 'begin;'
-            cat supabase/migrations/20261203184830_nexus_70_alpha4_knowledge_job_execution.sql
+            cat supabase/legacy/20261203184830_nexus_70_alpha4_knowledge_job_execution.sql
             echo 'commit;'
             cat tests/knowledge-jobs-execution.sql
           } | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
@@ -166,7 +167,7 @@ jobs:
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
         run: |
-          docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1 < supabase/migrations/20261228195000_nexus_byok.sql
+          docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1 < supabase/migrations/20261229114054_nexus_byok.sql
           docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1 < tests/byok.sql
           bash tests/byok-concurrency.sh
   verified-cache:
@@ -184,9 +185,13 @@ jobs:
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
         run: |
-          cat tests/credit-fixture.sql tests/cache-fixture.sql supabase/migrations/20261228212000_nexus_global_cache.sql tests/global-cache.sql | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
+          cat tests/credit-fixture.sql tests/cache-fixture.sql supabase/migrations/20261229114104_nexus_global_cache.sql tests/global-cache.sql | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
       - name: Check owner operations report, scope and permissions
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
         run: |
-          cat supabase/migrations/20261228195000_nexus_byok.sql supabase/migrations/20261229121000_nexus_admin_operations.sql tests/admin-operations.sql | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
+          cat supabase/migrations/20261229114054_nexus_byok.sql supabase/migrations/20261229132409_nexus_admin_operations.sql tests/admin-operations.sql | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
+      - name: Replay Virginia schema in isolation and verify restore
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash scripts/ci-virginia.sh

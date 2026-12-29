@@ -117,3 +117,56 @@
  .settings-footer span{font-size:10px}
 }
 @media(prefers-reduced-motion:reduce){.account-chevron{transition:none}}
+
+/* Keep primary choices visible, with a single divider between groups. */
+.settings-compact .settings-header{padding:14px 20px}
+.settings-compact .settings-title-group{gap:10px;color:var(--accent)}
+.settings-compact .settings-title-group h2{font-size:19px;color:var(--text)}
+.settings-compact .settings-nav button{min-height:44px;margin:0 0 3px}
+.settings-compact .settings-nav button .settings-nav-icon{background:transparent;width:24px;height:24px}
+.settings-compact .settings-page-heading{margin-bottom:12px}
+.settings-compact .settings-page-heading h3{font-size:18px;letter-spacing:-.25px}
+.settings-compact .settings-footer{padding-block:10px max(10px,env(safe-area-inset-bottom))}
+.settings-compact .settings-footer .done-button{min-width:84px}
+.simple-preferences{gap:0;border-radius:14px;background:var(--panel);border:1px solid var(--line);padding:0 18px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.simple-preferences>.settings-card,.simple-preferences>details{border:0;border-radius:0;padding:0;min-width:0}
+.simple-preferences>:not(:first-child){border-top:1px solid var(--line)}
+.simple-preferences .preference-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px}
+.simple-preferences .preference-row .segmented{min-width:min(220px,60%);width:auto}
+.simple-preferences .preference-row .setting-label,.simple-preferences .memory-toggle{margin:0}
+.simple-preferences .appearance-options{margin:6px 0 12px}
+.simple-preferences .appearance-choice{min-height:40px}
+.simple-preferences>section.settings-card{padding:8px 0}
+.simple-preferences>section.settings-card:nth-child(2){padding-top:12px}
+.simple-preferences .setting-label:first-child{margin-top:0}
+.settings-compact .preference-fold>summary{cursor:pointer;display:flex;align-items:center;gap:10px;min-height:52px;font-size:13px;font-weight:550;line-height:1.45;list-style:none}
+.preference-fold>summary::-webkit-details-marker{display:none}
+.preference-fold>summary::after{content:"";flex:0 0 7px;width:7px;height:7px;transform:rotate(45deg);border:solid var(--muted);border-width:0 1.5px 1.5px 0;margin:0 4px 3px auto}
+.preference-fold[open]>summary::after{transform:rotate(225deg);margin-bottom:-3px}
+.preference-fold>summary small{font-weight:400;color:var(--muted);margin-left:auto}
+.preference-fold>summary:has(small)::after{margin-left:0}
+.settings-compact .preference-fold[open]{padding-bottom:14px}
+.simple-preferences .preference-fold fieldset{min-width:0;margin:0}
+.simple-preferences .preference-fold .setting-label>select{margin-bottom:12px}
+.simple-preferences .preference-fold .memory-textarea{width:100%}
+.settings-compact .delete-history{width:100%;color:var(--red)}
+.settings-compact .delete-history button{display:flex;min-height:44px;width:100%;margin-top:6px}
+@media(min-width:821px){
+ .settings-compact .settings-body{grid-template-columns:205px minmax(0,1fr)}
+ .settings-dialog.settings-compact{width:min(850px,100%);height:min(720px,90dvh)}
+}
+@media(max-width:620px){
+ .nexus-app .settings-compact .settings-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
+ .nexus-app .settings-compact .settings-nav button{width:100%;margin:0;min-height:44px;justify-content:center;padding:4px 2px}
+ .nexus-app .settings-compact .settings-nav button .settings-nav-copy{flex:0 1 auto}
+ .nexus-app .settings-compact .settings-nav button .settings-nav-icon{display:none}
+ .nexus-app .settings-compact .settings-nav button.settings-nav-admin{grid-column:1/-1}
+ .nexus-app .settings-compact .settings-nav-copy b{font-size:12px;white-space:normal}
+ .simple-preferences{padding:0 12px}
+ .simple-preferences .preference-row{gap:6px}
+ .simple-preferences .preference-row .segmented{min-width:0;width:72%}
+ .simple-preferences .appearance-choice,.settings-compact .segmented button{min-height:44px}
+ .preference-fold>summary small{max-width:44%;text-align:right}
+ .settings-compact .settings-content{padding:14px 12px}
+ .settings-compact .settings-content select{max-width:100%;min-width:0}
+}

@@ -12,9 +12,9 @@ const links:Record<Provider,string>={
  mistral:"https://console.mistral.ai/api-keys",xai:"https://console.x.ai/",together:"https://api.together.ai/settings/api-keys",
  fireworks:"https://app.fireworks.ai/settings/users/api-keys",cohere:"https://dashboard.cohere.com/api-keys",
 };
-type State={connections:Connection[];enabled:Provider[];accepting:boolean};
+type State={defaultModel:string;connections:Connection[];enabled:Provider[];accepting:boolean};
 type Stats={summary:{rows:{provider:Provider;requests:number;cost:number|null;unknown:number}[]}};
-type Submit=(path:string,method:string,body?:object)=>Promise<void>;
+type Submit=(path:string,method:string,body?:object,onSaved?:()=>void)=>Promise<void>;
 function Limits({row,submit,busy,en}:{row:Connection;submit:Submit;busy:boolean;en:boolean}){
  const b=row.budget;
  return <details><summary>{en?"Spending limits":"Harcama sınırları"} · USD</summary>
@@ -87,7 +87,7 @@ export default function PersonalConnections({account,selected,choose}:{account:s
   void load(control.signal).catch(()=>{if(!control.signal.aborted)setError(messages.CONNECTION_DISABLED[en?1:0]);});
   return ()=>flight.current?.abort();
  },[account,en]);
- const submit:Submit=async(path,method,body)=>{
+ const submit:Submit=async(path,method,body,onSaved)=>{
   if(busy)return;
   flight.current?.abort();
   const control=new AbortController();flight.current=control;
@@ -95,6 +95,7 @@ export default function PersonalConnections({account,selected,choose}:{account:s
   try{
    await personalApi(account,path,method,body,control.signal);
    if(control.signal.aborted)return;
+   onSaved?.();
    notifyConnections(account);
    setNotice(modal?names[modal]+l(" bağlantısı doğrulandı. Kişisel modeller model menüsünde."," verified. Personal models are in the model menu."):l("Kaydedildi.","Saved."));
    setModal(undefined);
@@ -106,7 +107,8 @@ export default function PersonalConnections({account,selected,choose}:{account:s
  const rows=data?.connections??[];
  const active=rows.filter(r=>r.enabled&&r.status==="CONNECTED"&&data?.enabled.includes(r.provider));
  const cost=stats?.reduce((sum,r)=>sum+(r.cost??0),0);
- const target=personalTarget(selected);
+ const saved=data?.defaultModel??"auto";
+ const target=personalTarget(saved);
  return <section className={s.panel} aria-busy={busy}>
   <p>{l("Kendi yapay zekâ API anahtarlarını bağlayarak kişisel modellerini NEXUS üzerinden kullanabilirsin. Model kullanım ücretleri doğrudan ilgili sağlayıcının hesabına yansır. NEXUS ek komisyon almaz.","Connect your own API keys to use personal models. Providers bill you directly. NEXUS takes no commission.")}</p>
   <small>{l("Şimdilik yalnızca metin sohbeti. Dosya, araç ve özel hafıza aktarılmaz.","Text chat only. No files, tools or private memory are transferred.")}</small>
@@ -116,7 +118,8 @@ export default function PersonalConnections({account,selected,choose}:{account:s
   <div className={s.card}>
    <strong>{active.length} {l("sağlayıcı","providers")} · {active.reduce((n,r)=>n+r.models.length,0)} {l("model","models")}</strong>
    <span>{l("Bu ay tahmini","Month estimate")} · {cost===undefined?"—":"$"+(cost/1e6).toFixed(4)} {stats?.some(r=>r.unknown>0)&&l("+ bilinmeyen","+ unknown")}</span>
-   <span>{l("Varsayılan","Default")} · {target?names[target.provider]+" / "+target.model:selected==="auto"?"NEXUS Auto":"NEXUS / "+selected}</span>
+   <span>{l("Varsayılan","Default")} · {target?names[target.provider]+" / "+target.model:"NEXUS Auto"}</span>
+   {selected!==saved&&<small>{l("Sohbetteki geçerli seçim farklı.","The current chat selection differs.")}</small>}
    <a href="/dashboard?section=keys">{l("Kişisel API Kullanımım","Personal API usage")} ↗</a>
   </div>
   {!rows.length&&<small>{l("Henüz bağlantı yok.","No connections yet.")}</small>}
@@ -134,9 +137,9 @@ export default function PersonalConnections({account,selected,choose}:{account:s
       <button disabled={busy} onClick={()=>void submit(path,"PATCH",{enabled:!row.enabled})}>{row.enabled?l("Devre dışı bırak","Disable"):l("Etkinleştir","Enable")}</button>
       <button disabled={busy} onClick={()=>{if(confirm(names[p]+l(" bağlantısı kaldırılsın mı?"," — remove connection?")))void submit(path,"DELETE");}}>{l("Kaldır","Remove")}</button>
      </div>
-     {active.includes(row)&&<label>{l("Varsayılan model","Default model")}<select disabled={busy} value={target?.id===row.id?selected:""} onChange={e=>{const model=e.target.value||"auto";choose(model);void submit("preferences","PUT",{model});}}>
+     {active.includes(row)&&<label>{l("Varsayılan model","Default model")}<select disabled={busy} value={target?.id===row.id?saved:""} onChange={e=>{const model=e.target.value||"auto";void submit("preferences","PUT",{model},()=>{setData({...data,defaultModel:model});choose(model);});}}>
       <option value="">{l("Kişisel model seç","Choose a personal model")}</option>
-      {row.models.map(m=><option key={m.id} value={identity(row,m.id)}>{m.id}</option>)}
+      {row.models.map(m=><option key={m.id} value={identity(row,m.id)}>{m.id} · {m.ceiling?`$${m.ceiling.input} / $${m.ceiling.output} `+l("giriş/çıkış, 1M token","in/out per 1M tokens"):l("Fiyat doğrulanmadı","Unverified price")}</option>)}
      </select></label>}
      <Limits row={row} busy={busy} submit={submit} en={en}/>
     </>:<><small>{l("Kişisel metin modelleri","Personal text models")}</small><button className={s.primary} disabled={busy||!allowed||!data.accepting} onClick={()=>{setError("");setModal(p);}}>{l("Bağlan","Connect")}</button></>}

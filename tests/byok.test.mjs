@@ -107,3 +107,12 @@ test("personal path stays ahead of platform spend and cache",()=>{
  assert.doesNotMatch(service,/createCompletionLedger|reserveRequest|privateResponseCache|distributedResponseCache|routeModel|nexus_billing/);
  assert.match(service,/nexus_byok_reserve/);
 });
+test("published text rates expire and operator policy cannot fall back",()=>{
+ const now=Date.parse("2026-12-30"),id="openai/gpt-oss-20b";
+ assert.deepEqual(ceiling("groq",id,undefined,now),{input:0.17,output:0.36});
+ assert.deepEqual(ceiling("deepseek","deepseek-flash",undefined,now),{input:0.3,output:1.2});
+ for(const override of ["{}","invalid",'{"groq/openai/gpt-oss-20b":{"input":1,"output":2,"expires":"2026-01-01"}}'])
+  assert.equal(ceiling("groq",id,override,now),undefined);
+ assert.equal(ceiling("groq",id,undefined,Date.parse("2027-01-28")),undefined);
+ assert.equal(ceiling("openrouter",id,undefined,now),undefined);
+});

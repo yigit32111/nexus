@@ -311,7 +311,7 @@ Use the public Supabase publishable key for browser access. Keep the Supabase se
 ### 4. Prepare Supabase
 
 - Use a separate development project; configure email/password authentication and set the site URL to `http://localhost:3000`. Allow the exact callback URL `http://localhost:3000/auth/callback` for authentication redirects.
-- Restore or establish the compatible NEXUS baseline schema before applying later [migrations](supabase/migrations). The earliest tracked migration alters an existing `public.nexus_chats` table, so the migration directory alone is not a verified empty-database bootstrap.
+- Use the [Virginia migration chain](supabase/migrations) on compatible Supabase installations. Pre-baseline patches are archived in [legacy](supabase/legacy). Review [deployment requirements and restore checks](docs/phase-5/closeout.md) before applying changes.
 - Review the migration history, dependencies and RLS policies before applying missing migrations. Do not blindly rerun SQL against an existing project. Test fixtures are not production setup scripts.
 - Use the [optional setup SQL scripts](supabase/setup) only for features you deliberately configure and test. Keep experimental storage, embeddings, distributed caching and paid features disabled until their prerequisites and safeguards are verified.
 

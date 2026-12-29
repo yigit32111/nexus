@@ -4,6 +4,11 @@ const base=process.env.SMOKE_URL||"http://127.0.0.1:3000";
 async function wait(){for(let i=0;i<40;i++){try{const r=await fetch(base+"/login",{signal:AbortSignal.timeout(1000)});if(r.ok)return}catch{}await new Promise(r=>setTimeout(r,500))}throw Error("server not ready")}
 await wait();
 if (!process.env.SMOKE_URL || new URL(base).hostname === "127.0.0.1") {
+ const health=await fetch(base+"/healthz",{redirect:"error"});
+ assert.equal(health.status,200);
+ assert.equal(await health.text(),"ok");
+ assert.match(health.headers.get("cache-control")??"",/no-store/);
+ assert.equal(health.headers.has("set-cookie"),false);
  const worker = await fetch(base+"/nexus-code-worker.js", { redirect: "manual" });
  assert.equal(worker.status,200);
  assert.match(worker.headers.get("content-type")??"",/javascript/);

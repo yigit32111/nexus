@@ -24,6 +24,7 @@ function distribution(values: number[]) {
     count: values.length,
     p50: percentile(values, 0.5),
     p95: percentile(values, 0.95),
+    max: values.at(-1) ?? null,
   };
 }
 function summarize(id: string, rows: Sample[]) {

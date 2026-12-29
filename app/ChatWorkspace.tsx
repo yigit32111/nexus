@@ -94,7 +94,7 @@ export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) 
   const resetWork=useCallback(()=>{setFiles([]);setProjectFilter("");forwardWorkDraft.current=null;},[]);
   const {area,setArea,workPrompt,setWorkPrompt,workEnabled,extraAccount,setExtraAccount,usageAccount,
     setUsageAccount,openUsage,paidAccess,effectiveModelId:platformId,canUseExtra}=useWorkspaceAccess(session,legacyWork,resetWork);
-  const personal=usePersonalModels(loading?"":userId,session.personalActive,prefs.model,setPrefs,setNotice,language==="en");
+  const personal=usePersonalModels(loading||!prefsLoaded?"":userId,session.personalActive,prefs.model,setPrefs,setNotice,language==="en");
   const pickerModels=useMemo(()=>personal.models?[...models,...personal.models]:models,[models,personal.models]);
   const effectiveModelId=prefs.model.startsWith("byok/")?prefs.model:platformId;
   const view = useWorkspaceView(loading, prefs);
