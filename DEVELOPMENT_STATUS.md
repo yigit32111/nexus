@@ -43,3 +43,4 @@ Kişisel metin yolu kapalı önizleme. Özel uçlar, fiziksel cihaz kabulü ve g
 - [x] Faz 3 PR #464 açık. Başlangıç c46d64e, önceki dallara yazma veya merge yok.
 - [x] Mevcut Auto, fiyat sınırları, Smart Context, kişisel anahtar, ortak cache ve model sağlık yolları incelendi.
 - [x] Auto için kapalı, gölge ve aktif seçim, çıktı sınırı, sınırlı pencerede ayrık TTFT ve toplam süre, fiyat sürümü ve deneme telemetrisi eklendi.
+- [x] Bağlama duyarlı eski alıntı sıkıştırması, owner sağlık ve maliyet paneli ve salt okunur /api/admin/routing eklendi.
