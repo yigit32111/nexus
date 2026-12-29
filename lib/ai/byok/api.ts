@@ -86,20 +86,23 @@ export async function handleByok(req:Request,ctx:{params:Promise<{path:string[]}
   if(resource==="providers"&&method==="GET")return ok({providers,enabled,accepting:flags.accepting});
   const rows=await connections(db,uid);
   const models=catalog(rows,enabled);
-  if(resource==="models"&&method==="GET")return ok({models});
+  // Resolve only against this account's enabled, verified catalog.
+  const defaultModel=async()=>{
+   if(!models.length)return "auto";
+   const result=await databaseClient.from("nexus_provider_preferences").select("model").eq("user_id",uid).maybeSingle();
+   check(result.error);
+   return models.find(m=>m.id===result.data?.model)?.id??"auto";
+  };
+  if(resource==="models"&&method==="GET")return ok({models,defaultModel:await defaultModel()});
   if(resource==="preferences"){
    if(method==="PUT"){
     if(body.model!=="auto"&&!models.some(m=>m.id===body.model))throw invalid();
     check((await db.from("nexus_provider_preferences").upsert({user_id:uid,model:body.model})).error);
     return ok();
    }
-   if(method==="GET"){
-    const result=await db.from("nexus_provider_preferences").select("model").eq("user_id",uid).maybeSingle();
-    check(result.error);
-    return ok({model:models.find(m=>m.id===result.data?.model)?.id??"auto"});
-   }
+   if(method==="GET")return ok({model:await defaultModel()});
   }
-  if(method==="GET"&&!id&&(resource==="connections"||resource==="budget"))return ok({connections:rows.map(safeRow),enabled,accepting:flags.accepting});
+  if(method==="GET"&&!id&&(resource==="connections"||resource==="budget"))return ok({connections:rows.map(safeRow),...(resource==="connections"?{defaultModel:await defaultModel()}:{}),enabled,accepting:flags.accepting});
   const row=rows.find(c=>c.id===(id??body.connection));
   if(resource==="budget"&&method==="PUT"&&row){
    check((await db.from("nexus_provider_connections").update({budget:parseBudget(body.budget)}).eq("id",row.id).eq("user_id",uid).select("id").single()).error);

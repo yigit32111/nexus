@@ -7,17 +7,25 @@ export function usePersonalModels(account:string,active:boolean,selected:string,
  setPrefs:(fn:(p:Prefs)=>Prefs)=>void,notice:(text:string)=>void,en:boolean){
  const [snapshot,setSnapshot]=useState<{account:string;models:ModelInfo[]}>();
  const version=useRef(0);
+ const restored=useRef("");
+ useEffect(()=>{restored.current="";},[account]);
  const selectedRef=useRef(selected);
  useEffect(()=>{selectedRef.current=selected;},[selected]);
  const refresh=useCallback(async()=>{
-  const token=++version.current;
+  const token=++version.current,initial=selectedRef.current;
   if(!account)return;
   try{
-   const result=await personalApi<{models:ModelInfo[]}>(account,"models");
+   const result=await personalApi<{models:ModelInfo[];defaultModel?:string}>(account,"models");
    if(token!==version.current)return;
    setSnapshot({account,models:result.models});
    const id=selectedRef.current;
-   if(id.startsWith("byok/")&&!result.models.some(m=>m.id===id)){
+   const first=restored.current!==account;
+   restored.current=account;
+   const saved=result.defaultModel;
+   // Never switch a manually selected platform model or an ongoing turn on refresh.
+   if(first&&initial==="auto"&&id===initial&&saved&&result.models.some(m=>m.id===saved)){
+    setPrefs(p=>p.model===initial?{...p,model:saved}:p);
+   }else if(id.startsWith("byok/")&&!result.models.some(m=>m.id===id)){
     setPrefs(p=>p.model===id?{...p,model:"auto"}:p);
     notice(en?"Personal model removed. NEXUS Auto selected.":"Kişisel model kaldırıldı. NEXUS Auto seçildi.");
    }

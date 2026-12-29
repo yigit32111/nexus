@@ -34,7 +34,7 @@ for(const engine of [chromium,webkit]){
  try{
   const page=await browser.newPage({viewport:{width:320,height:720}});
   page.setDefaultTimeout(8000);
-  let linked=false;
+  let linked=false,defaultModel="auto",failSave=true;
   const errors=[];
   page.on("pageerror",e=>errors.push(e.name));
   await page.route("**/*",async route=>{
@@ -46,9 +46,13 @@ for(const engine of [chromium,webkit]){
     assert.ok(request.postDataJSON().key===secret);
     linked=true;
    }
-   if(request.method()==="DELETE")linked=false;
+   if(request.method()==="DELETE"){linked=false;defaultModel="auto";}
+   if(path.endsWith("/preferences")&&request.method()==="PUT"){
+    if(failSave)return route.fulfill({status:409,json:{code:"UNVERIFIED"}});
+    defaultModel=request.postDataJSON().model;
+   }
    const row={id:connection,label:"Demo",provider:"openai",last_four:secret.slice(-4),enabled:true,status:"CONNECTED",verified_at:new Date().toISOString(),models:[{id:"gpt-test"}],budget:{threshold:90,daily:null,monthly:null,perRequest:null,paused:false}};
-   return route.fulfill({json:{accountId:account,enabled:["openai"],accepting:true,summary:{rows:[]},connections:linked?[row]:[],models:linked?[{name:"Test personal",id:"byok/openai/"+connection+"/gpt-test",personal:true}]:[]}});
+   return route.fulfill({json:{accountId:account,defaultModel,enabled:["openai"],accepting:true,summary:{rows:[]},connections:linked?[row]:[],models:linked?[{name:"Test personal",id:"byok/openai/"+connection+"/gpt-test",personal:true}]:[]}});
   });
   await page.goto("http://127.0.0.1/");
   for(const file of result.outputFiles)if(file.path.endsWith(".css"))await page.addStyleTag({content:file.text});
@@ -73,8 +77,25 @@ for(const engine of [chromium,webkit]){
   await button("Share").click();
   await button("Only this message").click();
   await page.waitForFunction(()=>window.consent==="latest");
+  const mount=async()=>{
+   await page.reload();
+   await page.addScriptTag({content:result.outputFiles.find(f=>f.path.endsWith(".js")).text});
+   await page.locator("article select").first().waitFor();
+  };
+  await mount();
+  const select=page.locator("article select").first(),id="byok/openai/"+connection+"/gpt-test";
+  await select.selectOption(id);
+  await page.getByRole("alert").waitFor();
+  assert.equal(await page.locator("output").textContent(),"auto");
+  assert.equal(await select.inputValue(),"");
+  failSave=false;
+  await select.selectOption(id);
+  await page.waitForFunction(v=>document.querySelector("output").textContent===v,id);
+  await mount();
+  await page.waitForFunction(v=>document.querySelector("output").textContent===v,id);
+  assert.equal(await select.inputValue(),id);
   page.once("dialog",d=>d.accept());
-  await button("Remove").click();
+  await page.getByRole("button",{name:/^(Remove|Kaldır)$/}).first().click();
   await page.waitForFunction(()=>document.querySelector("output").textContent==="auto");
   assert.equal(linked,false);
   assert.deepEqual(errors,[]);
