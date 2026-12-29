@@ -30,6 +30,9 @@ Kişisel metin yolu kapalı önizleme. Özel uçlar, fiziksel cihaz kabulü ve g
 ## Faz 3 • development/8.2.0-phase-3-cache
 
 - [x] #462 ve #463 birleşti. Başlangıç ee685ed. Önceki özel cache, Redis, kişisel retrieval ve faturalama akışı incelendi.
-- [ ] Kapalı ortak havuz ve izole doğrulama. Canlı dağıtım yok.
+- [x] Kapalı ortak havuz ve izole doğrulama. Canlı dağıtım yok.
 - [x] Sınırlı niyet sözlüğü, L0–L3, kill switch, gölge modu, ücretsiz Auto kontrolü ve ayrı kullanım ölçümü eklendi.
 - [x] Owner kütüphanesi, politika ve sürüm işlemleri, yerel kullanıcı izinleri, imzalı bildirim ve hızlı yanıt ayrıntıları bağlandı.
+- [x] 1486 test, build, typecheck, lint, smoke, izole pgvector, tarayıcı ve 1384 sentetik örnek [sonuçları](docs/phase-3/test-results.md).
+- [x] [Maliyet](docs/phase-3/cost-savings.md), [yayın sınırları](docs/phase-3/production-readiness.md) ve Faz 4 hazırlığı belgelendi.
+- [ ] Doğal veri kalibrasyonu, çok sunuculu tatbikat, staging ve insan onayı gerekiyor. Birleştirme, üretim migration, dağıtım ve Faz 4 yapılmadı.

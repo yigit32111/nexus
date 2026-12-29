@@ -27,3 +27,7 @@ If a secret has been exposed, revoke or rotate it at the provider immediately, r
 ## Personal provider credentials
 
 Never submit a working credential in an issue or diagnostic. Revoke it at the provider immediately if exposure is suspected. Disable the affected integration and preserve only sanitized event IDs. The server keyring must stay outside source control, browser bundles and the database. [Credential handling and rotation](docs/phase-2/credential-security.md).
+
+## Doğrulanmış cevaplar
+
+[Ortak havuz sınırı](docs/phase-3/privacy-isolation.md) ve [acil durdurma](docs/phase-3/rollout-plan.md). Hizmet rolünü ve oy sırrını tarayıcıdan uzak tutun. Gizlilik bildirimlerinde ham sohbet, anahtar veya kişisel belge istemeyin. Etkilenen kayıt ve sürümü karantinaya alın.
