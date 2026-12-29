@@ -40,6 +40,7 @@ export default function CacheCenter({ account }: { account: string }) {
       });
       if (!res.ok) throw Error();
       if (body) {
+        window.dispatchEvent(new Event("nexus-admin-updated"));
         edit({});
         return await run();
       }
@@ -83,7 +84,7 @@ export default function CacheCenter({ account }: { account: string }) {
     background: "transparent",
   };
   return (
-    <section
+    <section id="knowledge"
       style={{
         padding: 16,
         overflowWrap: "anywhere",

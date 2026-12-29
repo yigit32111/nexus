@@ -1,10 +1,10 @@
 import "server-only";
 import {createAdminClient} from "../../../utils/supabase/admin";
 import {configured,type Envelope,open} from "./vault";
-import {type Connection,type Provider,PersonalError,providers,identity,names} from "../types";
+import {type ByokFlags, type Connection,type Provider,PersonalError,providers,identity,names} from "../types";
 import {ceiling} from "./policy";
 
-export type Flags={enabled:boolean;accepting:boolean;disabled:Provider[]};
+export type Flags=ByokFlags;
 export type Row=Connection&{revision:string;user_id:string};
 export const fields="id,user_id,provider,label,last_four,enabled,status,verified_at,revision,models,budget";
 export function database(){

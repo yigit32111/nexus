@@ -1,13 +1,12 @@
 "use client";
 import {useEffect,useState} from "react";
 import {personalApi,notifyConnections} from "../lib/ai/client";
-import {names,providers,type Provider,type Connection} from "../lib/ai/types";
+import {failure,messages,names,providers,type ByokFlags as Flags,type Provider,type Connection} from "../lib/ai/types";
 import {useInterfaceLanguage} from "./InterfaceLanguage";
 import s from "./Personal.module.css";
 
 type Row={day:string;provider:Provider;connection:string|null;model:string;status:string;requests:number;input:number|null;output:number|null;cached:number|null;cost:number|null;unknown:number;elapsed:number;measured:number};
-type Flags={enabled:boolean;accepting:boolean;disabled:Provider[]};
-type Data={summary:{rows:Row[];active:number;users:number;attempts:number;verified:number;connections:Record<string,number>|null};flags?:Flags};
+type Data={summary:{rows:Row[];active:number;users:number;attempts:number;verified:number;connections:Record<string,number>|null};flags?:Flags;permitted?:Provider[]};
 const usd=(n:number)=>"$"+(n/1e6).toFixed(5);
 const week=(day:string)=>{
  const d=new Date(day);
@@ -35,6 +34,7 @@ export default function PersonalUsage({account,admin=false}:{account:string;admi
  const [filters,filter]=useState<Record<string,string>>({});
  const [data,set]=useState<Data>(),[error,fail]=useState(false),[loading,busy]=useState(false);
  const [limits,setLimits]=useState<Connection[]>([]);
+ const [notice,announce]=useState("");
  const [revision,refresh]=useState(0);
  useEffect(()=>{
   const control=new AbortController();
@@ -51,11 +51,24 @@ export default function PersonalUsage({account,admin=false}:{account:string;admi
  const calls=sum(r=>r.requests),ok=sum(r=>r.status==="success"?r.requests:0),pending=sum(r=>r.status==="pending"?r.requests:0);
  const tokens=(key:"input"|"output"|"cached")=>rows.some(r=>r[key]!==null)?sum(r=>r[key]):"—";
  async function change(next:Flags){
+  if(!flags||loading)return;
   busy(true);
-  try{await personalApi(account,"admin","PUT",next);notifyConnections(account);refresh(n=>n+1);}
-  catch{fail(true);}finally{busy(false);}
+  announce("");
+  try{
+   await personalApi(account,"admin","PUT",{...next,expected:flags});
+   announce(l("BYOK ayarları kaydedildi.","BYOK settings saved."));
+   notifyConnections(account);
+  }catch(e){
+   const code=failure(e);
+   announce(code==="POLICY_CHANGED"?messages[code][en?1:0]:
+    l("Değişiklik doğrulanamadı. Güncel izinleri kontrol edin.","Change unconfirmed. Check the latest permissions."));
+  }finally{
+   window.dispatchEvent(new Event("nexus-admin-updated"));
+   refresh(n=>n+1);
+   busy(false);
+  }
  }
- return <section className={s.panel}>
+ return <section id={admin?"personal-api":undefined} className={s.panel}>
   <h3>{admin?"BYOK":l("Kişisel API Kullanımım","Personal API usage")}</h3>
   <p>{l("Bu değerler NEXUS üzerinden gerçekleştirilen kişisel API kullanımlarının tahmini maliyetlerini gösterir. Kesin ücretlendirme için sağlayıcının faturalandırma panelini kontrol et.","Estimates cover only personal API calls made through NEXUS. Check your provider’s billing dashboard for final charges.")}</p>
   <div className={s.actions}>
@@ -66,6 +79,7 @@ export default function PersonalUsage({account,admin=false}:{account:string;admi
     {[...new Set(summary?.rows.map(r=>r[key]))].map(v=>v&&<option key={v}>{v}</option>)}</select></label>)}
    <button onClick={()=>refresh(n=>n+1)}>{l("Yenile","Refresh")}</button>
   </div>
+  {admin&&notice&&<p role="status">{notice}</p>}
   {error?<p role="alert">{l("Veriler kullanılamıyor. En fazla 93 gün seç.","Data unavailable. Select up to 93 days.")}</p>:!summary?<progress/>:<>
    <div className={s.card}>
     <b>{l("Bugün / bu ay (seçilen aralıkta)","Today / this month in range")} · {sum(r=>r.day===today?r.requests:0)} / {sum(r=>r.day.startsWith(today.slice(0,7))?r.requests:0)}</b>
@@ -77,14 +91,24 @@ export default function PersonalUsage({account,admin=false}:{account:string;admi
    </div>
    {flags&&admin&&<article className={s.card}>
     <h4>{summary.users} kullanıcı · {summary.active} etkin bağlantı · {summary.verified}/{summary.attempts} doğrulama</h4>
-    <p>Varsayımsal tasarruf üst göstergesi {usd(sum(r=>r.cost))}. Aynı fiyatla NEXUS tarafından ödenecek bilinen işlemlerin toplamı. Ücretsiz alternatif varsa tasarruf sıfır olabilir.</p>
-    <small>Ortam izinleri her zaman önceliklidir. Düğmeler sunucu izinlerini daraltır.</small>
-    <div className={s.actions}>{(["enabled","accepting"] as const).map(k=><button key={k} disabled={loading} aria-pressed={flags[k]} onClick={()=>void change({...flags,[k]:!flags[k]})}>{k==="enabled"?"BYOK":"Yeni bağlantılar"} · {flags[k]?"Açık":"Kapalı"}</button>)}</div>
-    {providers.map(p=>{
-     const disabled=flags.disabled.includes(p),subset=rows.filter(r=>r.provider===p);
-     const n=subset.reduce((v,r)=>v+r.requests,0),errors=subset.reduce((v,r)=>v+(["success","pending"].includes(r.status)?0:r.requests),0);
-     return <button key={p} disabled={loading} aria-pressed={!disabled} onClick={()=>void change({...flags,disabled:disabled?flags.disabled.filter(k=>k!==p):[...flags.disabled,p]})}>{names[p]} · {summary.connections?.[p]??0} bağlantı · hata {n?(100*errors/n).toFixed(1)+"%":"—"} · {disabled?"Kapalı":"Açık"}</button>;
-    })}
+    <p>Kişisel kullanım tutarları tahminleri ve sağlayıcının bildirdiği ücretleri içerir. NEXUS için önlenen model maliyeti ölçülmedi.</p>
+    <small>Sunucu izinleri {data?.permitted?.length??0} / {providers.length}. Bir sağlayıcıyı kapatmak yeni istekleri durdurur. Kayıtlı bağlantılar korunur.</small>
+    <div className={s.actions}>{(["enabled","accepting"] as const).map(k=><button key={k}
+     disabled={loading||!data?.permitted?.length||(k==="accepting"&&!flags.enabled)}
+     aria-pressed={flags[k]} onClick={()=>void change({...flags,[k]:!flags[k]})}>
+      {k==="enabled"?"BYOK yönetim izni":"Yeni bağlantı izni"} · {flags[k]?"Açık":"Kapalı"}
+    </button>)}</div>
+    <div className={s.grid}>{providers.map(p=>{
+     const permitted=data?.permitted?.includes(p)===true;
+     const disabled=flags.disabled.includes(p),subset=rows.filter(r=>r.provider===p&&r.status!=="pending");
+     const n=subset.reduce((v,r)=>v+r.requests,0),errors=subset.reduce((v,r)=>v+(r.status==="success"?0:r.requests),0);
+     const state=!permitted?"Sunucu izni yok":!flags.enabled?"BYOK kapalı":disabled?"Kapalı":"Açık";
+     return <button key={p} disabled={loading||!permitted||!flags.enabled}
+      aria-pressed={permitted&&flags.enabled&&!disabled}
+      onClick={()=>void change({...flags,disabled:disabled?flags.disabled.filter(k=>k!==p):[...flags.disabled,p]})}>
+       {names[p]} · {state}<br/>{summary.connections?.[p]??0} bağlantı · hata {n?(100*errors/n).toFixed(1)+"%":"—"}
+     </button>;
+    })}</div>
    </article>}
    {!rows.length?<p>{l("Bu dönemde kayıt yok.","No records for this period.")}</p>:<div className={s.grid}>
     <Bars rows={rows} title={l("Günlük","Daily")} group={r=>r.day}/>

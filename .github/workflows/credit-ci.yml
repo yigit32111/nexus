@@ -185,3 +185,8 @@ jobs:
           PG_CONTAINER: ${{ job.services.postgres.id }}
         run: |
           cat tests/credit-fixture.sql tests/cache-fixture.sql supabase/migrations/20261228212000_nexus_global_cache.sql tests/global-cache.sql | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
+      - name: Check owner operations report, scope and permissions
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          cat supabase/migrations/20261228195000_nexus_byok.sql supabase/migrations/20261229121000_nexus_admin_operations.sql tests/admin-operations.sql | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1
