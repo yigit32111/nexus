@@ -160,12 +160,12 @@ export async function respondToChat(
   }
 
   const payload = await response.json().catch(() => ({}));
-  stageMs.providerBody=Math.max(0,Date.now()-providerStarted);
+  const observedLatency=Math.max(0,Date.now()-providerStarted);
+  stageMs.providerBody=observedLatency;
   const costAnomaly=await checkUnexpectedCost(payload?.usage,effectiveModel);
   const choice = payload?.choices?.[0];
   const reply = typeof choice?.message?.content==="string"?choice.message.content.trim():"";
   const outcome=classifyChatCompletion({finishReason:choice?.finish_reason,providerError:Boolean(payload?.error),streamed:false,requestAborted:req.signal.aborted,costAnomaly,reportedCost:reportedCost(payload?.usage),reply,expectedModel:first.model.id,actualModel:effectiveModel,outputLimit:effectiveRoute.maxCompletionTokens,outputLimitReason:effectiveRoute.limitReason,paid:paidChoice});
-  const observedLatency=stageMs.providerBody;
   if(outcome.recordHealth)record(outcome.healthy,observedLatency,"total",reportedCost(payload?.usage));
   // The reservation already exists and provider usage is final. Settlement mutates
   // holds/balances; usage and health write separate telemetry records. Start them
