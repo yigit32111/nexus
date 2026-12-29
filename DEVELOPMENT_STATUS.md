@@ -46,3 +46,10 @@ Kişisel metin yolu kapalı önizleme. Özel uçlar, fiziksel cihaz kabulü ve g
 - [x] Bağlama duyarlı eski alıntı sıkıştırması, owner sağlık ve maliyet paneli ve salt okunur /api/admin/routing eklendi.
 - [x] Node 22 ile 1496/1496 test, lint, TypeScript, build, smoke, 1080 sentetik seçim ve 31 mesajlı örnek [sonuçları](docs/phase-4/validation.md).
 - [ ] Gerçek yanıt kalitesi, owner tarayıcı kabulü ve çoklu instance değerlendirmesi açık. Üretim ve Faz 5 değişmedi.
+
+## Faz 5 • development/8.2.0-phase-5-admin
+
+- [x] #463, #464 ve #465 birleşti. 80e737b Virginia'da. Önceki yayın notları kendi fazlarının bitiş anını gösterir.
+- [x] Virginia proje adresi canlı istemciden doğrulandı. BYOK ve cache şemaları izole PostgreSQL 17 + pgvector denemesi sonrası uygulandı. 11 tabloda RLS, tarayıcı erişimi kapalı, işlevlere genel erişim yok. 10 katalog kaydı yönetici incelemesinde.
+- [x] 50 hedefli test ve 8 paralel talepte tek bütçe kabulü geçti. Render'da 12 sağlayıcı izni, sürümlü anahtar halkası, kullanıcı tercihli hızlı yanıtlar, Router 2.0 ve sıkıştırma yapılandırıldı. Gerçek anahtar veya ücretli sağlayıcı testi yapılmadı.
+- [x] Faz 5 raporu için yalnız service_role ile çağrılan, kimlik veya içerik döndürmeyen toplu SQL işlevi ve izole izin testi eklendi.
