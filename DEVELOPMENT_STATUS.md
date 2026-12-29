@@ -26,3 +26,8 @@ Sonraki aşama için [koşullar](docs/phase-1/phase-2-readiness.md). Faz 1 PR #4
 - [ ] [PR kontrolleri](https://github.com/yigit32111/nexus/pulls?q=is%3Apr+head%3Adevelopment%2F8.2.0-phase-2-byok) ve sürüm öncesi [gerçek sağlayıcı kabulü](docs/phase-2/production-readiness.md) ayrı doğrulanmalı.
 
 Kişisel metin yolu kapalı önizleme. Özel uçlar, fiziksel cihaz kabulü ve gerçek sağlayıcılar onaylanmadı. Faz 2 merge, yayın, production migration ve Faz 3 yapılmadı.
+
+## Faz 3 • development/8.2.0-phase-3-cache
+
+- [x] #462 ve #463 birleşti. Başlangıç ee685ed. Önceki özel cache, Redis, kişisel retrieval ve faturalama akışı incelendi.
+- [ ] Kapalı ortak havuz ve izole doğrulama. Canlı dağıtım yok.
