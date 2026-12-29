@@ -9,7 +9,11 @@ psql_test(){ docker exec -i "$container" psql -qX -U postgres -v ON_ERROR_STOP=1
 psql_test "$source_db" < tests/virginia-fixture.sql
 for migration in supabase/migrations/*.sql;do
  echo "Applying $migration"
- psql_test "$source_db" < "$migration"
+ if grep -qi "^begin;" "$migration"; then
+  psql_test "$source_db" < "$migration"
+ else
+  { echo "begin;"; cat "$migration"; echo; echo "commit;"; } | psql_test "$source_db"
+ fi
 done
 psql_test "$source_db" < tests/virginia-assert.sql
 docker exec "$container" pg_dump -U postgres --no-owner "$source_db" | psql_test "$dest_db"
