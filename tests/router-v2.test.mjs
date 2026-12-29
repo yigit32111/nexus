@@ -110,6 +110,8 @@ test("health window rejects invalid and old samples and is bounded", () => {
   assert.equal(a.id, "fixture/a");
   assert.equal(a.count, 64);
   assert.equal(a.first.p95, 76);
+  assert.equal(a.first.max,79);
+  assert.equal(a.total.max,null);
   assert.ok(!JSON.stringify(rows).includes("secret"));
 });
 test("price versions are stable across permutations and reject invalid rates", () => {

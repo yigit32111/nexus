@@ -60,11 +60,11 @@ export function RouterInsights({
               {m.id} · {m.failures} sorun / {m.count} deneme
             </summary>
             <p>
-              İlk içerik P50 / P95 · {ms(m.first.p50)} / {ms(m.first.p95)} (
+              İlk içerik P50 / P95 / en uzun · {ms(m.first.p50)} / {ms(m.first.p95)} / {ms(m.first.max)} (
               {m.first.count})
             </p>
             <p>
-              Gövde P50 / P95 · {ms(m.total.p50)} / {ms(m.total.p95)} (
+              Gövde P50 / P95 / en uzun · {ms(m.total.p50)} / {ms(m.total.p95)} / {ms(m.total.max)} (
               {m.total.count})
             </p>
             <p>

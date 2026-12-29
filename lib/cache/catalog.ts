@@ -138,12 +138,20 @@ export function normalizeQuestion(text: string, lang: Language) {
     ? n.toLocaleLowerCase(lang).replace(/\.$/u, "")
     : n;
 }
+// Precompute only curated phrases. Never retain lookup text.
+const phrases = new Map<string, Fact>();
+for (const f of library) {
+  for (const phrase of f.variants) {
+    const key = f.lang + ":" + normalizeQuestion(phrase, f.lang);
+    if (phrases.has(key) && phrases.get(key) !== f) throw new Error("Conflicting cache phrase");
+    phrases.set(key, f);
+  }
+}
 export function resolveFact(raw: string): Fact | undefined {
   if (!raw || raw.length > 150) return;
-  for (const f of library) {
-    const value = normalizeQuestion(raw, f.lang);
-    if (f.variants.some((v) => normalizeQuestion(v, f.lang) === value))
-      return f;
+  for (const lang of ["tr","en"] as const) {
+    const match = phrases.get(lang + ":" + normalizeQuestion(raw, lang));
+    if (match) return match;
   }
   const n = raw
     .normalize("NFC")

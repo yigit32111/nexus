@@ -2,13 +2,14 @@ import { OperationsRefresh } from "./OperationsRefresh";
 import type { parseOperations } from "../lib/core/admin-operations";
 
 type Report = Pick<NonNullable<ReturnType<typeof parseOperations>>, "events" | "knowledge" | "overdue"> & {
+  rates?:number; metrics?:{pending:number;dropped:number;failures:number};
   cache: string; accepting: boolean; available: number; total: number;
   router: "active" | "shadow" | "disabled"; compression: boolean;
 };
 const format = (n: number) => n.toLocaleString("tr-TR");
 const modes = { active: "Aktif", shadow: "Gölge", disabled: "Kapalı" };
 
-export function OperationsReport({ events, knowledge, overdue, cache, accepting, available, total, router, compression }: Report) {
+export function OperationsReport({ rates, metrics, events, knowledge, overdue, cache, accepting, available, total, router, compression }: Report) {
   return <section id="operations" className="n51-section" aria-labelledby="operations-title">
     <div className="n51-section-head">
       <h2 id="operations-title">Servis durumu</h2>
@@ -19,12 +20,14 @@ export function OperationsReport({ events, knowledge, overdue, cache, accepting,
         <span>Kişisel API · izinli sağlayıcı</span>
         <strong>{available} / {total}</strong>
         <small>Yeni bağlantılar {available && accepting ? "açık" : "kapalı"}. Canlı sağlayıcı testi yapılmaz.</small>
+        {rates!==undefined&&<small>Etkin sağlayıcılar için geçerli fiyat tavanı sayısı · {rates}. Doğrulanmamış fiyatla limitli çağrı başlatılmaz.</small>}
         <a href="#personal-api">BYOK yönetimi →</a>
       </article>
       <article className="n51-card">
         <span>Hızlı yanıtlar</span>
         <strong>{cache}</strong>
         <small>{format(knowledge.ready)} geçerli · {format(knowledge.pending)} incelemede · {format(knowledge.quarantined)} karantinada</small>
+        {metrics&&<small>Bu süreçte ölçüm yazımı · {metrics.pending} bekliyor · {metrics.failures} hata · {metrics.dropped} kapasite nedeniyle atlandı</small>}
         <a href="#knowledge">Bilgi havuzunu incele →</a>
       </article>
       <article className="n51-card">

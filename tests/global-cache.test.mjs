@@ -307,3 +307,31 @@ test("free Auto dispatch, shadow, bypass, stale revision, kill switch and no cre
   process.env.NEXUS_GLOBAL_CACHE_ENABLED = "false";
   assert.equal(await run(), undefined);
 });
+
+test("slow or failed analytics cannot block replies or grow the pending set",async()=>{
+ const {scheduleMetric,metricStatus}=await import("../lib/cache/telemetry.ts");
+ let release;
+ const blocked=new Promise(resolve=>{release=resolve;});
+ for(let i=0;i<100;i++)scheduleMetric(()=>blocked);
+ assert.deepEqual(metricStatus(),{pending:16,dropped:84,failures:0});
+ release();
+ await blocked;
+ scheduleMetric(async()=>{throw Error("fixture");});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(metricStatus(),{pending:0,dropped:84,failures:1});
+});
+
+test("independently phrased bilingual cases favor safe misses",()=>{
+ for(const [question,expected] of [
+  ["TÜRKİYE’NİN BAŞKENTİ HANGİ ŞEHİR?","capital-tr"],
+  ["What is the capital of Germany ?","capital-de"],
+  ["Almancada elma ne demek?","apple-de"],
+  ["Define photosynthesis.","photosynthesis"],
+  ["What is 13 - 27?","math-13minus27"],["27 + 13 eder?","math-27plus13"],
+  ["What is the capital of Georgia?"],["Türkiye’nin başkenti hangi şehir değil?"],
+  ["What was Germany’s capital in 1942?"],["Almancada armut ne demek?"],
+  ["Fotoğrafımdaki bitki fotosentez yapıyor mu?"],["What is 13 ÷ 27?"],
+  ["What is photosynthesis? For my patient"],["13 + 27 euro kaçtır?"],
+  ["What is the capital of Turkey? demo@example.invalid"]
+ ])assert.equal(resolveFact(question)?.intent,expected,question);
+});
