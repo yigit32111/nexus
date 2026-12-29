@@ -1,0 +1,49 @@
+import type { parseOperations } from "../lib/core/admin-operations";
+
+type Report = Pick<NonNullable<ReturnType<typeof parseOperations>>, "events" | "knowledge" | "overdue"> & {
+  cache: string; accepting: boolean; available: number; total: number;
+  router: "active" | "shadow" | "disabled"; compression: boolean;
+};
+const format = (n: number) => n.toLocaleString("tr-TR");
+const modes = { active: "Aktif", shadow: "Gölge", disabled: "Kapalı" };
+
+export function OperationsReport({ events, knowledge, overdue, cache, accepting, available, total, router, compression }: Report) {
+  return <section id="operations" className="n51-section" aria-labelledby="operations-title">
+    <div className="n51-section-head">
+      <h2 id="operations-title">Servis durumu</h2>
+      <a href="/admin#operations">Raporu yenile</a>
+    </div>
+    <div className="n51-grid">
+      <article className="n51-card">
+        <span>Kişisel API · izinli sağlayıcı</span>
+        <strong>{available} / {total}</strong>
+        <small>Yeni bağlantılar {available && accepting ? "açık" : "kapalı"}. Canlı sağlayıcı testi yapılmaz.</small>
+        <a href="#personal-api">BYOK yönetimi →</a>
+      </article>
+      <article className="n51-card">
+        <span>Hızlı yanıtlar</span>
+        <strong>{cache}</strong>
+        <small>{format(knowledge.ready)} geçerli · {format(knowledge.pending)} incelemede · {format(knowledge.quarantined)} karantinada</small>
+        <a href="#knowledge">Bilgi havuzunu incele →</a>
+      </article>
+      <article className="n51-card">
+        <span>Smart Router 2.0</span>
+        <strong>{modes[router]}</strong>
+        <small>Bağlam sıkıştırma {compression ? "açık" : "kapalı"}</small>
+        {router !== "disabled" && <a href="#routing-title">Yönlendirme raporu →</a>}
+      </article>
+    </div>
+    {overdue > 0 && <p role="status" className="n51-warning">
+      Son 24 saatte başlayan {format(overdue)} kişisel API isteği beş dakikadan uzun süredir bekliyor. Yeniden denemeden önce sağlayıcı kayıtlarını kontrol edin.
+    </p>}
+    <div className="n51-card">
+      <h3>BYOK işlem özeti · son 24 saat</h3>
+      {events.some(row => row.ok || row.failed) ? <table style={{textAlign:"left",width:"100%",tableLayout:"fixed"}}>
+        <thead><tr><th scope="col" style={{width:"48%"}}>İşlem</th><th scope="col">Başarılı</th><th scope="col">Hatalı</th></tr></thead>
+        <tbody>{events.map(row => <tr key={row.label}><th scope="row">{row.label}</th>
+          <td>{format(row.ok)}</td><td>{format(row.failed)}</td></tr>)}</tbody>
+      </table> : <p>Bu dönemde kayıtlı bağlantı veya ayar işlemi yok.</p>}
+      <small>Yalnızca denetim kaydına geçen işlemler sayılır. Model çağrıları ve ücretler bu toplama dahil değildir.</small>
+    </div>
+  </section>;
+}

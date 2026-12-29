@@ -83,7 +83,7 @@ export default function CacheCenter({ account }: { account: string }) {
     background: "transparent",
   };
   return (
-    <section
+    <section id="knowledge"
       style={{
         padding: 16,
         overflowWrap: "anywhere",

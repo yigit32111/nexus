@@ -68,6 +68,7 @@ jobs:
       - run: node tests/browser-history-storage.mjs
       - run: node tests/browser-byok.mjs
       - run: node tests/browser-cache.mjs
+      - run: node tests/browser-admin-operations.mjs
       - run: node --experimental-strip-types tests/cache-benchmark.mjs
       - name: Live service smoke test (anonymous only)
         run: node tests/smoke.mjs

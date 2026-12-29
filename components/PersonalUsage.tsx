@@ -55,7 +55,7 @@ export default function PersonalUsage({account,admin=false}:{account:string;admi
   try{await personalApi(account,"admin","PUT",next);notifyConnections(account);refresh(n=>n+1);}
   catch{fail(true);}finally{busy(false);}
  }
- return <section className={s.panel}>
+ return <section id={admin?"personal-api":undefined} className={s.panel}>
   <h3>{admin?"BYOK":l("Kişisel API Kullanımım","Personal API usage")}</h3>
   <p>{l("Bu değerler NEXUS üzerinden gerçekleştirilen kişisel API kullanımlarının tahmini maliyetlerini gösterir. Kesin ücretlendirme için sağlayıcının faturalandırma panelini kontrol et.","Estimates cover only personal API calls made through NEXUS. Check your provider’s billing dashboard for final charges.")}</p>
   <div className={s.actions}>
