@@ -24,3 +24,30 @@ begin
  then raise exception 'scope, isolation or aggregation'; end if;
 end$$;
 rollback;
+
+begin;
+do $$begin
+ if has_function_privilege('anon','public.nexus_admin_set_byok(uuid,jsonb,boolean,boolean,text[])','execute')
+ or has_function_privilege('authenticated','public.nexus_admin_set_byok(uuid,jsonb,boolean,boolean,text[])','execute')
+ then raise exception 'browser policy mutation'; end if;
+end$$;
+set local role service_role;
+do $$
+declare u uuid:='00000000-0000-4000-8000-000000000001';
+ initial jsonb:='{"enabled":true,"accepting":true,"disabled":[]}';
+begin
+ if not public.nexus_admin_set_byok(u,initial,true,true,array['groq']) then raise exception 'save'; end if;
+ if public.nexus_admin_set_byok(u,initial,false,false,'{}') then raise exception 'stale save'; end if;
+ if not exists(select from public.nexus_byok_flags where enabled and accepting and disabled=array['groq'])
+ or (select count(*) from public.nexus_byok_audit where action='PUT admin' and success)<>1
+ or (select count(*) from public.nexus_byok_audit where action='PUT admin' and not success)<>1
+ then raise exception 'concurrent update or duplicate audit'; end if;
+ begin
+   perform public.nexus_admin_set_byok(gen_random_uuid(),jsonb_set(initial,'{disabled}','["groq"]'),false,false,'{}');
+   raise exception 'missing actor accepted';
+ exception when foreign_key_violation then null;
+ end;
+ if not exists(select from public.nexus_byok_flags where enabled and disabled=array['groq'])
+ then raise exception 'audit failure changed policy'; end if;
+end$$;
+rollback;

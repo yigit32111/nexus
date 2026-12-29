@@ -7,7 +7,7 @@ import {CHAT_ACCOUNT_HEADER} from "../../chat/turn-ownership";
 import {isCoreOwnerId} from "../../core/permissions";
 import {validSpecialOrigin} from "../../providers/special-origin";
 import {createAdapter} from "../providers/adapter";
-import {failure,isProvider,messages,PersonalError,providers,uuid,type Provider} from "../types";
+import {failure,isProvider,messages,PersonalError,providers,uuid,type Provider,type ByokFlags} from "../types";
 import {allowed,audit,catalog,connections,database,flagsOf,readCredential,safeRow,type Db} from "./store";
 import {credential,parseBudget} from "./policy";
 import {seal} from "./vault";
@@ -16,6 +16,13 @@ const gate=new FixedWindowRateGate(60);
 const validations=new FixedWindowRateGate(8);
 const invalid=()=>new PersonalError("UNVERIFIED");
 function check(error:unknown){if(error)throw invalid();}
+function policy(value:unknown):ByokFlags{
+ if(!value||typeof value!=="object")throw invalid();
+ const {enabled,accepting,disabled}=value as ByokFlags;
+ if(typeof enabled!=="boolean"||typeof accepting!=="boolean"||!Array.isArray(disabled)||
+    disabled.length>providers.length||!disabled.every(isProvider)||new Set(disabled).size!==disabled.length)throw invalid();
+ return {enabled,accepting,disabled};
+}
 function range(url:URL){
  const now=new Date();
  const start=url.searchParams.get("from")??now.toISOString().slice(0,7)+"-01";
@@ -59,18 +66,22 @@ export async function handleByok(req:Request,ctx:{params:Promise<{path:string[]}
    check(result.error);
    return ok();
   }
+  if(admin&&method==="PUT"){
+   if(!body.expected)return accountJson({code:"POLICY_CHANGED"},409);
+   const {enabled,accepting,disabled}=policy(body);
+   const result=await db.rpc("nexus_admin_set_byok",{
+    p_actor:uid,p_expected:policy(body.expected),p_enabled:enabled,p_accepting:accepting,p_disabled:disabled,
+   });
+   // The RPC records a single audit event, including conflicts.
+   if(result.error||typeof result.data!=="boolean")return accountJson({code:"UNVERIFIED"},503);
+   return result.data?accountJson({accountId:uid}):accountJson({code:"POLICY_CHANGED"},409);
+  }
   const flags=await flagsOf(db);
   const enabled=allowed(flags);
-  if(admin&&method==="PUT"){
-   const {enabled,accepting,disabled}=body;
-   if(typeof enabled!=="boolean"||typeof accepting!=="boolean"||!Array.isArray(disabled)||!disabled.every(isProvider)||disabled.length>12)throw invalid();
-   check((await db.from("nexus_byok_flags").update({enabled,accepting,disabled}).eq("id",true)).error);
-   return ok();
-  }
   if((admin||resource==="usage")&&method==="GET"){
    const result=await db.rpc("nexus_byok_summary",{p_user:admin?null:uid,...range(new URL(req.url))});
    check(result.error);
-   return ok({summary:result.data,...(admin?{flags}:{})});
+   return ok({summary:result.data,...(admin?{flags,permitted:allowed({enabled:true,accepting:true,disabled:[]})}:{})});
   }
   if(resource==="providers"&&method==="GET")return ok({providers,enabled,accepting:flags.accepting});
   const rows=await connections(db,uid);

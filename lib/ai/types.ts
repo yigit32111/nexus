@@ -3,6 +3,7 @@ export const names={openai:"OpenAI",anthropic:"Anthropic",gemini:"Google Gemini"
 export type Provider=keyof typeof names;
 export const isProvider=(id:unknown):id is Provider=>typeof id==="string"&&Object.hasOwn(names,id);
 export const providers=Object.keys(names) as Provider[];
+export type ByokFlags={enabled:boolean;accepting:boolean;disabled:Provider[]};
 export type Rate={input:number;output:number};
 export type Model={id:string;context?:number;vision?:boolean;tools?:boolean;reasoning?:boolean;rate?:Rate};
 export type Budget={daily:number|null;monthly:number|null;perRequest:number|null;threshold:50|75|90|100;paused:boolean};
@@ -32,6 +33,7 @@ export const messages={
  STREAM_INTERRUPTED:["Yanıt kesildi.","Response interrupted."],
  BUDGET_EXCEEDED:["İşlem kişisel API limitini aşabilir. Daha ekonomik model veya Auto seç ya da limitleri düzenle.","This may exceed your API budget. Choose a cheaper model, Auto, or edit limits."],
  CONNECTION_DISABLED:["Bağlantı kapalı.","Connection disabled."],
+ POLICY_CHANGED:["Ayarlar başka bir oturumda değişti. Güncel ayarları kontrol edin.","Settings changed in another session. Check the current settings."],
  ACCOUNT_MISMATCH:["Oturum değişti.","Account changed."],
  UNKNOWN_PROVIDER_ERROR:["İşlem tamamlanamadı.","The operation failed."],
  NETWORK_ERROR:["Bağlantı kurulamadı.","Connection failed."],
