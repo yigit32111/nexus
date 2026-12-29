@@ -1,3 +1,4 @@
+import {recordAttempt} from "../../core/routing-window";
 import {fail} from "../route-error";
 import {remainingTime} from "../job-limits";
 import {reserveCompletion, permitsDispatch, zeroPriceCeiling} from "../reservation-policy";
@@ -76,6 +77,9 @@ export async function runChatInference(
       throw error;
     });
     stageMs.providerHeaders=Math.max(0,Date.now()-providerStarted);
+    if(!req.signal.aborted&&canRetryFreeModel(providerResponse.status)){
+      recordAttempt(route.model.id,{latency:stageMs.providerHeaders,kind:"rejection",ok:false,decision:route.decision,fallback:retry,bytes:0});
+    }
     return providerResponse;
   }
 
@@ -106,6 +110,9 @@ export async function runChatInference(
     console.info("NEXUS AUTO RATE LIMIT",{scope:rateLimit.scope,model:first.model.id});
   }
   let incompatible=Boolean(automatic&&!paidChoice&&response&&await incompatibleEndpoint(response,req.signal));
+  if(!req.signal.aborted&&(incompatible||rateLimit?.scope==="model")){
+    recordAttempt(first.model.id,{latency:stageMs.providerHeaders??0,kind:"rejection",ok:false,decision:first.decision,fallback:false,bytes:0});
+  }
   if(response&&!response.ok&&(canRetryFreeModel(response.status)||incompatible)&&!req.signal.aborted)await observeModelHealth(first.model.id,false,Date.now()-attemptStarted);
   // Retry only an eligible zero-priced Auto model, before any response is streamed.
   if(!nativeClips.length&&response && !response.ok && canRetryAutoRejection(response.status,rateLimit,{paid:paidChoice,automatic,comparison,aborted:req.signal.aborted},incompatible)){
@@ -120,6 +127,7 @@ export async function runChatInference(
       const retry=await complete(alternative,true).catch(()=>null);
       if(!retry){effectiveModel=firstEffectiveModel;effectiveRoute=firstEffectiveRoute;attemptStarted=firstAttemptStarted;providerStarted=firstProviderStarted;stageMs.providerHeaders=firstProviderHeaders;}
       if(retry)incompatible=await incompatibleEndpoint(retry,req.signal);
+      if(retry&&incompatible&&!req.signal.aborted)recordAttempt(alternative.model.id,{latency:stageMs.providerHeaders??0,kind:"rejection",ok:false,decision:alternative.decision,fallback:true,bytes:0});
       if(retry&&!retry.ok&&(canRetryFreeModel(retry.status)||incompatible)&&!req.signal.aborted)await observeModelHealth(alternative.model.id,false,Date.now()-attemptStarted);
       if(retry){void response.body?.cancel().catch(()=>{});response=retry;rateLimit=undefined;rateLimitNoted=false;}
       if(retry)console.info("NEXUS AUTO ALTERNATIVE",{model:alternative.model.id,status:retry.status});

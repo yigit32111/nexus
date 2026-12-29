@@ -20,7 +20,7 @@ export function matchesRoutingInput(m:CatalogModel,images:number,inputTokens:num
 export function hasBlockedEligibleFreeModel(models:readonly CatalogModel[],args:{images:number;inputTokens:number;purpose?:"answer"|"planner";nativeVideo?:boolean;exclude?:string},blocked:(id:string)=>boolean){
  return models.some(m=>m.id!==args.exclude&&isFreeModel(m)&&matchesRoutingInput(m,args.images,args.inputTokens,args.purpose,args.nativeVideo)&&blocked(m.id));
 }
-export function chooseModel(models:CatalogModel[],requested:string,defaultId:string,query:string,images:number,inputTokens:number,healthScore:(id:string)=>number=()=>0,purpose:"answer"|"planner"="answer") {
+export function chooseModel(models:CatalogModel[],requested:string,defaultId:string,query:string,images:number,inputTokens:number,healthScore:(id:string)=>number=()=>0,purpose:"answer"|"planner"="answer",desiredOutput?:number) {
   const accepts=(m:CatalogModel)=>matchesRoutingInput(m,images,inputTokens,purpose);
   if(requested!=="auto"){
     const exact=models.find(m=>m.id===(requested||defaultId)&&accepts(m)&&(requested||isFreeModel(m)));
@@ -45,7 +45,7 @@ export function chooseModel(models:CatalogModel[],requested:string,defaultId:str
     const created=m.created;
     const recency=typeof created==="number"&&Number.isFinite(created)&&created>0&&created<=now?Math.max(0,1-(now-created)/(180*86400)):0;
     const formatBonus=purpose==="planner"? (m.supported.includes("response_format")?4:0)+(m.supported.includes("temperature")?0.5:0):0;
-    return priority+performance+recency+formatBonus+(code&&/coder|coding|code|programming/.test(meta)?5:0)
+    return priority+performance-outputShortfall(m,inputTokens,desiredOutput)+recency+formatBonus+(code&&/coder|coding|code|programming/.test(meta)?5:0)
       +(complex&&/reason|think|math|analysis/.test(meta)?4:0)
       +(!complex&&/mini|flash|lite|small|fast|haiku/.test(meta)?3:0)
       +(long?Math.min(m.context/Math.max(inputTokens*4,1),4):0)
@@ -113,4 +113,9 @@ export function isolatedSocialOutputLimit(model:CatalogModel,profileLimit:number
     !model.supported.some(p=>p==="max_tokens"||p==="max_completion_tokens")||
     model.supported.some(p=>typeof p==="string"&&/reason|think/i.test(p)))return profileLimit;
  return Math.min(256,profileLimit);
+}
+
+export function outputShortfall(m:CatalogModel,input:number,desired:number|undefined){
+ if(!desired||!Number.isSafeInteger(desired)||desired<1)return 0;
+ return 4*(1-modelOutputLimit(m,input,desired)/desired);
 }

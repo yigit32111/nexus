@@ -159,7 +159,7 @@ export async function routeChat(
   const promptTokensEst = estimateTokens(textOnly);
   const automatic = model === "auto";
   const routing = {
-    base, key, requested: automatic ? "auto" : model,
+    base, key, stream:access.wantStream, requested: automatic ? "auto" : model,
     defaultId: process.env.AI_MODEL || model,
     query: latestUserQuery + routingHint + profile.routingHint,
     images: imageParts.length,
