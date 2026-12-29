@@ -1,6 +1,6 @@
 # NEXUS yol haritası
 
-Faz 1 [durumu](DEVELOPMENT_STATUS.md). Faz 2 kapalı önizleme olarak uygulandı. [Kabul koşulları](docs/phase-2/production-readiness.md). Faz 3 [kapalı önizleme](docs/phase-3/cache-architecture.md). Faz 4 [kapalı geliştirme](docs/phase-4/architecture.md). Faz 5 ve sonrası uygulanmadı. 9–14 için ürün kapsamı verilmedi. Bu satırlar sürüm kabul önerileri, süre veya yeni özellik taahhüdü içermez.
+Faz 1–4 [geliştirme durumu](DEVELOPMENT_STATUS.md). Virginia sunucu yapılandırması ve [Faz 5 Admin Center 4.0](docs/phase-5/admin-center.md) başlangıcı kaydedildi. [Sağlayıcı kabul koşulları](docs/phase-2/production-readiness.md) ve [bilgi havuzu kalite kontrolleri](docs/phase-3/production-readiness.md) açık. Faz 6 ve sonrası uygulanmadı. 9–14 için ürün kapsamı verilmedi.
 
 |Faz ve uyum|Değişecek alan → yeni çalışma|DB ve API gereksinimi|Bağımlılık, risk, karmaşıklık|
 |---|---|---|---|
