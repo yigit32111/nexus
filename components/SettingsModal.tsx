@@ -148,7 +148,7 @@ export function SettingsModal({
               <p>{{connections:"",general:t("Görünümü, yanıt tarzını ve AI davranışını düzenle."),gems:t("Asistanlarını yönet."),memory:t("NEXUS’un hangi bilgileri hatırlayacağını kontrol et."),analytics:t("Bu cihazda kayıtlı model ve token istatistiklerini incele."),account:t("Üyeliğini, güvenliğini ve verilerini yönet."),system:t("Sağlayıcı bağlantısı ve altyapı bilgilerini görüntüle.")}[tab]}</p>
             </div>
             {tab==="connections"&&<Connections key={accountId} account={accountId} selected={prefs.model} choose={model=>onUpdatePrefs(p=>({...p,model}))}/>}
-            {tab === "general" && <GeneralSettings prefs={prefs} onUpdatePrefs={onUpdatePrefs} />}
+            {tab === "general" && <GeneralSettings accountId={accountId} prefs={prefs} onUpdatePrefs={onUpdatePrefs} />}
 
             {tab === "memory" && <><MemorySettings key={memoryKey} memoryKey={memoryKey} prefs={prefs} onUpdate={onUpdatePrefs} onAdd={onAddMemory}/><MemoryCloudPreview key={accountId} accountId={accountId} off={prefs.memoryMode==="off"} records={prefs.memoryItems} recall={prefs.cloudMemory===true} onRecall={enabled=>onUpdatePrefs(p=>({...p,cloudMemory:enabled}))}/></>}
 

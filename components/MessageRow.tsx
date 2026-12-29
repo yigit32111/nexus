@@ -1,4 +1,5 @@
 "use client";
+import dynamicQuick from "next/dynamic";
 import {memo, useMemo, useState, type RefObject} from "react";
 import {useInterfaceLanguage} from "./InterfaceLanguage";
 import type {WorkspaceArea} from "../lib/workspace/student-workspace";
@@ -54,6 +55,7 @@ export type MessageActions = {
   onOpenCanvas: (doc: CanvasDoc) => void;
 };
 
+const QuickBadge=dynamicQuick(()=>import("./QuickAnswers").then(m=>m.QuickBadge),{ssr:false});
 type MessageRowProps = MessageActions & {
   message: Message;
   previous?: Message;
@@ -204,7 +206,7 @@ export const MessageRow=memo(function MessageRow({
               <details className="web-source-panel">
                 <summary><BarChart3 size={13}/><span>{t("Yanıt istatistikleri")}</span><ChevronDown size={13}/></summary>
                 <div style={{padding:"8px 12px",fontSize:12,lineHeight:1.8,overflowWrap:"anywhere"}}>
-                  {message.modelId && <div>{t("Yanıt modeli:")} <span title={t("Sunucunun yönlendirdiği model")}>{message.modelId}</span></div>}
+                  {message.modelId && !message.modelId.startsWith("verified/") && <div>{t("Yanıt modeli:")} <span title={t("Sunucunun yönlendirdiği model")}>{message.modelId}</span></div>}
                   {message.metrics.plannerFailure&&<div>Yedek karar nedeni: {({ineligible:"Uygun olmayan istek",timeout:"Zaman aşımı",aborted:"İptal",network:"Ağ hatası",rate_limit:"Sağlayıcı limiti",provider_error:"Sağlayıcı hatası",invalid_response:"Geçersiz yanıt",model_mismatch:"Model uyuşmazlığı",unexpected_cost:"Beklenmedik maliyet",incomplete:"Eksik çıktı",invalid_decision:"Geçersiz karar JSON",quota:"Kota",routing:"Model seçimi",routing_catalog:"Model kataloğu",routing_cooldown:"Model bekleme sınırı",routing_no_model:"Uygun planlayıcı model yok"} as Record<string,string>)[message.metrics.plannerFailure]||"Bilinmeyen hata"}</div>}
                   {message.metrics.plannerMode&&<div>Karar motoru: {message.metrics.plannerMode==="model"?"AI planlayıcı":message.metrics.plannerMode==="fallback"?"Yedek karar motoru":message.metrics.plannerMode==="cached"?"Önbellekteki AI kararı":"Doğrudan işlem"}{message.metrics.plannerModel?" · "+message.metrics.plannerModel:""}{message.metrics.plannerMs!==undefined&&message.metrics.plannerMs>0?" · "+message.metrics.plannerMs+" ms":""}</div>}
                   {message.metrics.thinkingMode&&<div>Yanıt profili: {message.metrics.thinkingMode==="deep"?"Derin analiz":message.metrics.thinkingMode==="fast"?"Hızlı":"Dengeli"}</div>}
@@ -241,6 +243,7 @@ export const MessageRow=memo(function MessageRow({
                 </div>
               </details>
             )}
+            {!isStreaming&&message.modelId?.startsWith("verified/")&&<QuickBadge model={message.modelId} question={previous?.content??""} en={language==="en"} regenerate={isLastAssistant&&!busy?onRegenerate:undefined}/>}
             {!isStreaming&&message.completionStatus&&message.completionStatus!=="complete"&&!message.imageUrl&&<div className="refine-pills" role="status"><span>{message.completionStatus==="length"?t("Yanıt çıktı sınırında kesildi."):message.completionStatus==="stopped"?t("Yanıt durduruldu."):message.completionStatus==="filtered"?t("Yanıt sağlayıcı tarafından sınırlandırıldı."):t("Yanıt tamamlanamadı.")}</span>{isLastAssistant&&!busy&&canContinue(message.completionStatus,message.modelId,message.content)&&<button type="button" onClick={()=>onContinue(message)}>{t("Aynı modelle devam et")}</button>}</div>}
             {!isStreaming && (cleanContent || message.imageUrl) && (
               <>

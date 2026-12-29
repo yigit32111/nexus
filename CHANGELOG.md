@@ -1,5 +1,9 @@
 # Değişiklik günlüğü
 
+## Yayımlanmadı · Faz 3
+
+- [Doğrulanmış hızlı yanıtlar](docs/phase-3/cache-architecture.md), kapalı kavram sözlüğü, Redis, pgvector, gölge modu ve owner incelemesi. Canlı rollout yok.
+
 ## Yayımlanmadı · Faz 2
 
 - Kişisel API önizlemesi, şifreli bağlantı, ayrı bütçe ve kullanım raporu. Varsayılan kapalı, yalnız metin. [Sınırlamalar](docs/phase-2/production-readiness.md).

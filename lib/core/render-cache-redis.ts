@@ -14,6 +14,7 @@ export function cacheEncryptionKey(env:Env){
 }
 const keyPattern=/^nexus:(response|research|health):v1:[a-f0-9]{64}$/;
 export function allowedCacheCommand(args:string[]){
+ if(/^nexus:public:v1:[a-f0-9]{64}$/.test(args[1]??""))return (args[0]==="GET"&&args.length===2)||(args[0]==="SET"&&args[3]==="PX"&&((args.length===5&&args[4]==="120000"&&Buffer.byteLength(args[2]??"")<=8192)||(args.length===6&&args[2]==="lock"&&args[4]==="500"&&args[5]==="NX")));
  if(args[0]==="EVAL")return allowedAutoHealthCommand(args);
  return keyPattern.test(args[1]??"")&&(
   (args[0]==="GET"&&args.length===2)||

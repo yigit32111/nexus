@@ -26,3 +26,14 @@ Sonraki aşama için [koşullar](docs/phase-1/phase-2-readiness.md). Faz 1 PR #4
 - [ ] [PR kontrolleri](https://github.com/yigit32111/nexus/pulls?q=is%3Apr+head%3Adevelopment%2F8.2.0-phase-2-byok) ve sürüm öncesi [gerçek sağlayıcı kabulü](docs/phase-2/production-readiness.md) ayrı doğrulanmalı.
 
 Kişisel metin yolu kapalı önizleme. Özel uçlar, fiziksel cihaz kabulü ve gerçek sağlayıcılar onaylanmadı. Faz 2 merge, yayın, production migration ve Faz 3 yapılmadı.
+
+## Faz 3 • development/8.2.0-phase-3-cache
+
+- [x] #462 ve #463 birleşti. Başlangıç ee685ed. Önceki özel cache, Redis, kişisel retrieval ve faturalama akışı incelendi.
+- [x] Kapalı ortak havuz ve izole doğrulama. Canlı dağıtım yok.
+- [x] Sınırlı niyet sözlüğü, L0–L3, kill switch, gölge modu, ücretsiz Auto kontrolü ve ayrı kullanım ölçümü eklendi.
+- [x] Owner kütüphanesi, politika ve sürüm işlemleri, yerel kullanıcı izinleri, imzalı bildirim ve hızlı yanıt ayrıntıları bağlandı.
+- [x] 1486 test, build, typecheck, lint, smoke, izole pgvector, tarayıcı ve 1384 sentetik örnek [sonuçları](docs/phase-3/test-results.md).
+- [x] [Maliyet](docs/phase-3/cost-savings.md), [yayın sınırları](docs/phase-3/production-readiness.md) ve Faz 4 hazırlığı belgelendi.
+- [ ] Doğal veri kalibrasyonu, çok sunuculu tatbikat, staging ve insan onayı gerekiyor. Birleştirme, üretim migration, dağıtım ve Faz 4 yapılmadı.
+- [x] PR [#464](https://github.com/yigit32111/nexus/pull/464) açıldı. Taze şemada service_role vektör izni düzeltildi. Redis kilit süresi ve arşiv işlemi doğrulandı.

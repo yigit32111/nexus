@@ -406,3 +406,7 @@ Build from source with `npm run build:sdk` and verify packaged artifacts with `n
 ## Personal API preview
 
 Phase 2 adds opt-in text chat with a personal provider account. This is disabled by default. It does not grant Work access or spend NEXUS model credits. See the [architecture](docs/phase-2/byok-architecture.md), [provider matrix](docs/phase-2/provider-compatibility.md), [configuration](docs/phase-2/configuration.md) and [release blockers](docs/phase-2/production-readiness.md). No production rollout is included.
+
+## Faz 3 • Hızlı yanıtlar
+
+[Katmanlar](docs/phase-3/cache-architecture.md) · [Testler](docs/phase-3/test-results.md) · [Maliyet senaryoları](docs/phase-3/cost-savings.md) · [Yayın kararı](docs/phase-3/production-readiness.md). Genel cevaplar varsayılan kapalıdır. Kullanıcı konuşmaları kütüphaneye eklenmez.

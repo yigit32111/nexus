@@ -169,3 +169,19 @@ jobs:
           docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1 < supabase/migrations/20261228195000_nexus_byok.sql
           docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1 < tests/byok.sql
           bash tests/byok-concurrency.sh
+  verified-cache:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: pgvector/pgvector@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
+        env:
+          POSTGRES_PASSWORD: local-ci-only
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Check vector search, privileges, lifecycle and quarantine
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          cat tests/credit-fixture.sql tests/cache-fixture.sql supabase/migrations/20261228212000_nexus_global_cache.sql tests/global-cache.sql | docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1

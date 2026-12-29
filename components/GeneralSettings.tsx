@@ -1,3 +1,5 @@
+import dynamic from "next/dynamic";
+const QuickSettings=dynamic(()=>import("./QuickAnswers").then(m=>m.QuickSettings),{ssr:false});
 import {useInterfaceLanguage,LanguageSwitch} from "./InterfaceLanguage";
 import { useRef } from "react";
 import { Moon, Sun, Volume2 } from "lucide-react";
@@ -7,17 +9,19 @@ import {normalizeChatSpendingPreference} from "../lib/core/chat-spending";
 
 
 type Props = {
+  accountId?:string;
   prefs: Prefs;
   onUpdatePrefs: (updater: (prev: Prefs) => Prefs) => void;
 };
 
-export function GeneralSettings({ prefs, onUpdatePrefs }: Props) {
- const {t}=useInterfaceLanguage();
+export function GeneralSettings({ accountId, prefs, onUpdatePrefs }: Props) {
+ const {t,language}=useInterfaceLanguage();
   const promptBeforeEdit = useRef("");
   const promptVersions=(Array.isArray(prefs.promptVersions)?prefs.promptVersions:[]).filter(v=>v&&typeof v.id==="string"&&typeof v.text==="string"&&typeof v.createdAt==="number").slice(0,12);
 
   return (
     <div className="settings-card-stack"><section className="settings-card"><div className="nexus-language-setting"><div><div className="setting-label">{t("Arayüz dili")}</div><small>{t("Dil tercihi bu tarayıcıda saklanır.")}</small></div><LanguageSwitch/></div></section>
+      {accountId&&<QuickSettings key={accountId} account={accountId} en={language==="en"}/>}
       <section className="settings-card"><div className="settings-section-title">{t("GÖRÜNÜM")}</div>
       <label className="setting-label">{t("Tema")}</label>
       <div className="segmented">
