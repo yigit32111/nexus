@@ -19,7 +19,7 @@ try{
   create table auth.users(id uuid primary key);
  `);
  await db.query("insert into auth.users(id) values ($1),($2)",[a,b]);
- const migration=await readFile(new URL("../supabase/migrations/20261203172424_nexus_70_alpha4_memory_snapshots.sql",import.meta.url),"utf8");
+ const migration=await readFile(new URL("../supabase/legacy/20261203172424_nexus_70_alpha4_memory_snapshots.sql",import.meta.url),"utf8");
  await db.exec(migration);
  assert.equal((await db.query("select relrowsecurity from pg_class where relname='nexus_memory_snapshots'")).rows[0].relrowsecurity,true);
  const write=async(id,rev,records)=>(await db.query("select public.nexus_memory_snapshot_write($1,$2,$3::jsonb) as rev",[id,rev,JSON.stringify(records)])).rows[0].rev;

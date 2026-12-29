@@ -23,7 +23,13 @@ export function auditMigrationNames(files){
  return {errors,warnings};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
- const result=auditMigrationNames(readdirSync(new URL("../supabase/migrations/",import.meta.url)));
+ const active=readdirSync(new URL("../supabase/migrations/",import.meta.url));
+ const archived=readdirSync(new URL("../supabase/legacy/",import.meta.url));
+ const result=auditMigrationNames([...active,...archived]);
+ for(const file of active){
+  if(file.endsWith(".sql")&&(!/^\d{14}_/.test(file)||file<"20261208152755_"))
+   result.errors.push("Unexpected pre-baseline migration: "+file);
+ }
  for(const w of result.warnings)console.warn(w);
  for(const e of result.errors)console.error(e);
  if(result.errors.length)process.exitCode=1;

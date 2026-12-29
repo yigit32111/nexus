@@ -46,7 +46,7 @@ async function postgres(){
   await db.query("create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create table auth.users(id uuid primary key)");
   await db.query("insert into auth.users values ($1),($2)",[a,b]);
   await verifyLegacyPolicies(db,a,b);
-  await db.query(await readFile(new URL("../supabase/migrations/20261203172424_nexus_70_alpha4_memory_snapshots.sql",import.meta.url),"utf8"));
+  await db.query(await readFile(new URL("../supabase/legacy/20261203172424_nexus_70_alpha4_memory_snapshots.sql",import.meta.url),"utf8"));
   assert.equal((await db.query("select relrowsecurity from pg_class where relname='nexus_memory_snapshots'")).rows[0].relrowsecurity,true);
   for(const role of ["anon","authenticated"]){
    await db.query("set role "+role);

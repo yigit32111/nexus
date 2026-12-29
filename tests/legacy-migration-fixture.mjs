@@ -5,7 +5,7 @@ import {readFile} from "node:fs/promises";
 import {legacyMigration,legacyShortMigration} from "../scripts/audit-migrations.mjs";
 
 export async function verifyLegacyPolicies(db,first,second){
- const migration=file=>readFile(new URL("../supabase/migrations/"+file,import.meta.url),"utf8");
+ const migration=file=>readFile(new URL("../supabase/legacy/"+file,import.meta.url),"utf8");
  await db.query(`
    create function auth.uid() returns uuid language sql stable as
     $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;

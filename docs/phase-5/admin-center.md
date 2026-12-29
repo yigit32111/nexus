@@ -12,7 +12,7 @@ Sistem sahibi /admin içindeki **Servis durumu** bölümünden BYOK yönetimine,
 
 ## Kurulum ve geri dönüş
 
-BYOK ve ortak bilgi şemalarından sonra 20261229121000_nexus_admin_operations.sql uygulanır. İşlev SECURITY INVOKER ve yalnız service_role çağrısına açıktır. Rapor verileri anlık okunur. Yeni kişisel veri tablosu yoktur. Önceki web kodu işlevi çağırmaz. Geri dönüşte web kodunu geri almak yeterli, kayıt silmeyin.
+BYOK ve ortak bilgi şemalarından sonra 20261229132409_nexus_admin_operations.sql uygulanır. İşlev SECURITY INVOKER ve yalnız service_role çağrısına açıktır. Rapor verileri anlık okunur. Yeni kişisel veri tablosu yoktur. Önceki web kodu işlevi çağırmaz. Geri dönüşte web kodunu geri almak yeterli, kayıt silmeyin.
 
 İzole PostgreSQL'de tests/credit-fixture.sql ve tests/cache-fixture.sql sonrası BYOK, global_cache ve admin_operations migration'larını sırayla yükleyip tests/admin-operations.sql çalıştırın. Fixture dosyalarını canlı projede kullanmayın. npm test ve node tests/browser-admin-operations.mjs ile rapor sözleşmesi ve mobil görünüm kontrol edilir.
 
@@ -20,7 +20,7 @@ BYOK ve ortak bilgi şemalarından sonra 20261229121000_nexus_admin_operations.s
 
 80e737b dağıtımında 12 sabit sağlayıcı izni, BYOK anahtar halkası, Router active, sıkıştırma ve isteğe bağlı hızlı yanıtlar yapılandırıldı. Dış sağlayıcılara ücretli doğrulama yapılmadı. Keyfi API adresleri ve otomatik kullanıcı katkısı desteklenmiyor. Fiyat tavanı tanımlanmamış modellerde katı kişisel bütçe çağrıyı durdurur. Kullanıcılar **Ayarlar → API Bağlantıları** bölümünden bağlanır. Anahtar halkasını üzerine yazarak değiştirmeyin. Yeni sürüm eklenirken önceki sürümü koruyun.
 
-Supabase migration aracı Virginia'da nexus_byok için 20261229114054 ve nexus_global_cache için 20261229114104 sürümlerini kaydetti. Depodaki karşılıkları sırasıyla 20261228195000 ve 20261228212000. Şema eşleştirmesinde ismi ve içeriği kontrol edin, aynı DDL'yi tekrar uygulamayın. Faz 5 rapor migration'ı ayrı dağıtılır.
+Supabase migration aracı Virginia'da nexus_byok için 20261229114054 ve nexus_global_cache için 20261229114104 sürümlerini kaydetti. Depodaki karşılıkları sırasıyla 20261229114054 ve 20261229114104. Şema eşleştirmesinde ismi ve içeriği kontrol edin, aynı DDL'yi tekrar uygulamayın. Faz 5 rapor migration'ı ayrı dağıtılır.
 
 Önbellek izinli trafiğin tamamına yapılandırıldı. 10 Türkçe ve İngilizce taslak için sistem sahibi kaynakları kontrol edip **NEXUS Cache Intelligence** bölümünden kayıt bazında onay vermelidir. İnceleme tamamlanmadan hiçbir taslak paylaşılmaz. Kullanıcı hızlı yanıt tercihi varsayılan kapalıdır. Sorun halinde yönetimden önbellek politikasını durdurun veya BYOK sağlayıcısını kapatın. Anahtarları ve sohbetleri silmeyin.
 
