@@ -1,16 +1,12 @@
 # Değişiklik günlüğü
 
-## Yayımlanmadı · Faz 4
+## 8.2.0 · Kişisel API ve hızlı yanıtlar
 
-- [Smart Router 2.0](docs/phase-4/architecture.md), ihtiyatlı geçmiş sıkıştırması, model sağlık penceresi ve maliyet kapsamı. İki yeni bayrak varsayılan kapalı.
-
-## Yayımlanmadı · Faz 3
-
-- [Doğrulanmış hızlı yanıtlar](docs/phase-3/cache-architecture.md), kapalı kavram sözlüğü, Redis, pgvector, gölge modu ve owner incelemesi. Canlı rollout yok.
-
-## Yayımlanmadı · Faz 2
-
-- Kişisel API önizlemesi, şifreli bağlantı, ayrı bütçe ve kullanım raporu. Varsayılan kapalı, yalnız metin. [Sınırlamalar](docs/phase-2/production-readiness.md).
+- Kişisel API bağlantılarıyla metin modelleri için ayrı bütçe ve kullanım takibi eklendi.
+- Hızlı yanıtlar yalnızca onaylanmış, geçerli kayıtları kullanır. Kullanıcı bu özelliği ayarlardan seçebilir.
+- Smart Router 2.0, geçmiş sıkıştırması ve model sağlık ölçümleri eklendi.
+- Yönetim panelinde sağlayıcı izinleri ve maliyet kapsamı görülebilir. Ayarlar sadeleştirildi.
+- [Sürüm notları](docs/8.2.0.md) ve [işletim koşulları](docs/phase-5/closeout.md).
 
 ## 8.1.0 · Kararlılık ve performans
 

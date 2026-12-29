@@ -1,6 +1,10 @@
 # NEXUS geliştirme durumu
 
-## Güncel durum • 29 Aralık 2026
+## Faz 6 • 8.2.0
+
+[Sürüm paketi](docs/8.2.0.md) #467 üzerine hazırlandı. Yayın durumunu GitHub Actions ve Render kayıtlarından doğrulayın. Aşağıdaki kayıtlar önceki aşamalara aittir.
+
+## Faz 6 öncesi • 29 Aralık 2026
 
 Faz 1–5 main üzerinde birleşti. Render Virginia üzerinde doğrulanan son sürüm 8.1.0, e4ada78. Faz 5 yönetim şeması 20261229132409 ile uygulandı. Aşağıdaki önceki faz notları yazıldıkları tarihe aittir.
 
