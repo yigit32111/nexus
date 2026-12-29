@@ -6,6 +6,12 @@ Faz 1–5 main üzerinde birleşti. Render Virginia üzerinde doğrulanan son s�
 
 [Denetim takip kaydı](docs/phase-5/closeout.md) yeni geliştirme dalının kapsamını ve açık işletim koşullarını içerir. BYOK tercihleri, süreli fiyatlar, kapalı Plus yolu, şema eşlemesi ve bakım, hızlı yanıt ölçümleri, yönetim görünürlüğü ve /healthz eklendi. İzole PG17 kurulum ve geri yükleme provası geçti. Yeni migration veya dal canlıya alınmadı. Faz 6 başlamadı.
 
+## Ayarlar • PR #467
+
+Genel ekranda dil, tema, renk, yoğunluk ve hareket doğrudan erişilebilir. Yanıtlar, ses, harcama limiti, talimatlar ve hızlı yanıtlar açılır satırlarda. Altyapı bilgileri Sistem bölümünde. Geçmiş silme seçenekleri Hesap ve veri içinde kapalı başlar. Tercihlerin saklanma biçimi, fiyatlar ve izinler değişmedi.
+
+Önceki e2796b4 üzerinde 1.509 yerel test ve 13 GitHub kontrolü geçti. Supabase Preview atlandı. Yeni ayarlar için ayrı klavye, dar ekran, Türkçe ve İngilizce kontrolleri eklendi. Son kontrol durumu [PR #467](https://github.com/yigit32111/nexus/pull/467/checks) üzerinde izlenir.
+
 ## Tarihsel faz notları
 
 Faz 1 uygulama ve yerel temel doğrulama tamamlandı. Canlı sürüm 8.1.0 (835b5b9), hedef 8.2.0, dal development/8.2.0-phase-1. Üretim nexus-virginia. Faz 1 öncesi main, fiyatlar, veriler ve sürüm değişmedi.
