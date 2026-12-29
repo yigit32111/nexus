@@ -44,3 +44,27 @@ export function proportionalPercent(value:bigint,max:bigint):number{
   if(max<=BigInt(0)||value<=BigInt(0))return 0;
   return Number((value>=max?max:value)*BigInt(10000)/max)/100;
 }
+
+// Weighted unit cost with matching numerator/denominator. A missing price
+// never makes a model appear cheaper by inflating its known token volume.
+export function unitEconomics(rows:readonly UsageRecord[],now:Date){
+ const window=utcUsageWindow(now);
+ const start=Date.parse(window.start),end=Date.parse(window.end);
+ const buckets=new Map<string,{cost:bigint;tokens:bigint;count:number;excluded:number;zero:number}>();
+ for(const r of rows){
+ const at=typeof r.created_at==="string"?Date.parse(r.created_at):NaN;
+ if(!Number.isFinite(at)||at<start||at>=end)continue;
+ const model=typeof r.model==="string"?r.model.trim().slice(0,160):"";
+ if(!model||model.startsWith("verified/")||model.startsWith("byok/"))continue;
+ const b=buckets.get(model)??{cost:BigInt(0),tokens:BigInt(0),count:0,excluded:0,zero:0};
+ buckets.set(model,b);
+ const input=integer(r.prompt_tokens),output=integer(r.completion_tokens),cost=integer(r.cost_microusd);
+ if(input===null||output===null||cost===null||input+output===BigInt(0)){b.excluded++;continue;}
+ b.tokens+=input+output;b.cost+=cost;b.count++;if(cost===BigInt(0))b.zero++;
+ }
+ return [...buckets].map(([model,b])=>({model,...b,
+ perMillion:b.tokens?(b.cost*BigInt(1000000)+b.tokens/BigInt(2))/b.tokens:null,
+ perCall:b.count?(b.cost+BigInt(Math.floor(b.count/2)))/BigInt(b.count):null,
+ unexpected:model.endsWith(":free")&&b.cost>BigInt(0)
+ })).sort((a,b)=>a.cost===b.cost?a.model.localeCompare(b.model):a.cost>b.cost?-1:1);
+}

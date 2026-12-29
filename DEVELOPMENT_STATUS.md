@@ -37,3 +37,12 @@ Kişisel metin yolu kapalı önizleme. Özel uçlar, fiziksel cihaz kabulü ve g
 - [x] [Maliyet](docs/phase-3/cost-savings.md), [yayın sınırları](docs/phase-3/production-readiness.md) ve Faz 4 hazırlığı belgelendi.
 - [ ] Doğal veri kalibrasyonu, çok sunuculu tatbikat, staging ve insan onayı gerekiyor. Birleştirme, üretim migration, dağıtım ve Faz 4 yapılmadı.
 - [x] PR [#464](https://github.com/yigit32111/nexus/pull/464) açıldı. Taze şemada service_role vektör izni düzeltildi. Redis kilit süresi ve arşiv işlemi doğrulandı.
+
+## Faz 4 • development/8.2.0-phase-4-router
+
+- [x] Faz 3 PR #464 açık. Başlangıç c46d64e, önceki dallara yazma veya merge yok.
+- [x] Mevcut Auto, fiyat sınırları, Smart Context, kişisel anahtar, ortak cache ve model sağlık yolları incelendi.
+- [x] Auto için kapalı, gölge ve aktif seçim, çıktı sınırı, sınırlı pencerede ayrık TTFT ve toplam süre, fiyat sürümü ve deneme telemetrisi eklendi.
+- [x] Bağlama duyarlı eski alıntı sıkıştırması, owner sağlık ve maliyet paneli ve salt okunur /api/admin/routing eklendi.
+- [x] Node 22 ile 1496/1496 test, lint, TypeScript, build, smoke, 1080 sentetik seçim ve 31 mesajlı örnek [sonuçları](docs/phase-4/validation.md).
+- [ ] Gerçek yanıt kalitesi, owner tarayıcı kabulü ve çoklu instance değerlendirmesi açık. Üretim ve Faz 5 değişmedi.

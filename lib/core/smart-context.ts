@@ -1,3 +1,4 @@
+import {needsVerbatimHistory,sentenceRange} from "./history-extract.ts";
 import {contextBudget,utf8Bytes} from "./context-budget.ts";
 import {referenceData} from "./untrusted-reference.ts";
 // Bounded, extractive same-chat compaction. No provider call or persistent summary.
@@ -22,7 +23,7 @@ function termMatch(a:string,b:string){
 const historicalReference=/\b(?:daha once|az once|once soyledigim|once verdigim|ilk verdigim|en basta|gecen sefer|kararlastirdigimiz|anlastigimiz|belirledigimiz|sectigimiz|hatirliyor musun|onceki mesaj\w*|madde\s*\d+|\d+\s*[.)]\s*(?:madde|adim|secenek)|previously|last time|earlier in (?:this|our) chat|we agreed|we decided|did we agree|did we decide|you said|i told you|step \d+|option \d+|point \d+)\b/u;
 const referentialRequest=/\b(?:bu (?:konudaki|listedeki|planda|listede|yanittaki)|(?:ilk|ikinci|ucuncu|dorduncu|besinci|son) (?:madde|adim|oneri|secen(?:ek|eg)|orne[kğg])\w*|hangisini secmistik|ne demistik|ne konusmustuk|(?:that|the) (?:first|second|third|last) (?:step|option|point)|as we discussed)\b/u;
 const exactRequest=/(?:\b(?:code|file|source|quote|verbatim|exact|previous|earlier|recall|resume|continue|summarize|summary|document|pdf|json|csv|table|debug|fix|edit|rewrite)\b|kod|dosya|belge|kaynak|alıntı|aynen|birebir|önceki|geçmiş|hatırla|devam|özet|düzelt|düzenle|tablo|metin)/iu;
-export function compactHistory(messages:readonly TextMessage[],options:{enabled:boolean;hasAttachments:boolean;query:string;thinkingMode?:unknown}){
+export function compactHistory(messages:readonly TextMessage[],options:{enabled:boolean;hasAttachments:boolean;query:string;thinkingMode?:unknown;v2?:boolean}){
  const original=messages.slice();
  const unchanged=()=>({messages:original,reference:"",savedChars:0,savedBytes:0,compacted:false});
  // Avoid encoding the entire history for requests that cannot be compacted.
@@ -49,6 +50,8 @@ export function compactHistory(messages:readonly TextMessage[],options:{enabled:
  if(start>0&&messages[start].role==="assistant"&&messages[start-1].role==="user")start--;
  if(start===0)return unchanged();
  const older=messages.slice(0,start);
+ if(options.v2&&older.some(m=>needsVerbatimHistory(m.content)))return unchanged();
+ const seen=new Set<string>();
  const candidates=older.map((m,index)=>{
    // Exact matches always outrank suffix matches; keep the first occurrence of each term.
    const firstPositions=new Map<string,number>();
@@ -69,9 +72,18 @@ export function compactHistory(messages:readonly TextMessage[],options:{enabled:
     if(weight>best){best=weight;match=position;}
    }
    return {m,index,score:score*2+(m.role==="user"?1:0),match};
- }).filter(x=>x.match>=0).sort((a,b)=>b.score-a.score||b.index-a.index).slice(0,5).sort((a,b)=>a.index-b.index);
+ }).filter(x=>x.match>=0).sort((a,b)=>b.score-a.score||b.index-a.index).filter(({m})=>{
+   if(!options.v2)return true;
+   const key=m.role+"\n"+m.content;
+   if(seen.has(key))return false;
+   seen.add(key);return true;
+ }).slice(0,5).sort((a,b)=>a.index-b.index);
  const excerpts=candidates.map(({m,index,match})=>{
    let from=Math.max(0,match-90),end=Math.min(m.content.length,from+360);
+   if(options.v2){
+     const range=sentenceRange(m.content,match);
+     if(range){from=range.start;end=range.end;}
+   }
    // Avoid slicing UTF-16 surrogate pairs in multilingual text and emoji.
    if(from>0&&/[\uDC00-\uDFFF]/u.test(m.content[from]))from--;
    if(end<m.content.length&&/[\uDC00-\uDFFF]/u.test(m.content[end]))end--;

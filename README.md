@@ -410,3 +410,7 @@ Phase 2 adds opt-in text chat with a personal provider account. This is disabled
 ## Faz 3 • Hızlı yanıtlar
 
 [Katmanlar](docs/phase-3/cache-architecture.md) · [Testler](docs/phase-3/test-results.md) · [Maliyet senaryoları](docs/phase-3/cost-savings.md) · [Yayın kararı](docs/phase-3/production-readiness.md). Genel cevaplar varsayılan kapalıdır. Kullanıcı konuşmaları kütüphaneye eklenmez.
+
+## Faz 4 • AI yönlendirme
+
+[Seçim ve sıkıştırma](docs/phase-4/architecture.md) · [Sağlık ve maliyet](docs/phase-4/operations.md) · [Sentetik deney](docs/phase-4/validation.md). Faz 3 üzerine kurulan geliştirme dalında kapalı önizleme.

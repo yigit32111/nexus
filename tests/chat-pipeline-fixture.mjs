@@ -2,16 +2,17 @@ import {build} from "esbuild";
 
 // Exercise the real POST through both transports. Nothing in this bundle can
 // use the machine's provider configuration or fetch a remote completion.
-export async function buildChatFixture({observe=false}={}){
+export async function buildChatFixture({observe=false,routerV2=false}={}){
 const bundle = await build({
   stdin: {resolveDir:process.cwd(), contents:`
     export {POST} from "./app/api/chat/route.ts";
     export {withJobDeadline} from "./lib/chat/job-limits.ts";
     export {fixture} from "chat-fixture";
+    ${routerV2?'export {routingSnapshot} from "./lib/core/routing-window.ts";':""}
     ${observe?'export {chatPerformance} from "./lib/chat/performance.ts";':""}
   `},
   platform:"node", format:"esm", write:false, bundle:true,
-  define:{"process.env":JSON.stringify({OPENROUTER_API_KEY:"fixture",NEXUS_PAID_STREAMING_ENABLED:"true"})},
+  define:{"process.env":JSON.stringify({OPENROUTER_API_KEY:"fixture",NEXUS_PAID_STREAMING_ENABLED:"true",...(routerV2?{NEXUS_ROUTER_V2:"shadow",NEXUS_PROMPT_COMPRESSION_V2:"true"}:{})})},
   banner:{js:'const fetch = () => { throw Error("Unexpected network request"); };'},
   plugins:[{name:"chat-fixtures", setup(builder){
     builder.onResolve({filter:/^(.*\/billing\/work-access|chat-fixture|next\/server|server-only|.*\/utils\/supabase\/(admin|server)|.*\/core\/(model-router|persistent-model-health|pdf-text)|.*\/billing\/(server|gift-pro))$/},

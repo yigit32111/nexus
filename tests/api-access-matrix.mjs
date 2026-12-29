@@ -1,6 +1,7 @@
 // Expected unauthenticated decisions in the unconfigured local production
 // build. Integration tests for signed webhooks and opt-in modes are separate.
 const admin=[
+ ["routing","GET"],
  ["commercial-readiness","GET"],["correlation-canary","POST"],["developer-access","GET POST"],
  ["gift-pro","POST"],["haiku-benchmark","GET POST"],["image-assets","GET POST"],
  ["image-lifecycle-probe","POST"],["image-storage-probe","POST"],["memory-readiness","GET"],

@@ -1,5 +1,9 @@
 # Değişiklik günlüğü
 
+## Yayımlanmadı · Faz 4
+
+- [Smart Router 2.0](docs/phase-4/architecture.md), ihtiyatlı geçmiş sıkıştırması, model sağlık penceresi ve maliyet kapsamı. İki yeni bayrak varsayılan kapalı.
+
 ## Yayımlanmadı · Faz 3
 
 - [Doğrulanmış hızlı yanıtlar](docs/phase-3/cache-architecture.md), kapalı kavram sözlüğü, Redis, pgvector, gölge modu ve owner incelemesi. Canlı rollout yok.

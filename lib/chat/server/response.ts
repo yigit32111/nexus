@@ -1,3 +1,4 @@
+import {recordAttempt} from "../../core/routing-window";
 import {observeRetrieval} from "../retrieval-metrics";
 import {verifyClaims} from "../../core/research-quality";
 import {persistChatUsage} from "./persistence";
@@ -34,6 +35,9 @@ export async function respondToChat(
   const {providerStarted, effectiveRoute, effectiveModel, outputDiagnostics, responseCacheKey, sharedCache, response} = inference;
   const {stageMs, timed, observation} = input.timings;
 
+  const record=(ok:boolean,latency:number,kind:"first"|"total",cost?:number)=>{
+    if(!req.signal.aborted)recordAttempt(effectiveModel,{ok,latency,kind,cost,decision:effectiveRoute.decision,fallback:effectiveModel!==first.model.id,bytes:compact.savedBytes});
+  };
   const feature = isLiveVoice ? "live" : ragSources.length ? "rag" : "chat";
   const metrics = {
     webSourceCount: webSources.length, searchMode, researchPasses, sourceCacheHit, compressedChars,
@@ -125,6 +129,7 @@ export async function respondToChat(
         } catch { /* client disconnected */ }
         // A reader may release the stream after DONE while writes are still pending.
         const disconnected=clientCancelled||req.signal.aborted;
+        if(outcome.recordHealth&&!disconnected)record(outcome.healthy,observedLatency,stageMs.providerFirstContent===undefined?"total":"first",reportedCost(providerUsage));
         // Emit final metrics before bounded telemetry I/O; still await persistence before closing.
         await persistStreamEffects({
           cache:async()=>{if(outcome.cacheable&&!clientCancelled)await sharedCache?.put(fullReply);},
@@ -155,12 +160,13 @@ export async function respondToChat(
   }
 
   const payload = await response.json().catch(() => ({}));
-  stageMs.providerBody=Math.max(0,Date.now()-providerStarted);
+  const observedLatency=Math.max(0,Date.now()-providerStarted);
+  stageMs.providerBody=observedLatency;
   const costAnomaly=await checkUnexpectedCost(payload?.usage,effectiveModel);
   const choice = payload?.choices?.[0];
   const reply = typeof choice?.message?.content==="string"?choice.message.content.trim():"";
   const outcome=classifyChatCompletion({finishReason:choice?.finish_reason,providerError:Boolean(payload?.error),streamed:false,requestAborted:req.signal.aborted,costAnomaly,reportedCost:reportedCost(payload?.usage),reply,expectedModel:first.model.id,actualModel:effectiveModel,outputLimit:effectiveRoute.maxCompletionTokens,outputLimitReason:effectiveRoute.limitReason,paid:paidChoice});
-  const observedLatency=Math.max(0,Date.now()-providerStarted);
+  if(outcome.recordHealth)record(outcome.healthy,observedLatency,"total",reportedCost(payload?.usage));
   // The reservation already exists and provider usage is final. Settlement mutates
   // holds/balances; usage and health write separate telemetry records. Start them
   // together, but never return before settlement and telemetry have completed.
