@@ -17,7 +17,7 @@ const fixture=await build({
 });
 const {personalChat}=await import("data:text/javascript;base64,"+Buffer.from(fixture.outputFiles[0].contents).toString("base64"));
 const id=randomUUID(),user=randomUUID(),key=randomBytes(20).toString("hex");
-const row={id,user_id:user,provider:"openai",revision:randomUUID(),enabled:true,status:"CONNECTED",models:[{id:"gpt-test"}]};
+const row={budget:{daily:null,monthly:null,perRequest:null},id,user_id:user,provider:"openai",revision:randomUUID(),enabled:true,status:"CONNECTED",models:[{id:"gpt-test"}]};
 const config={NEXUS_BYOK_ENABLED:"true",NEXUS_BYOK_OPENAI_ENABLED:"true",NEXUS_BYOK_KEY_VERSION:"v1",NEXUS_BYOK_KEYRING:JSON.stringify({v1:randomBytes(32).toString("hex")})};
 Object.assign(process.env,config);
 const envelope=seal(row,key,config);
@@ -71,4 +71,14 @@ test("disabled server does not contact provider",async()=>{
  process.env.NEXUS_BYOK_ENABLED="false";
  try{assert.equal((await run()).ok,false);assert.equal(dispatches.length+reservations.length,0);}
  finally{process.env.NEXUS_BYOK_ENABLED="true";}
+});
+test("unpriced strict budgets fail before a provider or ledger request",async()=>{
+ for(const period of ["daily","monthly","perRequest"]){
+  row.budget[period]=1;
+  try{
+   const res=await run();
+   assert.equal((await res.json()).code,"PRICE_UNAVAILABLE");
+   assert.deepEqual([dispatches.length,reservations.length,writes.length],[0,0,0]);
+  }finally{row.budget[period]=null;}
+ }
 });

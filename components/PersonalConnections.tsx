@@ -139,7 +139,7 @@ export default function PersonalConnections({account,selected,choose}:{account:s
      </div>
      {active.includes(row)&&<label>{l("Varsayılan model","Default model")}<select disabled={busy} value={target?.id===row.id?saved:""} onChange={e=>{const model=e.target.value||"auto";void submit("preferences","PUT",{model},()=>{setData({...data,defaultModel:model});choose(model);});}}>
       <option value="">{l("Kişisel model seç","Choose a personal model")}</option>
-      {row.models.map(m=><option key={m.id} value={identity(row,m.id)}>{m.id}</option>)}
+      {row.models.map(m=><option key={m.id} value={identity(row,m.id)}>{m.id} · {m.ceiling?`$${m.ceiling.input} / $${m.ceiling.output} `+l("giriş/çıkış, 1M token","in/out per 1M tokens"):l("Fiyat doğrulanmadı","Unverified price")}</option>)}
      </select></label>}
      <Limits row={row} busy={busy} submit={submit} en={en}/>
     </>:<><small>{l("Kişisel metin modelleri","Personal text models")}</small><button className={s.primary} disabled={busy||!allowed||!data.accepting} onClick={()=>{setError("");setModal(p);}}>{l("Bağlan","Connect")}</button></>}

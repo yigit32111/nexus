@@ -26,7 +26,7 @@ export async function connections(db:Db,user:string){
 }
 export function safeRow(row:Row):Connection{
  const {id,label,provider,models,last_four,verified_at,enabled,budget,status}=row;
- return {id,label,provider,models,last_four,verified_at,enabled,budget,status};
+ return {id,label,provider,models:models.map(m=>({...m,ceiling:ceiling(provider,m.id,process.env.NEXUS_BYOK_RATES)})),last_four,verified_at,enabled,budget,status};
 }
 export function catalog(rows:Row[],enabled:Provider[]){
  return rows.filter(c=>c.enabled&&c.status==="CONNECTED"&&enabled.includes(c.provider)).flatMap(c=>c.models.map(m=>({

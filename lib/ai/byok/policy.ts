@@ -1,4 +1,5 @@
 import {type Provider,type Budget,type Rate,type Turn,PersonalError} from "../types.ts";
+import {textRates,validUntil} from "./text-rates.ts";
 import {estimateCost} from "../providers/adapter.ts";
 export const defaults:Budget={daily:null,monthly:null,perRequest:null,threshold:90,paused:false};
 export function parseBudget(value:unknown):Budget{
@@ -9,10 +10,13 @@ export function parseBudget(value:unknown):Budget{
  return {daily,monthly,perRequest,threshold,paused};
 }
 // Operator-reviewed upper bounds in USD per million tokens, including add-ons.
-export function ceiling(provider:Provider,id:string,config:string|undefined):Rate|undefined{
+export function ceiling(provider:Provider,id:string,config:string|undefined,now=Date.now()):Rate|undefined{
  try{
-  const {input,output,expires}=JSON.parse(config??"") [provider+"/"+id];
-  if([input,output].every(v=>Number.isFinite(v)&&v>=0&&v<=100000)&&Date.parse(expires)>Date.now())return {input,output};
+  const key=provider+"/"+id;
+  // An explicit operator table replaces the entire fallback, including {}.
+  if(!config)return now<Date.parse(validUntil)?textRates[key]:undefined;
+  const {input,output,expires}=JSON.parse(config)[key];
+  if([input,output].every(v=>Number.isFinite(v)&&v>=0&&v<=100000)&&typeof expires==="string"&&/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)?$/.test(expires)&&Date.parse(expires)>now)return {input,output};
  }catch{/* unknown price */}
 }
 export function quote(rate:Rate|undefined,turns:Turn[],context?:number){

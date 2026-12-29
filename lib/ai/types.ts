@@ -5,7 +5,7 @@ export const isProvider=(id:unknown):id is Provider=>typeof id==="string"&&Objec
 export const providers=Object.keys(names) as Provider[];
 export type ByokFlags={enabled:boolean;accepting:boolean;disabled:Provider[]};
 export type Rate={input:number;output:number};
-export type Model={id:string;context?:number;vision?:boolean;tools?:boolean;reasoning?:boolean;rate?:Rate};
+export type Model={id:string;ceiling?:Rate;context?:number;vision?:boolean;tools?:boolean;reasoning?:boolean;rate?:Rate};
 export type Budget={daily:number|null;monthly:number|null;perRequest:number|null;threshold:50|75|90|100;paused:boolean};
 export type Connection={id:string;provider:Provider;label:string;last_four:string;enabled:boolean;verified_at:string;models:Model[];budget:Budget;status:string};
 export type Usage={input?:number;output?:number;cached?:number;reported?:number};
@@ -31,6 +31,7 @@ export const messages={
  PROVIDER_UNAVAILABLE:["Sağlayıcı kullanılamıyor.","Provider unavailable."],
  CONNECTION_TIMEOUT:["Bağlantı zaman aşımına uğradı.","Connection timed out."],
  STREAM_INTERRUPTED:["Yanıt kesildi.","Response interrupted."],
+ PRICE_UNAVAILABLE:["Bu modelin güncel fiyatı doğrulanamadı. Limitin korunması için istek gönderilmedi.","No current price is verified for this model. Your request was blocked to protect your limit."],
  BUDGET_EXCEEDED:["İşlem kişisel API limitini aşabilir. Daha ekonomik model veya Auto seç ya da limitleri düzenle.","This may exceed your API budget. Choose a cheaper model, Auto, or edit limits."],
  CONNECTION_DISABLED:["Bağlantı kapalı.","Connection disabled."],
  POLICY_CHANGED:["Ayarlar başka bir oturumda değişti. Güncel ayarları kontrol edin.","Settings changed in another session. Check the current settings."],
