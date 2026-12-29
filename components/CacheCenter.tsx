@@ -40,6 +40,7 @@ export default function CacheCenter({ account }: { account: string }) {
       });
       if (!res.ok) throw Error();
       if (body) {
+        window.dispatchEvent(new Event("nexus-admin-updated"));
         edit({});
         return await run();
       }

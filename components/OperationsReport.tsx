@@ -1,3 +1,4 @@
+import { OperationsRefresh } from "./OperationsRefresh";
 import type { parseOperations } from "../lib/core/admin-operations";
 
 type Report = Pick<NonNullable<ReturnType<typeof parseOperations>>, "events" | "knowledge" | "overdue"> & {
@@ -11,7 +12,7 @@ export function OperationsReport({ events, knowledge, overdue, cache, accepting,
   return <section id="operations" className="n51-section" aria-labelledby="operations-title">
     <div className="n51-section-head">
       <h2 id="operations-title">Servis durumu</h2>
-      <a href="/admin#operations">Raporu yenile</a>
+      <OperationsRefresh/>
     </div>
     <div className="n51-grid">
       <article className="n51-card">

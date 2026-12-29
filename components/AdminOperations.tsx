@@ -1,4 +1,5 @@
 import "server-only";
+import { OperationsRefresh } from "./OperationsRefresh";
 import { createAdminClient } from "../utils/supabase/admin";
 import { allowed } from "../lib/ai/byok/store";
 import { providers } from "../lib/ai/types";
@@ -15,7 +16,7 @@ export async function AdminOperations() {
   if (!report) return <section id="operations" className="n51-card" role="status">
     <h2>Operasyon raporu alınamadı</h2>
     <p>Rapor işlevini ve veritabanı bağlantısını kontrol edin.</p>
-    <a href="/admin#operations">Yeniden dene</a>
+    <OperationsRefresh/>
   </section>;
   const { flags, knowledge } = report;
   const cache = cacheAccess(process.env.NEXUS_CACHE_STAGE,
