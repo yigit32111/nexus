@@ -1,3 +1,4 @@
+import {quickOptions} from "../cache/preferences";
 import {personalTarget,names,messages} from "../ai/types";
 import {wireChatMessages} from "./stream-message-state";
 import {CHAT_ACCOUNT_HEADER} from "./turn-ownership";
@@ -188,9 +189,15 @@ export function createWorkspaceSender({
     try {
       const visible=transfer?wireChatMessages(outgoing):[];
       const shared=consent==="history"?visible:visible.slice(-1);
+      const quick=quickOptions(userId);
       const requestBody=personal?{stream:true,model:requestModel,messages:shared,consent,recipient:personal.provider,
         personalRequestId:assistantId,language:en?"en":"tr",funding:"personal_api"}:transfer?
         {stream:true,model:requestModel,messages:shared,preferences:{memoryMode:"off",historyRecall:false,cloudMemory:false,skipResponseCache:true}}:buildChatRequest({activeChat,prefs:privateTurn?{...prefs,memoryMode:"off",historyRecall:false,cloudMemory:false,openaiMemory:false,projectResearch:false}:prefs,outgoing,approvedMemory,area,userId,requestModel,requestModelInfo,spendingChoice:spendingChoice!,planStatus,extraAccount,activeGem,semanticImageRouting,selectedFiles,opts});
+      if(!transfer&&requestBody.preferences){
+        if(quick.fresh)requestBody.preferences.skipResponseCache=true;
+        if(quick.verified&&!privateTurn&&!quick.fresh&&!activeChat.projectId&&!activeChat.gemId&&!activeGem&&opts?.editIndex===undefined&&!editingMessageId&&!opts?.regenerateFrom&&!opts?.continuationModel)
+          Object.assign(requestBody.preferences,{quickAnswer:true,quickSemantic:quick.semantic,quickDetails:quick.details});
+      }
       if(serverTurn){
         // Let any earlier history write settle before the atomic server claim.
         await chatWrites.current;
