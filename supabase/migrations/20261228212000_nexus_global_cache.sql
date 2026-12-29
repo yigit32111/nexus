@@ -1,6 +1,7 @@
 begin;
 create schema if not exists extensions;
 create extension if not exists vector with schema extensions;
+grant usage on schema extensions to service_role;
 set local search_path=public,extensions,pg_catalog;
 
 create table nexus_cache_policies (
@@ -103,8 +104,8 @@ create function nexus_cache_disable_category(c text,expected jsonb) returns int 
 declare rows_changed int;
 begin
  lock table nexus_cache_entries in share row exclusive mode;
- if (select jsonb_object_agg(id,version) from nexus_cache_entries where category=c and status='VERIFIED') is distinct from expected then raise exception 'stale preview'; end if;
- update nexus_cache_entries set status='DISABLED' where category=c and status='VERIFIED';
+ if (select jsonb_object_agg(id,version) from nexus_cache_entries where status='VERIFIED' and (category=c or (c is null and expires_at<=now()))) is distinct from expected then raise exception 'stale preview'; end if;
+ update nexus_cache_entries set status=case when c is null then 'EXPIRED' else 'DISABLED' end where status='VERIFIED' and (category=c or (c is null and expires_at<=now()));
  get diagnostics rows_changed=row_count;
  return rows_changed;
 end$$;

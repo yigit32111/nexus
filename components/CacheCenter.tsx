@@ -52,6 +52,9 @@ export default function CacheCenter({ account }: { account: string }) {
     }
   }
   const rows = data?.entries ?? [];
+  const expired = rows.filter(
+    (r) => r.status === "VERIFIED" && Date.parse(r.expires_at) <= Date.now(),
+  );
   const daily = (data?.days ?? []).filter(
     (d) =>
       Date.parse(d.day) >=
@@ -400,6 +403,21 @@ export default function CacheCenter({ account }: { account: string }) {
               ) : null;
             })}
             <p>
+              <button
+                style={buttonStyle}
+                disabled={!expired.length}
+                onClick={() => {
+                  if (confirm(expired.length + " süresi geçmiş kaydı arşivle?"))
+                    run({
+                      action: "expire",
+                      expected: Object.fromEntries(
+                        expired.map((r) => [r.id, r.version]),
+                      ),
+                    });
+                }}
+              >
+                Süresi geçenleri arşivle ({expired.length})
+              </button>
               Süresi geçmiş kayıtlar okuma sırasında elenir. Arşiv temizliği
               sunucu bakım görevidir.
             </p>

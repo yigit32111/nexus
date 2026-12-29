@@ -8,3 +8,5 @@
 - [Kalite ve hız](performance-benchmark.md). 100 eşzamanlı yerel okuma bir yüklemeye indi. Redis davranış testi sahte komut sınırında. Gerçek Redis yalnız izole GET ölçümünde kullanıldı. Çok sunuculu yarış ve gerçek owner oturumuyla baştan sona yönetim doğrulanmadı.
 
 GitHub Actions sonuçları PR kontrollerinde tutulur. Bu çalışma canlı kullanıcı verisi, ücretli sağlayıcı veya production DB kullanmadı.
+
+Ek kurulum denemesinde postgres rolünde geçen vektör testi service_role için extensions şema izninin eksik olduğunu gösterdi. Yalnız bu role USAGE eklendi. Taze veritabanında SQL regresyonu uygulama rolüyle, TTL ve toplu arşiv önizlemesi dahil geçti. İzole Redis 7 üzerinde SET PX 500 NX, ikinci kilidin reddi ve süre sonrası yeniden alma geçti.

@@ -3,6 +3,7 @@ set local search_path=public,extensions,pg_catalog;
 do $$ begin
  if has_table_privilege('authenticated','nexus_cache_entries','select') or has_table_privilege('anon','nexus_cache_metrics','insert') or has_function_privilege('authenticated','nexus_cache_summary()','execute') then raise exception 'grant'; end if;
 end $$;
+set local role service_role;
 update nexus_cache_policies set enabled=true;
 insert into nexus_cache_entries(intent,lang,category,question,answer,source,embedding) values ('math-5plus5','tr','math','5 + 5 kaçtır?','5 + 5 = 10','https://www.britannica.com/science/arithmetic',array_fill(1,array[32])::vector);
 do $$declare e uuid; n int;begin
@@ -19,6 +20,10 @@ do $$declare e uuid; n int;begin
  update nexus_cache_entries set status='VERIFIED';
  select nexus_cache_disable_category('math',jsonb_build_object(e,4)) into n;
  if n<>1 or (select count(*) from nexus_cache_versions)<>4 then raise exception 'history';end if;
+ update nexus_cache_entries set status='VERIFIED',verified_at=now()-interval '366 days';
+ if exists(select from nexus_cache_head('math-5plus5','tr')) then raise exception 'expiry';end if;
+ select nexus_cache_disable_category(null,jsonb_build_object(e,6)) into n;
+ if n<>1 or (select status from nexus_cache_entries where id=e)<>'EXPIRED' then raise exception 'cleanup preview';end if;
  perform nexus_cache_summary();
  perform nexus_cache_cleanup();
 end$$;

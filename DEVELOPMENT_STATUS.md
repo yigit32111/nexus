@@ -36,3 +36,4 @@ Kişisel metin yolu kapalı önizleme. Özel uçlar, fiziksel cihaz kabulü ve g
 - [x] 1486 test, build, typecheck, lint, smoke, izole pgvector, tarayıcı ve 1384 sentetik örnek [sonuçları](docs/phase-3/test-results.md).
 - [x] [Maliyet](docs/phase-3/cost-savings.md), [yayın sınırları](docs/phase-3/production-readiness.md) ve Faz 4 hazırlığı belgelendi.
 - [ ] Doğal veri kalibrasyonu, çok sunuculu tatbikat, staging ve insan onayı gerekiyor. Birleştirme, üretim migration, dağıtım ve Faz 4 yapılmadı.
+- [x] PR [#464](https://github.com/yigit32111/nexus/pull/464) açıldı. Taze şemada service_role vektör izni düzeltildi. Redis kilit süresi ve arşiv işlemi doğrulandı.

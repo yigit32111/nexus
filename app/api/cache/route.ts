@@ -131,20 +131,16 @@ async function handle(req: Request) {
     return error ? accountJson({}, 409) : ok(true);
   }
   if (
-    action === "category" &&
-    Object.hasOwn(ttl, b.category) &&
+    ((action === "category" && Object.hasOwn(ttl, b.category)) ||
+      action === "expire") &&
     b.expected &&
     Object.keys(b.expected).length
   ) {
     const { data, error } = await db.rpc("nexus_cache_disable_category", {
-      c: b.category,
+      c: action === "expire" ? null : b.category,
       expected: b.expected,
     });
     return error ? accountJson({}, 409) : ok(data);
-  }
-  if (action === "cleanup") {
-    const { error } = await db.rpc("nexus_cache_cleanup");
-    return error ? invalid() : ok(true);
   }
   if (action === "save") {
     const f = typeof b.question === "string" && resolveFact(b.question);

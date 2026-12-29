@@ -6,3 +6,5 @@ Owner yetkisiyle /admin içinde Aç / Yenile seçin. GET /api/cache oturuma ait 
 - Kütüphane içinde dil, kategori, durum veya metin arayın. save doğrulamayı sıfırlar. status ile onaylayın, reddedin, karantinaya alın, kapatın veya mantıksal silin. Önceki VERIFIED sürümü incelemeye geri yüklenebilir.
 - policy ile kategori TTL ve izinleri değiştirin. category tek transaction içinde onaylanan kimlik ve sürümleri kilit altında karşılaştırır. Değişen toplu işlemi tekrar inceleyin.
 - Sağlık görünümünde Redis, vektör ve sunucu izinlerini kontrol edin. Yeni kaydetme vektörü yeniden oluşturur. Fiziksel HNSW REINDEX yönetici tarayıcısına açık değildir. Bakım için [DB notları](database-design.md).
+
+Süresi geçenleri arşivle eylemi sayıyı gösterir, onaydan sonra expire ile yalnız önizlenen sürümleri EXPIRED yapar. Eski oy ve metriklerin fiziksel temizliği panele açılmaz.
