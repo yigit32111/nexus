@@ -47,7 +47,7 @@ function priceId(env:Env,offer:Subscription){
 }
 // A signed historical Pro purchase has no offer marker. Never interpret an
 // unknown marker as Pro. Keep cancellation/refund handling independent of sales.
-function subscriptionOwner(env:Env,data:Row){
+function subscriptionOwner(env:Env,data:Row):{user:string;offer:Subscription}|null{
  const marker=asRow(data.custom_data).nexus_offer;
  const offer=marker===undefined?"pro":marker;
  if(offer!=="pro"&&(offer!=="plus"||!plusConfigured(env)))return null;
