@@ -259,8 +259,7 @@ test("free Auto dispatch, shadow, bypass, stale revision, kill switch and no cre
     process.env["NEXUS_" + flag + "_ENABLED"] = "true";
   process.env.NEXUS_CACHE_STAGE = "100";
   process.env.NEXUS_CACHE_RECEIPT_SECRET = randomUUID();
-  const run = (b = body) =>
-    cachedAnswer("A", b, randomUUID(), new AbortController().signal);
+  const run = (b = body) => cachedAnswer("A", b, new AbortController().signal);
   const semantic = {
     ...body,
     messages: [{ role: "user", content: f.variants[1] }],
@@ -270,6 +269,31 @@ test("free Auto dispatch, shadow, bypass, stale revision, kill switch and no cre
     assert.equal(res.cache.layer, layer);
     assert.equal(res.cache.credits, 0);
     assert.equal(res.cache.tokens, 0);
+  }
+  const sse = await run({ ...body, stream: true });
+  const { consumeChatResponse, newChatResponseState } =
+    await import("../lib/chat/response-transport.ts");
+  const state = await consumeChatResponse(sse, newChatResponseState(), {
+    onUsage() {
+      throw Error("no billing");
+    },
+    onUpdate() {},
+    onNotice() {},
+  });
+  assert.equal(state.content, f.answer);
+  assert.equal(state.completionStatus, "complete");
+  assert.match(state.model, /^verified\//);
+  if (process.env.MEASURE_CACHE === "1") {
+    for (const query of [body, semantic]) {
+      const times = [];
+      for (let i = 0; i < 500; i++) {
+        const start = performance.now();
+        const r = await run(query);
+        assert.ok(r);
+        times.push(performance.now() - start);
+      }
+      console.log("mock store P95 ms", times.sort((a, b) => a - b)[475]);
+    }
   }
   assert.notEqual(receipt("A", row.id, 1), receipt("B", row.id, 1));
   assert.equal(await run({ ...body, funding: "personal_api" }), undefined);

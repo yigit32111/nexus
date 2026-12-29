@@ -79,7 +79,7 @@ export async function validateChatRequest(
     body.preferences && typeof body.preferences === "object" ? {...body.preferences} : {};
   // Only opt-in, standalone free Auto requests may return before planner spending.
   if(process.env.NEXUS_GLOBAL_CACHE_ENABLED==="true"&&!user.is_anonymous){
-    const cached=await import("../../cache/engine").then(({cachedAnswer})=>cachedAnswer(user.id,body,requestId,req.signal)).catch(()=>undefined);
+    const cached=await import("../../cache/engine").then(({cachedAnswer})=>cachedAnswer(user.id,body,req.signal)).catch(()=>undefined);
     if(cached)return cached;
   }
   const wantsMemory=needsMemorySettings(preferences,body.memory,body.messages.length);

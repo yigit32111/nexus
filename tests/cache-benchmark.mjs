@@ -151,3 +151,17 @@ console.log({
   rankP95: p95(vectors),
 });
 assert.ok(tests.length >= 1000 && fp === 0 && leaks === 0 && tp > 400);
+const { MemoryCache } = await import("../lib/cache/layers.ts");
+const cache = new MemoryCache(4096);
+cache.set("fixture", {
+  ...library[0],
+  expires_at: new Date(Date.now() + 60000).toISOString(),
+});
+const times = [];
+for (let i = 0; i < 10000; i++) {
+  const start = performance.now();
+  const result = cache.get("fixture");
+  times.push(performance.now() - start);
+  assert.ok(result);
+}
+console.log({ L1P95: p95(times) });

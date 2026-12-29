@@ -28,7 +28,7 @@ export function receipt(uid: string, id: string, v: number) {
 }
 export const fields =
   "id,intent,lang,category,question,answer,source,aliases,pinned,status,verified_at,expires_at,quality,version,model";
-function response(hit: Hit, user: string, details: boolean) {
+function response(hit: Hit, user: string, details: boolean, stream: boolean) {
   const r = hit.row;
   const model = [
     "verified",
@@ -38,6 +38,23 @@ function response(hit: Hit, user: string, details: boolean) {
     receipt(user, r.id, r.version),
     details ? 1 : 0,
   ].join("/");
+  if (stream) {
+    const frames = [
+      { type: "response_model", model },
+      { type: "content", text: r.answer },
+      { type: "completion_status", status: "complete" },
+    ];
+    return new Response(
+      frames.map((x) => "data: " + JSON.stringify(x) + "\n\n").join("") +
+        "data: [DONE]\n\n",
+      {
+        headers: {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "private, no-store",
+        },
+      },
+    );
+  }
   return Response.json(
     {
       model,
@@ -58,7 +75,6 @@ let vectorRetry = 0;
 export async function cachedAnswer(
   user: string,
   body: Record<string, unknown>,
-  id: string,
   signal: AbortSignal,
 ) {
   const stage = process.env.NEXUS_CACHE_STAGE ?? "disabled";
@@ -81,7 +97,7 @@ export async function cachedAnswer(
     await db
       .from("nexus_cache_metrics")
       .insert({
-        id,
+        id: crypto.randomUUID(),
         layer,
         entry: hit?.row.id,
         shadow,
@@ -180,5 +196,5 @@ export async function cachedAnswer(
     return;
   await record(hit.layer, hit);
   if (!shadow && !signal.aborted && Date.parse(hit.row.expires_at) > Date.now())
-    return response(hit, user, p.quickDetails !== false);
+    return response(hit, user, p.quickDetails !== false, body.stream === true);
 }

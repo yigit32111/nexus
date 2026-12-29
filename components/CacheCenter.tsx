@@ -60,6 +60,14 @@ export default function CacheCenter({ account }: { account: string }) {
   const live = daily.filter((d) => !d.shadow && d.layer !== "bypass");
   const count = (a: Day[]) => a.reduce((n, d) => n + d.n, 0);
   const hits = live.filter((d) => d.layer.startsWith("L"));
+  const breakdown = (key: "category" | "lang") => {
+    const sums = new Map<string, number>();
+    for (const h of data?.hits ?? []) {
+      const k = rows.find((r) => r.id === h.entry)?.[key] ?? "—";
+      sums.set(k, (sums.get(k) ?? 0) + h.n);
+    }
+    return [...sums].map(([k, n]) => k + " (" + n + ")").join(" · ");
+  };
   const selected = resolveFact(draft.question ?? "");
   const label = (id: string) =>
     rows.find((r) => r.id === id)?.question ?? "Arşiv";
@@ -136,6 +144,14 @@ export default function CacheCenter({ account }: { account: string }) {
                 {Math.round(d.p50)}/{Math.round(d.p95)} ms
               </p>
             ))}
+            <p>
+              Gölge isabeti{" "}
+              {count(daily.filter((x) => x.shadow && x.layer.startsWith("L")))}{" "}
+              · Model gideri tahmini 0 USD
+            </p>
+            <p>
+              İlk 100 • 30 gün · {breakdown("category")} · {breakdown("lang")}
+            </p>
             <h4>En sık kullanılanlar · 30 gün</h4>
             {data.hits?.map((h) => (
               <p key={h.entry}>
