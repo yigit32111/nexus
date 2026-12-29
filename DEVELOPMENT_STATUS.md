@@ -44,3 +44,5 @@ Kişisel metin yolu kapalı önizleme. Özel uçlar, fiziksel cihaz kabulü ve g
 - [x] Mevcut Auto, fiyat sınırları, Smart Context, kişisel anahtar, ortak cache ve model sağlık yolları incelendi.
 - [x] Auto için kapalı, gölge ve aktif seçim, çıktı sınırı, sınırlı pencerede ayrık TTFT ve toplam süre, fiyat sürümü ve deneme telemetrisi eklendi.
 - [x] Bağlama duyarlı eski alıntı sıkıştırması, owner sağlık ve maliyet paneli ve salt okunur /api/admin/routing eklendi.
+- [x] Node 22 ile 1496/1496 test, lint, TypeScript, build, smoke, 1080 sentetik seçim ve 31 mesajlı örnek [sonuçları](docs/phase-4/validation.md).
+- [ ] Gerçek yanıt kalitesi, owner tarayıcı kabulü ve çoklu instance değerlendirmesi açık. Üretim ve Faz 5 değişmedi.
