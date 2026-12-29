@@ -34,10 +34,30 @@ function owner(env:Env,data:Row,price=env.PADDLE_PRICE_PRO){
  if(!uuid.test(user)||!/^([0-9a-f]{64})$/.test(sig)||!timingSafeEqual(Buffer.from(sig),Buffer.from(proof(env,user,price))))return null;
  return user;
 }
-function proPrice(env:Env,p:Row){
+type Subscription="pro"|"plus";
+function plusConfigured(env:Env){
+ return /^pri_[a-z0-9]{26}$/.test(env.PADDLE_PRICE_PLUS??"")&&
+  env.PADDLE_PRICE_PLUS!==env.PADDLE_PRICE_PRO&&env.PADDLE_PRICE_PLUS!==env.PADDLE_PRICE_EXTRA;
+}
+export function plusCheckoutOpen(env:Env){
+ return checkoutOpen(env)&&plusConfigured(env)&&env.PADDLE_PLUS_CHECKOUT_ENABLED==="true";
+}
+function priceId(env:Env,offer:Subscription){
+ return offer==="plus"?env.PADDLE_PRICE_PLUS:env.PADDLE_PRICE_PRO;
+}
+// A signed historical Pro purchase has no offer marker. Never interpret an
+// unknown marker as Pro. Keep cancellation/refund handling independent of sales.
+function subscriptionOwner(env:Env,data:Row){
+ const marker=asRow(data.custom_data).nexus_offer;
+ const offer=marker===undefined?"pro":marker;
+ if(offer!=="pro"&&(offer!=="plus"||!plusConfigured(env)))return null;
+ const user=owner(env,data,priceId(env,offer));
+ return user?{user,offer}:null;
+}
+function proPrice(env:Env,p:Row,offer:Subscription){
  const cycle=asRow(p.billing_cycle),unit=asRow(p.unit_price);
- return p.id===env.PADDLE_PRICE_PRO&&cycle.interval==="month"&&cycle.frequency===1&&
-  unit.currency_code==="TRY"&&money(unit.amount)===offers.pro.price*100;
+ return p.id===priceId(env,offer)&&cycle.interval==="month"&&cycle.frequency===1&&
+  unit.currency_code==="TRY"&&money(unit.amount)===offers[offer].price*100;
 }
 async function api(env:Env,path:string,send:typeof fetch,body?:Row){
  if(!livePaddle(env))throw Error("Paddle disabled");
@@ -73,21 +93,21 @@ export async function startExtra(env:Env,user:string,send=fetch){
  return Response.json({transactionId:t.id},{headers:{"Cache-Control":"private, no-store"}});
 }
 
-export async function startPro(env:Env,user:string,send=fetch){
- if(!checkoutOpen(env)||!uuid.test(user))throw Error("Checkout disabled");
- const price=await api(env,"prices/"+env.PADDLE_PRICE_PRO,send);
- if(!proPrice(env,price)||price.status!=="active"||price.trial_period!=null)throw Error("Price mismatch");
+export async function startPro(env:Env,user:string,send=fetch,offer:Subscription="pro"){
+ if(!checkoutOpen(env)||!uuid.test(user)||(offer==="plus"&&!plusCheckoutOpen(env)))throw Error("Checkout disabled");
+ const price=await api(env,"prices/"+priceId(env,offer),send);
+ if(!proPrice(env,price,offer)||price.status!=="active"||price.trial_period!=null)throw Error("Price mismatch");
  const t=await api(env,"transactions",send,{items:[{price_id:price.id,quantity:1}],collection_mode:"automatic",
-  custom_data:{nexus_account:user,nexus_proof:proof(env,user)}});
- if(!txn.test(String(t.id))||owner(env,t)!==user||t.currency_code!=="TRY"||
-    !(money(asRow(asRow(t.details).totals).total)>=offers.pro.price*100)||!Array.isArray(t.items)||t.items.length!==1||
-    !proPrice(env,asRow(t.items[0].price))||t.items[0].quantity!==1)throw Error("Transaction mismatch");
+  custom_data:{nexus_account:user,nexus_offer:offer,nexus_proof:proof(env,user,priceId(env,offer))}});
+ if(!txn.test(String(t.id))||subscriptionOwner(env,t)?.user!==user||subscriptionOwner(env,t)?.offer!==offer||t.currency_code!=="TRY"||
+    !(money(asRow(asRow(t.details).totals).total)>=offers[offer].price*100)||!Array.isArray(t.items)||t.items.length!==1||
+    !proPrice(env,asRow(t.items[0].price),offer)||t.items[0].quantity!==1)throw Error("Transaction mismatch");
  return Response.json({transactionId:t.id},{headers:{"Cache-Control":"private, no-store"}});
 }
 export async function paddlePortal(env:Env,user:string,id:string,send=fetch){
  if(!sub.test(id))throw Error("Invalid subscription");
  const s=await api(env,"subscriptions/"+id,send);
- if(s.id!==id||owner(env,s)!==user)throw Error("Account mismatch");
+ if(s.id!==id||subscriptionOwner(env,s)?.user!==user)throw Error("Account mismatch");
  const links=asRow(s.management_urls);
  const url=new URL(String(links.cancel??links.update_payment_method));
  if(url.origin!=="https://customer-portal.paddle.com"||!/^\/cpl_[a-z0-9]{26}\b/.test(url.pathname))throw Error("Unexpected portal");
@@ -118,33 +138,37 @@ export async function applyPaddleEvent(env:Env,event:Row,rpc:Rpc,send=fetch){
     p_amount:Math.floor(offers.extra.allowance*net/total),p_refund:net===0});
    return;
   }
-  if(!owner(env,t))return;
+  if(!subscriptionOwner(env,t))return;
   if(!["api","subscription_recurring"].includes(String(t.origin)))return;
  }else if(!name.startsWith("subscription."))return;
  const id=String(t?t.subscription_id:data.id);
  if(!sub.test(id))throw Error("Invalid subscription");
  // Always read current state. A delayed activation must not undo cancellation.
  const s=await api(env,"subscriptions/"+id,send);
- const user=owner(env,s);
- if(!user&&!t)return;
- if(!user||s.id!==id||!Number.isFinite(time(s.updated_at))||t&&(user!==owner(env,t)||t.customer_id!==s.customer_id))throw Error("Invalid subscription binding");
+ const binding=subscriptionOwner(env,s);
+ if(!binding&&!t)return;
+ const transaction=t&&subscriptionOwner(env,t);
+ if(!binding||s.id!==id||!Number.isFinite(time(s.updated_at))||
+   t&&(binding.user!==transaction?.user||binding.offer!==transaction.offer||t.customer_id!==s.customer_id))
+  throw Error("Invalid subscription binding");
+ const {user,offer}=binding;
  const period=asRow(s.current_billing_period);
  const items=Array.isArray(s.items)?s.items:[];
  const eligible=s.status==="active"&&items.length===1&&items[0].quantity===1&&
-  proPrice(env,asRow(items[0].price))&&Number.isFinite(time(period.ends_at));
+  proPrice(env,asRow(items[0].price),offer)&&Number.isFinite(time(period.ends_at));
  const status=eligible?"active":s.status==="canceled"?"expired":"inactive";
  await rpc("nexus_billing_mode",{p_mode:"live"});
- await rpc("nexus_billing_subscription",{p_id:id,p_user:user,p_offer:"pro",p_status:status,
+ await rpc("nexus_billing_subscription",{p_id:id,p_user:user,p_offer:offer,p_status:status,
   p_updated:s.updated_at,p_end:eligible?period.ends_at:null});
  if(!t)return;
  const line=Array.isArray(t.items)&&t.items.length===1?t.items[0]:null;
- if(!line||line.quantity!==1||line.proration||!proPrice(env,asRow(line.price))||t.currency_code!=="TRY")return;
+ if(!line||line.quantity!==1||line.proration||!proPrice(env,asRow(line.price),offer)||t.currency_code!=="TRY")return;
  const details=asRow(t.details),total=money(asRow(details.totals).total);
  const net=details.adjusted_totals==null?total:money(asRow(details.adjusted_totals).total);
- if(!(total>=offers.pro.price*100&&net>=0&&net<=total)||adjustment&&net===total)throw Error("Awaiting adjusted totals");
+ if(!(total>=offers[offer].price*100&&net>=0&&net<=total)||adjustment&&net===total)throw Error("Awaiting adjusted totals");
  const start=asRow(t.billing_period).starts_at??(t.origin==="api"?t.created_at:undefined);
  if(!Number.isFinite(time(start)))throw Error("Missing paid period");
  // The existing RPC applies the minimum amount by transaction, even on retry.
  await rpc("nexus_billing_grant",{p_source:"paddle/"+t.id,p_user:user,p_sub:id,p_start:start,
-  p_amount:Number(BigInt(offers.pro.allowance)*BigInt(net)/BigInt(total)),p_refund:net===0});
+  p_amount:Number(BigInt(offers[offer].allowance)*BigInt(net)/BigInt(total)),p_refund:net===0});
 }

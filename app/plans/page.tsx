@@ -9,7 +9,7 @@ import {balance,billingAvailability} from "../../lib/billing/server";
 import {offers,offerIds} from "../../lib/billing/offers";
 import {createClient} from "../../utils/supabase/server";
 import {headers} from "next/headers";
-import {livePaddle,extraCheckoutOpen} from "../../lib/billing/paddle-pro";
+import {livePaddle,plusCheckoutOpen,extraCheckoutOpen} from "../../lib/billing/paddle-pro";
 import {PaddleCheckout} from "../../components/PaddleSandbox";
 import {sandboxReady} from "../../lib/billing/paddle-sandbox";
 import {isCoreOwnerId,isCoreAdminId} from "../../lib/core/permissions";
@@ -78,9 +78,9 @@ export default async function PlansPage(){
         </div>
         <div className="pass-benefits">
           <Features items={["Mevcut Free özellikleri","Seçili ücretli modellere erişim","Kullanım ve model maliyeti analitiği","Aylık otomatik yenilenen kullanım hakkı", "İsteğe bağlı ek kredi"]}/>
-          {paddle && !plus && paymentsEnabled && user && wallet && !wallet.pro && !adminPro
-           ? <PaddleCheckout live nonce={nonce} token={process.env.NEXT_PUBLIC_PADDLE_CLIENT_TOKEN!}/>
-           : <BillingButton offer={id} enabled={(!paddle||!plus) && paymentsEnabled && (!adminPro && (!user || (wallet !== null && !wallet.pro)))} label={plus?"Pro Plus üyeliği":"Pro üyeliği"}/>}
+          {paddle && (!plus||plusCheckoutOpen(process.env)) && paymentsEnabled && user && wallet && !wallet.pro && !adminPro
+           ? <PaddleCheckout live plus={plus} nonce={nonce} token={process.env.NEXT_PUBLIC_PADDLE_CLIENT_TOKEN!}/>
+           : <BillingButton offer={id} enabled={(!paddle||!plus||plusCheckoutOpen(process.env)) && paymentsEnabled && (!adminPro && (!user || (wallet !== null && !wallet.pro)))} label={plus?"Pro Plus üyeliği":"Pro üyeliği"}/>}
           <p className="pass-note"><InterfaceText text="Dönem sonunda kullanılmayan aylık hak sona erer. Mevcut aboneliğini hesap bölümünden yönetebilirsin."/></p>
         </div>
         <PassFooter code={plus?"PRO PLUS":"PRO"} period="AYLIK"/>
