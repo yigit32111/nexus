@@ -56,3 +56,18 @@ Kişisel metin yolu kapalı önizleme. Özel uçlar, fiziksel cihaz kabulü ve g
 - [x] Render dep-dcppp0t6e07s73emmnt0 canlı. Önceki ortam anahtarları korundu. 29 yeni ayar adı doğrulandı. Sekiz anonim sayfa kontrolü başarılı. BYOK, cache ve router oturumsuz erişimi 401 ile reddetti.
 - [x] [Admin Center 4.0 ilk kapsamı](docs/phase-5/admin-center.md) geliştirme dalında. Sahip için servis görünümü, son 24 saat toplu denetim sayıları ve geciken istek uyarısı. Lint, 1500/1500 test, izole SQL, Chromium ve WebKit'te 320 ve 1280 piksel rapor testi geçti.
 - [ ] Yeni panelin gerçek sahip oturumuyla kabulü, Faz 5 rapor migration'ı ve Faz 5 dağıtımı yapılmadı. Havuzdaki taslaklara insan onayı, BYOK için gerçek sağlayıcı doğrulaması ve fiyat tavanları gerekiyor. Resmî sürüm 8.1.0.
+
+## Fazların kabul durumu
+
+| Faz | Doğrulanan çalışma | Kalan işler |
+|---|---|---|
+| 1 | Denetim, stabilizasyon ve regresyonlar canlıda | [Altı açık bulgu](docs/phase-1/technical-debt.md), geri yükleme ve gerçek cihaz provası |
+| 2 | 12 sağlayıcı izni, BYOK kasası ve şema canlıda | [Gerçek sağlayıcı kabulü](docs/phase-2/production-readiness.md), fiyat tavanları ve anahtar kurtarma provası |
+| 3 | Ortak önbellek açık, kişisel tercih ve inceleme zorunlu | 10 taslak insan onayını bekliyor. [Sentetik ölçümler](docs/phase-3/performance-benchmark.md) doğal trafik doğrulaması sağlamıyor |
+| 4 | Router ve sıkıştırma açık | [Gerçek çıktı kalitesi](docs/phase-4/validation.md), maliyet farkı ve çoklu sunucu ölçümü |
+| 5 | [PR #466](https://github.com/yigit32111/nexus/pull/466) üzerinde rol denetimi, sağlayıcı izinleri, işlem raporu ve çakışma kontrolü | Rapor ve politika migration'ı, sahip oturumuyla canlı kabul ve dağıtım |
+| 6 | Başlanmadı | Web 8.2.0 resmî sürümü |
+| 7–8 | [Mimari hazırlık](docs/phase-1/desktop-readiness.md) | Tauri uygulaması ve Windows EXE/MSI paketleri |
+| 9–14 | [Yol haritası](ROADMAP.md) | Ürün kapsamı ve geliştirme |
+
+Faz 5 için izole PostgreSQL'de aynı başlangıç ayarını kullanan dört paralel güncellemenin biri işlendi, üçü çakışma olarak kaydedildi. Denetim kaydı başarısız olunca politika değişikliğinin geri alındığı doğrulandı. Bu çalışma üretim veritabanına uygulanmadı.

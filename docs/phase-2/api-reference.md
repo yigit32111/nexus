@@ -16,7 +16,7 @@
 |GET /budget|Kapsamlı bağlantıların bütçe metadata'sı|
 |PUT /budget|connection UUID, budget içinde daily, monthly, perRequest (mikro-USD tam sayı veya null), threshold, paused|
 |GET /preferences, PUT /preferences|model değeri kişisel birleşik kimlik veya auto|
-|GET /admin|Yalnız owner. Kişisel içeriksiz özet ve bayraklar|
-|PUT /admin|Yalnız owner. enabled, accepting, disabled (sağlayıcı adları dizisi)|
+|GET /admin|Yalnız owner. Kişisel içeriksiz özet ve bayraklar. Faz 5 ile sunucunun izin verdiği permitted listesi|
+|PUT /admin|Yalnız owner. enabled, accepting, disabled (sağlayıcı adları dizisi). Faz 5 ile expected alanında son okunan flags nesnesi zorunlu, değişmişse 409|
 
 POST /api/chat için normal akış değişmez. Kişisel gövde funding=personal_api, model=byok/provider/UUID/model, recipient=provider, personalRequestId=UUID, consent=latest veya history, messages, stream ve language içerir. Ek, araç ve memory kabul edilmez. Aynı UUID'yi otomatik tekrar göndermeyin. SSE olayları response_model, content, usage, completion_status ve [DONE]. Kesintide error. Bilinmeyen kullanım alanları boş bırakılır.

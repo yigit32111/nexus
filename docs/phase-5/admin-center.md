@@ -23,3 +23,11 @@ BYOK ve ortak bilgi şemalarından sonra 20261229121000_nexus_admin_operations.s
 Supabase migration aracı Virginia'da nexus_byok için 20261229114054 ve nexus_global_cache için 20261229114104 sürümlerini kaydetti. Depodaki karşılıkları sırasıyla 20261228195000 ve 20261228212000. Şema eşleştirmesinde ismi ve içeriği kontrol edin, aynı DDL'yi tekrar uygulamayın. Faz 5 rapor migration'ı ayrı dağıtılır.
 
 Önbellek izinli trafiğin tamamına yapılandırıldı. 10 Türkçe ve İngilizce taslak için sistem sahibi kaynakları kontrol edip **NEXUS Cache Intelligence** bölümünden kayıt bazında onay vermelidir. İnceleme tamamlanmadan hiçbir taslak paylaşılmaz. Kullanıcı hızlı yanıt tercihi varsayılan kapalıdır. Sorun halinde yönetimden önbellek politikasını durdurun veya BYOK sağlayıcısını kapatın. Anahtarları ve sohbetleri silmeyin.
+
+## BYOK yetkileri ve eşzamanlı düzenleme
+
+- Sistem sahibinin GET /api/byok/admin yanıtındaki permitted dizisi, ortam bayrakları ve geçerli anahtar halkasının izin verdiği sağlayıcıları içerir. flags içindeki seçimler bu listeyi daraltır. Kapalı bir sunucu izni panelden aşılamaz.
+- PUT /api/byok/admin güncel enabled, accepting ve disabled seçenekleriyle birlikte expected alanında son okunan flags değerini ister. Eski istemcide paneli yenileyin. HTTP 409 POLICY_CHANGED alınırsa istemci son durumu getirir. Değişiklik otomatik tekrarlanmaz.
+- nexus_admin_set_byok işlevi satırı güncellerken eski değerleri karşılaştırır. Başarılı yazım ve denetim kaydı aynı transaction içindedir. Güncel olmayan yazımlar ayrı bir başarısız işlem olarak kaydedilir. İşlev yalnızca service_role için erişilebilirdir. Aktör bilgisi doğrulanan sunucu oturumundan gelir.
+- Sunucu ayarı, BYOK genel izni ve sağlayıcı düğmesi birlikte değerlendirilir. Kabul izni yalnızca yeni bağlantıları etkiler. Kişisel kullanım tutarları tahmini tasarruf yerine kendi kapsamıyla gösterilir. Hata oranının paydası sonuçlanmış isteklerdir.
+- Kaydedilen politika ve bilgi havuzu değişiklikleri sunucu raporunu yeniler. “Raporu yenile” aktif filtreleri koruyarak güncel veriyi yeniden ister.
