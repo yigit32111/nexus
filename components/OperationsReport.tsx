@@ -1,8 +1,9 @@
+import { names, type Provider } from "../lib/ai/types";
 import { OperationsRefresh } from "./OperationsRefresh";
 import type { parseOperations } from "../lib/core/admin-operations";
 
 type Report = Pick<NonNullable<ReturnType<typeof parseOperations>>, "events" | "knowledge" | "overdue"> & {
-  rates?:number; metrics?:{pending:number;dropped:number;failures:number};
+  rates?:{count:number;missing:Provider[];firstExpiry:string|null}; metrics?:{pending:number;dropped:number;failures:number};
   cache: string; accepting: boolean; available: number; total: number;
   router: "active" | "shadow" | "disabled"; compression: boolean;
 };
@@ -20,7 +21,9 @@ export function OperationsReport({ rates, metrics, events, knowledge, overdue, c
         <span>Kişisel API · izinli sağlayıcı</span>
         <strong>{available} / {total}</strong>
         <small>Yeni bağlantılar {available && accepting ? "açık" : "kapalı"}. Canlı sağlayıcı testi yapılmaz.</small>
-        {rates!==undefined&&<small>Etkin sağlayıcılar için geçerli fiyat tavanı sayısı · {rates}. Doğrulanmamış fiyatla limitli çağrı başlatılmaz.</small>}
+        {rates!==undefined&&<small>Etkin sağlayıcılar için geçerli fiyat tavanı sayısı · {rates.count}. Doğrulanmamış fiyatla limitli çağrı başlatılmaz.</small>}
+        {rates?.firstExpiry&&<small>İlk fiyat geçerlilik sonu · {new Date(rates.firstExpiry).toLocaleString("tr-TR",{timeZone:"UTC"})} UTC</small>}
+        {rates&&rates.missing.length>0&&<small>Fiyat tavanı bulunmayan sağlayıcılar · {rates.missing.map(p=>names[p]).join(", ")}</small>}
         <a href="#personal-api">BYOK yönetimi →</a>
       </article>
       <article className="n51-card">

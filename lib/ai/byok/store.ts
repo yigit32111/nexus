@@ -2,7 +2,7 @@ import "server-only";
 import {createAdminClient} from "../../../utils/supabase/admin";
 import {configured,type Envelope,open} from "./vault";
 import {type ByokFlags, type Connection,type Provider,PersonalError,providers,identity,names} from "../types";
-import {ceiling} from "./policy";
+import {priceTable,rateFor} from "./policy";
 
 export type Flags=ByokFlags;
 export type Row=Connection&{revision:string;user_id:string};
@@ -25,13 +25,15 @@ export async function connections(db:Db,user:string){
  return data as Row[];
 }
 export function safeRow(row:Row):Connection{
+ const table=priceTable(process.env.NEXUS_BYOK_RATES);
  const {id,label,provider,models,last_four,verified_at,enabled,budget,status}=row;
- return {id,label,provider,models:models.map(m=>({...m,ceiling:ceiling(provider,m.id,process.env.NEXUS_BYOK_RATES)})),last_four,verified_at,enabled,budget,status};
+ return {id,label,provider,models:models.map(m=>({...m,ceiling:rateFor(table,provider,m.id)})),last_four,verified_at,enabled,budget,status};
 }
 export function catalog(rows:Row[],enabled:Provider[]){
+ const table=priceTable(process.env.NEXUS_BYOK_RATES);
  return rows.filter(c=>c.enabled&&c.status==="CONNECTED"&&enabled.includes(c.provider)).flatMap(c=>c.models.map(m=>({
   id:identity(c,m.id),name:names[c.provider]+" · "+m.id,free:false,personal:true,available:true,
-  contextLength:m.context,costPerMillion:ceiling(c.provider,m.id,process.env.NEXUS_BYOK_RATES)??m.rate,
+  contextLength:m.context,costPerMillion:rateFor(table,c.provider,m.id)??m.rate,
   description:names[c.provider],providerId:c.provider,
  })));
 }

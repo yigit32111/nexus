@@ -6,7 +6,7 @@ import {createAdapter,estimateCost,getModelCapabilities,normalizeResponse,normal
 import {registry} from "../lib/ai/providers/registry.ts";
 import {providers,identity,personalTarget,messages,failure} from "../lib/ai/types.ts";
 import {configured,seal,open} from "../lib/ai/byok/vault.ts";
-import {parseBudget,defaults,ceiling,quote,credential} from "../lib/ai/byok/policy.ts";
+import {priceCoverage,parseBudget,defaults,ceiling,quote,credential} from "../lib/ai/byok/policy.ts";
 import {filterModelCatalog} from "../lib/core/model-picker.ts";
 import {workAllowed} from "../lib/core/work-access.ts";
 const key=randomBytes(24).toString("hex");
@@ -151,4 +151,24 @@ test("unsupported output families are never advertised as text chat",()=>{
  assert.equal(getModelCapabilities("gemini",{id:"gemini-live-test",supportedGenerationMethods:["generateContent"]}),undefined);
  assert.equal(getModelCapabilities("openrouter",{id:"fixture",architecture:{output_modalities:["image"]}}),undefined);
  assert.equal(getModelCapabilities("groq",{id:"retired",active:false}),undefined);
+});
+test("personal budgets use exact published text identifiers only",()=>{
+ const now=Date.parse("2026-12-30");
+ for(const [p,id,input,output] of [
+  ["openai","gpt-5.4-mini",0.75,4.5],["anthropic","claude-sonnet-4-6",3,15],
+  ["gemini","gemini-3.8-flash",1.5,7.5],["mistral","mistral-small-2603",0.15,0.6],
+ ]) {
+  assert.deepEqual(ceiling(p,id,undefined,now),{input,output});
+  assert.equal(ceiling(p,id+"-custom",undefined,now),undefined);
+  assert.equal(ceiling("openrouter",id,undefined,now),undefined);
+ }
+});
+test("price coverage ignores invalid calendar dates, disabled providers and expired entries",()=>{
+ const now=Date.parse("2026-12-30");
+ const row=expires=>({input:1,output:2,expires});
+ const config=JSON.stringify({"groq/a":row("2027-02-29"),"groq/b":row("2026-12-30T24:00:00Z"),
+  "groq/c":row("2026-12-30"),"openai/a":row("2027-02-01"),"gemini/b":row("2027-01-01")});
+ assert.deepEqual(priceCoverage(["groq","openai"],config,now),{count:1,missing:["groq"],firstExpiry:"2027-02-01T00:00:00.000Z"});
+ for(const malformed of ["{}","null","false","[]","bad"])
+  assert.deepEqual(priceCoverage(["groq"],malformed,now),{count:0,missing:["groq"],firstExpiry:null});
 });
