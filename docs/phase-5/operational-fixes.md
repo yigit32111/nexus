@@ -42,3 +42,7 @@ GitHub CLI kurulu ve yetkili bir ortamda NEXT_PUBLIC_SUPABASE_URL değişkenini 
 Hedeflenen altı test dosyasında 73 test geçti. Yerel kapalı sözlük ölçümünde 1.384 sorguda 420 doğru eşleşme, 964 doğru ret, 0 yanlış eşleşme ve 0 kaçırma görüldü. Önceki dört kaçırma, genişletilen ülke kalıplarının içindeydi. Bu bir regresyon kümesidir. Bağımsız doğruluk veya canlı isabet oranı çıkarılamaz. 300 özel girişin tümü reddedildi. Gerçek embedding sağlayıcısı kullanılmadı.
 
 Node 22.24.0 ile tam birim testi paketinde 1.526 test geçti. Atlanan test yok. Lint ve TypeScript kontrolleri geçti. Dağıtım öncesi aday commit için GitHub Actions sonuçlarını ayrıca doğrulayın.
+
+### O08 · P2 · Geliştirme bağımlılığı
+
+İlk PR taramasında TypeScript ESLint altındaki minimatch 11.0.13 için [GHSA-p9q2-3w37-w9wr](https://github.com/advisories/GHSA-p9q2-3w37-w9wr) bildirildi. Dosya eşleştirme sırasında aşırı CPU kullanımına yol açabilir. package-lock.json uyumlu 11.0.31 sürümüne ve iki alt paketine güncellendi. Zorlamasız düzeltme sonrası temiz kurulumda hem tüm bağımlılıkların hem çalışma zamanı paketlerinin npm denetimi sıfır bulguyla geçti. Yerel production derlemesi, tarayıcı paket sınırları ve 41 API yolunun 61 yöntemi için erişim testleri de geçti.

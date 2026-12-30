@@ -14,6 +14,7 @@ const result = await build({
       enabled:true,accepting:true,disabled:[],cache:true,overdue:hasData?2:0,
       events:hasData?{connect:{ok:3,failed:1}}:{} });
     createRoot(document.querySelector("main")).render(<div style={{width:"100%"}}><OperationsReport {...data}
+      rates={{count:13,missing:["xai","openrouter"],firstExpiry:"2027-01-28T00:00:00.000Z"}}
       cache="Onay bekliyor" available={12} total={12} accepting router="active" compression/>
       <PersonalUsage account="fixture" admin/></div>);
   ` },
@@ -57,6 +58,9 @@ for(const engine of [chromium,webkit]){
       await page.addStyleTag({content:result.outputFiles.find(f=>f.path.endsWith(".css")).text});
       await page.addScriptTag({content:result.outputFiles.find(f=>f.path.endsWith(".js")).text});
       await page.getByText("Onay bekliyor").waitFor();
+      await page.getByText(/geçerli fiyat tavanı sayısı · 13/).waitFor();
+      await page.getByText(/İlk fiyat geçerlilik sonu .*UTC/).waitFor();
+      await page.getByText(/Fiyat tavanı bulunmayan sağlayıcılar · xAI, OpenRouter/).waitFor();
       if(width===320){
         await page.getByRole("status").waitFor();
         assert.equal(await page.getByRole("row").count(),5);

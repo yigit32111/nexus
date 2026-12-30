@@ -2,7 +2,7 @@
 
 ## 8.2.0 sonrası işletim düzeltmeleri · 30 Aralık 2026
 
-[İşletim raporu](docs/phase-5/operational-fixes.md) bağlantı doğrulaması, kişisel API kullanım kaydı, altı sağlayıcının fiyat kapsamı, abonelik toplamı, yönetici raporu ve önbellek değişikliklerini açıklar. 73 odaklı test dahil 1.526 test, lint ve TypeScript geçti. Canlı a1efaf3 ve geliştirme dalı ayrıdır. GitHub kuralı eksik, Supabase Preview eski projeye bağlı. Ücretli işlem, veri taşıma veya otomatik bilgi onayı yapılmadı.
+[İşletim raporu](docs/phase-5/operational-fixes.md) bağlantı doğrulaması, kişisel API kullanım kaydı, altı sağlayıcının fiyat kapsamı, abonelik toplamı, yönetici raporu ve önbellek değişikliklerini açıklar. 73 odaklı test dahil 1.526 test, lint ve TypeScript geçti. PR #468 ilk denetiminde işaretlenen minimatch güncellendi. İki npm denetimi temiz. Canlı a1efaf3 ve geliştirme dalı ayrıdır. GitHub kuralı eksik, Supabase Preview eski projeye bağlı. Ücretli işlem, veri taşıma veya otomatik bilgi onayı yapılmadı.
 
 ## Faz 6 • 8.2.0
 
