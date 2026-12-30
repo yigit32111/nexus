@@ -47,7 +47,7 @@ for(const provider of providers)test("protected metadata and normalized chat for
   assert.ok(!url.includes(key)&&!options.body?.includes(key));
   calls.push(url);
   if(!Object.values(options.headers).some(v=>v.includes(key)))return new Response(null,{status:401});
-  if(url.endsWith("/key"))return Response.json({data:{label:"test"}});
+  if(url.endsWith("/key"))return Response.json({data:{label:"test",usage:provider==="llmgateway"?"0":0}});
   if(!options.body)return Response.json({data:[{id,type:"chat",supportedGenerationMethods:["generateContent"],context_length:8192}]});
   const req=JSON.parse(options.body);
   assert.equal(req.model,id);
@@ -115,4 +115,40 @@ test("published text rates expire and operator policy cannot fall back",()=>{
   assert.equal(ceiling("groq",id,override,now),undefined);
  assert.equal(ceiling("groq",id,undefined,Date.parse("2027-01-28")),undefined);
  assert.equal(ceiling("openrouter",id,undefined,now),undefined);
+});
+test("gateway rejects an unverified 200 before listing the public catalog",async()=>{
+ for(const body of ["<html>login</html>","{}",'{"data":[]}', '{"data":{"label":"test"}}','{"data":{"label":"test","usage":"0"},"error":true}']){
+  const calls=[];
+  const probe=createAdapter("llmgateway",key,signal(),async url=>{calls.push(url);return new Response(body);});
+  await assert.rejects(probe.validateConnection(),{code:"UNVERIFIED"});
+  assert.deepEqual(calls,["https://api.llmgateway.io/v1/key"]);
+ }
+});
+test("stream metadata and final usage across providers are retained",async()=>{
+ const frames=[
+  {type:"message_start",message:{usage:{input_tokens:13,cache_read_input_tokens:5,cache_creation_input_tokens:4}}},
+  {delta:{text:"Hello"}},
+  {type:"message_stop",usage:{output_tokens:9}},
+ ];
+ const adapter=createAdapter("anthropic",key,signal(),async()=>new Response(frames.map(f=>"data: "+JSON.stringify(f)+"\n\n").join("")));
+ const results=await Array.fromAsync(adapter.createStreamingCompletion("fixture",[]));
+ assert.equal(results[0].usage.input,22);
+ assert.equal(results[0].usage.cached,5);
+ assert.equal(results.at(-1).usage.output,9);
+ assert.equal(normalizeResponse({x_groq:{usage:{completion_tokens:27}}}).usage.output,27);
+ const deepseek=normalizeUsage({prompt_tokens:35,prompt_cache_hit_tokens:20});
+ assert.equal(deepseek.cached,20);
+ assert.equal(deepseek.input,35);
+});
+test("stream errors are mapped without disclosing upstream text",()=>{
+ for(const [type,code] of [["authentication_error","INVALID_API_KEY"],["permission_error","MODEL_ACCESS_DENIED"],["rate_limit_error","RATE_LIMIT_EXCEEDED"],["overloaded_error","PROVIDER_UNAVAILABLE"]])
+  assert.throws(()=>normalizeResponse({type:"error",error:{type,message:key}}),e=>e.code===code&&!String(e).includes(key));
+ assert.throws(()=>normalizeResponse({error:{code:429}}),{code:"RATE_LIMIT_EXCEEDED"});
+});
+test("unsupported output families are never advertised as text chat",()=>{
+ for(const id of ["gpt-image-1","gpt-4o-search-preview","o3-deep-research","gpt-5-pro","gpt-5-codex"])
+  assert.equal(getModelCapabilities("openai",{id}),undefined);
+ assert.equal(getModelCapabilities("gemini",{id:"gemini-live-test",supportedGenerationMethods:["generateContent"]}),undefined);
+ assert.equal(getModelCapabilities("openrouter",{id:"fixture",architecture:{output_modalities:["image"]}}),undefined);
+ assert.equal(getModelCapabilities("groq",{id:"retired",active:false}),undefined);
 });

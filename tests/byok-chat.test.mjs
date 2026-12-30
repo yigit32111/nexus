@@ -82,3 +82,41 @@ test("unpriced strict budgets fail before a provider or ledger request",async()=
   }finally{row.budget[period]=null;}
  }
 });
+test("terminal usage survives cumulative placeholders and settles once",async()=>{
+ const frames=[
+  {choices:[{delta:{content:"A"}}],usage:{prompt_tokens:30,completion_tokens:1}},
+  {type:"message_stop",usage:{prompt_tokens:0,completion_tokens:7}},
+ ];
+ globalThis.fixture.send=()=>new Response(frames.map(f=>"data: "+JSON.stringify(f)+"\n\n").join(""));
+ const body=await (await run()).text();
+ assert.match(body,/\[DONE\]/);
+ assert.equal(writes.length,1);
+ assert.equal(writes[0].input_tokens,30);
+ assert.equal(writes[0].output_tokens,7);
+ assert.equal(writes[0].status,"success");
+});
+test("partial stream failure retains the reservation and never retries",async()=>{
+ let calls=0;
+ globalThis.fixture.send=()=>{
+  calls++;
+  return new Response('data: {"choices":[{"delta":{"content":"A"}}]}\n\ndata: {"error":{"code":429,"message":"'+key+'"}}\n\n');
+ };
+ const body=await (await run()).text();
+ assert.ok(!body.includes(key));
+ assert.match(body,/"type":"error"/);
+ assert.doesNotMatch(body,/\[DONE\]/);
+ assert.deepEqual([reservations.length,calls,writes.length],[1,1,1]);
+ assert.equal(writes[0].estimated,null);
+ assert.equal(writes[0].status,"STREAM_INTERRUPTED");
+});
+test("failed settlement cannot be overwritten by an interruption",async()=>{
+ const original=globalThis.fixture.db.from;
+ globalThis.fixture.db.from=table=>{
+  if(table!=="nexus_byok_usage")return original(table);
+  return {update(value){writes.push(value);throw Error("unavailable");}};
+ };
+ const body=await (await run()).text();
+ assert.match(body,/"type":"error"/);
+ assert.deepEqual(writes.map(v=>v.status),["success"]);
+ assert.equal(dispatches.length,1);
+});

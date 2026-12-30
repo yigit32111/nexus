@@ -8,7 +8,7 @@ Resmi kaynak taraması ve fixture sonuçları ayrı tutuldu. B Bearer, A x-api-k
 |[Anthropic](https://platform.claude.com/docs/en/api/models/list)|A|/v1/models|M|—|—|—|A|R|PASS|UNVERIFIED|
 |[Gemini](https://ai.google.dev/gemini-api/docs/openai)|G / B|/v1beta/models, OpenAI uyumlu chat|C|—|—|—|U|R|PASS|UNVERIFIED|
 |[OpenRouter](https://openrouter.ai/docs/quickstart)|B|/api/v1/key ve models/user|C|—|—|—|U|katalog + R|PASS|UNVERIFIED|
-|[LLM Gateway](https://docs.llmgateway.io/v1_models)|B|/v1/credits ve models|C|—|—|—|U|R|PASS|UNVERIFIED|
+|[LLM Gateway](https://api.llmgateway.io/openapi.json)|B|/v1/key ve models|C|—|—|—|U|R|PASS|UNVERIFIED|
 |[Groq](https://console.groq.com/docs/api-reference)|B|/openai/v1/models|C|—|—|—|U|R|PASS|UNVERIFIED|
 |[DeepSeek](https://api-docs.deepseek.com/api/list-models/)|B|/models|C|—|—|—|U|R|PASS|UNVERIFIED|
 |[Mistral](https://docs.mistral.ai/inference/conversations/chat-completion)|B|/v1/models|C|—|—|—|U|R|PASS|UNVERIFIED|
