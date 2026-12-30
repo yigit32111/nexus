@@ -43,7 +43,12 @@ export async function personalChat(req:Request,user:string,body:Record<string,un
   }
   const adapter=createAdapter(row.provider,key,req.signal);
   const warning=result.data==="WARN"?(en?"Personal spending threshold reached.":"Kişisel harcama uyarı eşiğine ulaştın."):undefined;
+  let settlementStarted=false;
   const finish=async(status:string)=>{
+   // Never reclassify a completed generation when the final DB write or
+   // downstream transport fails. Unconfirmed holds remain pending.
+   if(settlementStarted)return;
+   settlementStarted=true;
    const estimated=estimateCost(upper??model.rate,usage.input,usage.output);
    const rejected=["INVALID_API_KEY","REVOKED_API_KEY","INSUFFICIENT_BALANCE","RATE_LIMIT_EXCEEDED","MODEL_ACCESS_DENIED","MODEL_NOT_FOUND"].includes(status);
    const data={status,estimated:status==="success"?estimated:rejected?0:null,reported:usage.reported,
@@ -56,6 +61,7 @@ export async function personalChat(req:Request,user:string,body:Record<string,un
   };
   const metrics=()=>({model:body.model,promptTokens:usage.input,completionTokens:usage.output,cachedTokens:usage.cached,latencyMs:Date.now()-started});
   try{
+   req.signal.throwIfAborted();
    if(body.stream===false){
     const res=await adapter.createCompletion(model.id,turns);
     Object.assign(usage,res.usage);
@@ -77,7 +83,12 @@ export async function personalChat(req:Request,user:string,body:Record<string,un
       while(!current.done){
        const frame=current.value;
        limited||=frame.limited;
-       for(const [k,v] of Object.entries(frame.usage))if(v!==undefined)Object.assign(usage,{[k]:v});
+       // Streaming counters are cumulative. Empty or zero placeholders on
+       // later frames must not erase previously reported consumption.
+       for(const field of ["input","output","cached","reported"] as const){
+        const count=frame.usage[field];
+        if(count!==undefined)usage[field]=Math.max(count,usage[field]??0);
+       }
        chars+=frame.text.length;
        if(chars>1048576||closed)throw new PersonalError("STREAM_INTERRUPTED");
        if(frame.text)send({type:"content",text:frame.text});
@@ -93,6 +104,7 @@ export async function personalChat(req:Request,user:string,body:Record<string,un
       send({type:"error"});
      }finally{
       adapter.cancelRequest();
+      await iterator.return(undefined).catch(()=>{});
       if(!closed)controller.close();
      }
     },

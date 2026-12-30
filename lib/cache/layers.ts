@@ -155,7 +155,7 @@ export async function lookupExactMatch(
         "PX",
         "500",
         "NX",
-      ]);
+      ]).catch(() => undefined);
       if (lock === null) {
         await new Promise((r) => setTimeout(r, 35));
         const found = await read();
@@ -164,7 +164,7 @@ export async function lookupExactMatch(
     }
     const entry = await load();
     if (valid(entry) && distributed)
-      await command(["SET", key, JSON.stringify(entry), "PX", "120000"]);
+      await command(["SET", key, JSON.stringify(entry), "PX", "120000"]).catch(() => undefined);
     return entry;
   });
   if (!valid(row)) return;
@@ -179,7 +179,7 @@ export function lookupSemanticMatch(
   const best = candidates
     .filter(
       (c) =>
-        c.candidate.model === vectorVersion &&
+        c?.candidate?.model === vectorVersion &&
         Number.isFinite(c.score) &&
         c.score >= Math.max(0.98, threshold) &&
         validateCandidate(f, c.candidate),

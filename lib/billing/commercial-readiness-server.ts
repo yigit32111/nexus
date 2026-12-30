@@ -1,4 +1,5 @@
 import "server-only";
+import {paddleChecks} from "./paddle-readiness";
 import {isCoreOwnerId} from "../core/permissions";
 import {createAdminClient} from "../../utils/supabase/admin";
 import {configured,billingAvailability} from "./server";
@@ -37,5 +38,6 @@ export async function commercialReadiness(owner:string){
   premiumCount:catalog&&catalog.premiumModels.length?catalog.premiumModels.length:null
  };
  const checks=commercialChecks(input);
+ checks.push(...paddleChecks(process.env,catalog?.paymentsEnabled));
  return {checks,summary:commercialSummary(checks),subscriptions:input.subscriptions,checkoutCurrentlyEnabled:catalog?.paymentsEnabled===true,checkedAt:new Date().toISOString()};
 }

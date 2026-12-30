@@ -145,3 +145,39 @@ test("legacy Pro receipts without an offer marker remain valid",async()=>{
  await dispatch("transaction.completed");
  assert.equal(calls.at(-2)[1].p_offer,"pro");
 });
+test("fixed monthly checkout refuses overrides and totals above the posted price",async()=>{
+ for(const offer of ["pro","plus"]){
+  const cfg={...env,PADDLE_PRICE_PLUS:"pri_"+"p".repeat(26),PADDLE_PLUS_CHECKOUT_ENABLED:"true"};
+  const selected=offer==="pro"?price:{...price,id:cfg.PADDLE_PRICE_PLUS,unit_price:{amount:"49900",currency_code:"TRY"}};
+  const product={...selected,unit_price_overrides:[{country_codes:["TR"]}]};
+  const send=async(url,opt)=>{
+   if(!opt.body)return Response.json({data:product});
+   assert.deepEqual(product.unit_price_overrides,[]);
+   return Response.json({data:{id,currency_code:"TRY",items:[{quantity:1,price:selected}],
+    custom_data:JSON.parse(opt.body).custom_data,details:{totals:{total:"60000"}}}});
+  };
+  await assert.rejects(startPro(cfg,account,send,offer),/Price mismatch/);
+  product.unit_price_overrides=[];
+  await assert.rejects(startPro(cfg,account,send,offer),/Transaction mismatch/);
+ }
+});
+test("owner readiness discloses setting names only and respects separate product switches",async()=>{
+ const {paddleChecks}=await import("../lib/billing/paddle-readiness.ts");
+ assert.deepEqual(paddleChecks({},true),[]);
+ const cfg={...env,PADDLE_PRICE_PLUS:"pri_"+"p".repeat(26),PADDLE_PRICE_EXTRA:"pri_"+"e".repeat(26),
+  PADDLE_PLUS_CHECKOUT_ENABLED:"true",PADDLE_EXTRA_CHECKOUT_ENABLED:"true"};
+ const states=available=>paddleChecks(cfg,available).map(row=>row.state);
+ assert.deepEqual(states(true),["pass","pass","pass","pass"]);
+ assert.deepEqual(states(undefined),["pass","unknown","unknown","unknown"]);
+ assert.deepEqual(states(false),["pass","blocked","blocked","blocked"]);
+ cfg.PADDLE_PLUS_CHECKOUT_ENABLED="false";
+ assert.deepEqual(states(true),["pass","pass","blocked","pass"]);
+ cfg.PADDLE_PRICE_EXTRA=cfg.PADDLE_PRICE_PLUS;
+ assert.deepEqual(states(true),["pass","pass","blocked","blocked"]);
+ await assert.rejects(startExtra(cfg,account,()=>assert.fail()),/disabled/);
+ delete cfg.PADDLE_WEBHOOK_SECRET;
+ const report=JSON.stringify(paddleChecks(cfg,true));
+ assert.match(report,/PADDLE_WEBHOOK_SECRET/);
+ for(const field of ["PADDLE_API_KEY","PADDLE_BINDING_SECRET","PADDLE_PRICE_PRO","NEXT_PUBLIC_PADDLE_CLIENT_TOKEN"])
+  assert.ok(!report.includes(cfg[field]));
+});

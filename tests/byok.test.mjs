@@ -6,7 +6,7 @@ import {createAdapter,estimateCost,getModelCapabilities,normalizeResponse,normal
 import {registry} from "../lib/ai/providers/registry.ts";
 import {providers,identity,personalTarget,messages,failure} from "../lib/ai/types.ts";
 import {configured,seal,open} from "../lib/ai/byok/vault.ts";
-import {parseBudget,defaults,ceiling,quote,credential} from "../lib/ai/byok/policy.ts";
+import {priceCoverage,parseBudget,defaults,ceiling,quote,credential} from "../lib/ai/byok/policy.ts";
 import {filterModelCatalog} from "../lib/core/model-picker.ts";
 import {workAllowed} from "../lib/core/work-access.ts";
 const key=randomBytes(24).toString("hex");
@@ -47,7 +47,7 @@ for(const provider of providers)test("protected metadata and normalized chat for
   assert.ok(!url.includes(key)&&!options.body?.includes(key));
   calls.push(url);
   if(!Object.values(options.headers).some(v=>v.includes(key)))return new Response(null,{status:401});
-  if(url.endsWith("/key"))return Response.json({data:{label:"test"}});
+  if(url.endsWith("/key"))return Response.json({data:{label:"test",usage:provider==="llmgateway"?"0":0}});
   if(!options.body)return Response.json({data:[{id,type:"chat",supportedGenerationMethods:["generateContent"],context_length:8192}]});
   const req=JSON.parse(options.body);
   assert.equal(req.model,id);
@@ -115,4 +115,60 @@ test("published text rates expire and operator policy cannot fall back",()=>{
   assert.equal(ceiling("groq",id,override,now),undefined);
  assert.equal(ceiling("groq",id,undefined,Date.parse("2027-01-28")),undefined);
  assert.equal(ceiling("openrouter",id,undefined,now),undefined);
+});
+test("gateway rejects an unverified 200 before listing the public catalog",async()=>{
+ for(const body of ["<html>login</html>","{}",'{"data":[]}', '{"data":{"label":"test"}}','{"data":{"label":"test","usage":"0"},"error":true}']){
+  const calls=[];
+  const probe=createAdapter("llmgateway",key,signal(),async url=>{calls.push(url);return new Response(body);});
+  await assert.rejects(probe.validateConnection(),{code:"UNVERIFIED"});
+  assert.deepEqual(calls,["https://api.llmgateway.io/v1/key"]);
+ }
+});
+test("stream metadata and final usage across providers are retained",async()=>{
+ const frames=[
+  {type:"message_start",message:{usage:{input_tokens:13,cache_read_input_tokens:5,cache_creation_input_tokens:4}}},
+  {delta:{text:"Hello"}},
+  {type:"message_stop",usage:{output_tokens:9}},
+ ];
+ const adapter=createAdapter("anthropic",key,signal(),async()=>new Response(frames.map(f=>"data: "+JSON.stringify(f)+"\n\n").join("")));
+ const results=await Array.fromAsync(adapter.createStreamingCompletion("fixture",[]));
+ assert.equal(results[0].usage.input,22);
+ assert.equal(results[0].usage.cached,5);
+ assert.equal(results.at(-1).usage.output,9);
+ assert.equal(normalizeResponse({x_groq:{usage:{completion_tokens:27}}}).usage.output,27);
+ const deepseek=normalizeUsage({prompt_tokens:35,prompt_cache_hit_tokens:20});
+ assert.equal(deepseek.cached,20);
+ assert.equal(deepseek.input,35);
+});
+test("stream errors are mapped without disclosing upstream text",()=>{
+ for(const [type,code] of [["authentication_error","INVALID_API_KEY"],["permission_error","MODEL_ACCESS_DENIED"],["rate_limit_error","RATE_LIMIT_EXCEEDED"],["overloaded_error","PROVIDER_UNAVAILABLE"]])
+  assert.throws(()=>normalizeResponse({type:"error",error:{type,message:key}}),e=>e.code===code&&!String(e).includes(key));
+ assert.throws(()=>normalizeResponse({error:{code:429}}),{code:"RATE_LIMIT_EXCEEDED"});
+});
+test("unsupported output families are never advertised as text chat",()=>{
+ for(const id of ["gpt-image-1","gpt-4o-search-preview","o3-deep-research","gpt-5-pro","gpt-5-codex"])
+  assert.equal(getModelCapabilities("openai",{id}),undefined);
+ assert.equal(getModelCapabilities("gemini",{id:"gemini-live-test",supportedGenerationMethods:["generateContent"]}),undefined);
+ assert.equal(getModelCapabilities("openrouter",{id:"fixture",architecture:{output_modalities:["image"]}}),undefined);
+ assert.equal(getModelCapabilities("groq",{id:"retired",active:false}),undefined);
+});
+test("personal budgets use exact published text identifiers only",()=>{
+ const now=Date.parse("2026-12-30");
+ for(const [p,id,input,output] of [
+  ["openai","gpt-5.4-mini",0.75,4.5],["anthropic","claude-sonnet-4-6",3,15],
+  ["gemini","gemini-3.8-flash",1.5,7.5],["mistral","mistral-small-2603",0.15,0.6],
+ ]) {
+  assert.deepEqual(ceiling(p,id,undefined,now),{input,output});
+  assert.equal(ceiling(p,id+"-custom",undefined,now),undefined);
+  assert.equal(ceiling("openrouter",id,undefined,now),undefined);
+ }
+});
+test("price coverage ignores invalid calendar dates, disabled providers and expired entries",()=>{
+ const now=Date.parse("2026-12-30");
+ const row=expires=>({input:1,output:2,expires});
+ const config=JSON.stringify({"groq/a":row("2027-02-29"),"groq/b":row("2026-12-30T24:00:00Z"),
+  "groq/c":row("2026-12-30"),"openai/a":row("2027-02-01"),"gemini/b":row("2027-01-01")});
+ assert.deepEqual(priceCoverage(["groq","openai"],config,now),{count:1,missing:["groq"],firstExpiry:"2027-02-01T00:00:00.000Z"});
+ for(const malformed of ["{}","null","false","[]","bad"])
+  assert.deepEqual(priceCoverage(["groq"],malformed,now),{count:0,missing:["groq"],firstExpiry:null});
 });

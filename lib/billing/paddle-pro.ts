@@ -11,10 +11,7 @@ const money=(v:unknown)=>typeof v==="string"&&/^\d{1,12}$/.test(v)?Number(v):NaN
 const time=(v:unknown)=>typeof v==="string"?Date.parse(v):NaN;
 
 export function livePaddle(env:Env){
- return env.NEXUS_BILLING_MODE==="live"&&env.NEXT_PUBLIC_PADDLE_ENVIRONMENT==="production"&&
-  !!env.PADDLE_API_KEY?.trim()&&!!env.PADDLE_WEBHOOK_SECRET?.trim()&&
-  (env.PADDLE_BINDING_SECRET?.length??0)>=32&&/^pri_[a-z0-9]{26}$/.test(env.PADDLE_PRICE_PRO??"")&&
-  !!env.NEXT_PUBLIC_PADDLE_CLIENT_TOKEN?.startsWith("live_");
+ return paddlePrerequisites(env).length===0;
 }
 export function checkoutOpen(env:Env){
  return livePaddle(env)&&env.PADDLE_CHECKOUT_ENABLED==="true";
@@ -23,7 +20,7 @@ function extraConfigured(env:Env){
  return /^pri_[a-z0-9]{26}$/.test(env.PADDLE_PRICE_EXTRA??"")&&env.PADDLE_PRICE_EXTRA!==env.PADDLE_PRICE_PRO;
 }
 export function extraCheckoutOpen(env:Env){
- return checkoutOpen(env)&&extraConfigured(env)&&env.PADDLE_EXTRA_CHECKOUT_ENABLED==="true";
+ return checkoutOpen(env)&&extraConfigured(env)&&env.PADDLE_PRICE_EXTRA!==env.PADDLE_PRICE_PLUS&&env.PADDLE_EXTRA_CHECKOUT_ENABLED==="true";
 }
 function proof(env:Env,user:string,price=env.PADDLE_PRICE_PRO){
  return createHmac("sha256",env.PADDLE_BINDING_SECRET!).update(["paddle-live",user,price].join("|")).digest("hex");
@@ -41,6 +38,18 @@ function plusConfigured(env:Env){
 }
 export function plusCheckoutOpen(env:Env){
  return checkoutOpen(env)&&plusConfigured(env)&&env.PADDLE_PLUS_CHECKOUT_ENABLED==="true";
+}
+// Only return names of missing prerequisites. Never serialize configuration.
+export function paddlePrerequisites(env:Env){
+ const missing:string[]=[];
+ if(env.NEXUS_BILLING_MODE!=="live")missing.push("NEXUS_BILLING_MODE");
+ if(env.NEXT_PUBLIC_PADDLE_ENVIRONMENT!=="production")missing.push("NEXT_PUBLIC_PADDLE_ENVIRONMENT");
+ if(!env.NEXT_PUBLIC_PADDLE_CLIENT_TOKEN?.startsWith("live_"))missing.push("NEXT_PUBLIC_PADDLE_CLIENT_TOKEN");
+ if(!env.PADDLE_API_KEY?.trim())missing.push("PADDLE_API_KEY");
+ if(!env.PADDLE_WEBHOOK_SECRET?.trim())missing.push("PADDLE_WEBHOOK_SECRET");
+ if((env.PADDLE_BINDING_SECRET?.length??0)<32)missing.push("PADDLE_BINDING_SECRET");
+ if(!/^pri_[a-z0-9]{26}$/.test(env.PADDLE_PRICE_PRO??""))missing.push("PADDLE_PRICE_PRO");
+ return missing;
 }
 function priceId(env:Env,offer:Subscription){
  return offer==="plus"?env.PADDLE_PRICE_PLUS:env.PADDLE_PRICE_PRO;
@@ -70,6 +79,10 @@ async function api(env:Env,path:string,send:typeof fetch,body?:Row){
  return asRow((await response.json()).data);
 }
 
+function fixedPrice(price:Row){
+ return price.status==="active"&&price.trial_period==null&&
+  (price.unit_price_overrides==null||(Array.isArray(price.unit_price_overrides)&&price.unit_price_overrides.length===0));
+}
 function extraPrice(env:Env,p:Row){
  const unit=asRow(p.unit_price);
  return extraConfigured(env)&&p.id===env.PADDLE_PRICE_EXTRA&&p.billing_cycle===null&&p.trial_period==null&&
@@ -85,8 +98,7 @@ function extraOwner(env:Env,t:Row){
 export async function startExtra(env:Env,user:string,send=fetch){
  if(!extraCheckoutOpen(env)||!uuid.test(user))throw Error("Checkout disabled");
  const price=await api(env,"prices/"+env.PADDLE_PRICE_EXTRA,send);
- if(!extraPrice(env,price)||price.status!=="active"||
-   (price.unit_price_overrides!=null&&(!Array.isArray(price.unit_price_overrides)||price.unit_price_overrides.length)))throw Error("Price mismatch");
+ if(!extraPrice(env,price)||!fixedPrice(price))throw Error("Price mismatch");
  const t=await api(env,"transactions",send,{items:[{price_id:price.id,quantity:1}],collection_mode:"automatic",
   custom_data:{nexus_account:user,nexus_offer:"extra",nexus_proof:proof(env,user,env.PADDLE_PRICE_EXTRA)}});
  if(!txn.test(String(t.id))||extraOwner(env,t)!==user)throw Error("Transaction mismatch");
@@ -96,11 +108,11 @@ export async function startExtra(env:Env,user:string,send=fetch){
 export async function startPro(env:Env,user:string,send=fetch,offer:Subscription="pro"){
  if(!checkoutOpen(env)||!uuid.test(user)||(offer==="plus"&&!plusCheckoutOpen(env)))throw Error("Checkout disabled");
  const price=await api(env,"prices/"+priceId(env,offer),send);
- if(!proPrice(env,price,offer)||price.status!=="active"||price.trial_period!=null)throw Error("Price mismatch");
+ if(!proPrice(env,price,offer)||!fixedPrice(price))throw Error("Price mismatch");
  const t=await api(env,"transactions",send,{items:[{price_id:price.id,quantity:1}],collection_mode:"automatic",
   custom_data:{nexus_account:user,nexus_offer:offer,nexus_proof:proof(env,user,priceId(env,offer))}});
  if(!txn.test(String(t.id))||subscriptionOwner(env,t)?.user!==user||subscriptionOwner(env,t)?.offer!==offer||t.currency_code!=="TRY"||
-    !(money(asRow(asRow(t.details).totals).total)>=offers[offer].price*100)||!Array.isArray(t.items)||t.items.length!==1||
+    t.discount_id!=null||money(asRow(asRow(t.details).totals).total)!==offers[offer].price*100||!Array.isArray(t.items)||t.items.length!==1||
     !proPrice(env,asRow(t.items[0].price),offer)||t.items[0].quantity!==1)throw Error("Transaction mismatch");
  return Response.json({transactionId:t.id},{headers:{"Cache-Control":"private, no-store"}});
 }

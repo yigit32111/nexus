@@ -10,20 +10,20 @@ const str=(v:unknown)=>typeof v==="string"?v:"";
 export function normalizeError(status:number,code?:unknown){
  if(code==="key_revoked")return new PersonalError("REVOKED_API_KEY");
  if(code==="insufficient_quota"||status===402)return new PersonalError("INSUFFICIENT_BALANCE");
- if(status===401)return new PersonalError("INVALID_API_KEY");
- if(status===403)return new PersonalError("MODEL_ACCESS_DENIED");
+ if(status===401||code==="authentication_error"||code==="invalid_api_key")return new PersonalError("INVALID_API_KEY");
+ if(status===403||code==="permission_error")return new PersonalError("MODEL_ACCESS_DENIED");
  if(status===404)return new PersonalError("MODEL_NOT_FOUND");
- if(status===429)return new PersonalError("RATE_LIMIT_EXCEEDED");
+ if(status===429||code==="rate_limit_error"||code==="rate_limit_exceeded")return new PersonalError("RATE_LIMIT_EXCEEDED");
  if(status===408||status===504)return new PersonalError("CONNECTION_TIMEOUT");
  return new PersonalError(status>=500?"PROVIDER_UNAVAILABLE":"MODEL_NOT_AVAILABLE");
 }
 export function normalizeUsage(data:unknown):Usage{
  const u=object(data);
- const cached=count(object(u.prompt_tokens_details).cached_tokens??u.cache_read_input_tokens);
+ const cached=count(object(u.prompt_tokens_details).cached_tokens??u.prompt_cache_hit_tokens??u.cache_read_input_tokens);
  const input=count(u.prompt_tokens??u.input_tokens);
  const output=count(u.completion_tokens??u.output_tokens);
  const reported=typeof u.cost==="number"&&Number.isFinite(u.cost)&&u.cost>=0&&u.cost<=100000?Math.ceil(u.cost*1e6):undefined;
- return {input:input===undefined?undefined:input+(count(u.cache_read_input_tokens)??0)+(count(u.cache_creation_input_tokens)??0),output,cached,reported};
+ return {input:input===undefined?undefined:count(input+(count(u.cache_read_input_tokens)??0)+(count(u.cache_creation_input_tokens)??0)),output,cached,reported};
 }
 export function estimateCost(rate:Rate|undefined,input?:number,output?:number){
  if(!rate||input===undefined||output===undefined)return null;
@@ -34,7 +34,11 @@ export function getModelCapabilities(p:Provider,raw:unknown):Model|undefined{
  const m=object(raw);
  const id=str(m.id??m.name).replace(/^models\//,"");
  if(!validModel(id)||/embedding|moderation|image-gen|dall-e|whisper|realtime|transcrib|tts|audio|rerank|guard|^sora|^veo|^imagen/i.test(id))return;
- if(p==="openai"&&!/^(gpt-|o[1-9])/.test(id))return;
+ if(p==="openai"&&(!/^(gpt-|o[1-9])/.test(id)||/-(image|search|codex|deep-research|pro)(-|$)/i.test(id)))return;
+ if(p==="gemini"&&/-(live|image|robotics|computer-use)(-|$)/i.test(id))return;
+ if(m.active===false||m.deprecated===true)return;
+ const outputs=object(m.architecture).output_modalities;
+ if(Array.isArray(outputs)&&!outputs.includes("text"))return;
  if(p==="gemini"&&(!id.startsWith("gemini-")||!Array.isArray(m.supportedGenerationMethods)||!m.supportedGenerationMethods.includes("generateContent")))return;
  if(p==="together"&&m.type!=="chat")return;
  if(p==="mistral"&&object(m.capabilities).completion_chat===false)return;
@@ -47,14 +51,17 @@ export function getModelCapabilities(p:Provider,raw:unknown):Model|undefined{
 }
 export function normalizeResponse(raw:unknown){
  const value=object(raw);
- if(value.error||value.type==="error")throw normalizeError(502,object(value.error).code);
+ if(value.error||value.type==="error"){
+  const error=object(value.error);
+  throw normalizeError(count(error.code)??502,error.code??error.type);
+ }
  const choice=object(Array.isArray(value.choices)?value.choices[0]:null);
  const delta=object(value.delta);
  const text=str(object(choice.delta??choice.message).content)||str(delta.text)||
   (Array.isArray(value.content)?value.content.map(x=>str(object(x).text)).join(""):"");
  const reason=choice.finish_reason??value.stop_reason??delta.stop_reason;
  if(reason&& !["stop","end_turn","stop_sequence","length","max_tokens"].includes(String(reason)))throw new PersonalError("STREAM_INTERRUPTED");
- return {text,usage:normalizeUsage(value.usage??object(value.message).usage),done:value.type==="message_stop",limited:reason==="length"||reason==="max_tokens"};
+ return {text,usage:normalizeUsage(value.usage??object(value.message).usage??object(value.x_groq).usage),done:value.type==="message_stop",limited:reason==="length"||reason==="max_tokens"};
 }
 export function createAdapter(provider:Provider,key:string,outer:AbortSignal,fetcher=fetch){
  const config=registry[provider];
@@ -69,7 +76,8 @@ export function createAdapter(provider:Provider,key:string,outer:AbortSignal,fet
   if(anonymous){void response.body?.cancel().catch(()=>{});return response;}
   if(!response.ok){
    const error=await readBoundedJson(response,8192,deadline).catch(()=>null);
-   throw normalizeError(response.status,object(object(error).error).code);
+   const detail=object(object(error).error);
+   throw normalizeError(response.status,detail.code??detail.type);
   }
   return response;
  }
@@ -90,12 +98,13 @@ export function createAdapter(provider:Provider,key:string,outer:AbortSignal,fet
  async function validateConnection(){
   if(config.verify){
    const proof=await request(config.verify);
-   // The LLM Gateway catalog is public. Never read or store the organization's balance.
-   if(provider==="llmgateway")void proof.body?.cancel().catch(()=>{});
-   else{
-    const info=object(await readBoundedJson(proof,65536,signal));
-    if(!info.data||typeof info.data!=="object"||Array.isArray(info.data))throw new PersonalError("UNVERIFIED");
-   }
+   // Both gateways have public catalogs. Require a protected key metadata
+   // envelope before discovery. Do not retain labels, usage or balances.
+   const info=await readBoundedJson(proof,65536,signal).catch(()=>undefined);
+   if(!info)signal.throwIfAborted();
+   const data=object(object(info).data);
+   if(object(info).error||typeof data.label!=="string"||
+      (provider==="llmgateway"&&typeof data.usage!=="string"))throw new PersonalError("UNVERIFIED");
   }else{
    // Public catalogues do not prove possession of a working key.
    const probe=await request(config.models??"/models",undefined,true);
@@ -116,9 +125,11 @@ export function createAdapter(provider:Provider,key:string,outer:AbortSignal,fet
   if(!res.body)throw new PersonalError("STREAM_INTERRUPTED");
   for await(const data of readSseData(res.body)){
    if(data==="[DONE]")return;
-   const frame=normalizeResponse(JSON.parse(data));
+   let raw:unknown;
+   try{raw=JSON.parse(data);}catch{throw new PersonalError("STREAM_INTERRUPTED");}
+   const frame=normalizeResponse(raw);
+   if(!frame.done||frame.text||frame.limited||Object.values(frame.usage).some(v=>v!==undefined))yield frame;
    if(frame.done)return;
-   yield frame;
   }
   throw new PersonalError("STREAM_INTERRUPTED");
  }
