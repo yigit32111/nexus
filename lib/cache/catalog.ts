@@ -140,15 +140,35 @@ export function normalizeQuestion(text: string, lang: Language) {
 }
 // Precompute only curated phrases. Never retain lookup text.
 const phrases = new Map<string, Fact>();
+// Expand only complete questions from a finite grammar. Unknown countries,
+// extra clauses, dates, personal context and negation never match a prefix.
+function capitalQuestions(f: Fact): string[] {
+  if (f.intent !== "capital-tr" && f.intent !== "capital-de") return [];
+  const tr = f.intent === "capital-tr";
+  if (f.lang === "tr") {
+    const countries = tr ? ["Türkiye'nin", "Türkiye Cumhuriyeti'nin"] : ["Almanya'nın"];
+    return countries.flatMap(country =>
+      ["neresi", "neresidir", "nedir", "hangi şehir", "hangi şehirdir", "hangi kenttir"]
+        .map(end => country + " başkenti " + end + "?"),
+    );
+  }
+  return (tr ? ["Türkiye", "Turkey"] : ["Germany"]).flatMap(country => [
+    "What is the capital of " + country + "?",
+    "Name the capital of " + country + ".",
+    "Which city is the capital of " + country + "?",
+    "What is " + country + "'s capital?",
+    "Which city serves as " + country + "'s capital?",
+  ]);
+}
 for (const f of library) {
-  for (const phrase of f.variants) {
+  for (const phrase of [...f.variants, ...capitalQuestions(f)]) {
     const key = f.lang + ":" + normalizeQuestion(phrase, f.lang);
     if (phrases.has(key) && phrases.get(key) !== f) throw new Error("Conflicting cache phrase");
     phrases.set(key, f);
   }
 }
 export function resolveFact(raw: string): Fact | undefined {
-  if (!raw || raw.length > 150) return;
+  if (typeof raw !== "string" || !raw || raw.length > 150) return;
   for (const lang of ["tr","en"] as const) {
     const match = phrases.get(lang + ":" + normalizeQuestion(raw, lang));
     if (match) return match;
@@ -175,7 +195,7 @@ export function resolveFact(raw: string): Fact | undefined {
     expr + " = " + answer,
     "https://www.britannica.com/science/arithmetic",
     en ? "What is " + expr + "?" : expr + " kaçtır?",
-    expr + " eder?",
+    en ? "What is " + a + op + b + "?" : expr + " eder?",
   );
 }
 export function identity(f: Fact) {
@@ -215,16 +235,21 @@ export type Entry = {
 } & Fact;
 export function validateCandidate(f: Fact, row: Entry, now = Date.now()) {
   return (
+    !!row &&
     row.status === "VERIFIED" &&
+    row.model === vectorVersion &&
+    typeof row.verified_at === "string" &&
+    typeof row.expires_at === "string" &&
     Date.parse(row.verified_at) <= now &&
     Date.parse(row.expires_at) > now &&
-    row.quality >= 95 &&
+    Number.isInteger(row.quality) && row.quality >= 95 && row.quality <= 100 &&
     row.intent === f.intent &&
     row.lang === f.lang &&
     row.category === f.category &&
     row.source === f.source &&
     row.answer === f.answer &&
     row.question === f.question &&
+    Array.isArray(row.aliases) &&
     row.aliases.every(
       (a) => identity(resolveFact(a) ?? { ...f, intent: "" }) === identity(f),
     )

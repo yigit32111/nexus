@@ -335,3 +335,38 @@ test("independently phrased bilingual cases favor safe misses",()=>{
   ["What is the capital of Turkey? demo@example.invalid"]
  ])assert.equal(resolveFact(question)?.intent,expected,question);
 });
+test("closed capital grammar binds country and language, rejecting extra context",()=>{
+ for(const [query,intent,lang] of [
+  ["Türkiye Cumhuriyeti’nin başkenti hangi kenttir?","capital-tr","tr"],
+  ["Almanya'nın başkenti nedir?","capital-de","tr"],
+  ["Which city serves as Germany's capital?","capital-de","en"],
+  ["Name the capital of Türkiye.","capital-tr","en"],
+ ]){
+  const fact=resolveFact(query);
+  assert.equal(fact.intent,intent);
+  assert.equal(fact.lang,lang);
+  assert.equal(validateCandidate(fact,row),intent===f.intent&&lang===f.lang);
+ }
+ for(const text of ["Name the capital of Turkey in 1900.","Which city isn't Germany's capital?",
+  "Türkiye'nin başkenti hangi şehir dosyama göre?","What is the capital of my country?","Almanya'nın başkenti nedir? Adresim", "Name the capital of Turkey and Germany."])
+  assert.equal(resolveFact(text),undefined);
+ for(const q of ["What is 12+4?", "12 + 4 kaçtır?"]){
+  const fact=resolveFact(q);
+  for(const alias of fact.variants)assert.equal(resolveFact(alias).lang,fact.lang);
+ }
+});
+test("malformed rows fail closed and failed Redis writes keep database hits usable",async()=>{
+ for(const patch of [{model:"stale"},{aliases:null},{aliases:[12]},{quality:"100"},{quality:101}]){
+  assert.equal(validateCandidate(f,{...row,...patch}),false);
+ }
+ assert.equal(lookupSemanticMatch(f,[null,{candidate:null,score:1}],0.98),undefined);
+ const prior=process.env.NEXUS_REDIS_RESPONSE_CACHE_ENABLED;
+ process.env.NEXUS_REDIS_RESPONSE_CACHE_ENABLED="true";
+ try{
+  const result=await lookupExactMatch(f,f.question,"broken",row.id,1,false,async()=>row,async()=>{throw Error("offline");});
+  assert.equal(result.layer,"L0");
+ }finally{
+  if(prior===undefined)delete process.env.NEXUS_REDIS_RESPONSE_CACHE_ENABLED;
+  else process.env.NEXUS_REDIS_RESPONSE_CACHE_ENABLED=prior;
+ }
+});
