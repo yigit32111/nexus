@@ -97,12 +97,15 @@ async function handle(req: Request) {
       receipt(user.id, id, version) !== b.signature
     )
       return accountJson({}, 403);
-    const { data } = await db.rpc("nexus_cache_vote", {
+    if (!["helpful", "unhelpful", "wrong", "stale", "irrelevant"].includes(b.vote))
+      return invalid();
+    const { data, error } = await db.rpc("nexus_cache_vote", {
       e: id,
       v: version,
       u: user.id,
       choice: b.vote,
     });
+    if (error) return accountJson({}, 503);
     return data ? ok(true) : accountJson({}, 409);
   }
   if (action === "policy") {

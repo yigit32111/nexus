@@ -102,6 +102,7 @@ export async function lookupExactMatch(
   load: () => Promise<Entry | undefined>,
   command = redis,
 ): Promise<Hit | undefined> {
+  const normalized = normalizeQuestion(raw, f.lang);
   const key =
     "nexus:public:v1:" +
     digest(
@@ -111,7 +112,7 @@ export async function lookupExactMatch(
         version,
         vectorVersion,
         identity(f),
-        normalizeQuestion(raw, f.lang),
+        normalized,
       ].join("|"),
     );
   const valid = (r?: Entry): r is Entry =>
@@ -120,7 +121,7 @@ export async function lookupExactMatch(
     r.version === version &&
     validateCandidate(f, r) &&
     [r.question, ...r.aliases].some(
-      (a) => normalizeQuestion(a, f.lang) === normalizeQuestion(raw, f.lang),
+      (a) => normalizeQuestion(a, f.lang) === normalized,
     );
   if (pinned) {
     const row = await singleFlight(key, load);

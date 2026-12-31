@@ -1,6 +1,6 @@
 "use client";
-import { useState } from "react";
-import { quickOptions } from "../lib/cache/preferences";
+import { useEffect, useState } from "react";
+import { preferenceKey, quickOptions, updateQuickOption } from "../lib/cache/preferences";
 import { resolveFact } from "../lib/cache/catalog";
 export function QuickSettings({
   account,
@@ -11,6 +11,15 @@ export function QuickSettings({
 }) {
   const [o, set] = useState(() => quickOptions(account));
   const [failed, error] = useState(false);
+  useEffect(() => {
+    function sync(event: StorageEvent) {
+      if (event.key !== null && event.key !== preferenceKey(account)) return;
+      set(quickOptions(account));
+      error(false);
+    }
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, [account]);
   const labels = {
     verified: en
       ? "Use verified public answers"
@@ -45,14 +54,13 @@ export function QuickSettings({
           <input
             type="checkbox"
             checked={o[k]}
-            onChange={() => {
-              const next = { ...o, [k]: !o[k] };
+            disabled={(k === "semantic" || k === "details") && !o.verified}
+            onChange={(event) => {
               try {
-                localStorage.setItem(
-                  "quick-v1/" + account,
-                  JSON.stringify(next),
-                );
+                const next = updateQuickOption(quickOptions(account), k, event.target.checked);
+                localStorage.setItem(preferenceKey(account), JSON.stringify(next));
                 set(next);
+                error(false);
               } catch {
                 error(true);
               }
@@ -81,7 +89,14 @@ export function QuickBadge({
   regenerate?: () => void;
 }) {
   const [, id, v, date, signature, details] = model.split("/");
-  const [state, set] = useState("");
+  const [state, set] = useState<"idle" | "sending" | "received" | "closed" | "retry">("idle");
+  const status = {
+    idle: "",
+    sending: en ? "Sending…" : "Gönderiliyor…",
+    received: en ? "Received" : "Kaydedildi",
+    closed: en ? "Already voted or unavailable" : "Oy kullanılmış veya kayıt kapalı",
+    retry: en ? "Could not send. Try again." : "Gönderilemedi. Tekrar deneyebilirsin.",
+  };
   const f = resolveFact(question);
   const names = en
     ? ["Helpful", "Not helpful", "Incorrect", "Outdated", "Irrelevant"]
@@ -93,9 +108,11 @@ export function QuickBadge({
         "Soruma uygun değil",
       ];
   async function vote(vote: string) {
-    set("…");
+    if (state !== "idle" && state !== "retry") return;
+    set("sending");
     const res = await fetch("/api/cache", {
       method: "POST",
+      signal: AbortSignal.timeout(8000),
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         action: "vote",
@@ -105,15 +122,9 @@ export function QuickBadge({
         signature,
       }),
     }).catch(() => null);
-    set(
-      res?.ok
-        ? en
-          ? "Received"
-          : "Kaydedildi"
-        : en
-          ? "Already voted or unavailable"
-          : "Oy kullanılmış veya kayıt kapalı",
-    );
+    if (res?.ok) set("received");
+    else if (!res || res.status >= 500 || res.status === 429 || res.status === 408) set("retry");
+    else set("closed");
   }
   return (
     <details style={{ marginBlock: 12 }}>
@@ -135,15 +146,15 @@ export function QuickBadge({
       )}
       <div className="refine-pills">
         {signature !== "off" &&
-          !state &&
+          (state === "idle" || state === "retry" || state === "sending") &&
           ["helpful", "unhelpful", "wrong", "stale", "irrelevant"].map(
             (k, i) => (
-              <button type="button" key={k} onClick={() => vote(k)}>
+              <button type="button" key={k} disabled={state === "sending"} onClick={() => vote(k)}>
                 {names[i]}
               </button>
             ),
           )}
-        <span role="status">{state}</span>
+        <span role="status">{status[state]}</span>
         {regenerate && (
           <button type="button" onClick={regenerate}>
             {en ? "Generate with AI" : "Yapay zekâyla yeniden oluştur"}
