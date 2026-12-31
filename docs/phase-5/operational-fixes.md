@@ -30,11 +30,11 @@ Gemini 3.6 ve 3.8 için 1 Ocak'taki yüksek tarife esas alındı. İndirimli dö
 
 ## İşletim kontrolü
 
-GitHub CLI kurulu ve yetkili bir ortamda NEXT_PUBLIC_SUPABASE_URL değişkenini hedef projenin genel adresine ayarlayın. Node 22 ile `node scripts/check-operations.mjs` çalıştırın. Ortam proxy gerektiriyorsa `node --use-env-proxy --use-system-ca scripts/check-operations.mjs` kullanılabilir. Komut yanıt gövdelerini ve kimlik bilgilerini yazdırmaz. Üç sonuç OK olmadıkça çıkış kodu 1 olur. Kontrol dağıtım başlatmaz ve mevcut yayın kapısının yerini almaz.
+GitHub CLI kurulu ve yetkili bir ortamda Node 22 ile `node scripts/check-operations.mjs` çalıştırın. Ortam proxy gerektiriyorsa `node --use-env-proxy --use-system-ca scripts/check-operations.mjs` kullanılabilir. Komut yanıt gövdelerini ve kimlik bilgilerini yazdırmaz. Üç sonuç OK olmadıkça çıkış kodu 1 olur. Kontrol dağıtım başlatmaz ve mevcut yayın kapısının yerini almaz.
 
 - **deployment** için /healthz ve manifest üzerindeki tam commit kimliği GitHub main ile eşleşmeli. a1efaf3 üzerinde OK alındı. Kimlik doğrulama, üçüncü taraflar ve ödeme ayrıca sınanmalıdır. Render servis ayarlarında healthCheckPath için /healthz seçilmesi bekliyor.
 - **rules** için [GitHub ana dal kuralları](https://github.com/yigit32111/nexus/settings/rules) eksik. Yönetim API'si 403 döndürdü. Yetkili yönetici mevcut kuralları gözden geçirip [hazır tanımı](../../.github/rulesets/main.json) içe aktarmalı. Komut durum kontrollerini, kaynak uygulamayı ve inceleme kuralını okur.
-- **preview** için PROJECT_MISMATCH alındı. Supabase Preview bağlantısı Tokyo projesine ait. Proje sahibi Supabase GitHub entegrasyonunun hedefini Virginia ile eşleştirmeli, otomatik migration ayarlarını incelemeli ve eşleşmeyi yeniden kontrol etmeli. Tokyo geçmişini onarmayın veya Virginia şemasını Tokyo'ya uygulamayın. Atlanmış kontrol başarı sayılmaz.
+- **preview** için hedef Virginia olarak sabittir. 31 Aralık bağlantı değişikliği öncesindeki Tokyo hatalarıyla yeni sonuçları [commit bazında karşılaştırın](virginia-preview.md).
 - Sızdırılmış parola denetiminin sunucuda açılması için Supabase plan kararı, doğrulanmış bilgi havuzu için içerik sahibinin incelemesi, satışlar için ayrı test satıcısı ve vergi dahil sabit fiyat doğrulaması bekliyor. Farklı toplam dönen işlemin kimliği tarayıcıya iletilmez. Mevcut makbuz ve iade akışları korunur.
 
 ## Test kapsamı

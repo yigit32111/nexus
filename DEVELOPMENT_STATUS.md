@@ -1,5 +1,11 @@
 # NEXUS geliştirme durumu
 
+## Supabase Preview · 31 Aralık 2026
+
+[PR #469](https://github.com/yigit32111/nexus/pull/469) birleştirildi, Render üzerinde 2ec378b doğrulandı. Bu commit'in Supabase kontrolü eski Tokyo bağlantısına aittir. Virginia'da GitHub main dalı 10.55 UTC'de oluştu. Bağlantı sonrası 14 migration sürümü, adı ve SQL özeti doğrulandı. İzole PostgreSQL 17 kurulum ve geri yükleme testi geçti.
+
+Geliştirme dalında üretim hedefi, test ortamı ayrımı ve migration geçmişi için koruma eklendi. Yeni GitHub Preview sonucunu [işletim kılavuzu](docs/phase-5/virginia-preview.md) ile ilgili commit üzerinde kontrol edin. Canlı SQL veya kullanıcı verisi değiştirilmedi.
+
 ## Hızlı Yanıtlar · 31 Aralık 2026
 
 [PR #468](https://github.com/yigit32111/nexus/pull/468) 30 Aralık'ta birleştirildi. Render Virginia üzerinde b910dc1 doğrulandı. Aşağıdaki eski durumlar kendi tarihlerindeki bulgulardır.
