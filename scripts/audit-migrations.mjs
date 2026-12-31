@@ -1,4 +1,5 @@
-import {readdirSync} from "node:fs";
+import {auditVirginia} from "./virginia-history.mjs";
+import {readdirSync,readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 import {resolve} from "node:path";
 
@@ -26,6 +27,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).hr
  const active=readdirSync(new URL("../supabase/migrations/",import.meta.url));
  const archived=readdirSync(new URL("../supabase/legacy/",import.meta.url));
  const result=auditMigrationNames([...active,...archived]);
+ result.errors.push(...auditVirginia(active,file=>readFileSync(new URL("../supabase/migrations/"+file,import.meta.url),"utf8")));
  for(const file of active){
   if(file.endsWith(".sql")&&(!/^\d{14}_/.test(file)||file<"20261208152755_"))
    result.errors.push("Unexpected pre-baseline migration: "+file);
@@ -33,5 +35,5 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).hr
  for(const w of result.warnings)console.warn(w);
  for(const e of result.errors)console.error(e);
  if(result.errors.length)process.exitCode=1;
- else console.log("Migration naming check passed; legacy reconciliation is tracked separately.");
+ else console.log("Migration names and applied Virginia history verified against the recorded baseline.");
 }
