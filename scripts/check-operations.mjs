@@ -37,6 +37,7 @@ export function virginiaPreview(result,sha){
  if(status==="UNKNOWN")return status;
  const rows=result.check_runs.filter(isPreview);
  if(rows.some(c=>c.head_sha!==sha))return "UNKNOWN";
+ if(status!=="NOT_PASSED")return status;
  // Distinguish a correctly linked project without per-PR databases from a
  // broken migration. Neither an opt-out nor another skip is a passing test.
  const allSkippedWith=prefix=>rows.every(c=>c.status==="completed"&&c.conclusion==="skipped"&&

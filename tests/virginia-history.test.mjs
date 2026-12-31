@@ -62,6 +62,7 @@ test("disabled Virginia previews are distinct from a passing check, mixed result
  assert.equal(run(disabled),"VIRGINIA_BRANCHING_DISABLED");
  const unlinked={...disabled,output:{summary:"This git branch is not associated with any Supabase Branch. You can open a PR to create a new branch."}};
  assert.equal(run(unlinked),"VIRGINIA_BRANCH_UNLINKED");
+ assert.equal(run({...unlinked,details_url:"https://supabase.com/dashboard/project/wjipudmyijqjpfmqztty"}),"PROJECT_MISMATCH");
  assert.equal(run(unlinked,{...unlinked,conclusion:"failure"}),"NOT_PASSED");
  assert.equal(run({...disabled,head_sha:"2".repeat(40)}),"UNKNOWN");
  assert.equal(run(disabled,{...disabled,conclusion:"failure"}),"NOT_PASSED");
