@@ -1,0 +1,72 @@
+[
+  {
+    "version": "20261208152755",
+    "name": "prepare_vector_extension",
+    "digest": "8217063990e1b3da540b33b22696e40c3553489c54944ab896afc3f34f35c1ff"
+  },
+  {
+    "version": "20261208153332",
+    "name": "nexus_fresh_tables_rls_and_private_bucket",
+    "digest": "8ad3c57a56ac06b41bfead366a375c6cf756660cb22e7fc47a55ef2d08cf5f63"
+  },
+  {
+    "version": "20261208153430",
+    "name": "nexus_fresh_rpc_functions",
+    "digest": "fdf1ca4a824d67a793eaf0b5eebcb75d1575d951e3ad26059cbec82290e4e814"
+  },
+  {
+    "version": "20261215154838",
+    "name": "work_task_jobs",
+    "digest": "92279587cea69669d67754890f31221137ab3d0978df8a4750b2047b7319cf3d"
+  },
+  {
+    "version": "20261215160747",
+    "name": "resumable_chat_turns",
+    "digest": "12f27ed345791e3c22d02cfd247987c8bcfd85d56293366e55647392a677fd6d"
+  },
+  {
+    "version": "20261215185112",
+    "name": "nexus_resumable_chat_server_permissions",
+    "digest": "ba8275ea7fc3edbbce108fbdf654a31865101ce00f5fec20e5f6e89cb9f699e0"
+  },
+  {
+    "version": "20261216131554",
+    "name": "nexus_work_task_dispatch_claims",
+    "digest": "e3ff305fcebe637764e58312dabcdb206d39a48e0ae3e16b55d1f1de3f9c42e5"
+  },
+  {
+    "version": "20261226195357",
+    "name": "nexus_billing_grant_ownership",
+    "digest": "8c7e0f2ed98f20f8e94dd5cfbe4410886342d56c584d49868e7314ea89a4b93e"
+  },
+  {
+    "version": "20261226203856",
+    "name": "nexus_chat_capacity_and_presence",
+    "digest": "f75d0ccfcb8d0f3fc71ee37c0d70d8809bd4962a699d99c4ce30594967c9fcd8"
+  },
+  {
+    "version": "20261227150405",
+    "name": "free_extra_credits_and_monthly_allowance",
+    "digest": "35fc0fb4294d3667fd5a5b2a723930a5c22569948d53c4bc019d79807cf5c6b5"
+  },
+  {
+    "version": "20261229114054",
+    "name": "nexus_byok",
+    "digest": "7a0be8bca9b0e4b5de00a036ef8503907a64da5d2965e5f88e5bcf46bd562867"
+  },
+  {
+    "version": "20261229114104",
+    "name": "nexus_global_cache",
+    "digest": "d6d79e430cfdb61b31c987df26d9d7ac5c9a5a040c20356292c90cf608f3f5e8"
+  },
+  {
+    "version": "20261229132409",
+    "name": "nexus_admin_operations",
+    "digest": "3c8718658ded0d06f6febe05bf9a2361747dfe3cf2c5a3684d2b4f3ee265efa2"
+  },
+  {
+    "version": "20261229191034",
+    "name": "nexus_retention_and_ownership",
+    "digest": "9ca1dfd19dadcf5d45c15a5d0f0e108091c6ee40e4f7405656dbfa1c08b29740"
+  }
+]

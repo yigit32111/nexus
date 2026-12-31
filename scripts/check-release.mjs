@@ -1,3 +1,4 @@
+import {assertProductionTarget} from "./supabase-targets.mjs";
 import {pathToFileURL} from "node:url";
 
 const workflows=["NEXUS Release CI","NEXUS Security Audit","NEXUS Credit Engine CI","NEXUS Support CI","NEXUS Benchmark Budget CI"];
@@ -29,6 +30,7 @@ export async function verifyMain(sha,request=fetch){
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const renderBuild=process.argv[2]==="--render";
  if(!renderBuild||process.env.RENDER==="true"||process.env.RENDER_SERVICE_ID){
+  if(renderBuild)assertProductionTarget(process.env);
   const sha=renderBuild?process.env.RENDER_GIT_COMMIT:process.argv[2];
   console.log("Verified",await verifyMain(sha));
  }

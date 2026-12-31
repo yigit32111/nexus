@@ -9,6 +9,7 @@
     "prestart": "node --experimental-strip-types scripts/cache-readiness.mjs",
     "lint": "eslint app components lib utils types tests proxy.ts next.config.ts",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "check:supabase": "node scripts/audit-migrations.mjs && node scripts/check-operations.mjs --supabase",
     "prebuild": "node scripts/check-release.mjs --render && node scripts/generate-app-icons.mjs && node scripts/floorplan.mjs && node scripts/build-code-lab-worker.mjs && node scripts/prepare-nexus-intro.mjs",
     "predev": "node scripts/generate-app-icons.mjs && node scripts/floorplan.mjs && node scripts/build-code-lab-worker.mjs && node scripts/prepare-nexus-intro.mjs",
     "floorplan": "node scripts/floorplan.mjs",

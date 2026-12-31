@@ -6,7 +6,7 @@ const base={
  NEXUS_TEST_STAGE_PROJECT_REF:"a".repeat(20),NEXUS_TEST_STAGE_PUBLISHABLE_KEY:"sb_publishable_fixture_only_12345",NEXUS_TEST_STAGE_SECRET_KEY:"sb_secret_fixture_only_12345",
 };
 test("staging refuses production project or arbitrary target",()=>{
- for(const ref of ["wjipudmyijqjpfmqztty","https://example.com","localhost","example",""]){
+ for(const ref of ["dwefcxezgdhbuvuvxjjj","wjipudmyijqjpfmqztty","https://example.com","localhost","example",""]){
   assert.throws(()=>stageLaunchEnvironment({...base,NEXUS_TEST_STAGE_PROJECT_REF:ref},"linux"));
  }
  assert.throws(()=>stageLaunchEnvironment({...base,NEXUS_TEST_STAGE_PUBLISHABLE_KEY:base.NEXUS_TEST_STAGE_SECRET_KEY},"linux"));
