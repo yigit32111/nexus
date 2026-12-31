@@ -13,6 +13,7 @@ Node 22 ve yetkili GitHub CLI ile kontrol edilecek commit'i yerelde açın. `npm
 - `OK` için Supabase uygulamasının aynı commit'teki tüm Preview sonuçları Virginia'ya gitmeli ve başarılı olmalı.
 - `PROJECT_MISMATCH` görülürse ilgili commit'in zamanını ve GitHub'daki Details bağlantısını kontrol edin. Yeni kayıtta Tokyo varsa yalnızca eski depo eşlemesini kaldırın.
 - `VIRGINIA_BRANCHING_DISABLED` uygulamanın Virginia'yı hedeflediğini ve PR başına geçici dal oluşturmanın kapalı olduğunu doğrular. Komut sıfır dışı kodla çıkar. [PR #470](https://github.com/yigit32111/nexus/pull/470) üzerinde bu durum görüldü. GitHub Actions içindeki `verified-cache` işi ayrıca izole PostgreSQL 17 üzerinde şemayı ve geri yüklemeyi sınar.
+- `VIRGINIA_BRANCH_UNLINKED` yeni bir commit için geçici veritabanı dalı bulunmadığını belirtir. PR açılışında dallar kapalıysa sonraki push olayında bu sonuç görülebilir. Bu da bir atlamadır. Üretim main bağlantısını değiştirmeyin.
 - `NOT_PASSED` sürmekte olan, atlanan veya başarısız denetimdir. `UNKNOWN` eksik sonuç veya erişim sorunu olabilir. Otomatik preview dalı kapalıysa PR için kontrol oluşmayabilir. Bu durumlar başarılı sonuç sayılmaz.
 
 ## Migration geçmişi

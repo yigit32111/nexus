@@ -39,9 +39,10 @@ export function virginiaPreview(result,sha){
  if(rows.some(c=>c.head_sha!==sha))return "UNKNOWN";
  // Distinguish a correctly linked project without per-PR databases from a
  // broken migration. Neither an opt-out nor another skip is a passing test.
- if(status==="NOT_PASSED"&&rows.every(c=>c.status==="completed"&&c.conclusion==="skipped"&&
-    typeof c.output?.summary==="string"&&c.output.summary.startsWith("Creating a new preview branch per PR is disabled.")))
-  return "VIRGINIA_BRANCHING_DISABLED";
+ const allSkippedWith=prefix=>rows.every(c=>c.status==="completed"&&c.conclusion==="skipped"&&
+    typeof c.output?.summary==="string"&&c.output.summary.startsWith(prefix));
+ if(allSkippedWith("Creating a new preview branch per PR is disabled."))return "VIRGINIA_BRANCHING_DISABLED";
+ if(allSkippedWith("This git branch is not associated with any Supabase Branch."))return "VIRGINIA_BRANCH_UNLINKED";
  return status;
 }
 function github(path){

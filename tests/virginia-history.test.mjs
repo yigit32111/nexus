@@ -60,6 +60,9 @@ test("disabled Virginia previews are distinct from a passing check, mixed result
   output:{summary:"Creating a new preview branch per PR is disabled. You can re-enable it in Project Integrations Settings."}};
  const run=(...rows)=>virginiaPreview({total_count:rows.length,check_runs:rows},sha);
  assert.equal(run(disabled),"VIRGINIA_BRANCHING_DISABLED");
+ const unlinked={...disabled,output:{summary:"This git branch is not associated with any Supabase Branch. You can open a PR to create a new branch."}};
+ assert.equal(run(unlinked),"VIRGINIA_BRANCH_UNLINKED");
+ assert.equal(run(unlinked,{...unlinked,conclusion:"failure"}),"NOT_PASSED");
  assert.equal(run({...disabled,head_sha:"2".repeat(40)}),"UNKNOWN");
  assert.equal(run(disabled,{...disabled,conclusion:"failure"}),"NOT_PASSED");
  assert.equal(run({...disabled,output:{summary:"Skipped"}}),"NOT_PASSED");
