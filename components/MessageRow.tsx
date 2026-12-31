@@ -243,7 +243,7 @@ export const MessageRow=memo(function MessageRow({
                 </div>
               </details>
             )}
-            {!isStreaming&&message.modelId?.startsWith("verified/")&&<QuickBadge model={message.modelId} question={previous?.content??""} en={language==="en"} regenerate={isLastAssistant&&!busy?onRegenerate:undefined}/>}
+            {!isStreaming&&message.modelId?.startsWith("verified/")&&<QuickBadge key={message.modelId} model={message.modelId} question={previous?.content??""} en={language==="en"} regenerate={isLastAssistant&&!busy?onRegenerate:undefined}/>}
             {!isStreaming&&message.completionStatus&&message.completionStatus!=="complete"&&!message.imageUrl&&<div className="refine-pills" role="status"><span>{message.completionStatus==="length"?t("Yanıt çıktı sınırında kesildi."):message.completionStatus==="stopped"?t("Yanıt durduruldu."):message.completionStatus==="filtered"?t("Yanıt sağlayıcı tarafından sınırlandırıldı."):t("Yanıt tamamlanamadı.")}</span>{isLastAssistant&&!busy&&canContinue(message.completionStatus,message.modelId,message.content)&&<button type="button" onClick={()=>onContinue(message)}>{t("Aynı modelle devam et")}</button>}</div>}
             {!isStreaming && (cleanContent || message.imageUrl) && (
               <>

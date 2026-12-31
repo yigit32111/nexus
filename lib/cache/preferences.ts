@@ -5,19 +5,40 @@ export const defaults = {
   details: true,
   contribute: false,
 };
-export function quickOptions(account: string) {
+type QuickOptions = typeof defaults;
+export type QuickOption = keyof QuickOptions;
+export const preferenceKey = (account: string) => "quick-v1/" + account;
+
+export function parseQuickOptions(raw: string | null): QuickOptions {
   try {
-    const data = JSON.parse(
-      localStorage.getItem("quick-v1/" + account) ?? "null",
-    );
+    const data = JSON.parse(raw ?? "null");
+    // Older clients could save both. Preserve their existing fresh-only behavior.
+    const fresh = data?.fresh === true;
+    const verified = !fresh && data?.verified === true;
     return {
-      verified: data?.verified === true,
-      semantic: data?.semantic === true,
-      fresh: data?.fresh === true,
+      verified,
+      semantic: verified && data?.semantic === true,
+      fresh,
       details: data?.details !== false,
       contribute: data?.contribute === true,
     };
   } catch {
-    return defaults;
+    return { ...defaults };
   }
+}
+
+export function quickOptions(account: string): QuickOptions {
+  try {
+    return parseQuickOptions(localStorage.getItem(preferenceKey(account)));
+  } catch {
+    return { ...defaults };
+  }
+}
+
+export function updateQuickOption(current: QuickOptions, key: QuickOption, checked: boolean) {
+  const next = { ...current, [key]: checked };
+  if (key === "fresh" && checked) next.verified = false;
+  if (key === "verified" && checked) next.fresh = false;
+  if (!next.verified) next.semantic = false;
+  return next;
 }
