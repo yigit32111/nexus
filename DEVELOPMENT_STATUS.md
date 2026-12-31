@@ -6,6 +6,8 @@
 
 development/8.2.0-quick-answers dalı b910dc1 üzerine kuruldu. Kapalı Türkçe ve İngilizce soru kalıpları, sekmeler arası tercih eşitlemesi ve hata halinde kullanıcı denetimli oy tekrarı eklendi. [Ölçüm sınırları](docs/phase-3/performance-benchmark.md) içinde yerel sonuçlar var. 1.531 test ve ardından iki ayrı geri bildirim testi, lint, TypeScript, Chromium ve WebKit kontrolleri geçti. Bu dal bilgi kaydı onaylamaz, canlı ayar veya veritabanı şemasını değiştirmez.
 
+[PR #469](https://github.com/yigit32111/nexus/pull/469) ilk CI denetiminde geliştirme bağımlılığı js-yaml için [GHSA-2xrw-5p2q-h55j](https://github.com/advisories/GHSA-2xrw-5p2q-h55j) bildirildi. Kilit dosyasındaki 4.3.2 sürümü 4.3.3'e yükseltildi. Yerel npm audit ve npm audit --omit=dev denetimlerinde bulgu kalmadı.
+
 ## 8.2.0 sonrası işletim düzeltmeleri · 30 Aralık 2026
 
 [İşletim raporu](docs/phase-5/operational-fixes.md) bağlantı doğrulaması, kişisel API kullanım kaydı, altı sağlayıcının fiyat kapsamı, abonelik toplamı, yönetici raporu ve önbellek değişikliklerini açıklar. 73 odaklı test dahil 1.526 test, lint ve TypeScript geçti. PR #468 ilk denetiminde işaretlenen minimatch güncellendi. İki npm denetimi temiz. Canlı a1efaf3 ve geliştirme dalı ayrıdır. GitHub kuralı eksik, Supabase Preview eski projeye bağlı. Ücretli işlem, veri taşıma veya otomatik bilgi onayı yapılmadı.
