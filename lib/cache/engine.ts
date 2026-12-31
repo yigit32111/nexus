@@ -6,11 +6,10 @@ import { isCoreOwnerId } from "../core/permissions";
 import {
   embedding,
   normalizeQuestion,
-  resolveFact,
   vectorVersion,
   type Entry,
 } from "./catalog";
-import { determineEligibility } from "./eligibility";
+import { classifyRequest } from "./eligibility";
 import {
   digest,
   enabled,
@@ -110,13 +109,12 @@ export async function cachedAnswer(
       if (error) throw new Error("metric");
     });
   };
-  if (determineEligibility(body) !== "PUBLIC_CACHEABLE") {
+  const match = classifyRequest(body);
+  if (match.scope !== "PUBLIC_CACHEABLE") {
     record("bypass");
     return;
   }
-  const raw = (body.messages as { content: string }[])[0].content;
-  const f = resolveFact(raw);
-  if (!f) return;
+  const { raw, fact: f } = match;
   const p = body.preferences as Record<string, unknown>;
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(450)]);
   const head = async () =>
@@ -135,9 +133,10 @@ export async function cachedAnswer(
   const h = await head();
   let hit: Hit | undefined;
   if (h) {
+    const normalized = normalizeQuestion(raw, f.lang);
     if (
       [f.question, ...h.aliases].some(
-        (a) => normalizeQuestion(a, f.lang) === normalizeQuestion(raw, f.lang),
+        (a) => normalizeQuestion(a, f.lang) === normalized,
       )
     ) {
       hit = await lookupExactMatch(

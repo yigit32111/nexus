@@ -1,3 +1,5 @@
+import { questionForms } from "./question-forms.ts";
+
 // Only independently curated intent families enter the public namespace.
 // No captured text or arbitrary provider output becomes a candidate.
 export type Language = "tr" | "en";
@@ -140,28 +142,8 @@ export function normalizeQuestion(text: string, lang: Language) {
 }
 // Precompute only curated phrases. Never retain lookup text.
 const phrases = new Map<string, Fact>();
-// Expand only complete questions from a finite grammar. Unknown countries,
-// extra clauses, dates, personal context and negation never match a prefix.
-function capitalQuestions(f: Fact): string[] {
-  if (f.intent !== "capital-tr" && f.intent !== "capital-de") return [];
-  const tr = f.intent === "capital-tr";
-  if (f.lang === "tr") {
-    const countries = tr ? ["Türkiye'nin", "Türkiye Cumhuriyeti'nin"] : ["Almanya'nın"];
-    return countries.flatMap(country =>
-      ["neresi", "neresidir", "nedir", "hangi şehir", "hangi şehirdir", "hangi kenttir"]
-        .map(end => country + " başkenti " + end + "?"),
-    );
-  }
-  return (tr ? ["Türkiye", "Turkey"] : ["Germany"]).flatMap(country => [
-    "What is the capital of " + country + "?",
-    "Name the capital of " + country + ".",
-    "Which city is the capital of " + country + "?",
-    "What is " + country + "'s capital?",
-    "Which city serves as " + country + "'s capital?",
-  ]);
-}
 for (const f of library) {
-  for (const phrase of [...f.variants, ...capitalQuestions(f)]) {
+  for (const phrase of [...f.variants, ...questionForms(f)]) {
     const key = f.lang + ":" + normalizeQuestion(phrase, f.lang);
     if (phrases.has(key) && phrases.get(key) !== f) throw new Error("Conflicting cache phrase");
     phrases.set(key, f);
