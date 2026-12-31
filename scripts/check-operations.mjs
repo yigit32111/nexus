@@ -14,10 +14,11 @@ export function protection(rules){
   checks(spec.rules).required_status_checks.every(c=>actual.required_status_checks?.some(
    r=>r.context===c.context&&r.integration_id===c.integration_id));
 }
+const isPreview=c=>c?.app?.slug==="supabase"&&c.name==="Supabase Preview";
 export function previewStatus(result,expectedUrl){
  if(!result||!Array.isArray(result.check_runs)||result.total_count!==result.check_runs.length)return "UNKNOWN";
  const host=/^https:\/\/([a-z0-9]{20})\.supabase\.co\/?$/.exec(expectedUrl);
- const previews=result.check_runs.filter(c=>c?.app?.slug==="supabase"&&c.name==="Supabase Preview");
+ const previews=result.check_runs.filter(isPreview);
  if(!host||!previews.length)return "UNKNOWN";
  const expected="https://supabase.com/dashboard/project/"+host[1];
  for(const check of previews){
@@ -33,9 +34,15 @@ export function previewStatus(result,expectedUrl){
 export function virginiaPreview(result,sha){
  if(!/^[a-f0-9]{40}$/.test(sha))return "UNKNOWN";
  const status=previewStatus(result,productionUrl);
- if(status!=="OK")return status;
- const stale=result.check_runs.some(c=>c?.app?.slug==="supabase"&&c.name==="Supabase Preview"&&c.head_sha!==sha);
- return stale?"UNKNOWN":"OK";
+ if(status==="UNKNOWN")return status;
+ const rows=result.check_runs.filter(isPreview);
+ if(rows.some(c=>c.head_sha!==sha))return "UNKNOWN";
+ // Distinguish a correctly linked project without per-PR databases from a
+ // broken migration. Neither an opt-out nor another skip is a passing test.
+ if(status==="NOT_PASSED"&&rows.every(c=>c.status==="completed"&&c.conclusion==="skipped"&&
+    typeof c.output?.summary==="string"&&c.output.summary.startsWith("Creating a new preview branch per PR is disabled.")))
+  return "VIRGINIA_BRANCHING_DISABLED";
+ return status;
 }
 function github(path){
  const output=execFileSync("gh",["api","--hostname","github.com","repos/yigit32111/nexus/"+path],

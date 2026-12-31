@@ -35,7 +35,7 @@ test("production builds require the exact Virginia origin and never print suppli
  }
  assert.doesNotThrow(()=>assertProductionTarget({NEXT_PUBLIC_SUPABASE_URL:"https://example.supabase.co"}));
 });
-test("only a successful Supabase check on this main commit and Virginia is confirmation",()=>{
+test("only a successful Supabase check on the requested commit and Virginia is confirmation",()=>{
  const sha="a".repeat(40);
  const check={name:"Supabase Preview",app:{slug:"supabase"},head_sha:sha,status:"completed",conclusion:"success",
   details_url:"https://supabase.com/dashboard/project/dwefcxezgdhbuvuvxjjj/branches"};
@@ -51,4 +51,17 @@ test("only a successful Supabase check on this main commit and Virginia is confi
  ])assert.equal(run(check,{...check,details_url}),"PROJECT_MISMATCH");
  assert.equal(run({...check,details_url:null}),"UNKNOWN");
  assert.equal(run({...check,app:{slug:"github-actions"}}),"UNKNOWN");
+});
+
+test("disabled Virginia previews are distinct from a passing check, mixed results or another project",()=>{
+ const sha="1".repeat(40);
+ const disabled={app:{slug:"supabase"},name:"Supabase Preview",head_sha:sha,status:"completed",conclusion:"skipped",
+  details_url:"https://supabase.com/dashboard/project/dwefcxezgdhbuvuvxjjj/settings/integrations",
+  output:{summary:"Creating a new preview branch per PR is disabled. You can re-enable it in Project Integrations Settings."}};
+ const run=(...rows)=>virginiaPreview({total_count:rows.length,check_runs:rows},sha);
+ assert.equal(run(disabled),"VIRGINIA_BRANCHING_DISABLED");
+ assert.equal(run({...disabled,head_sha:"2".repeat(40)}),"UNKNOWN");
+ assert.equal(run(disabled,{...disabled,conclusion:"failure"}),"NOT_PASSED");
+ assert.equal(run({...disabled,output:{summary:"Skipped"}}),"NOT_PASSED");
+ assert.equal(run({...disabled,details_url:"https://supabase.com/dashboard/project/wjipudmyijqjpfmqztty"}),"PROJECT_MISMATCH");
 });
