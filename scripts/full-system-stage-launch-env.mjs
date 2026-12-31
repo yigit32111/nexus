@@ -1,7 +1,7 @@
 import {fixtureEnvironment} from "./full-system-fixture-env.mjs";
 import {stageConfig} from "./full-system-stage-lib.mjs";
 import {stageLoginPair,dedicatedStageRef,stagingWorkflowMetadata,stageCredentialIssue} from "./full-system-stage-accounts-lib.mjs";
-const productionProject="wjipudmyijqjpfmqztty";
+import {isProductionProject} from "./supabase-targets.mjs";
 const exampleProject="example";
 export const stageOrigin="http://127.0.0.1:3002";
 /** Only explicitly named staging values can reach the local application. */
@@ -9,7 +9,7 @@ export function stageLaunchEnvironment(source,platform){
  const config=stageConfig(source);
  if(!config)throw Error("Explicit stage selection, two disposable IDs and exact commit required.");
  const ref=source.NEXUS_TEST_STAGE_PROJECT_REF??"";
- if(!/^[a-z0-9]{20}$/.test(ref)||ref===productionProject||ref===exampleProject)throw Error("A distinct dedicated Supabase project reference is required.");
+ if(!/^[a-z0-9]{20}$/.test(ref)||isProductionProject(ref)||ref===exampleProject)throw Error("A distinct dedicated Supabase project reference is required.");
  const pub=source.NEXUS_TEST_STAGE_PUBLISHABLE_KEY??"",secret=source.NEXUS_TEST_STAGE_SECRET_KEY??"";
  const key=source.NEXUS_TEST_STAGE_OPENROUTER_KEY??"";
  if(stageCredentialIssue(source))throw Error("Dedicated staging credentials are invalid or missing.");
