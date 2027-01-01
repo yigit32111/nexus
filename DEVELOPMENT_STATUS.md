@@ -1,5 +1,9 @@
 # NEXUS geliştirme durumu
 
+## Açılış animasyonu · 1 Ocak 2027
+
+Tarayıcı ve kurulu uygulama aynı sekme oturumunda açılış videosunu yalnızca ilk girişte oynatır. Arka plana geçiş videoyu kapatır. Geri dönüş, sayfa değişimi ve yenileme videoyu yeniden başlatmaz. Oturum depolaması engellenmişse video atlanır. Mobil ve genel tarayıcı testleri bu davranışı, video oynatma engelini ve azaltılmış hareket tercihini kapsıyor.
+
 ## Başlatma ve yayın güvenliği · 1 Ocak 2027
 
 [PR #470](https://github.com/yigit32111/nexus/pull/470) dfccc01 ile main'e alındı ve Render Virginia'ya dağıtıldı. Supabase Preview bu main commit'inde Virginia üzerinde başarılı.
