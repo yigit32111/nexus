@@ -14,7 +14,7 @@ test("SSE independent persistence starts together and waits for all writes",asyn
 test("SSE settlement precedes persistence, visible TTFT follows evidence review",()=>{
  const s=readFileSync(new URL("../lib/chat/server/response.ts",import.meta.url),"utf8");
  const i=s.indexOf("const settlement=paidChoice?await settle");
- const j=s.indexOf("const text=reviewed(fullReply)",i);
+ const j=s.indexOf("const text=correction??reviewed(fullReply)",i);
  const k=s.indexOf("firstTokenMs=Date.now()-requestStarted",j);
  const end=s.indexOf("await persistStreamEffects(",k);
  assert.ok(i>0&&j>i&&k>j&&end>k);

@@ -115,3 +115,33 @@
   border-color: var(--accent);
   color: var(--text);
 }
+
+/* Let cells wrap at word boundaries. Very long values stay in the scroller. */
+.rich-table-wrap { box-sizing: border-box; max-width: 100%; min-width: 0; }
+.rich-table th, .rich-table td {
+  min-width: 8rem;
+  line-height: 1.5;
+  vertical-align: top;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+.rich-table th *, .rich-table td * {word-break: normal; overflow-wrap: break-word;}
+@media (max-width: 640px) {
+  .rich-table th, .rich-table td { min-width: 6.5rem; padding: 9px 10px; }
+  .rich-table[data-wide="true"], .rich-table[data-wide="true"] tbody,
+  .rich-table[data-wide="true"] tr, .rich-table[data-wide="true"] td {
+    display: block; box-sizing: border-box; width: 100%; min-width: 0;
+  }
+  .rich-table[data-wide="true"] thead {
+    position: absolute; width: 1px; height: 1px; padding: 0;
+    overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  .rich-table[data-wide="true"] tbody tr { padding: 6px 0; }
+  .rich-table[data-wide="true"] tbody tr + tr { border-top: 1px solid var(--line); }
+  .rich-table[data-wide="true"] td { border: 0; padding: 6px 12px; font-size: 14px; }
+  .rich-table[data-wide="true"] td::before {
+    content: attr(data-label); display: block; color: var(--muted);
+    font-weight: 600; font-size: 12px; margin-bottom: 2px;
+  }
+}

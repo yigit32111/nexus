@@ -1,4 +1,5 @@
 import "server-only";
+import {answerCorrection,answerPolicy} from "../../core/answer-quality";
 import {accountJson} from "../../core/account-http";
 import {CHAT_ACCOUNT_HEADER} from "../../chat/turn-ownership";
 import {createAdapter,estimateCost} from "../providers/adapter";
@@ -23,6 +24,8 @@ export async function personalChat(req:Request,user:string,body:Record<string,un
   if(body.funding!=="personal_api"||body.recipient!==target.provider||(body.consent!=="history"&&body.consent!=="latest")||
    history.at(-1)?.role!=="user"||body.projectId||body.memory||body.preferences||body.gemId||body.comparison||body.attachments||body.useExtra)
    throw new PersonalError("UNSUPPORTED_CAPABILITY");
+  const query=history.at(-1)!.content;
+  const review=answerPolicy(query).review;
   const turns=body.consent==="history"?history:history.slice(-1);
   const db=database();
   const [flags,rows]=await Promise.all([flagsOf(db),connections(db,user)]);
@@ -67,13 +70,14 @@ export async function personalChat(req:Request,user:string,body:Record<string,un
     Object.assign(usage,res.usage);
     if(!res.text)throw new PersonalError("STREAM_INTERRUPTED");
     await finish("success");
-    return accountJson({model:body.model,reply:res.text,usage:metrics(),completionNotice:warning,completionStatus:res.limited?"length":"complete"});
+    return accountJson({model:body.model,reply:answerCorrection(query,res.text)??res.text,usage:metrics(),completionNotice:warning,completionStatus:res.limited?"length":"complete"});
    }
    const iterator=adapter.createStreamingCompletion(model.id,turns);
    let current=await iterator.next();
    if(current.done)throw new PersonalError("STREAM_INTERRUPTED");
    const encoder=new TextEncoder();
    let closed=false,limited=false,chars=0;
+   const buffered:string[]=[];
    const stream=new ReadableStream({
     async start(controller){
      const send=(frame:object|string)=>{if(!closed)controller.enqueue(encoder.encode("data: "+(typeof frame==="string"?frame:JSON.stringify(frame))+"\n\n"));};
@@ -91,11 +95,16 @@ export async function personalChat(req:Request,user:string,body:Record<string,un
        }
        chars+=frame.text.length;
        if(chars>1048576||closed)throw new PersonalError("STREAM_INTERRUPTED");
-       if(frame.text)send({type:"content",text:frame.text});
+       if(review)buffered.push(frame.text);
+       else if(frame.text)send({type:"content",text:frame.text});
        current=await iterator.next();
       }
       if(!chars||closed||req.signal.aborted)throw new PersonalError("STREAM_INTERRUPTED");
       await finish("success");
+      if(review){
+       const text=buffered.join("");
+       send({type:"content",text:answerCorrection(query,text)??text});
+      }
       send({type:"usage",usage:metrics()});
       send({type:"completion_status",status:limited?"length":"complete"});
       send("[DONE]");

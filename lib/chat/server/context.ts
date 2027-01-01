@@ -4,6 +4,7 @@ import {cloudRecall, hybridRecall} from "../memory-service";
 import {isCoreOwnerId} from "../../core/permissions";
 import {contextBudget} from "../../core/context-budget";
 import {prepareChatAttachments, MAX_TEXT_LENGTH} from "../../core/chat-attachments";
+import {answerGuidance,answerPolicy} from "../../core/answer-quality";
 import {resolveChatPreferences, buildChatSystem, compactCasualPromptAllowed, buildCompactCasualSystem, buildGreetingSystem} from "../../core/chat-system-prompt";
 import {referenceData} from "../../core/untrusted-reference";
 import {compactHistory} from "../../core/smart-context";
@@ -121,6 +122,11 @@ export async function prepareChatContext(
   let completionSystem = compactCasual?system:system + "\nGeliştirici bilgisi: " + DEVELOPER_CREDIT +
     "\nGüncel kadro, skor, fikstür ve transfer iddialarını doğrulanmış kaynak olmadan kesinleştirme. Elindeki bağlam yetmiyorsa doğrulama eksikliğini belirt." +
     profile.instruction+(intelligence.workflowHint?"\nKarmaşık isteği kendi içinde uygun aşamalara ayır, ara sonuçları kontrol et ve tek bir bütünlüklü yanıt üret. Yapılmamış araç çağrısı veya harici eylem iddia etme.":"");
+  if(!greeting&&!compactCasual&&plan.studyMode!=="cards"){
+    const policy=answerPolicy(latestUserQuery);
+    completionSystem+="\n"+answerGuidance;
+    if(policy.instruction&&!scope.attachments)completionSystem+="\n"+policy.instruction;
+  }
   if(plan.studyMode==="cards")completionSystem+="\nFor requested flashcards, use the user's language. Give one term and its definition per line separated by a single TAB. No table, bullets or code fences. Use at most 60 cards.";
   const useCodeExecution = preferences.codeExecution === true;
 

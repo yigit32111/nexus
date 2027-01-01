@@ -145,43 +145,48 @@ function renderTextSegment(segment: string, baseKey: string) {
       continue;
     }
 
-    // Markdown Table block
-    if (
-      trimmed.startsWith("|") &&
-      i + 1 < lines.length &&
-      /^\|?[\s:-]+\|[\s|:-]*$/.test(lines[i + 1].trim())
-    ) {
-      const parseRow = (row: string) =>
-        row
-          .trim()
-          .replace(/^\|/, "")
-          .replace(/\|$/, "")
-          .split("|")
-          .map((cell) => cell.trim());
-
-      const headers = parseRow(lines[i]);
-      i += 2; // Skip header & separator
-      const rows: string[][] = [];
-      while (i < lines.length && lines[i].trim().startsWith("|")) {
-        rows.push(parseRow(lines[i]));
+    // Markdown permits optional outer pipes. Only consume a row if
+    // its delimiter count is credible. Preserve surplus cells and escaped pipes.
+    if (trimmed.includes("|") && i+1<lines.length && lines[i+1].includes("|") &&
+        /^\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)+\|?$/.test(lines[i+1].trim())) {
+      const parseRow=(line:string)=>line.trim().replace(/^\|/,"").replace(/(?<!\\)\|$/,"")
+        .split(/(?<!\\)\|/).map(cell=>cell.trim().replace(/\\\|/g,"|"));
+      const headers=parseRow(trimmed);
+      if(headers.length!==parseRow(lines[i+1]).length||headers.length>32){
+        elements.push(<p key={`${baseKey}-p-${i}`}>{renderInline(line,`${baseKey}-p-${i}`)}</p>);
+        i++;
+        continue;
+      }
+      i+=2;
+      const rows:string[][]=[];
+      while(i<lines.length&&/(?<!\\)\|/.test(lines[i])&&!/^\s*(?:#{1,6}|>|[-*+]|\d+[.)])\s/.test(lines[i])){
+        const cells=parseRow(lines[i]);
+        if(cells.length>headers.length)cells.push(cells.splice(headers.length-1).join(" | "));
+        if(cells.some(Boolean))rows.push(cells);
         i++;
       }
 
+      // Drop only redundant columns. An empty cell in a useful column can
+      // carry meaning, so keep its position and never shift other values.
+      const columns=headers.map((_,i)=>i).filter(ci=>
+        (headers[ci]||rows.some(row=>row[ci]))&&
+        !headers.slice(0,ci).some((name,prev)=>name===headers[ci]&&rows.every(row=>row[prev]===row[ci]))
+      );
       elements.push(
         <div className="rich-table-wrap" key={`${baseKey}-tbl-${i}`}>
-          <table className="rich-table">
+          <table className="rich-table" data-wide={columns.length>=3&&columns.every(ci=>headers[ci])}>
             <thead>
               <tr>
-                {headers.map((h, hi) => (
-                  <th key={hi}>{renderInline(h, `${baseKey}-th-${hi}`)}</th>
+                {columns.map(hi => (
+                  <th scope="col" key={hi}>{renderInline(headers[hi], `${baseKey}-th-${hi}`)}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {rows.map((r, ri) => (
                 <tr key={ri}>
-                  {headers.map((_, ci) => (
-                    <td key={ci}>{renderInline(r[ci] || "", `${baseKey}-td-${ri}-${ci}`)}</td>
+                  {columns.map(ci => (
+                    <td key={ci} data-label={headers[ci].replace(/[*_`]/g,"")}>{renderInline(r[ci] || "", `${baseKey}-td-${ri}-${ci}`)}</td>
                   ))}
                 </tr>
               ))}
