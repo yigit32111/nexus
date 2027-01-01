@@ -79,3 +79,12 @@ test("the optional startup probe reports failure without exposing error text",as
  assert.match(logs[0],/degraded/);
  assert.doesNotMatch(logs[0],/private/);
 });
+test("the startup hook runs once, skips missing Redis and rejects malformed settings without printing them",async()=>{
+ const {execFileSync}=await import("node:child_process");
+ for(const url of ["","invalid-private-url"]){
+  const output=execFileSync(process.execPath,["--experimental-strip-types","--import","./scripts/startup-probe.mjs","-e","void 0"],{
+   env:{NEXUS_DISTRIBUTED_CACHE_ENABLED:"true",NEXUS_RENDER_CACHE_REDIS_URL:url},encoding:"utf8",timeout:10000
+  });
+  assert.equal(output.trim(),"NEXUS cache readiness "+JSON.stringify({status:url?"configuration_invalid":"skipped",checks:[]}));
+ }
+});

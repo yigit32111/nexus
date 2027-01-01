@@ -18,6 +18,21 @@ assert.match(health.headers.get("cache-control")??"",/no-store/);
 assert.equal(health.headers.has("set-cookie"),false);
 console.log("OK process health", health.elapsedMs, "ms");
 if (local) {
+ // Anonymous entry must not remove private redirects or reuse a public nonce.
+ const guest = await fetch(base+"/login",{redirect:"manual"});
+ const withCookie = await fetch(base+"/login",{headers:{cookie:"interface_lang=en"},redirect:"manual"});
+ for (const doc of [guest,withCookie]) {
+  assert.equal(doc.status,200);
+  assert.match(doc.headers.get("content-security-policy")??"",/script-src 'self' 'nonce-/);
+  assert.match(doc.headers.get("cache-control")??"",/no-store/);
+  assert.match(doc.headers.get("x-robots-tag")??"",/noindex/);
+  await doc.body?.cancel();
+ }
+ assert.notEqual(guest.headers.get("content-security-policy"),withCookie.headers.get("content-security-policy"));
+ const privatePage=await fetch(base+"/admin",{redirect:"manual"});
+ assert.ok([302,303,307,308].includes(privatePage.status));
+ assert.equal(new URL(privatePage.headers.get("location"),base).pathname,"/login");
+ await privatePage.body?.cancel();
  const worker = await fetch(base+"/nexus-code-worker.js", { redirect: "manual" });
  assert.equal(worker.status,200);
  assert.match(worker.headers.get("content-type")??"",/javascript/);

@@ -1,5 +1,4 @@
 import {allowedBrowserWrite} from "../../lib/core/browser-write";
-import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import {landingSecurityHeaders,isPrivateNonceDocument,isSharedNonceDocument,nonceDocumentPrivacy} from "../../lib/core/content-security-policy";
 
@@ -47,6 +46,7 @@ export async function updateSession(request: NextRequest) {
     return pathname === "/" || pathname === "/welcome" ? nonceDocument("/welcome") : (authDocument||publicInfoDocument||sharedDocument) ? nonceDocument(pathname) : response;
   }
 
+  const {createServerClient} = await import("@supabase/ssr");
   const supabase = createServerClient(supabaseUrl, supabaseKey, {
     cookies: {
       getAll() {
