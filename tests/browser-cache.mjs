@@ -11,7 +11,7 @@ import {createRoot} from "react-dom/client";
 import {QuickBadge,QuickSettings} from "./components/QuickAnswers";
 import CacheCenter from "./components/CacheCenter";
 const en=location.search==="?en";
-createRoot(document.body).render(<><QuickSettings account="fixture" en={en}/><QuickBadge model="verified/id/1/1700000000000/example/1" en={en} question="Fotosentez nedir?" regenerate={()=>document.title="fresh"}/><main className="n51-admin admin-hub"><div className="n51-main"><CacheCenter account="fixture"/></div></main></>);`,
+createRoot(document.body).render(<><QuickSettings account="fixture" en={en}/><QuickBadge model="verified/id/1/1700000000000/example/1" en={en} question="Fotosentez nedir?" regenerate={()=>document.title="fresh"}/><div id="manual"><QuickBadge model="verified/id/1/1700000000000/example/1/manual" en={en} question="Fotosentez nedir?" regenerate={()=>document.title="manual-fresh"}/></div><main className="n51-admin admin-hub"><div className="n51-main"><CacheCenter account="fixture"/></div></main></>);`,
   },
   bundle: true,
   jsx: "automatic",
@@ -27,13 +27,22 @@ for (const engine of [chromium, webkit]) {
       });
       const page = await context.newPage();
       page.setDefaultTimeout(5000);
-      let votes = 0, record;
-      page.on("dialog", d=>d.accept());
+      let votes = 0, record, accept = false;
+      const policy = { ttl: {}, enabled: true, manual_audience: "owner", epoch: crypto.randomUUID() };
+      page.on("dialog", d=>accept ? d.accept() : d.dismiss());
       await page.route("**/*", (route) => {
         const r = route.request();
         if (new URL(r.url()).pathname === "/api/cache") {
           if (r.method() === "POST") {
             const body=r.postDataJSON();
+            if (body.action === "manualAudience") {
+              assert.equal(r.headers()["x-nexus-chat-account"], "fixture");
+              assert.equal(body.epoch, policy.epoch);
+              assert.ok(["owner", "all"].includes(body.audience));
+              policy.manual_audience = body.audience;
+              policy.epoch = crypto.randomUUID();
+              return route.fulfill({json:{data:true}});
+            }
             if(body.action==="saveManual"){
               assert.equal(body.reviewed,true);
               assert.equal(body.publish,true);
@@ -50,7 +59,7 @@ for (const engine of [chromium, webkit]) {
           return route.fulfill({
             json: {
               data: {
-                policy: { ttl: {},enabled:true },
+                policy,
                 entries: record?[record]:[], versions:[],
                 health: { stage: "100",global:true },
               },
@@ -90,22 +99,43 @@ for (const engine of [chromium, webkit]) {
       await other.close();
       await pref.check();
       assert.ok(await pref.isChecked());
-      await page.locator("summary").first().press("Enter");
-      await page
+      const catalog = page.locator("details").first();
+      await catalog.locator("summary").first().press("Enter");
+      await catalog
         .getByText(en ? "Incorrect" : "Yanlış bilgi", { exact: true })
         .click();
-      await page.getByText(en ? "Could not send. Try again." : "Gönderilemedi. Tekrar deneyebilirsin.").waitFor();
+      await catalog.getByText(en ? "Could not send. Try again." : "Gönderilemedi. Tekrar deneyebilirsin.").waitFor();
       assert.equal(votes,1);
-      await page.getByText(en ? "Incorrect" : "Yanlış bilgi", {exact:true}).click();
-      await page
+      await catalog.getByText(en ? "Incorrect" : "Yanlış bilgi", {exact:true}).click();
+      await catalog
         .getByText(en ? "Received" : "Kaydedildi", { exact: true })
         .waitFor();
-      await page
+      await catalog
         .getByText(en ? "Generate with AI" : "Yapay zekâyla yeniden oluştur")
         .click();
       assert.equal(votes,2);
       assert.equal(await page.title(), "fresh");
+      const manual = page.locator("#manual");
+      await manual.getByText(en ? "Response details" : "Yanıt ayrıntıları").click();
+      assert.doesNotMatch(await manual.innerText(), /owner|yönetici|⚡/i);
+      assert.equal(await manual.locator("a").count(), 0);
+      await manual.getByRole("button", {name: en ? "Generate with AI" : "Yapay zekâyla yeniden oluştur"}).click();
+      assert.equal(await page.title(), "manual-fresh");
       const panel=page.locator("#knowledge");
+      const only = panel.getByRole("button", {name:"Sadece ben"});
+      const all = panel.getByRole("button", {name:"Tüm kullanıcılar"});
+      assert.equal(await only.getAttribute("aria-pressed"), "true");
+      await all.click();
+      assert.equal(policy.manual_audience, "owner");
+      accept = true;
+      await all.click();
+      await panel.getByText("Tüm kullanıcılar seçildi.").waitFor();
+      assert.equal(await all.getAttribute("aria-pressed"), "true");
+      await panel.getByRole("button", { name: "Yenile", exact: true }).click();
+      await panel.getByRole("button", { name: "Tüm kullanıcılar", pressed: true, disabled: false }).waitFor();
+      await only.click();
+      await panel.getByText("Sadece ben seçildi.").waitFor();
+      assert.equal(policy.manual_audience, "owner");
       await panel.getByText("Yıl örneğini kullan").click();
       const preview=panel.locator(".qa-preview .qa-answer");
       const year=new Intl.DateTimeFormat("tr-TR",{year:"numeric",timeZone:"Europe/Istanbul"}).format(new Date());

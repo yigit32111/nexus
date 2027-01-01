@@ -38,8 +38,8 @@ export function QuickSettings({
       <legend>⚡ {en ? "Quick answers" : "Hızlı yanıtlar"}</legend>
       <p>
         {en
-          ? "On this device, when enabled by NEXUS. Auto only, memory off, standard style. Includes answers written by the owner. No contributions are collected."
-          : "Bu cihazda, NEXUS etkinleştirdiğinde. Yalnızca Auto, kapalı hafıza ve standart yanıt tarzı. Yöneticinin yazdığı yanıtlar da kullanılabilir. Katkı toplanmıyor."}
+          ? "Verified public answers require Auto, memory off and standard settings. Published exact replies can appear on any NEXUS model. Always generate fresh answers skips both."
+          : "Doğrulanmış genel cevaplar için Auto, kapalı hafıza ve standart ayarlar gerekir. Tam eşleşen hazır yanıtlar tüm Nexus modellerinde gösterilebilir. “Her zaman yeni cevap oluştur” ikisini de atlar."}
       </p>
       {(Object.keys(labels) as (keyof typeof labels)[]).map((k) => (
         <label
@@ -54,7 +54,7 @@ export function QuickSettings({
           <input
             type="checkbox"
             checked={o[k]}
-            disabled={(k === "semantic" || k === "details") && !o.verified}
+            disabled={k === "semantic" && !o.verified}
             onChange={(event) => {
               try {
                 const next = updateQuickOption(quickOptions(account), k, event.target.checked);
@@ -126,15 +126,17 @@ export function QuickBadge({
     else if (!res || res.status >= 500 || res.status === 429 || res.status === 408) set("retry");
     else set("closed");
   }
+  const manual = origin === "manual";
+  if (manual && details !== "1" && signature === "off" && !regenerate) return null;
   return (
     <details style={{ marginBlock: 12 }}>
-      <summary style={{ cursor: "pointer", color: "var(--gold)" }}>
-        ⚡ {origin === "manual" ? (en ? "Owner-written reply" : "Yönetici yanıtı") : (en ? "Quick answer" : "Hızlı yanıt")}
+      <summary style={{ cursor: "pointer", color: manual ? "var(--muted)" : "var(--gold)" }}>
+        {manual ? (en ? "Response details" : "Yanıt ayrıntıları") : (en ? "⚡ Quick answer" : "⚡ Hızlı yanıt")}
       </summary>
       {details === "1" && (
         <p>
-          {origin === "manual"
-            ? (en ? "Written by the NEXUS owner · No model call · 0 credits" : "NEXUS yöneticisinin yanıtı · Model çağrısı yok · 0 kredi")
+          {manual
+            ? (en ? "Saved reply · No model call · 0 credits" : "Kayıtlı yanıt · Model çağrısı yok · 0 kredi")
             : en
             ? "Verified NEXUS knowledge · Cached · No model call · 0 credits"
             : "Doğrulanmış NEXUS bilgi havuzu · Önbellek · Model çağrısı yok · 0 kredi"}{" "}

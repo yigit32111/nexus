@@ -17,7 +17,7 @@ const privateContext =
 type Classification =
   { scope: "PUBLIC_CACHEABLE"; fact: Fact; raw: string } | { scope: "NEVER_CACHE" | "PRIVATE_ONLY" };
 
-// The owner can use their own published replies in ordinary text chats.
+// Only ordinary text chats can use published owner-written replies.
 // Never use history, memory or a personal provider to build a match key.
 // This marker indicates the kind of turn, not the identity of the sender.
 export function ownerQuestion(body: Fields): string | undefined {
@@ -53,7 +53,7 @@ export function ownerQuestion(body: Fields): string | undefined {
   return last.content;
 }
 
-// Public catalog and shared replies retain the opt-in, single-turn conditions.
+// The public catalog retains its opt-in, single-turn conditions.
 export function standaloneQuestion(
   body: Fields,
 ): { scope: "STANDALONE"; raw: string } | { scope: "NEVER_CACHE" | "PRIVATE_ONLY" } {

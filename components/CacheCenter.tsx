@@ -26,7 +26,12 @@ type Day = {
 type Panel = {
   entries: Entry[];
   versions: Entry[];
-  policy: { ttl: Record<string, number>; enabled: boolean; epoch: string };
+  policy: {
+    ttl: Record<string, number>;
+    enabled: boolean;
+    epoch: string;
+    manual_audience?: "owner" | "all";
+  };
   health: Record<string, string | boolean>;
   days: Day[] | null;
   votes: { entry: string; version: number; vote: string; n: number }[] | null;
@@ -265,29 +270,72 @@ export default function CacheCenter({ account }: { account: string }) {
   const rowLabel = (id: string) => rows.find((r) => r.id === id)?.question ?? "Arşiv";
   const expired = rows.filter((r) => r.status === "VERIFIED" && Date.parse(r.expires_at) <= Date.now());
   const ready = rows.filter((r) => status(r) === "VERIFIED").length;
+  const manualReady = rows.filter((r) => r.model === manualModel && status(r) === "VERIFIED").length;
+  const audience = data?.policy.manual_audience;
   const stage =
-    data && cacheAccess(String(data.health.stage), data.policy.enabled && !!data.health.global, ready);
+    data && cacheAccess(String(data.health.stage), data.policy.enabled && !!data.health.global, ready - manualReady);
+  function changeAudience(next: "owner" | "all") {
+    if (!data || busy || next === audience) return;
+    if (
+      next === "all" &&
+      !confirm("Mevcut ve gelecekteki tüm onaylı yanıtların, yayın açıkken oturum açmış herkese gösterilsin mi?")
+    )
+      return;
+    void run(
+      { action: "manualAudience", audience: next, epoch: data.policy.epoch },
+      next === "all" ? "Tüm kullanıcılar seçildi." : "Sadece ben seçildi.",
+    );
+  }
   return (
     <section id="knowledge" className="quick-admin" aria-busy={busy}>
-      <div className="qa-line">
-        <div>
-          <b>Ortak yanıt havuzu</b> ·{" "}
-          {stage === "Gölge"
-            ? "Deneme modu · Diğer hesaplara gösterilmiyor"
-            : (stage?.replace("Uygun trafiğin", "Uygun sohbetlerin") ?? "Yükleniyor…")}
-          <p>
-            {fresh
-              ? "Bu cihazda “Her zaman yeni cevap oluştur” açık. Kendi yanıtını denemek için bu seçeneği Hızlı yanıtlar ayarından kapat."
-              : data && !data.policy.enabled
-                ? "Yayın durduruldu. Kendi yanıtını denemek için yayın ayarlarından izin ver."
-                : "Kendi hesabında son mesajın yayımladığın soruyla eşleşirse kayıtlı cevabın gösterilir. Model çağrılmaz ve kredi harcanmaz."}
-          </p>
+      <section className="n51-card" aria-labelledby="qa-audience">
+        <div className="qa-line">
+          <div>
+            <h2 id="qa-audience">Yanıtlarımı kimler görebilir?</h2>
+            {data && (
+              <p>
+                Kendi yazdığın {manualReady} geçerli yanıt · {data.policy.enabled ? "Yayın açık" : "Yayın durduruldu"}
+              </p>
+            )}
+          </div>
+          <button type="button" disabled={busy} onClick={() => run()}>
+            <RefreshCw size={15} />
+            Yenile
+          </button>
         </div>
-        <button type="button" disabled={busy} onClick={() => run()}>
-          <RefreshCw size={15} />
-          Yenile
-        </button>
-      </div>
+        {audience === "owner" || audience === "all" ? (
+          <>
+            <div className="qa-buttons" role="group" aria-labelledby="qa-audience">
+              {(["owner", "all"] as const).map((value) => (
+                <button
+                  type="button"
+                  key={value}
+                  disabled={busy}
+                  aria-pressed={audience === value}
+                  onClick={() => changeAudience(value)}
+                >
+                  {audience === value && <Check size={16} aria-hidden="true" />}
+                  {value === "owner" ? "Sadece ben" : "Tüm kullanıcılar"}
+                </button>
+              ))}
+            </div>
+            <p>
+              {!data?.policy.enabled
+                ? "Yayın durduruldu. Yayına tekrar izin verene kadar hiç kimse hazır yanıt almaz."
+                : audience === "all"
+                  ? "Oturum açan herkes normal sohbette, tüm Nexus modellerinde ve hafıza açıkken de yanıtlarını otomatik alır."
+                  : "Yanıtlarını yalnızca kendi hesabında, tüm Nexus modellerinde ve hafıza açıkken de görebilirsin."}
+            </p>
+            <small>
+              Son mesaj kayıtlı soruyla veya alternatiflerinden biriyle eşleşirse model çağrılmaz ve kredi harcanmaz.
+              Bu seçim kaynaklı sözlüğü etkilemez.
+            </small>
+            {fresh && <small>Bu cihazda “Her zaman yeni cevap oluştur” açık. Kendi yanıtlarını denemek için bu tercihi kapat.</small>}
+          </>
+        ) : (
+          <p>{busy ? "Yükleniyor…" : "Yayın kapsamı okunamadı. Ayarları yenile."}</p>
+        )}
+      </section>
       <div role="status" className="qa-notice">
         {message}
       </div>
@@ -493,9 +541,7 @@ export default function CacheCenter({ account }: { account: string }) {
               </button>
             </div>
             <small>
-              Kendi yanıtlarını normal sohbette istediğin Nexus modeliyle ve hafıza açıkken deneyebilirsin.
-              Yeniden oluşturma hazır yanıtları atlar. Diğer hesaplarda Auto, kapalı hafıza, standart ayarlar ve kullanıcı izni gerekir.
-              Kişisel bilgi ekleme.
+              Kişisel bilgi ekleme. “Her zaman yeni cevap oluştur” tercihi ve yeniden oluşturma hazır yanıtları atlar.
             </small>
           </form>
           <section className="n51-card">
@@ -679,8 +725,8 @@ export default function CacheCenter({ account }: { account: string }) {
             <div className="n51-card">
               <h3>Hızlı yanıtlar · {data.policy.enabled ? "İzin açık" : "Durduruldu"}</h3>
               <p>
-                Yayını durdurursan kayıtlar korunur ve sorular normal model akışına döner. Yayın ayrıca sunucu
-                ayarlarına bağlıdır.
+                Yayını durdurursan hem kendi yanıtların hem de kaynaklı sözlük devre dışı kalır.
+                Kayıtların ve kapsam seçimin korunur.
               </p>
               <div>
                 <button
@@ -697,7 +743,7 @@ export default function CacheCenter({ account }: { account: string }) {
                 </button>
               </div>
               <p>
-                Sunucu · {data.health.global ? "Açık" : "Kapalı"} · Anlamsal eşleşme ·{" "}
+                Kaynaklı sözlük · {stage === "Gölge" ? "Deneme modu" : stage} · Anlamsal eşleşme ·{" "}
                 {data.health.semantic ? "Açık" : "Kapalı"} · Redis ·{" "}
                 {data.health.redis ? "Bağlı" : "Kullanılmıyor"} · Vektör araması ·{" "}
                 {data.health.vector ? "Hazır" : "Kullanılamıyor"} · Ölçümler ·{" "}

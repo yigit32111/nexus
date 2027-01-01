@@ -3,6 +3,8 @@ set local search_path=public,extensions,pg_catalog;
 do $$ begin
  if has_table_privilege('anon','nexus_cache_manual_active','select')
  or has_table_privilege('authenticated','nexus_cache_manual_active','select')
+ or has_table_privilege('anon','nexus_cache_manual_shared','select')
+ or has_table_privilege('authenticated','nexus_cache_manual_shared','select')
  then raise exception 'manual access'; end if;
 end $$;
 set local role service_role;
@@ -16,6 +18,20 @@ do $$ declare e uuid; begin
  update nexus_cache_entries set status='VERIFIED',verified_by=gen_random_uuid(),verified_at=now(),quality=100 where id=e;
  if not exists(select from nexus_cache_manual_active where id=e and version=2 and expires_at=now()+interval '365 days')
  then raise exception 'publish'; end if;
+ if (select manual_audience from nexus_cache_policies) <> 'owner'
+ or exists(select from nexus_cache_manual_shared where id=e) then raise exception 'default audience'; end if;
+ begin
+   update nexus_cache_policies set manual_audience='unknown';
+   raise exception 'invalid audience';
+ exception when check_violation then null; end;
+ update nexus_cache_policies set manual_audience='all';
+ if not exists(select from nexus_cache_manual_shared where id=e and version=2)
+ then raise exception 'shared audience'; end if;
+ update nexus_cache_policies set manual_audience='owner';
+ if exists(select from nexus_cache_manual_shared where id=e)
+ or not exists(select from nexus_cache_manual_active where id=e)
+ then raise exception 'revoke sharing'; end if;
+ update nexus_cache_policies set manual_audience='all';
  if exists(select from nexus_cache_nearest(array_fill(1,array[32])::vector,'tr','concept-1') where candidate->>'id'=e::text)
  then raise exception 'vector'; end if;
  begin
@@ -24,7 +40,8 @@ do $$ declare e uuid; begin
    raise exception 'collision';
  exception when unique_violation then null; end;
  update nexus_cache_policies set enabled=false;
- if exists(select from nexus_cache_manual_active where id=e) then raise exception 'policy'; end if;
+ if exists(select from nexus_cache_manual_active where id=e)
+ or exists(select from nexus_cache_manual_shared where id=e) then raise exception 'policy'; end if;
  update nexus_cache_policies set enabled=true;
  update nexus_cache_entries set status='DISABLED' where id=e;
  if exists(select from nexus_cache_manual_active where id=e) then raise exception 'disabled'; end if;

@@ -77,7 +77,7 @@ export async function validateChatRequest(
   const {projectId,chatId,model}=target;
   const preferences =
     body.preferences && typeof body.preferences === "object" ? {...body.preferences} : {};
-  // The engine authenticates owner-only exact replies separately from the
+  // The engine checks the audience for exact replies separately from the
   // opt-in public Auto catalog. A hit returns before planning or billing.
   if(!user.is_anonymous&&(preferences.ownerQuickReply===true||process.env.NEXUS_GLOBAL_CACHE_ENABLED==="true")){
     const cached=await import("../../cache/engine").then(({cachedAnswer})=>cachedAnswer(user.id,body,req.signal)).catch(()=>undefined);
