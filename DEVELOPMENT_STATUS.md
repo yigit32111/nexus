@@ -1,5 +1,11 @@
 # NEXUS geliştirme durumu
 
+## Başlatma ve yayın güvenliği · 1 Ocak 2027
+
+[PR #470](https://github.com/yigit32111/nexus/pull/470) dfccc01 ile main'e alındı ve Render Virginia'ya dağıtıldı. Supabase Preview bu main commit'inde Virginia üzerinde başarılı.
+
+Bu commit'ten çıkan geliştirme dalı ilk ziyarette gereksiz oturum kurulumunu ve sıralı Redis beklemesini kaldırıyor. Yayın öncesi birleşmiş PR ve iki commit üzerindeki on zorunlu kontrol doğrulanıyor. [İşletim adımları](docs/phase-5/startup-and-release.md) içinde doğrulama yöntemi var. GitHub kural yazımı 403 döndü. Render sağlık yolu ve GitHub kuralının etkinleştirilmesi yönetim erişimi bekliyor. Ücretsiz planın uyku davranışı devam ediyor.
+
 ## Supabase Preview · 31 Aralık 2026
 
 [PR #469](https://github.com/yigit32111/nexus/pull/469) birleştirildi, Render üzerinde 2ec378b doğrulandı. Bu commit'in Supabase kontrolü eski Tokyo bağlantısına aittir. Virginia'da GitHub main dalı 10.55 UTC'de oluştu. Bağlantı sonrası 14 migration sürümü, adı ve SQL özeti doğrulandı. İzole PostgreSQL 17 kurulum ve geri yükleme testi geçti.
