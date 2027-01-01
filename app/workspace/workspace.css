@@ -19,3 +19,8 @@
 .nx-inline .nx-found summary{cursor:pointer;color:var(--accent);font-weight:600}
 .nx-inline .nx-found small{display:block;margin-top:6px;color:var(--muted)}
 .nx-inline .nx-found article{padding-top:12px}
+
+/* Natural requests stay in the flow of messages, without a second title bar. */
+.nx-inline.nx-work-reply>.nx-tool-card{padding:0;border:0;background:none;box-shadow:none}
+.nx-work-reply>.nx-close{margin:6px 6px 12px 0}
+.nx-work-reply .nx-run>p:first-child{white-space:pre-wrap;overflow-wrap:anywhere}

@@ -7,13 +7,14 @@ import dynamic from "next/dynamic";
 
 import {workspaceTools,type WorkspaceTool} from "../../components/WorkspaceToolCatalog";
 import {createClient} from "../../utils/supabase/client";
+import {parseArtifact} from "../../lib/workspace/cards";
 import {parsePresentation} from "../../lib/workspace/presentation-plan";
 import {sheetRows,csvToSheetText} from "../../lib/workspace/spreadsheet-analysis";
 import { RESEARCH_TRANSFER_KEY, RESEARCH_TRANSFER_LIMIT } from "../../lib/workspace/research-transfer";
 // Keep optional tool bundles out of the initial workspace route.
 function ToolLoading(){
  const {language}=useInterfaceLanguage();
- return <p role="status" className="nx-tool-card nx-no-print">{language==="en"?"Loading tool…":"Araç yükleniyor…"}</p>;
+ return <p role="status" className="nx-tool-card nx-no-print">{language==="en"?"Preparing…":"Hazırlanıyor…"}</p>;
 }
 const CodeLab=dynamic(()=>import("../../components/CodeLab").then(m=>m.CodeLab),{ssr:false,loading:ToolLoading});
 const InteractiveChart=dynamic(()=>import("../../components/InteractiveChart").then(m=>m.InteractiveChart),{ssr:false,loading:ToolLoading});
@@ -32,7 +33,7 @@ import type {ModelInfo,UploadAttachment} from "../../types/nexus";
 import "./workspace.css";
 const WorkRun=dynamic(()=>import("../../components/WorkRun").then(m=>m.WorkRun),{ssr:false,loading:ToolLoading});
 const Growth=dynamic(()=>import("../../components/WorkRun").then(m=>m.Growth),{ssr:false,loading:ToolLoading});
-export default function WorkPanel({webAccess,taskBusy,chatBusy,plan,uid,models,close,saveResult,pdf}:{webAccess:boolean;taskBusy:React.RefObject<boolean>;chatBusy:boolean;plan:WorkPlan;uid:string;models:ModelInfo[];close:()=>void;saveResult:(s:string,sources?:WebSource[],search?:string)=>void;pdf?:UploadAttachment}){
+export default function WorkPanel({answer,webAccess,taskBusy,chatBusy,plan,uid,models,close,saveResult,pdf}:{answer?:string;webAccess:boolean;taskBusy:React.RefObject<boolean>;chatBusy:boolean;plan:WorkPlan;uid:string;models:ModelInfo[];close:()=>void;saveResult:(s:string,sources?:WebSource[],search?:string)=>void;pdf?:UploadAttachment}){
  const [workIntent,setWorkIntent]=useState<WorkPlan|null>(plan.manual?null:plan);
  const requestVersion=0;
  const showRun=workIntent?.steps?.length&&workIntent.tool===plan.tool;
@@ -45,9 +46,14 @@ export default function WorkPanel({webAccess,taskBusy,chatBusy,plan,uid,models,c
  // Mount Code Lab on first visit and retain its state while switching tools.
  // Its existing active flag continues to cancel work when leaving the tab.
  useEffect(()=>{if(tab==="code")setCodeVisited(true);},[tab]);
- const [artifact,setArtifact]=useState(""),[format,setFormat]=useState<string>(plan.format??"docx"),[structuredDocument,setStructuredDocument]=useState(plan.format==="pptx"),[chart,setChart]=useState('{"title":"Örnek grafik","bars":[{"label":"A","value":15},{"label":"B","value":25}]}');
+ const [artifact,setArtifact]=useState(()=>{
+   if(!answer||plan.tool!=="files")return "";
+   const raw=answer.match(/```nexus-artifact\s*\n([\s\S]*?)```/)?.[1];
+   return (raw&&parseArtifact(raw)?.text||answer).slice(0,24000);
+ }),[format,setFormat]=useState<string>(plan.format??"docx"),[structuredDocument,setStructuredDocument]=useState(plan.format==="pptx"),[chart,setChart]=useState(()=>answer?(answer.match(/```nexus-chart\s*\n([\s\S]*?)```/)?.[1]??"").trim().slice(0,10000):'{"title":"Örnek grafik","bars":[{"label":"A","value":15},{"label":"B","value":25}]}');
  const [typedSheet,setTypedSheet]=useState(false);
- const [studyDraft,setStudyDraft]=useState("");
+ const [studyDraft,setStudyDraft]=useState(()=>plan.tool==="study"&&answer?
+   answer.split("\n").filter(line=>line.split("\t").length===2).slice(0,60).join("\n").slice(0,24000):"");
  const supportsDocumentStructure=format==="pdf"||format==="docx"||format==="pptx";
  const previewSlides=format==="pptx"&&structuredDocument?parsePresentation(artifact):null;
  function openTool(id:WorkspaceTool){setWorkIntent(null);setTab(id);setError("")}
@@ -75,11 +81,14 @@ export default function WorkPanel({webAccess,taskBusy,chatBusy,plan,uid,models,c
  function choose(v:string){setSelected(v);const p=projects.find(x=>x.id===v);setName(p?.name||"");setInstructions(p?.instructions||"");setNotes(p?.notes||"");}
  async function save(){if(!uid||!name.trim())return;setBusy(true);setError("");try{const values={name:name.trim().slice(0,100),instructions:instructions.slice(0,4000),notes:notes.slice(0,20000)};const r=selected?await db.from("nexus_projects").update(values).eq("id",selected).eq("user_id",uid).select("id,name,instructions,notes").single():await db.from("nexus_projects").insert({...values,user_id:uid}).select("id,name,instructions,notes").single();if(r.error||!r.data)throw Error("Proje kaydedilemedi");setProjects(old=>[r.data,...old.filter(x=>x.id!==r.data.id)]);setSelected(r.data.id)}catch(e){setError("Proje kaydedilemedi.")}finally{setBusy(false)}}
  async function download(){setBusy(true);setError("");try{const r=await fetch("/api/artifacts",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({format,text:artifact,structured:supportsDocumentStructure&&structuredDocument,typedSheet:format==="xlsx"&&typedSheet})});if(!r.ok){const d=await r.json();throw Error(d.error)}const url=URL.createObjectURL(await r.blob());const a=document.createElement("a");a.href=url;a.download="nexus-output."+format;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){setError(e instanceof Error?e.message:"Dosya oluşturulamadı.")}finally{setBusy(false)}}
- return <section aria-label={language==="en"?"Work results":"Çalışma sonuçları"} className="nx-inline">
- <header className="nx-inline-head nx-no-print">
+ return <section aria-label={language==="en"?"Work results":"Çalışma sonuçları"} className={plan.manual?"nx-inline":"nx-inline nx-work-reply"}>
+ {!plan.manual&&!answer&&!plan.steps?.length&&plan.request&&<div className="message-row user">
+   <div className="message-main user-message-main"><div className="message-bubble">{plan.request}</div></div>
+ </div>}
+ {plan.manual&&<header className="nx-inline-head nx-no-print">
    <strong>{t(workspaceTools.find(item=>item.id===tab)?.label??"")}</strong>
    <button type="button" className="nx-close" onClick={close}>{language==="en"?"Minimize":"Küçült"}</button>
- </header>
+ </header>}
  {error&&<p role="alert" className="nx-tool-card">{error}</p>}
  {showRun||tab==="research"?<WorkRun webAccess={webAccess} taskBusy={taskBusy} chatBusy={chatBusy} plan={showRun?plan:{...plan,steps:["research"],query:""}} account={uid} models={models} save={saveResult} edit={text=>{setArtifact(text);openTool("files")}}/>:<>
  {tab==="science-simulator"&&uid&&<ScienceSimulator key={uid+":"+requestVersion} initialMode={workIntent?.tool==="science-simulator"?workIntent.scienceMode:undefined} exportText={text=>{setArtifact(text.slice(0,24000));openTool("files")}}/>}
@@ -102,5 +111,7 @@ export default function WorkPanel({webAccess,taskBusy,chatBusy,plan,uid,models,c
    </select>}
    <button disabled={busy||!artifact.trim()||(format==="pptx"&&structuredDocument&&!previewSlides)||(format==="xlsx"&&typedSheet&&!sheetRows(artifact))} onClick={download}>{t("Dosya indir")}</button><button disabled={!artifact.trim()} onClick={()=>window.print()}>{t("Metni yazdır")}</button>
   </div>{format==="xlsx"&&<SpreadsheetPreview text={artifact} onChange={setArtifact} typed={typedSheet} onTyped={setTypedSheet} disabled={busy}/>} {format==="pptx"&&structuredDocument&&artifact.trim()&&<div className="nx-no-print"><h3>{t("Slayt önizlemesi")}</h3>{previewSlides?previewSlides.map((s,i)=><article key={i} style={{background:"#171717",color:"#fff",border:"1px solid #555",borderRadius:12,padding:18,marginBottom:12}}><small style={{color:"#e5be55"}}>NEXUS · {i+1}/{previewSlides.length}</small><h3>{s.title}</h3><ul>{s.bullets.map((b,j)=><li key={j}>{b}</li>)}</ul></article>):<p role="alert">{t("Her slayt için ## başlık ve 1–5 kısa madde (-) kullan.")}</p>}</div>}<pre className="nx-print-only">{artifact}</pre></section>}
- </>}</section>
+ </>}
+ {!plan.manual&&<button type="button" className="nx-close nx-no-print" onClick={close}>{language==="en"?"Collapse":"Daralt"}</button>}
+ </section>
 }

@@ -42,7 +42,7 @@ export function researchSubject(raw:string){
   .replace(/^[“"](.+)[”"]$/u,"$1").trim();
 }
 
-// Called exclusively inside the Work composer. Chat keeps its original classifier.
+// Shared by the Work composer and server. Chat keeps its original classifier.
 export function planWorkMessage(raw:string,messages:readonly Message[]=[]):WorkPlan|null{
  const request=raw.trim(),q=fold(request);
  if(!q||request.length>6000||request.includes("\0"))return null;
@@ -51,7 +51,7 @@ export function planWorkMessage(raw:string,messages:readonly Message[]=[]):WorkP
  const command=q.replace(/^(?:lutfen |bana |please )?(?:open |launch |start )?/,"")
   .replace(/(?: (?:ac|baslat|goster|acar misin|acabilir misin|aracini ac))?[.!?]*$/,"");
  const tool=(Object.keys(names) as WorkDestination[]).find(id=>names[id].test(command)||names[id].test(command.replace(/(?:yi|yu|ni|nu|i|u)$/,"")));
- if(tool&&tool!=="research")return {tool,request,manual:true};
+ if(tool&&(tool!=="research"||/\b(?:open|launch|start|ac|baslat|goster|acar misin|acabilir misin)\b/.test(q)))return {tool,request,manual:true,...(tool==="research"?{deep:depth.test(q)}:{})};
  if(/^(?:what is|explain) (?:deep )?research\b|\b(?:arastirma|research|web arama) (?:nedir|ne ise yarar)\b/.test(q))return null;
  const base=planWork(request,messages);
  if(/https?:\/\//iu.test(request))return null;

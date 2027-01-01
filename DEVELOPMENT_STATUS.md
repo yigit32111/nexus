@@ -1,5 +1,9 @@
 # NEXUS geliştirme durumu
 
+## Çalışma modunda tek sohbet · 1 Ocak 2027
+
+Geliştirme dalında 14 araçlık menü kaldırıldı. Araştırma, fonksiyon soruları, belgeler ve çalışma materyalleri mevcut sohbette yanıtlanıyor. Desteklenen fonksiyon çizimlerinde grafik doğrudan mesajın içinde gösteriliyor. Düzenleme ve indirme gibi ek eylemler kullanıcı seçimine bağlı. Kod çalıştırma ve çoklu model kullanımı gibi işlemlerin kontrol adımları korundu. Açıkça istenen düzenleyiciler ve eski bağlantılar aynı çalışma alanında kullanılabiliyor. Canlı dağıtım yapılmadı.
+
 ## Açılış animasyonu · 1 Ocak 2027
 
 Tarayıcı ve kurulu uygulama aynı sekme oturumunda açılış videosunu yalnızca ilk girişte oynatır. Arka plana geçiş videoyu kapatır. Geri dönüş, sayfa değişimi ve yenileme videoyu yeniden başlatmaz. Oturum depolaması engellenmişse video atlanır. Mobil ve genel tarayıcı testleri bu davranışı, video oynatma engelini ve azaltılmış hareket tercihini kapsıyor.

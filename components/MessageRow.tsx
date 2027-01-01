@@ -21,6 +21,7 @@ import {
   Volume2,
 } from "lucide-react";
 import { CanvasDoc, Gem, Message } from "../types/nexus";
+import {graphForReply} from "../lib/workspace/function-reply";
 import {standaloneGreeting} from "../lib/core/greeting-context";
 import {withoutInlineWebCitations,resolveWebCitations,auditWebCitations,auditCitedQuantities} from "../lib/core/inline-web-citations";
 import { extractThinkingTags } from "../lib/chat/message-content";
@@ -55,6 +56,7 @@ export type MessageActions = {
   onOpenCanvas: (doc: CanvasDoc) => void;
 };
 
+const FunctionGraph=dynamicQuick(()=>import("./MathStudio").then(m=>m.MathStudio),{ssr:false});
 const QuickBadge=dynamicQuick(()=>import("./QuickAnswers").then(m=>m.QuickBadge),{ssr:false});
 type MessageRowProps = MessageActions & {
   message: Message;
@@ -77,6 +79,7 @@ export const MessageRow=memo(function MessageRow({
   onContinue, onForkMessage, onFeedback, onOpenCanvas,
 }: MessageRowProps) {
   const {t,language}=useInterfaceLanguage();
+  const expression=area==="work"&&!isStreaming?graphForReply(previous,message):null;
   const simpleGreeting=message.role==="assistant"&&!activeGem&&!hasProject&&previous?.role==="user"&&!previous.attachments?.length&&standaloneGreeting(previous.content)&&message.metrics?.thinkingMode==="fast";
   // Citation audits depend on this immutable message and its streaming state.
   const presentation=useMemo(()=>{
@@ -193,6 +196,7 @@ export const MessageRow=memo(function MessageRow({
             {!message.imageUrl && (
               <div className="message-content">
                 <RichText text={cleanContent} workTools={area==="work"} onOpenCanvas={area==="work"?onOpenCanvas:undefined} />
+                {expression&&<FunctionGraph key={expression} initialExpression={expression}/>}
                 {isStreaming && (!isThinkingOpen || simpleGreeting) && <span className="typing-caret" />}
               </div>
             )}

@@ -458,3 +458,5 @@ dialog.personal-consent {
 }
 dialog.personal-consent::backdrop {background:#0009}
 dialog.personal-consent button {display:block;width:100%;min-height:44px;color:inherit;background:#bc95411a;border:1px solid #b9995470;border-radius:12px;margin-top:8px;padding:8px;cursor:pointer}
+
+.nx-work-follow-up{margin:0 0 12px;padding:10px 15px;border:1px solid var(--line);border-radius:18px;background:var(--panel-2);color:var(--accent);cursor:pointer;max-width:100%;overflow-wrap:anywhere}

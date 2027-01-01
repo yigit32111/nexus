@@ -26,7 +26,10 @@ test("release CI retains actual browser, load and database checks in dedicated s
  assert.match(workspace,/SMOKE_BROWSER=webkit node --experimental-strip-types tests\/browser-workspace\.mjs/);
  assert.match(workspace,/trap cleanup EXIT/);
  assert.match(read("scripts/ci-work-dispatch.sh"),/tests\/work-dispatch-checkpoint\.sql/);
- assert.match(read("tests/browser-workspace.mjs"),/await openFromWork\("NASA hakkında derin araştırma yap"\)/);
+ const workTests=read("tests/browser-workspace.mjs");
+ assert.match(workTests,/await openFromWork\("Derin araştırma aç"\)/);
+ assert.match(workTests,/await checkInlineWork\(browser,base/);
+ assert.match(read("tests/browser-inline-work.mjs"),/await send\("NASA hakkında derin araştırma yap",/);
 });
 
 test("standalone and full-system PR calls cannot cancel one another",()=>{
