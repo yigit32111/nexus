@@ -1,0 +1,204 @@
+TAP version 13
+# (node:591) ExperimentalWarning: Type Stripping is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: memory: missing identity denies GET/POST before store access
+ok 1 - memory: missing identity denies GET/POST before store access
+  ---
+  duration_ms: 53.473774
+  type: 'test'
+  ...
+# Subtest: memory: invalid session rejected by verifier (simulated) denies GET/POST before store access
+ok 2 - memory: invalid session rejected by verifier (simulated) denies GET/POST before store access
+  ---
+  duration_ms: 1.54462
+  type: 'test'
+  ...
+# Subtest: memory: expired session rejected by verifier (simulated) denies GET/POST before store access
+ok 3 - memory: expired session rejected by verifier (simulated) denies GET/POST before store access
+  ---
+  duration_ms: 1.587053
+  type: 'test'
+  ...
+# Subtest: memory: anonymous identity denies GET/POST before store access
+ok 4 - memory: anonymous identity denies GET/POST before store access
+  ---
+  duration_ms: 1.077795
+  type: 'test'
+  ...
+# Subtest: memory: missing account header denies before store access
+ok 5 - memory: missing account header denies before store access
+  ---
+  duration_ms: 2.22756
+  type: 'test'
+  ...
+# Subtest: memory: 1 cannot read/update/clear 2 via forged header
+ok 6 - memory: 1 cannot read/update/clear 2 via forged header
+  ---
+  duration_ms: 1.890761
+  type: 'test'
+  ...
+# Subtest: memory: 2 cannot read/update/clear 1 via forged header
+ok 7 - memory: 2 cannot read/update/clear 1 via forged header
+  ---
+  duration_ms: 1.483968
+  type: 'test'
+  ...
+# Subtest: memory: query selectors cannot override authenticated read identity
+ok 8 - memory: query selectors cannot override authenticated read identity
+  ---
+  duration_ms: 3.935345
+  type: 'test'
+  ...
+# Subtest: memory: body owner injection is rejected without a write
+ok 9 - memory: body owner injection is rejected without a write
+  ---
+  duration_ms: 9.438423
+  type: 'test'
+  ...
+# Subtest: memory: own create/update/clear preserves other account and rejects stale revision
+ok 10 - memory: own create/update/clear preserves other account and rejects stale revision
+  ---
+  duration_ms: 4.528689
+  type: 'test'
+  ...
+# Subtest: memory: missing/null/foreign/cross-site origins cannot write
+ok 11 - memory: missing/null/foreign/cross-site origins cannot write
+  ---
+  duration_ms: 0.562789
+  type: 'test'
+  ...
+# Subtest: memory: disabled feature and excluded rollout deny before store
+ok 12 - memory: disabled feature and excluded rollout deny before store
+  ---
+  duration_ms: 1.108391
+  type: 'test'
+  ...
+# Subtest: memory: owner rollout does not authorize another account header
+ok 13 - memory: owner rollout does not authorize another account header
+  ---
+  duration_ms: 0.975692
+  type: 'test'
+  ...
+# Subtest: memory: aborted requests never reach the store
+ok 14 - memory: aborted requests never reach the store
+  ---
+  duration_ms: 1.778192
+  type: 'test'
+  ...
+# Subtest: memory: store errors fail closed
+ok 15 - memory: store errors fail closed
+  ---
+  duration_ms: 1.959665
+  type: 'test'
+  ...
+# Subtest: memory: rate limit is account-scoped without resetting another account
+ok 16 - memory: rate limit is account-scoped without resetting another account
+  ---
+  duration_ms: 11.597218
+  type: 'test'
+  ...
+# Subtest: canvas: missing identity denies GET/POST before store access
+ok 17 - canvas: missing identity denies GET/POST before store access
+  ---
+  duration_ms: 0.903953
+  type: 'test'
+  ...
+# Subtest: canvas: invalid session rejected by verifier (simulated) denies GET/POST before store access
+ok 18 - canvas: invalid session rejected by verifier (simulated) denies GET/POST before store access
+  ---
+  duration_ms: 0.262025
+  type: 'test'
+  ...
+# Subtest: canvas: expired session rejected by verifier (simulated) denies GET/POST before store access
+ok 19 - canvas: expired session rejected by verifier (simulated) denies GET/POST before store access
+  ---
+  duration_ms: 0.218038
+  type: 'test'
+  ...
+# Subtest: canvas: anonymous identity denies GET/POST before store access
+ok 20 - canvas: anonymous identity denies GET/POST before store access
+  ---
+  duration_ms: 0.192971
+  type: 'test'
+  ...
+# Subtest: canvas: missing account header denies before store access
+ok 21 - canvas: missing account header denies before store access
+  ---
+  duration_ms: 0.413694
+  type: 'test'
+  ...
+# Subtest: canvas: 1 cannot read/update/clear 2 via forged header
+ok 22 - canvas: 1 cannot read/update/clear 2 via forged header
+  ---
+  duration_ms: 0.380023
+  type: 'test'
+  ...
+# Subtest: canvas: 2 cannot read/update/clear 1 via forged header
+ok 23 - canvas: 2 cannot read/update/clear 1 via forged header
+  ---
+  duration_ms: 0.457821
+  type: 'test'
+  ...
+# Subtest: canvas: query selectors cannot override authenticated read identity
+ok 24 - canvas: query selectors cannot override authenticated read identity
+  ---
+  duration_ms: 1.144626
+  type: 'test'
+  ...
+# Subtest: canvas: body owner injection is rejected without a write
+ok 25 - canvas: body owner injection is rejected without a write
+  ---
+  duration_ms: 0.842811
+  type: 'test'
+  ...
+# Subtest: canvas: own create/update/clear preserves other account and rejects stale revision
+ok 26 - canvas: own create/update/clear preserves other account and rejects stale revision
+  ---
+  duration_ms: 1.569758
+  type: 'test'
+  ...
+# Subtest: canvas: missing/null/foreign/cross-site origins cannot write
+ok 27 - canvas: missing/null/foreign/cross-site origins cannot write
+  ---
+  duration_ms: 0.69637
+  type: 'test'
+  ...
+# Subtest: canvas: disabled feature and excluded rollout deny before store
+ok 28 - canvas: disabled feature and excluded rollout deny before store
+  ---
+  duration_ms: 0.422216
+  type: 'test'
+  ...
+# Subtest: canvas: owner rollout does not authorize another account header
+ok 29 - canvas: owner rollout does not authorize another account header
+  ---
+  duration_ms: 0.403839
+  type: 'test'
+  ...
+# Subtest: canvas: aborted requests never reach the store
+ok 30 - canvas: aborted requests never reach the store
+  ---
+  duration_ms: 0.301365
+  type: 'test'
+  ...
+# Subtest: canvas: store errors fail closed
+ok 31 - canvas: store errors fail closed
+  ---
+  duration_ms: 0.889572
+  type: 'test'
+  ...
+# Subtest: canvas: rate limit is account-scoped without resetting another account
+ok 32 - canvas: rate limit is account-scoped without resetting another account
+  ---
+  duration_ms: 4.842503
+  type: 'test'
+  ...
+1..32
+# tests 32
+# suites 0
+# pass 32
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 418.459382
