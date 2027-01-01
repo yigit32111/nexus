@@ -44,9 +44,10 @@ export async function cacheReadiness(env,command=renderCacheCommand){
  }));
  return {status:checks.every(x=>x.status==="passed")?"passed":"degraded",checks};
 }
+export async function reportReadiness(env=process.env, command=renderCacheCommand, log=console.log){
+ const result=await cacheReadiness(env,command).catch(()=>({status:"unavailable",checks:[]}));
+ log("NEXUS cache readiness "+JSON.stringify(result));
+}
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
- try{
-  const result=await cacheReadiness(process.env);
-  console.log("NEXUS cache readiness "+JSON.stringify(result));
- }catch{console.log('NEXUS cache readiness {"status":"unavailable","checks":[]}');}
+ await reportReadiness();
 }

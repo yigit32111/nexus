@@ -2,8 +2,7 @@
 set -euo pipefail
 # Next may reconstruct localhost internally. The test client uses this explicit origin.
 export NEXT_PUBLIC_APP_URL=http://127.0.0.1:3000
-npm run prestart
-./node_modules/.bin/next start > /tmp/nexus-smoke.log 2>&1 &
+node --experimental-strip-types --import ./scripts/startup-probe.mjs ./node_modules/next/dist/bin/next start > /tmp/nexus-smoke.log 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true; cat /tmp/nexus-smoke.log' EXIT
 node tests/smoke.mjs
