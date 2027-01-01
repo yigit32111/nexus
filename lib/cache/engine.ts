@@ -10,7 +10,7 @@ import {
   vectorVersion,
   type Entry,
 } from "./catalog";
-import { standaloneQuestion } from "./eligibility";
+import { ownerQuestion, standaloneQuestion } from "./eligibility";
 import { manualDraft, manualKey, manualModel, renderAnswer } from "./manual";
 import {
   digest,
@@ -131,19 +131,20 @@ export async function cachedAnswer(
   signal: AbortSignal,
 ) {
   const stage = process.env.NEXUS_CACHE_STAGE ?? "disabled";
-  if (
-    !enabled("GLOBAL_CACHE") ||
-    !enabled("VERIFIED_KNOWLEDGE") ||
-    !(
-      stage === "shadow" ||
+  // Publishing an exact reply also makes it available to its author, even
+  // outside a public rollout. The active view enforces the panel's stop switch,
+  // approval, revision and expiry. A client flag alone never grants access.
+  const own = isCoreOwnerId(user) ? ownerQuestion(body) : undefined;
+  const shared =
+    enabled("GLOBAL_CACHE") &&
+    enabled("VERIFIED_KNOWLEDGE") &&
+    (stage === "shadow" ||
       (stage === "internal" && isCoreOwnerId(user)) ||
       (["5", "25", "50", "100"].includes(stage) &&
-        parseInt(digest(user).slice(0, 8), 16) % 100 < Number(stage))
-    )
-  )
-    return;
-  const start = performance.now(),
-    shadow = stage === "shadow";
+        parseInt(digest(user).slice(0, 8), 16) % 100 < Number(stage)));
+  if (!own && !shared) return;
+  const start = performance.now();
+  const shadow = stage === "shadow" && !own;
   const db = createAdminClient();
   const record = (layer: string, hit?: Hit) => {
     if (!enabled("CACHE_ANALYTICS")) return;
@@ -163,13 +164,16 @@ export async function cachedAnswer(
     });
   };
   const match = standaloneQuestion(body);
-  if (match.scope !== "STANDALONE") {
+  const raw = own || (match.scope === "STANDALONE" ? match.raw : undefined);
+  if (!raw) {
     record("bypass");
     return;
   }
-  const { raw } = match;
   const p = body.preferences as Record<string, unknown>;
-  const deadline = AbortSignal.any([signal, AbortSignal.timeout(450)]);
+  const deadline = AbortSignal.any([
+    signal,
+    AbortSignal.timeout(own ? 1500 : 450),
+  ]);
   const manual = await ownerAnswer(db, raw, deadline);
   if (manual && !deadline.aborted) {
     record(manual.layer, manual);
@@ -182,6 +186,9 @@ export async function cachedAnswer(
       );
     return;
   }
+  // Never let the owner path widen semantic matching or public cache access.
+  if (!shared || match.scope !== "STANDALONE" || (own && stage === "shadow"))
+    return;
   const f = resolveFact(raw);
   if (!f || deadline.aborted) {
     record("bypass");

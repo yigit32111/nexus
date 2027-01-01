@@ -1,4 +1,4 @@
-import {quickOptions} from "../cache/preferences";
+import {quickOptions,quickTurnOptions} from "../cache/preferences";
 import {personalTarget,names,messages} from "../ai/types";
 import {wireChatMessages} from "./stream-message-state";
 import {CHAT_ACCOUNT_HEADER} from "./turn-ownership";
@@ -195,8 +195,9 @@ export function createWorkspaceSender({
         {stream:true,model:requestModel,messages:shared,preferences:{memoryMode:"off",historyRecall:false,cloudMemory:false,skipResponseCache:true}}:buildChatRequest({activeChat,prefs:privateTurn?{...prefs,memoryMode:"off",historyRecall:false,cloudMemory:false,openaiMemory:false,projectResearch:false}:prefs,outgoing,approvedMemory,area,userId,requestModel,requestModelInfo,spendingChoice:spendingChoice!,planStatus,extraAccount,activeGem,semanticImageRouting,selectedFiles,opts});
       if(!transfer&&requestBody.preferences){
         if(quick.fresh)requestBody.preferences.skipResponseCache=true;
-        if(quick.verified&&!privateTurn&&!quick.fresh&&!activeChat.projectId&&!activeChat.gemId&&!activeGem&&opts?.editIndex===undefined&&!editingMessageId&&!opts?.regenerateFrom&&!opts?.continuationModel)
-          Object.assign(requestBody.preferences,{quickAnswer:true,quickSemantic:quick.semantic,quickDetails:quick.details});
+        if(!privateTurn&&area==="chat"&&!selectedFiles.length&&!activeChat.projectId&&!activeChat.gemId&&!activeGem&&
+           opts?.editIndex===undefined&&!editingMessageId&&!opts?.regenerateFrom&&!opts?.continuationModel&&!opts?.quickRefine&&!opts?.liveVoice)
+          Object.assign(requestBody.preferences,quickTurnOptions(quick,session.credits?.owner));
       }
       if(serverTurn){
         // Let any earlier history write settle before the atomic server claim.

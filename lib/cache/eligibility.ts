@@ -7,7 +7,7 @@ const requestFields = fields(
   "stream model messages preferences attachments chatId projectId memory semanticImageRouting useExtra modelSupportsVision modelSupportsTemperature",
 );
 const preferenceFields = fields(
-  "quickAnswer quickSemantic quickDetails chatSpendingPreference thinkingMode style tone temperature memoryMode memoryForgetBefore skipHistorySummary projectResearch cloudMemory cloudMemoryAccountId openaiMemory historyRecall workspaceArea smartContext semanticEmbeddings systemPrompt gemId gemInstruction webSearch webAccess skipResponseCache codeExecution liveVoice",
+  "ownerQuickReply quickAnswer quickSemantic quickDetails chatSpendingPreference thinkingMode style tone temperature memoryMode memoryForgetBefore skipHistorySummary projectResearch cloudMemory cloudMemoryAccountId openaiMemory historyRecall workspaceArea smartContext semanticEmbeddings systemPrompt gemId gemInstruction webSearch webAccess skipResponseCache codeExecution liveVoice",
 );
 const privateContext =
   "projectResearch cloudMemory openaiMemory historyRecall semanticEmbeddings systemPrompt gemId gemInstruction webSearch webAccess skipResponseCache codeExecution liveVoice".split(
@@ -17,7 +17,43 @@ const privateContext =
 type Classification =
   { scope: "PUBLIC_CACHEABLE"; fact: Fact; raw: string } | { scope: "NEVER_CACHE" | "PRIVATE_ONLY" };
 
-// Share the same opt-in and isolation rules across both public collections.
+// The owner can use their own published replies in ordinary text chats.
+// Never use history, memory or a personal provider to build a match key.
+// This marker indicates the kind of turn, not the identity of the sender.
+export function ownerQuestion(body: Fields): string | undefined {
+  const p = body.preferences as Fields;
+  const last = Array.isArray(body.messages) ? body.messages.at(-1) : undefined;
+  if (
+    p?.ownerQuickReply !== true ||
+    p.workspaceArea !== "chat" ||
+    body.funding !== undefined ||
+    body.personalRequestId !== undefined ||
+    typeof body.model !== "string" ||
+    body.model.trim().startsWith("byok/") ||
+    body.temporary ||
+    body.projectId ||
+    body.semanticImageRouting ||
+    (body.attachments && (!Array.isArray(body.attachments) || body.attachments.length)) ||
+    !keys(body, requestFields) ||
+    !keys(p, preferenceFields) ||
+    p.systemPrompt ||
+    p.gemId ||
+    p.gemInstruction ||
+    p.projectResearch ||
+    p.skipResponseCache ||
+    p.webAccess ||
+    p.webSearch ||
+    p.codeExecution ||
+    p.liveVoice ||
+    last?.role !== "user" ||
+    typeof last.content !== "string" ||
+    !keys(last, messageFields)
+  )
+    return;
+  return last.content;
+}
+
+// Public catalog and shared replies retain the opt-in, single-turn conditions.
 export function standaloneQuestion(
   body: Fields,
 ): { scope: "STANDALONE"; raw: string } | { scope: "NEVER_CACHE" | "PRIVATE_ONLY" } {

@@ -10,6 +10,7 @@ import {
   yearExample,
   yearToken,
 } from "../lib/cache/manual";
+import { preferenceKey, quickOptions } from "../lib/cache/preferences";
 import { cacheAccess } from "../lib/core/admin-operations";
 
 type Day = {
@@ -145,6 +146,15 @@ export default function CacheCenter({ account }: { account: string }) {
       sequence.current++;
     };
   }, [run]);
+  const [fresh, setFresh] = useState(false);
+  useEffect(() => {
+    const sync = (event?: StorageEvent) => {
+      if (!event?.key || event.key === preferenceKey(account)) setFresh(quickOptions(account).fresh);
+    };
+    sync();
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, [account]);
   const rows = (data?.entries ?? []).filter((r) => r.status !== "DELETED");
   const manual = draft.model === manualModel;
   const answer = draft.answer ?? "";
@@ -263,10 +273,14 @@ export default function CacheCenter({ account }: { account: string }) {
         <div>
           <b>Ortak yanıt havuzu</b> ·{" "}
           {stage === "Gölge"
-            ? "Deneme modu · Yanıt gösterilmiyor"
+            ? "Deneme modu · Diğer hesaplara gösterilmiyor"
             : (stage?.replace("Uygun trafiğin", "Uygun sohbetlerin") ?? "Yükleniyor…")}
           <p>
-            Yeni bir sohbette soru eşleşirse Nexus hazır cevabı gösterir. Model çağrılmaz ve kredi harcanmaz.
+            {fresh
+              ? "Bu cihazda “Her zaman yeni cevap oluştur” açık. Kendi yanıtını denemek için bu seçeneği Hızlı yanıtlar ayarından kapat."
+              : data && !data.policy.enabled
+                ? "Yayın durduruldu. Kendi yanıtını denemek için yayın ayarlarından izin ver."
+                : "Kendi hesabında son mesajın yayımladığın soruyla eşleşirse kayıtlı cevabın gösterilir. Model çağrılmaz ve kredi harcanmaz."}
           </p>
         </div>
         <button type="button" disabled={busy} onClick={() => run()}>
@@ -479,8 +493,9 @@ export default function CacheCenter({ account }: { account: string }) {
               </button>
             </div>
             <small>
-              Hızlı yanıtlar açık, model Auto, hafıza kapalı ve sohbet ayarları standart olmalı. Kişisel bilgi
-              ekleme.
+              Kendi yanıtlarını normal sohbette istediğin Nexus modeliyle ve hafıza açıkken deneyebilirsin.
+              Yeniden oluşturma hazır yanıtları atlar. Diğer hesaplarda Auto, kapalı hafıza, standart ayarlar ve kullanıcı izni gerekir.
+              Kişisel bilgi ekleme.
             </small>
           </form>
           <section className="n51-card">
