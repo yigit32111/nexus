@@ -4,13 +4,13 @@ NEXUS Auto remains free. Pro costs USD 4.99/month and includes USD 2 in model us
 
 ## Rolling usage limits
 
-Chat admissions and recorded input plus output tokens count over the last 5 and 168 hours. The larger consumption percentage determines remaining chat capacity. The initial token allowance equals 4,096 times the request allowance. Each window measures cumulative tokens, without rounding each response up to a full block. Planner and research calls can use more than one request. The daily cap resets at midnight UTC. A custom user_requests setting different from 100 overrides the plan defaults.
+The last 5 and 168 hours use recorded input plus output tokens from chat, RAG and live answers. Each logged answer counts once, including prompt context. Planner calls, retries without an answer and empty admissions have no token floor. The next recovery time refers to the oldest nonempty record leaving each window. Daily requests include internal operations and reset at midnight UTC. A custom user_requests setting different from 100 overrides the plan defaults.
 
-| Plan | 5-hour requests | Weekly requests | 5-hour tokens | Weekly tokens |
-| --- | ---: | ---: | ---: | ---: |
-| Free | 30 | 700 | 122,880 | 2,867,200 |
-| Pro | 60 | 1,050 | 245,760 | 4,300,800 |
-| Pro Plus | 150 | 2,800 | 614,400 | 11,468,800 |
+| Plan | Daily requests | 5-hour tokens | Weekly tokens |
+| --- | ---: | ---: | ---: |
+| Free | 100 | 122,880 | 2,867,200 |
+| Pro | 150 | 245,760 | 4,300,800 |
+| Pro Plus | 400 | 614,400 | 11,468,800 |
 
 Token totals use existing account logs (including estimates) and apply at the next admission. In-flight completions can cross a token threshold. Missing telemetry can undercount tokens. Request slots and monetary reservations are atomic. Admissions start at migration time and expire independently. Previous token logs still count. Owner access and gift reservations keep their separate rules.
 

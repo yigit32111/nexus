@@ -37,3 +37,13 @@ test("short limits bound model output quotes before authorization without auto-s
  assert.equal(subscriptionChatBudget(400000,{...w,spendable:100000},true),180000);
  assert.equal(subscriptionChatBudget(400000,{...w,spendable:100001}),0);
 });
+test("small token debits and independent partial refill times survive the public response",()=>{
+ const times={nextFive:"2027-01-01T20:00:00+00:00",nextWeek:"2027-01-07T12:00:00+00:00"};
+ const wallet=publicWallet({pro:false,extra:0,pending:0,limits:{...limits,...times,five:98.37,week:99.93}});
+ const w=usageBalance({accountId,wallet},accountId).limits;
+ assert.equal(percentText(w.five),"%98,37");
+ assert.equal(percentText(w.week,true),"99.93%");
+ assert.equal(w.nextFive,times.nextFive);
+ assert.equal(w.nextWeek,times.nextWeek);
+ assert.equal(usageBalance({accountId,wallet:{...wallet,limits:{...w,nextWeek:"invalid"}}},accountId).limits.nextWeek,undefined);
+});

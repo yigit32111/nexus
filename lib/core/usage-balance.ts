@@ -1,4 +1,5 @@
 export type UsageWindows={
+ nextFive?:string; nextWeek?:string;
  five:number; week:number; day:number;
  fiveTokens:number; fiveMax:number; weekMax:number; input:number; output:number;
  paidFive:number|null; paidWeek:number|null; month:number|null; pack:number|null;
@@ -9,10 +10,11 @@ const count=(n:unknown):n is number=>typeof n==="number"&&Number.isSafeInteger(n
 const percent=(n:unknown):n is number=>typeof n==="number"&&Number.isFinite(n)&&n>=0&&n<=100;
 function windows(value:unknown):UsageWindows|null{
  if(!value||typeof value!=="object")return null;
- const {five,week,day,fiveTokens,fiveMax,weekMax,input,output,paidFive=null,paidWeek=null,month=null,pack=null}=value as UsageWindows;
+ const {nextFive,nextWeek,five,week,day,fiveTokens,fiveMax,weekMax,input,output,paidFive=null,paidWeek=null,month=null,pack=null}=value as UsageWindows;
  if(![five,week,day].every(percent)||![input,output,fiveTokens,fiveMax,weekMax,input+output].every(count)||
    !fiveMax||!weekMax||fiveTokens>input+output||![paidFive,paidWeek,month,pack].every(v=>v===null||percent(v)))return null;
- return {five,week,day,fiveTokens,fiveMax,weekMax,input,output,paidFive,paidWeek,month,pack};
+ const validTime=(v:unknown):v is string=>typeof v==="string"&&v.length<=40&&Number.isFinite(Date.parse(v));
+ return {...(validTime(nextFive)?{nextFive}:{}),...(validTime(nextWeek)?{nextWeek}:{}),five,week,day,fiveTokens,fiveMax,weekMax,input,output,paidFive,paidWeek,month,pack};
 }
 // Allowlist the public contract. No money, raw reservations or internal caps.
 export function publicWallet(wallet:{pro:boolean;extra:number;pending:number;limits?:unknown}|null,owner=false):PublicWallet|null{
@@ -31,5 +33,5 @@ export function canSelectPaidModel(id:string|null|undefined,plan:{accountId:stri
  return plan.plan==="pro"||(plan.plan==="free"&&plan.hasExtraCredits&&balance?.accountId===id&&balance.hasExtra===true);
 }
 export function percentText(value:number|null|undefined,en=false){
- return percent(value)?(value/100).toLocaleString(en?"en-US":"tr-TR",{style:"percent",maximumFractionDigits:1}):"—";
+ return percent(value)?(value/100).toLocaleString(en?"en-US":"tr-TR",{style:"percent",maximumFractionDigits:2}):"—";
 }

@@ -15,7 +15,7 @@ const groups=[
  ]},
  {title:"Üyelik ve kredi",items:[
   ["Pro ve Pro Plus arasındaki fark nedir?",`Pro aylık ${priceText("pro")}, Pro Plus aylık ${priceText("plus")}. Pro Plus, Pro’nun 2,5 katı aylık model kullanım hakkı sunar. Son 5 saat ve 7 gün için kalan haklarını Kullanım limitleri bölümünden takip edebilirsin.`],
-  ["Kullanım hakkı nasıl azalır?","Ücretli modelin giriş ve çıkış tokenleri kullanım maliyetini belirler. Günlük istek ve bütçe sınırları ayrıca geçerlidir. Sabit mesaj sayısı garanti edilmez."],
+  ["Kullanım hakkı nasıl azalır?","Sohbet bağlamı dahil giriş ve yanıt tokenları 5 saat ve 7 gün sonra ilgili toplamdan çıkar. Kısa mesajlar için sabit kesinti yoktur. Günlük istek ve ücretli model limitleri ayrıca uygulanır."],
   ["Hediye üyeliği aldım, modeli açamıyorum.","Hediyenin süresi ve kullanım bütçesi, günlük kotan ve modelin kullanılabilirliği önemlidir. Hesabına yeniden giriş yaparak model listesini yenile. Hediye, ücretli fatura veya yönetici yetkisi oluşturmaz."],
   ["Abonelik ve faturalarımı nereden yönetirim?","Üyelik planları sayfasında, yapılandırılmış ödeme ortamında mevcut aboneliğin için sağlayıcının müşteri portalını açabilirsin. İptal, fatura ve ödeme durumunu bu portalda kontrol et."]
  ]},

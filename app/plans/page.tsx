@@ -95,7 +95,7 @@ export default async function PlansPage(){
   </section>
   <section className="plans-faq" aria-label="Üyelik hakkında">
     <h2><InterfaceText text="Üyelik hakkında"/></h2>
-    <details><summary><InterfaceText text="Kullanım hakkı nasıl hesaplanır?"/></summary><p><InterfaceText text="Son 5 saatteki ve 7 gündeki istekler ve tokenlar sayılır. Araştırma birden fazla istek kullanabilir. Ücretli modellerde aylık hakkın en fazla %2’si 5 saatte, %25’i 7 günde kullanılabilir. Auto bu hakkı harcamaz."/></p></details>
+    <details><summary><InterfaceText text="Kullanım hakkı nasıl hesaplanır?"/></summary><p><InterfaceText text="Son 5 saat ve 7 gün için sohbetin giriş ve yanıt tokenları sayılır. Planlama ve araştırma günlük istek kotasından ek hak kullanabilir. Ücretli modellerde aylık hakkın en fazla %2’si 5 saatte, %25’i 7 günde kullanılabilir. Auto bu hakkı harcamaz."/></p></details>
     <details><summary><InterfaceText text="Aylık hakkım yenileniyor mu?"/></summary><p><InterfaceText text="Abonelik aylık otomatik yenilenir. Dönem sonunda kullanılmayan aylık hak sona erer."/></p></details>
     <details><summary><InterfaceText text="Üyeliğimi nasıl yönetebilirim?"/></summary><p><InterfaceText text="Üyelik etkin olduğunda hesap bölümündeki abonelik yönetiminden faturalarına ve iptal seçeneklerine erişebilirsin."/></p></details>
   </section>
