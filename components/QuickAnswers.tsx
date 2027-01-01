@@ -38,8 +38,8 @@ export function QuickSettings({
       <legend>⚡ {en ? "Quick answers" : "Hızlı yanıtlar"}</legend>
       <p>
         {en
-          ? "On this device, when enabled by NEXUS. Auto only, memory off, standard style. No contributions are collected."
-          : "Bu cihazda, NEXUS etkinleştirdiğinde. Yalnızca Auto, kapalı hafıza ve standart yanıt tarzı. Katkı toplanmıyor."}
+          ? "On this device, when enabled by NEXUS. Auto only, memory off, standard style. Includes answers written by the owner. No contributions are collected."
+          : "Bu cihazda, NEXUS etkinleştirdiğinde. Yalnızca Auto, kapalı hafıza ve standart yanıt tarzı. Yöneticinin yazdığı yanıtlar da kullanılabilir. Katkı toplanmıyor."}
       </p>
       {(Object.keys(labels) as (keyof typeof labels)[]).map((k) => (
         <label
@@ -88,7 +88,7 @@ export function QuickBadge({
   question: string;
   regenerate?: () => void;
 }) {
-  const [, id, v, date, signature, details] = model.split("/");
+  const [, id, v, date, signature, details, origin] = model.split("/");
   const [state, set] = useState<"idle" | "sending" | "received" | "closed" | "retry">("idle");
   const status = {
     idle: "",
@@ -97,7 +97,7 @@ export function QuickBadge({
     closed: en ? "Already voted or unavailable" : "Oy kullanılmış veya kayıt kapalı",
     retry: en ? "Could not send. Try again." : "Gönderilemedi. Tekrar deneyebilirsin.",
   };
-  const f = resolveFact(question);
+  const f = origin === "manual" ? undefined : resolveFact(question);
   const names = en
     ? ["Helpful", "Not helpful", "Incorrect", "Outdated", "Irrelevant"]
     : [
@@ -133,7 +133,9 @@ export function QuickBadge({
       </summary>
       {details === "1" && (
         <p>
-          {en
+          {origin === "manual"
+            ? (en ? "Written by the NEXUS owner · No model call · 0 credits" : "NEXUS yöneticisinin yanıtı · Model çağrısı yok · 0 kredi")
+            : en
             ? "Verified NEXUS knowledge · Cached · No model call · 0 credits"
             : "Doğrulanmış NEXUS bilgi havuzu · Önbellek · Model çağrısı yok · 0 kredi"}{" "}
           · {new Date(Number(date)).toLocaleDateString(en ? "en" : "tr")}{" "}

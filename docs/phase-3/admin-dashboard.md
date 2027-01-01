@@ -1,10 +1,18 @@
-# NEXUS Cache Intelligence
+# Hızlı yanıtlar
 
-Owner yetkisiyle /admin içinde Aç / Yenile seçin. GET /api/cache oturuma ait X-Nexus-Chat-Account başlığı gerektirir. POST ayrıca aynı origin, 8192 bayt üst sınırı ve işlem başına doğrulama uygular. Süreç ve hesap başına 40/dk. Platform yönetimi owner ile sınırlıdır. Tek istisna oturumlu kullanıcıya imzalı vote eylemidir.
+Sistem sahibi olarak [Hızlı yanıtlar](/admin?view=knowledge) bölümünü aç. Sayfa kayıtları otomatik yükler. Üst satır yayının hangi hesapları kapsadığını gösterir.
 
-- Genel bakış UTC 1, 7, 30 gün, isabet, uygun arama, süre, gölge modu ve örnek çıktı token tahmini sunar. İstatistikler yenilemede güncellenir. Son 500 kayıt ve sürüm, 100 popüler kayıt gösterilir.
-- Kütüphane içinde dil, kategori, durum veya metin arayın. save doğrulamayı sıfırlar. status ile onaylayın, reddedin, karantinaya alın, kapatın veya mantıksal silin. Önceki VERIFIED sürümü incelemeye geri yüklenebilir.
-- policy ile kategori TTL ve izinleri değiştirin. category tek transaction içinde onaylanan kimlik ve sürümleri kilit altında karşılaştırır. Değişen toplu işlemi tekrar inceleyin.
-- Sağlık görünümünde Redis, vektör ve sunucu izinlerini kontrol edin. Yeni kaydetme vektörü yeniden oluşturur. Fiziksel HNSW REINDEX yönetici tarayıcısına açık değildir. Bakım için [DB notları](database-design.md).
+1. **Kendi yanıtım** seçiliyken soruyu ve cevabı yaz. İstersen onaylı bir cevabı kopyalayıp değiştir. Bu işlem ilk kaydı değiştirmez. Kaynak alanı gerekmez.
+2. **Diğer soru yazımları** alanına her satırda bir ifade olacak şekilde en fazla 10 alternatif ekle. Soru başına sınır 180, cevap için 1.500 karakterdir. Kişisel bilgi ekleme.
+3. **Sohbet önizlemesi** bölümünde sonucu incele. **Yıl örneğini kullan** düğmesi soru ve alternatifleri doldurur. Örneğin `Şu an {{yıl}} yılındayız.` metnindeki yıl, yanıt verildiği anda Türkiye saatine göre hesaplanır. Elle yazılan 2027 sabit kalır.
+4. **Taslak kaydet** ile incelemeyi sonraya bırak veya **Onayla ve yayımla** ile kaydı onayla. Aktif bir kaydı taslağa almak yayını durdurur. Kaydı kapatmak soru yazımlarını saklar. Silmek onları yeniden kullanılabilir hale getirir.
+5. Yeni sohbette Auto, standart ayarlar, kapalı hafıza ve açık hızlı yanıt tercihiyle dene. Menüdeki yayın izni ve sunucu dağıtım ayarı da açık olmalı. Deneme modunda eşleşme ölçülür ve normal model yanıt verir.
 
-Süresi geçenleri arşivle eylemi sayıyı gösterir, onaydan sonra expire ile yalnız önizlenen sürümleri EXPIRED yapar. Eski oy ve metriklerin fiziksel temizliği panele açılmaz.
+**Kaynaklı sözlük** bölümünde mevcut referans, cevap ve inceleme kuralları korunur. Aynı yazımda onaylı yönetici cevabı önceliklidir. Kaynaklı bir kayıt için biçimlendirme veya anlam benzerliği seçenekleri yönetici cevabını genişletmez.
+
+## Yönetim
+
+- Kayıtlarda soru, cevap ve alternatiflere göre ara. Kapalı kayıtları yeniden açmak için düzenle ve tekrar onayla. Eski sürümü düzenleyiciye almak yayın yapmaz.
+- **Kullanım istatistikleri** UTC günleriyle 1, 7 veya 30 günlük ölçümler ile geri bildirimleri sunar. Panel son 500 kayıt ve sürümü, en sık kullanılan 100 kaydı gösterir.
+- **Yayın ayarları ve bakım** içinde yayını durdurabilir, kategoriye göre geçerlilik süresi belirleyebilir ve toplu işlemleri onaylayabilirsin. Kendi yanıtların için başlangıç süresi 365 gündür. Süresi dolan yanıtları yeniden onaylamak gerekir.
+- GET /api/cache için hesap başlığı, yönetici işlemleri için sistem sahibi ve aynı köken kontrolü gerekir. İstek sınırı süreç ve hesap başına dakikada 40 işlemdir. Gövde sınırı sistem sahibi için 16 KiB, diğer hesaplar için 8 KiB'dir. Oturumlu kullanıcılar yalnız imzalı geri bildirim gönderebilir.
