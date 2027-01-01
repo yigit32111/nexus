@@ -9,6 +9,16 @@ for(const mode of modes){
  try{
   const context=await browser.newContext(mode.options);const page=await context.newPage();const errors=[];page.on("pageerror",e=>errors.push(e.message));
   await page.goto(base+"/",{waitUntil:"domcontentloaded"});
+  const intro=page.locator(".nexus-startup-intro");
+  await intro.waitFor({state:"visible"});
+  await page.evaluate(()=>{
+    Object.defineProperty(document,"visibilityState",{configurable:true,value:"hidden"});
+    document.dispatchEvent(new Event("visibilitychange"));
+    delete document.visibilityState;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  assert.equal(await intro.isVisible(),false,"backgrounding must dismiss the intro");
+  assert.equal(await intro.locator("video").getAttribute("src"),null,"backgrounding must release media");
   await page.getByRole("heading",{name:"Öğrenmeden inovasyona."}).waitFor();
   assert.equal(await page.locator('main[data-nexus-page="public-welcome"]').count(),1);
   assert.equal(new URL(page.url()).pathname,"/");
@@ -25,9 +35,11 @@ for(const mode of modes){
   await page.waitForFunction(()=>document.documentElement.lang==="en");
   await page.reload({waitUntil:"domcontentloaded"});
   await page.getByRole("heading",{name:"From learning to innovation.",exact:true}).waitFor();
-  assert.equal(await page.locator(".nexus-startup-intro[open]").count(),0,"intro should not block a repeat browser visit");
+  const assertNoReplay=async()=>assert.equal(await page.locator(".nexus-startup-intro").getAttribute("data-intro"),null,"intro restarted on "+page.url());
+  await assertNoReplay();
   await page.goto(base+"/login",{waitUntil:"domcontentloaded"});
   await page.getByRole("heading",{name:"Welcome back.",exact:true}).waitFor();
+  await assertNoReplay();
   await page.goto(base+"/help",{waitUntil:"domcontentloaded"});
   await page.getByRole("heading",{name:"Help Center",exact:true}).waitFor();
   await page.goto(base+"/plans",{waitUntil:"domcontentloaded"});
@@ -36,6 +48,7 @@ for(const mode of modes){
   await page.getByRole("heading",{name:"Üyelik planları",exact:true}).waitFor();
   await page.goto(base+"/",{waitUntil:"domcontentloaded"});
   await page.getByRole("heading",{name:"Öğrenmeden inovasyona.",exact:true}).waitFor();
+  await assertNoReplay();
   console.log("OK Turkish and English preference, reload and public navigation",mode.name);
   await page.getByRole("link",{name:"Yardım merkezine git"}).waitFor();
   const brand=page.locator('header .nexus-wordmark img');

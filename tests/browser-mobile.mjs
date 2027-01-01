@@ -81,14 +81,16 @@ export async function checkMobile(browser, base, { cookie, user, renderHome }) {
     await input.waitFor();
     await snapshot("home");
 
-    // A failed media load must not strand users behind an empty dialog.
-    await page.route("**/nexus-intro.mp4*", route => route.abort());
-    // Cached WebKit media can play without a second network request.
-    await dialog.locator("video").evaluate(video => {
-      video.play = () => Promise.reject(new DOMException("Autoplay denied", "NotAllowedError"));
+    const hide = () => page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+      document.dispatchEvent(new Event("visibilitychange"));
+      window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
     });
-    const hide = () => page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })));
-    const show = () => page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+    const show = () => page.evaluate(() => {
+      delete document.visibilityState;
+      document.dispatchEvent(new Event("visibilitychange"));
+      window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    });
     const background = async () => {
       await hide();
       const start = await page.evaluate(() => performance.now());
@@ -105,19 +107,39 @@ export async function checkMobile(browser, base, { cookie, user, renderHome }) {
     await input.blur();
     await background();
     await show();
-    await page.locator('.nexus-startup-intro[open][data-intro="fallback"]').waitFor();
-    await dialog.waitFor({ state: "hidden" });
+    assert.equal(await dialog.isVisible(), false, "long return must not replay even outside the editor");
     await show();
     assert.equal(await dialog.isVisible(), false, "duplicate pageshow must not replay");
-    await background();
-    await show();
-    await skip.waitFor();
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await dialog.waitFor({ state: "hidden" });
+    assert.equal(await dialog.locator("video").getAttribute("src"), null);
     await page.reload();
     await input.waitFor();
-    assert.equal(await dialog.isVisible(), false, "reduced motion must skip startup");
-    console.log("OK", engine, "skip, short/long return, denied autoplay, duplicate events and reduced motion");
+    assert.equal(await dialog.getAttribute("data-intro"), null, "standalone reload must not start media");
+
+    // Fresh, anonymous sessions exercise first-entry behavior without the workspace cookie.
+    const denied = await browser.newPage(iphone);
+    await denied.route("**/nexus-intro.mp4*", route => route.abort());
+    await denied.addInitScript(() => {
+      HTMLVideoElement.prototype.play = () => Promise.reject(new DOMException("Autoplay denied", "NotAllowedError"));
+    });
+    await denied.goto(base + "/welcome", { waitUntil: "domcontentloaded" });
+    await denied.locator('.nexus-startup-intro[open][data-intro="fallback"]').waitFor();
+    await denied.locator(".nexus-startup-intro").waitFor({ state: "hidden" });
+    await denied.close();
+
+    const motion = await browser.newPage(iphone);
+    await motion.goto(base + "/welcome", { waitUntil: "domcontentloaded" });
+    await motion.locator(".nexus-startup-intro[open]").waitFor();
+    await motion.emulateMedia({ reducedMotion: "reduce" });
+    await motion.locator(".nexus-startup-intro").waitFor({ state: "hidden" });
+    await motion.close();
+
+    const reduced = await browser.newPage({ ...iphone, reducedMotion: "reduce" });
+    await reduced.goto(base + "/welcome");
+    await reduced.getByRole("heading", { name: "Öğrenmeden inovasyona." }).waitFor();
+    assert.equal(await reduced.locator(".nexus-startup-intro").getAttribute("data-intro"), null, "reduced motion must skip startup");
+    await reduced.close();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    console.log("OK", engine, "skip, short/long return, duplicate events, reload, denied autoplay and reduced motion");
 
     for (const [width, height] of [[390, 844], [390, 664], [320, 568], [820, 740], [844, 390], [1280, 740]]) {
       await page.setViewportSize({ width, height });
