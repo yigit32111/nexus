@@ -8,15 +8,35 @@ const result = await build({
     loader: "tsx",
     contents: `
 import {createRoot} from "react-dom/client";
-import {QuickBadge,QuickSettings} from "./components/QuickAnswers";
+import {AnswerExtras,QuickSettings} from "./components/QuickAnswers";
+import {MessageRow} from "./components/MessageRow";
 import CacheCenter from "./components/CacheCenter";
 const en=location.search==="?en";
-createRoot(document.body).render(<><QuickSettings account="fixture" en={en}/><QuickBadge model="verified/id/1/1700000000000/example/1" en={en} question="Fotosentez nedir?" regenerate={()=>document.title="fresh"}/><div id="manual"><QuickBadge model="verified/id/1/1700000000000/example/1/manual" en={en} question="Fotosentez nedir?" regenerate={()=>document.title="manual-fresh"}/></div><main className="n51-admin admin-hub"><div className="n51-main"><CacheCenter account="fixture"/></div></main></>);`,
+const model = "verified/id/1/1700000000000/example/1";
+const message = {role:"assistant", content:"Örnek cevap.", createdAt:1700000000000};
+const props = {area:"chat", isLastAssistant:true, previous:{role:"user", content:"Fotosentez nedir?"},
+  onRegenerate:()=>document.title="fresh"};
+createRoot(document.body).render(<>
+  <QuickSettings account="fixture" en={en}/>
+  <div id="normal"><MessageRow {...props} message={message}/></div>
+  <div id="manual"><MessageRow {...props} message={{...message,modelId:model+"/manual"}}/></div>
+  <div id="catalog"><AnswerExtras model={model} en={en} question="Fotosentez nedir?" feedback="down"/></div>
+  <main className="n51-admin admin-hub"><div className="n51-main"><CacheCenter account="fixture"/></div></main>
+</>);`,
   },
   bundle: true,
+  outfile: "cache.js",
   jsx: "automatic",
   write: false,
-  define: { "process.env.NODE_ENV": '"production"' },
+  define: { "process.env": "{}", "process.env.NODE_ENV": '"production"' },
+  plugins: [{name:"test-components",setup(builder) {
+    builder.onResolve({filter:/^next\/(image|dynamic)$/},({path})=>({path,namespace:"fixture"}));
+    builder.onLoad({filter:/.*/,namespace:"fixture"},({path})=>({
+      contents:path==="next/image" ? "export default ()=>null" :
+        'import {lazy} from "react"; export default load=>lazy(()=>load().then(component=>({default:component})))',
+      resolveDir:process.cwd(),
+    }));
+  }}],
 });
 for (const engine of [chromium, webkit]) {
   const browser = await engine.launch();
@@ -99,8 +119,9 @@ for (const engine of [chromium, webkit]) {
       await other.close();
       await pref.check();
       assert.ok(await pref.isChecked());
-      const catalog = page.locator("details").first();
-      await catalog.locator("summary").first().press("Enter");
+      const catalog = page.locator("#catalog");
+      assert.equal(await catalog.locator("a").count(), 1);
+      assert.doesNotMatch(await catalog.textContent(), /hızlı yanıt|quick answer|kredi|credit|⚡/i);
       await catalog
         .getByText(en ? "Incorrect" : "Yanlış bilgi", { exact: true })
         .click();
@@ -110,17 +131,12 @@ for (const engine of [chromium, webkit]) {
       await catalog
         .getByText(en ? "Received" : "Kaydedildi", { exact: true })
         .waitFor();
-      await catalog
-        .getByText(en ? "Generate with AI" : "Yapay zekâyla yeniden oluştur")
-        .click();
       assert.equal(votes,2);
-      assert.equal(await page.title(), "fresh");
       const manual = page.locator("#manual");
-      await manual.getByText(en ? "Response details" : "Yanıt ayrıntıları").click();
-      assert.doesNotMatch(await manual.innerText(), /owner|yönetici|⚡/i);
-      assert.equal(await manual.locator("a").count(), 0);
-      await manual.getByRole("button", {name: en ? "Generate with AI" : "Yapay zekâyla yeniden oluştur"}).click();
-      assert.equal(await page.title(), "manual-fresh");
+      assert.equal(await manual.innerHTML(), await page.locator("#normal").innerHTML());
+      assert.doesNotMatch(await manual.textContent(), /owner|yönetici|kayıtlı yanıt|saved reply|kredi|credit|⚡/i);
+      await manual.getByText("Yeniden üret").click();
+      assert.equal(await page.title(), "fresh");
       const panel=page.locator("#knowledge");
       const only = panel.getByRole("button", {name:"Sadece ben"});
       const all = panel.getByRole("button", {name:"Tüm kullanıcılar"});

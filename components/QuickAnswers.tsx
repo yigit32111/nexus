@@ -28,7 +28,7 @@ export function QuickSettings({
     fresh: en
       ? "Always generate fresh answers"
       : "Her zaman yeni cevap oluştur",
-    details: en ? "Show cache details" : "Önbellek ayrıntılarını göster",
+    details: en ? "Show dictionary sources" : "Sözlük kaynaklarını göster",
     contribute: en ? "Allow future contributions" : "Gelecekte katkı izni ver",
   };
   return (
@@ -54,7 +54,7 @@ export function QuickSettings({
           <input
             type="checkbox"
             checked={o[k]}
-            disabled={k === "semantic" && !o.verified}
+            disabled={(k === "semantic" || k === "details") && !o.verified}
             onChange={(event) => {
               try {
                 const next = updateQuickOption(quickOptions(account), k, event.target.checked);
@@ -77,36 +77,37 @@ export function QuickSettings({
     </fieldset>
   );
 }
-export function QuickBadge({
+export function AnswerExtras({
   model,
   en,
   question,
-  regenerate,
+  feedback,
 }: {
   model: string;
   en: boolean;
   question: string;
-  regenerate?: () => void;
+  feedback?: "up" | "down";
 }) {
-  const [, id, v, date, signature, details, origin] = model.split("/");
+  const [, id, v, , signature, details, origin] = model.split("/");
   const [state, set] = useState<"idle" | "sending" | "received" | "closed" | "retry">("idle");
   const status = {
     idle: "",
     sending: en ? "Sending…" : "Gönderiliyor…",
     received: en ? "Received" : "Kaydedildi",
-    closed: en ? "Already voted or unavailable" : "Oy kullanılmış veya kayıt kapalı",
+    closed: en ? "Feedback already sent or unavailable" : "Geri bildirim gönderilmiş veya şu an alınamıyor",
     retry: en ? "Could not send. Try again." : "Gönderilemedi. Tekrar deneyebilirsin.",
   };
-  const f = origin === "manual" ? undefined : resolveFact(question);
-  const names = en
-    ? ["Helpful", "Not helpful", "Incorrect", "Outdated", "Irrelevant"]
-    : [
-        "Faydalı",
-        "Faydalı değil",
-        "Yanlış bilgi",
-        "Güncel değil",
-        "Soruma uygun değil",
-      ];
+  const source = origin !== "manual" && details === "1" ? resolveFact(question)?.source : undefined;
+  const canVote = !!feedback && !!signature && signature !== "off";
+  if (!source && !canVote) return null;
+  const choices = feedback === "up"
+    ? { helpful: en ? "Helpful" : "Faydalı" }
+    : {
+        unhelpful: en ? "Not helpful" : "Faydalı değil",
+        wrong: en ? "Incorrect" : "Yanlış bilgi",
+        stale: en ? "Outdated" : "Güncel değil",
+        irrelevant: en ? "Irrelevant" : "Soruma uygun değil",
+      };
   async function vote(vote: string) {
     if (state !== "idle" && state !== "retry") return;
     set("sending");
@@ -126,45 +127,28 @@ export function QuickBadge({
     else if (!res || res.status >= 500 || res.status === 429 || res.status === 408) set("retry");
     else set("closed");
   }
-  const manual = origin === "manual";
-  if (manual && details !== "1" && signature === "off" && !regenerate) return null;
   return (
-    <details style={{ marginBlock: 12 }}>
-      <summary style={{ cursor: "pointer", color: manual ? "var(--muted)" : "var(--gold)" }}>
-        {manual ? (en ? "Response details" : "Yanıt ayrıntıları") : (en ? "⚡ Quick answer" : "⚡ Hızlı yanıt")}
-      </summary>
-      {details === "1" && (
-        <p>
-          {manual
-            ? (en ? "Saved reply · No model call · 0 credits" : "Kayıtlı yanıt · Model çağrısı yok · 0 kredi")
-            : en
-            ? "Verified NEXUS knowledge · Cached · No model call · 0 credits"
-            : "Doğrulanmış NEXUS bilgi havuzu · Önbellek · Model çağrısı yok · 0 kredi"}{" "}
-          · {new Date(Number(date)).toLocaleDateString(en ? "en" : "tr")}{" "}
-          {f && (
-            <a href={f.source} target="_blank" rel="noreferrer">
-              {en ? "Source" : "Kaynak"}
-            </a>
-          )}
-        </p>
+    <>
+      {source && (
+        <a href={source} target="_blank" rel="noreferrer">
+          {en ? "Source" : "Kaynak"}
+        </a>
       )}
-      <div className="refine-pills">
-        {signature !== "off" &&
-          (state === "idle" || state === "retry" || state === "sending") &&
-          ["helpful", "unhelpful", "wrong", "stale", "irrelevant"].map(
-            (k, i) => (
-              <button type="button" key={k} disabled={state === "sending"} onClick={() => vote(k)}>
-                {names[i]}
-              </button>
-            ),
+      {canVote && (
+        <div className="refine-pills">
+          {(state === "idle" || state === "retry" || state === "sending") && (
+            <>
+              <span>{en ? "Send feedback" : "Geri bildirim gönder"}</span>
+              {Object.entries(choices).map(([key, label]) => (
+                <button type="button" key={key} disabled={state === "sending"} onClick={() => vote(key)}>
+                  {label}
+                </button>
+              ))}
+            </>
           )}
-        <span role="status">{status[state]}</span>
-        {regenerate && (
-          <button type="button" onClick={regenerate}>
-            {en ? "Generate with AI" : "Yapay zekâyla yeniden oluştur"}
-          </button>
-        )}
-      </div>
-    </details>
+          <span role="status">{status[state]}</span>
+        </div>
+      )}
+    </>
   );
 }

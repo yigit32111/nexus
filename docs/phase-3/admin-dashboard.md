@@ -12,7 +12,7 @@ Sistem sahibi olarak [Hızlı yanıtlar](/admin?view=knowledge) bölümünü aç
 2. **Diğer soru yazımları** alanına her satırda bir ifade olacak şekilde en fazla 10 alternatif ekle. Soru başına sınır 180, cevap için 1.500 karakterdir. Kişisel bilgi ekleme.
 3. **Sohbet önizlemesi** bölümünde sonucu incele. **Yıl örneğini kullan** düğmesi soru ve alternatifleri doldurur. Örneğin `Şu an {{yıl}} yılındayız.` metnindeki yıl, yanıt verildiği anda Türkiye saatine göre hesaplanır. Elle yazılan 2027 sabit kalır.
 4. **Taslak kaydet** ile incelemeyi sonraya bırak veya **Onayla ve yayımla** ile kaydı onayla. Aktif bir kaydı taslağa almak yayını durdurur. Kaydı kapatmak soru yazımlarını saklar. Silmek onları yeniden kullanılabilir hale getirir.
-5. Sistem sahibi olarak yayımladığın soruyu normal sohbette yaz. Seçili platform modeli, yanıt tarzı ve hafıza ayarı değişmeden kalır. Son mesajın tamamı eşleştiğinde kayıtlı cevap gelir. **Yanıt ayrıntıları** bölümünden geri bildirim ve yeniden oluşturma seçeneklerine ulaşabilirsin. **Her zaman yeni cevap oluştur** veya **Yapay zekâyla yeniden oluştur** hazır yanıtı atlar. Yayını durdurduğunda bu yol da kapanır.
+5. Sistem sahibi olarak yayımladığın soruyu normal sohbette yaz. Seçili platform modeli, yanıt tarzı ve hafıza ayarı değişmeden kalır. Son mesajın tamamı eşleştiğinde kayıtlı cevap gelir. Sohbette normal NEXUS mesajı görünür. Özel bir rozet, kayıt bilgisi veya kredi satırı eklenmez. Mesajın altındaki oy düğmelerinden geri bildirim gönderebilirsin. **Her zaman yeni cevap oluştur** veya **Yeniden üret** hazır yanıtı atlar. Yayını durdurduğunda bu yol da kapanır.
 
 Yalnızca kaynaklı sözlük için ortak havuzun dağıtım yüzdesi, Auto, yeni sohbet, standart ayarlar, kapalı hafıza ve açık hızlı yanıt tercihi gerekir.
 

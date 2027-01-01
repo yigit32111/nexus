@@ -57,7 +57,7 @@ export type MessageActions = {
 };
 
 const FunctionGraph=dynamicQuick(()=>import("./MathStudio").then(m=>m.MathStudio),{ssr:false});
-const QuickBadge=dynamicQuick(()=>import("./QuickAnswers").then(m=>m.QuickBadge),{ssr:false});
+const AnswerExtras=dynamicQuick(()=>import("./QuickAnswers").then(m=>m.AnswerExtras),{ssr:false});
 type MessageRowProps = MessageActions & {
   message: Message;
   previous?: Message;
@@ -206,11 +206,11 @@ export const MessageRow=memo(function MessageRow({
                 quantities={quantityAudit} onCopy={onCopyText}/>
             )}
 
-            {!isStreaming && message.metrics && (
+            {!isStreaming && message.metrics && !message.modelId?.startsWith("verified/") && (
               <details className="web-source-panel">
                 <summary><BarChart3 size={13}/><span>{t("Yanıt istatistikleri")}</span><ChevronDown size={13}/></summary>
                 <div style={{padding:"8px 12px",fontSize:12,lineHeight:1.8,overflowWrap:"anywhere"}}>
-                  {message.modelId && !message.modelId.startsWith("verified/") && <div>{t("Yanıt modeli:")} <span title={t("Sunucunun yönlendirdiği model")}>{message.modelId}</span></div>}
+                  {message.modelId && <div>{t("Yanıt modeli:")} <span title={t("Sunucunun yönlendirdiği model")}>{message.modelId}</span></div>}
                   {message.metrics.plannerFailure&&<div>Yedek karar nedeni: {({ineligible:"Uygun olmayan istek",timeout:"Zaman aşımı",aborted:"İptal",network:"Ağ hatası",rate_limit:"Sağlayıcı limiti",provider_error:"Sağlayıcı hatası",invalid_response:"Geçersiz yanıt",model_mismatch:"Model uyuşmazlığı",unexpected_cost:"Beklenmedik maliyet",incomplete:"Eksik çıktı",invalid_decision:"Geçersiz karar JSON",quota:"Kota",routing:"Model seçimi",routing_catalog:"Model kataloğu",routing_cooldown:"Model bekleme sınırı",routing_no_model:"Uygun planlayıcı model yok"} as Record<string,string>)[message.metrics.plannerFailure]||"Bilinmeyen hata"}</div>}
                   {message.metrics.plannerMode&&<div>Karar motoru: {message.metrics.plannerMode==="model"?"AI planlayıcı":message.metrics.plannerMode==="fallback"?"Yedek karar motoru":message.metrics.plannerMode==="cached"?"Önbellekteki AI kararı":"Doğrudan işlem"}{message.metrics.plannerModel?" · "+message.metrics.plannerModel:""}{message.metrics.plannerMs!==undefined&&message.metrics.plannerMs>0?" · "+message.metrics.plannerMs+" ms":""}</div>}
                   {message.metrics.thinkingMode&&<div>Yanıt profili: {message.metrics.thinkingMode==="deep"?"Derin analiz":message.metrics.thinkingMode==="fast"?"Hızlı":"Dengeli"}</div>}
@@ -247,7 +247,6 @@ export const MessageRow=memo(function MessageRow({
                 </div>
               </details>
             )}
-            {!isStreaming&&message.modelId?.startsWith("verified/")&&<QuickBadge key={message.modelId} model={message.modelId} question={previous?.content??""} en={language==="en"} regenerate={isLastAssistant&&!busy?onRegenerate:undefined}/>}
             {!isStreaming&&message.completionStatus&&message.completionStatus!=="complete"&&!message.imageUrl&&<div className="refine-pills" role="status"><span>{message.completionStatus==="length"?t("Yanıt çıktı sınırında kesildi."):message.completionStatus==="stopped"?t("Yanıt durduruldu."):message.completionStatus==="filtered"?t("Yanıt sağlayıcı tarafından sınırlandırıldı."):t("Yanıt tamamlanamadı.")}</span>{isLastAssistant&&!busy&&canContinue(message.completionStatus,message.modelId,message.content)&&<button type="button" onClick={()=>onContinue(message)}>{t("Aynı modelle devam et")}</button>}</div>}
             {!isStreaming && (cleanContent || message.imageUrl) && (
               <>
@@ -285,6 +284,8 @@ export const MessageRow=memo(function MessageRow({
                   )}
                 </div>
 
+                {message.modelId?.startsWith("verified/") && (message.feedback || !message.modelId.endsWith("/manual")) &&
+                  <AnswerExtras key={message.modelId} model={message.modelId} question={previous?.content??""} en={language==="en"} feedback={message.feedback}/>}
                 {isLastAssistant && !busy && !message.imageUrl && !message.imageAssetId && (
                   <div className="refine-pills">
                     <span>Yanıtı ayarla:</span>
