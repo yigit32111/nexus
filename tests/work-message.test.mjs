@@ -77,3 +77,23 @@ test("stale and future dates never establish current facts, and a fixed catalogu
  assert.equal(parseRates(xml,"dolar kaç TL",now)[0].publishedAt,"2026-11-24");
  assert.deepEqual(parseRates(xml,"dolar kaç TL",new Date("2026-12-05T11:00Z")),[]);
 });
+
+test("Work sends ordinary tasks once through the conversation without launching an editor",()=>{
+ for(const prompt of [
+  "Araştırma yap","NASA hakkında derin araştırma yap","İnternette NASA hakkında araştırma yap",
+  "Bu konuyu kaynaklarla araştır: Mars","Research this topic with sources: space",
+  "y=x²+4 fonksiyonunun grafiğini çiz","f(x)=x² fonksiyonunun türevini açıkla",
+  "2025 verilerinden grafik oluştur","Enerji hakkında bir Excel dosyası oluştur",
+  "Yarın biyoloji sınavım var beni çalıştır","Almanca ders programı hazırla","İkinci bir bakış açısı ver",
+ ])assert.deepEqual(submit("work",prompt),{opened:[],sent:1},prompt);
+});
+
+test("Work preserves local controls and approval steps for interactive operations",()=>{
+ for(const [prompt,tool] of [
+  ["Dalga simülasyonu yap","science-simulator"],["Öğrenme geçmişimi göster","student-dashboard"],
+  ["PDF okuyucuyu aç","pdf-reader"],["Yeni proje oluştur","projects"],["Python kodu çalıştır","code"],
+  ["Bu konuyu iki modele sor","compare"],["Onayımla adım adım ilerle","agent"],
+  ["Bir iş akışı oluştur","workflow"],["İklimi araştır ve sunum hazırla","research"],
+  ["Mars için akademik makaleleri araştır","research"]
+ ])assert.deepEqual(submit("work",prompt),{opened:[tool],sent:0},prompt);
+});

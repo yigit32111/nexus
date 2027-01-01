@@ -1,3 +1,4 @@
+import {checkInlineWork} from "./browser-inline-work.mjs";
 import {checkComposerDrafts} from "./browser-composer-drafts.mjs";
 import {checkCanvasSync} from "./browser-canvas-sync.mjs";
 import {checkCitationReview} from "./browser-citation-review.mjs";
@@ -30,6 +31,7 @@ try {
   const session = { access_token: "fixture-token", refresh_token: "fixture-refresh", expires_at: Math.floor(Date.now() / 1000) + 3600, user };
   const cookie = { name: "sb-example-auth-token", value: "base64-" + Buffer.from(JSON.stringify(session)).toString("base64url"), url: base };
   const home = await readFile(".next/server/app/index.html", "utf8");
+  await checkInlineWork(browser,base,{cookie,user,renderHome:route=>fulfillNonceDocument(route,home)});
   await checkMobile(browser, base, { cookie, user, renderHome: route => fulfillNonceDocument(route, home) });
   await checkComposerDrafts(browser,base,{cookie,user,renderHome:route=>fulfillNonceDocument(route,home)});
   await checkBackup(browser, base, { cookie, user, renderHome: route => fulfillNonceDocument(route, home) });
@@ -220,7 +222,8 @@ try {
     return route.fulfill({json:{reply:"Araştırma bulgusu [web 1]",model:"fixture/first"}});
   });
   page.once("dialog",dialog=>dialog.accept());
-  await openFromWork("NASA hakkında derin araştırma yap");
+  await openFromWork("Derin araştırma aç");
+  await page.getByLabel("Araştırma konusu").fill("NASA");
   assert.equal(await page.getByLabel("Araştırma konusu").inputValue(),"NASA");
   assert.equal(await page.getByLabel("Araştırma düzeyi").inputValue(),"deep");
   assert.equal(searches,0);
@@ -437,7 +440,7 @@ try {
   await page.locator(".mobile-scrim").click({position:{x:315,y:200}});
   await page.locator(".sidebar.mobile-open").waitFor({state:"detached"});
   assert.equal(await mobile.getByRole("button",{name:"Yeni sohbet",exact:true}).isEnabled(),true);
-  assert.equal(await mobile.getByRole("link",{name:"Araçlar",exact:true}).getAttribute("href"),"/workspace");
+  assert.equal(await mobile.getByRole("link",{name:"Çalışma",exact:true}).getAttribute("href"),"/workspace");
   await mobile.getByRole("button",{name:"Hesabım",exact:true}).click();
   await page.getByRole("heading",{name:"Hesap ve veri",exact:true}).waitFor();
   await page.getByRole("button",{name:"Ayarları kapat",exact:true}).click();
