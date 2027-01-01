@@ -6,7 +6,8 @@ test("main admin navigation contains separate support desk and no test widgets",
  const s=read("app/admin/page.tsx");
  assert.match(s,/href="\/admin\/support"/);
  assert.doesNotMatch(s,/<(?:ModelBenchmarkAdmin|HaikuBenchmarkAdmin|DeveloperDiagnostics|DeveloperAccess|SupportCenter)\b/);
- assert.match(s,/isCoreOwnerId\(admin.id\)&&<><CommercialReadiness\/><GiftProAdmin/);
+ assert.match(s,/view==="limits"&&isCoreOwnerId\(admin.id\)&&<GiftProAdmin/);
+ assert.doesNotMatch(s,/CommercialReadiness|commercial-readiness|Satışa hazırlık|studio\/images|ImageStudio/);
 });
 test("support desk loads only after verified allowlisted admin authorization",()=>{
  const s=read("app/admin/support/page.tsx"),api=read("app/api/admin/support/route.ts"),p=read("lib/core/permissions.ts");

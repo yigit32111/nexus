@@ -1,8 +1,12 @@
 # NEXUS geliştirme durumu
 
+## Yönetim paneli · 1 Ocak 2027
+
+Genel bakış ekranı hesapları, günlük kota ve bütçeyi, açık destek taleplerini özetler. Eksik kayıtlarda kalan hak gösterilmez. Üyelik, maliyet, sistem durumu, bilgi havuzu ve kişisel API yönetimi ayrı ekranlarda açılır. Sistem sahibine özel sayfaların yetkisi sunucuda denetlenir. Satışa hazırlık kartı ve bağımsız görsel stüdyosu kaldırıldı. Sohbetten görsel üretme izinleri, kayıtlı görseller ve ödeme kontrolleri korunuyor. Bu değişiklik veritabanı geçişi gerektirmez.
+
 ## Çalışma modunda tek sohbet · 1 Ocak 2027
 
-Geliştirme dalında 14 araçlık menü kaldırıldı. Araştırma, fonksiyon soruları, belgeler ve çalışma materyalleri mevcut sohbette yanıtlanıyor. Desteklenen fonksiyon çizimlerinde grafik doğrudan mesajın içinde gösteriliyor. Düzenleme ve indirme gibi ek eylemler kullanıcı seçimine bağlı. Kod çalıştırma ve çoklu model kullanımı gibi işlemlerin kontrol adımları korundu. Açıkça istenen düzenleyiciler ve eski bağlantılar aynı çalışma alanında kullanılabiliyor. Canlı dağıtım yapılmadı.
+[PR #474](https://github.com/yigit32111/nexus/pull/474) ile 14 araçlık menü kaldırıldı. Araştırma, fonksiyon soruları, belgeler ve çalışma materyalleri mevcut sohbette yanıtlanıyor. Desteklenen fonksiyon çizimlerinde grafik doğrudan mesajın içinde gösteriliyor. Düzenleme ve indirme gibi ek eylemler kullanıcı seçimine bağlı. Kod çalıştırma ve çoklu model kullanımı gibi işlemlerin kontrol adımları korundu. Açıkça istenen düzenleyiciler ve eski bağlantılar aynı çalışma alanında kullanılabiliyor. 1.550 birim testi ile Chromium ve WebKit kontrolleri geçti.
 
 ## Açılış animasyonu · 1 Ocak 2027
 

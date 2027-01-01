@@ -26,7 +26,8 @@ test("integer USD formatting and bounded chart heights",()=>{
 });
 test("admin auth precedes service role and queries only bounded technical usage fields",()=>{
  const s=readFileSync(new URL("../app/admin/page.tsx",import.meta.url),"utf8");
- assert.ok(s.indexOf("if(!await getCoreAdmin())")<s.indexOf("const db=createAdminClient()"));
+ const guard=s.indexOf("if(!admin)notFound()");
+ assert.ok(guard>=0 && guard<s.indexOf("createAdminClient()"));
  assert.match(s,/select\("created_at,model,prompt_tokens,completion_tokens,cost_microusd",\{count:"exact"\}\)/);
  assert.match(s,/\.limit\(1000\)/);
  assert.match(s,/usage\.error\?/);

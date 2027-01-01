@@ -1,3 +1,4 @@
+import {checkAdminOverview} from "./browser-admin-dashboard.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { build } from "esbuild";
@@ -27,6 +28,7 @@ const css=readFileSync("app/styles/workspace/welcome-admin.css","utf8");
 for(const engine of [chromium,webkit]){
   const browser=await engine.launch();
   try{
+    await checkAdminOverview(browser);
     for(const width of [320,1280]){
       const page=await browser.newPage({viewport:{width,height:800}});
       page.setDefaultTimeout(5000);
@@ -81,7 +83,7 @@ for(const engine of [chromium,webkit]){
       assert.equal(saves,1);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       await page.getByRole("link",{name:/Bilgi havuzunu/}).press("Enter");
-      await page.waitForURL("**/#knowledge");
+      await page.waitForURL("https://example.invalid/admin?view=knowledge");
       await page.close();
     }
     console.log(engine.name(),"admin operations OK");

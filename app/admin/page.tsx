@@ -16,86 +16,139 @@ import {notFound} from "next/navigation";
 import {configured} from "../../lib/billing/server";
 import {GiftProAdmin} from "../../components/GiftProAdmin";
 import {giftEnabled} from "../../lib/billing/gift-pro";
-import {CommercialReadiness} from "../../components/CommercialReadiness";
 import {getCoreAdmin,isCoreOwnerId} from "../../lib/core/permissions";
 import {createAdminClient} from "../../utils/supabase/admin";
 import {NexusLogo} from "../../components/NexusBrand";
 import {CostIntelligence} from "../../components/CostIntelligence";
 import {utcUsageWindow} from "../../lib/core/cost-intelligence";
+import {LayoutDashboard, ChartColumn, SlidersHorizontal, Headphones, HeartPulse, KeyRound, Library, Wrench, Network, ArrowLeft} from "lucide-react";
+import {OperationsRefresh} from "../../components/OperationsRefresh";
+import {accountSummary, adminView, dailySummary, sections, type AdminView} from "../../lib/core/admin-dashboard";
+import {AdminOverview, DailyLimits} from "./AdminOverview";
+import {AdminMenu} from "./AdminMenu";
+import "./dashboard.css";
+
 export const dynamic="force-dynamic";
-export default async function AdminPage(){
+export const metadata={title:"Yönetim paneli | NEXUS AI",robots:{index:false,follow:false}};
+
+const icons = {overview:LayoutDashboard, cost:ChartColumn, limits:SlidersHorizontal, operations:HeartPulse,
+  providers:KeyRound, knowledge:Library, settings:Wrench};
+
+export default async function AdminPage({searchParams}:{searchParams:Promise<{view?:string|string[]}>}){
   const admin=await getCoreAdmin();
   if(!admin)notFound();
-  const db=createAdminClient();
-  const now=new Date(),day=now.toISOString().slice(0,10),window=utcUsageWindow(now);
-  const [limits,rows,logs,counts,usage]=await Promise.all([
-    db.from("nexus_core_limits").select("*").eq("id",true).single(),
-    db.from("nexus_core_daily").select("requests,images,reserved_microusd",{count:"exact"}).eq("day",day).limit(10000),
-    db.from("nexus_usage_logs").select("id",{count:"exact",head:true}).gte("created_at",day+"T00:00:00Z"),
-    db.rpc("nexus_admin_counts"),
-    db.from("nexus_usage_logs").select("created_at,model,prompt_tokens,completion_tokens,cost_microusd",{count:"exact"})
-      .gte("created_at",window.start).lt("created_at",window.end).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(1000)
-  ]);
-  if(limits.error||rows.error||logs.error||!limits.data)throw new Error("Yönetim verileri alınamadı");
-  const cfg=limits.data,data=rows.data||[];
-  const sum=(key:string)=>data.reduce((a,r)=>a+Number((r as Record<string,unknown>)[key]||0),0);
-  const usd=(v:number)=>"$"+(v/1e6).toFixed(4);
-  const requests=sum("requests"),quota=Number(cfg.global_requests);
-  const incomplete=(rows.count??data.length)>data.length;
-  const pct=quota>0?Math.max(0,Math.min(100,requests/quota*100)):0;
-  return <main className="n51-admin">
+  const owner=isCoreOwnerId(admin.id);
+  const view=adminView((await searchParams).view,owner);
+  if(!view)notFound();
+  const now=new Date();
+  const time=now.toLocaleString("tr-TR",{dateStyle:"long",timeStyle:"short",timeZone:"Europe/Istanbul"});
+  function item(key:AdminView){
+    const Icon=icons[key];
+    return <Link href={key==="overview"?"/admin":"/admin?view="+key} prefetch={false}
+      aria-current={key===view?"page":undefined}><Icon size={18}/>{sections[key]}</Link>;
+  }
+  return <main className="n51-admin admin-hub">
     <aside className="n51-nav">
-      <Link className="n51-brand" href="/"><NexusLogo size={42}/><div><strong>NEXUS</strong><small>{APP_VERSION} / ADMIN CENTER</small></div></Link>
-      <nav aria-label="Yönetim bölümleri"><a href="#overview">Genel bakış</a>{isCoreOwnerId(admin.id)&&<a href="#operations">Servis durumu</a>}<a href="#cost">Kullanım ve maliyet</a><a href="#limits">Kota ve üyelik</a><Link href="/admin/support">Destek talepleri</Link>{isCoreOwnerId(admin.id)&&<Link href="/admin/floorplan">Sistem haritası</Link>}{isCoreOwnerId(admin.id)&&<a href="#release-readiness">{APP_VERSION} yayın hazırlığı</a>}{isCoreOwnerId(admin.id)&&<a href="#commercial-readiness">Satışa hazırlık</a>}</nav>
-      <Link className="n51-back" href="/">← NEXUS sohbet</Link>
+      <Link className="n51-brand" href="/admin"><NexusLogo size={38} decorative/>
+        <div><strong>NEXUS</strong><small>Yönetim paneli</small></div>
+      </Link>
+      <AdminMenu key={view}>
+        {item("overview")}
+        {item("cost")}
+        {item("limits")}
+        <Link href="/admin/support" prefetch={false}><Headphones size={18}/>Destek talepleri</Link>
+        {owner && <>
+          <span className="admin-group">Sistem sahibi</span>
+          {item("operations")}
+          {item("providers")}
+          {item("knowledge")}
+          {item("settings")}
+        </>}
+        {isCoreOwnerId(admin.id)&&<Link href="/admin/floorplan"><Network size={18}/>Sistem haritası</Link>}
+        <Link className="admin-exit" href="/"><ArrowLeft size={18}/>Sohbete dön</Link>
+      </AdminMenu>
     </aside>
     <div className="n51-main">
-      <header id="overview" className="n51-header"><span className="n51-kicker">NEXUS · {APP_VERSION}</span><h1>Admin Center 4.0</h1><p>{day} UTC · {isCoreOwnerId(admin.id)?"Sistem sahibi":"Yönetici"}</p></header>
-      {counts.error||!counts.data?<p className="n51-warning">Genel göstergeler alınamadı.</p>:<div className="n51-grid n51-overview">{Object.entries({
-        "Çevrimiçi · son 2 dakika":counts.data.online,
-        "Free":counts.data.free,
-        "Pro":counts.data.pro,
-        "Toplam token · tüm zamanlar":counts.data.tokens
-      }).map(([label,value])=><div className="n51-card" key={label}><span>{label}</span><strong>{BigInt(String(value)).toLocaleString("tr-TR")}</strong></div>)}</div>}
-      {isCoreOwnerId(admin.id)&&<Suspense fallback={<p role="status">Servis durumu yükleniyor…</p>}><AdminOperations/></Suspense>}
-      {usage.error?<section id="cost" className="n51-card"><h2>Kullanım ve maliyet</h2><p role="status">Kullanım kayıtları alınamadı. Veri yok olarak yorumlanmamalıdır.</p></section>:<CostIntelligence rows={usage.data??[]} exactCount={usage.count} now={now}/>}
-      <section id="limits" className="n51-section"><div className="n51-section-head"><h2>Kota ve üyelik</h2></div>
-        <div className="n51-grid n51-limits">
-          <div className="n51-card"><h3>Günlük kota</h3><strong>{requests} / {quota}</strong><span>{incomplete?"Kısmi istek toplamı":"Bugünkü istek"}</span><div className="n51-progress" aria-hidden="true"><div style={{width:pct+"%"}}/></div>
-            <small>{incomplete?"Satır limiti: toplam eksik.":requests>=quota?"Genel istek kotası doldu.":"Genel istek kotası kullanılabilir."}</small>
-            <p>Rezerve bütçe: {usd(sum("reserved_microusd"))} / {usd(Number(cfg.global_budget_microusd))}</p>
-            <small>Rezervasyonlar tahmindir. {rows.count??data.length} kota kullanan kullanıcı · {logs.count??"—"} kullanım kaydı.</small><small>Günlük görsel istekleri: {sum("images")}</small>
-          </div>
-          <div className="n51-card"><h3>Kullanıcı limitleri</h3><strong>{cfg.user_requests} istek</strong><span>Tahmini bütçe: {usd(Number(cfg.user_budget_microusd))}</span><small>Limitler yetkili Supabase yönetiminden düzenlenir.</small></div>
+      <header className="n51-header admin-heading">
+        <div><span className="n51-kicker">{owner?"Sistem sahibi":"Yönetici"} · v{APP_VERSION}</span>
+          <h1>{sections[view]}</h1>
+          <p><time dateTime={now.toISOString()}>{time}</time> · Türkiye saati</p>
         </div>
-        <div className="n51-card"><h3>Üyelik ve ödeme</h3><p>Ödeme ortamı · {configured()?process.env.NEXUS_BILLING_MODE:"Kapalı"}</p><Link href="/plans">Planlar ve kullanım limitleri</Link></div>
-      </section>
-      <section className="n51-section"><div className="n51-card"><h2>Destek yönetimi</h2><p>Yardım merkezinden gelen talepleri ayrı destek panelinde incele ve yanıtla.</p><Link href="/admin/support">Destek taleplerini aç →</Link></div></section>
-      {isCoreOwnerId(admin.id)&&<ChatHealth/>}
-      {isCoreOwnerId(admin.id)&&<RouterInsights now={new Date()} usage={usage.error?null:usage.data} partial={usage.count===null||usage.count!==usage.data?.length}/>}
-      {isCoreOwnerId(admin.id)&&<CacheCenter account={admin.id}/>}
-      {isCoreOwnerId(admin.id)&&<PersonalUsage account={admin.id} admin/>}
-      {isCoreOwnerId(admin.id)&&<ReleaseReadiness/>}
-      {isCoreOwnerId(admin.id)&&<OpenAIReadiness/>}
-      {isCoreOwnerId(admin.id)&&<ImageStorageReadiness/>}
-      {isCoreOwnerId(admin.id)&&<MemoryReadiness/>}
-      {isCoreOwnerId(admin.id)&&<ImageAssetManagement/>}
-      {isCoreOwnerId(admin.id)&&<section className="n51-section"><div className="n51-card"><h2>Görsel Stüdyosu</h2><p>OpenAI görsel üretimi ayrı kota ve bütçeye tabidir.</p><Link href="/studio/images">Görsel Stüdyosunu aç →</Link></div></section>}
-      {isCoreOwnerId(admin.id)&&<OpenAISpecialTools enabled={process.env.NEXUS_OPENAI_SPECIAL_ENABLED==="true"&&Boolean(process.env.OPENAI_API_KEY?.trim())}/>}
-      {isCoreOwnerId(admin.id)&&<><CommercialReadiness/><GiftProAdmin enabled={giftEnabled()}/></>}
+        {(view==="overview"||view==="limits"||view==="cost")&&<OperationsRefresh/>}
+      </header>
+      <Suspense key={view} fallback={<p className="n51-card" role="status">Bilgiler yükleniyor…</p>}>
+        {(view==="overview"||view==="limits")&&<DailyReport now={now} overview={view==="overview"}/>}
+        {view==="limits"&&isCoreOwnerId(admin.id)&&<GiftProAdmin enabled={giftEnabled()}/>}
+        {view==="cost"&&<UsageReport now={now} owner={owner}/>}
+        {view==="operations"&&isCoreOwnerId(admin.id)&&<Suspense fallback={<p role="status">Servis durumu yükleniyor…</p>}><AdminOperations/></Suspense>}
+        {view==="operations"&&owner&&<ChatHealth/>}
+        {view==="providers"&&owner&&<PersonalUsage account={admin.id} admin/>}
+        {view==="knowledge"&&owner&&<CacheCenter account={admin.id}/>}
+        {view==="settings"&&owner&&<>
+          <p className="n51-note">Kontrol etmek istediğin başlığı aç. Ücret doğurabilecek testler ancak onay verdiğinde başlar.</p>
+          <details><summary>Yayın ayarları</summary>{isCoreOwnerId(admin.id)&&<ReleaseReadiness/>}</details>
+          <details><summary>OpenAI bağlantısı ve özel araçlar</summary>
+            {isCoreOwnerId(admin.id)&&<OpenAIReadiness/>}
+            <OpenAISpecialTools enabled={process.env.NEXUS_OPENAI_SPECIAL_ENABLED==="true"&&Boolean(process.env.OPENAI_API_KEY?.trim())}/>
+          </details>
+          <details><summary>Hafıza</summary>{isCoreOwnerId(admin.id)&&<MemoryReadiness/>}</details>
+          <details><summary>Görsel depolama ve kayıt yönetimi</summary>
+            {isCoreOwnerId(admin.id)&&<ImageStorageReadiness/>}
+            {isCoreOwnerId(admin.id)&&<ImageAssetManagement/>}
+          </details>
+        </>}
+      </Suspense>
     </div>
   </main>;
 }
 
+async function DailyReport({now,overview}:{now:Date;overview:boolean}){
+  const db=createAdminClient();
+  const day=now.toISOString().slice(0,10);
+  const [limits,rows,counts,support,logs]=await Promise.all([
+    db.from("nexus_core_limits").select("global_requests,global_budget_microusd,user_requests,user_budget_microusd").eq("id",true).single(),
+    db.from("nexus_core_daily").select("requests,images,reserved_microusd",{count:"exact"}).eq("day",day).limit(10000),
+    overview?db.rpc("nexus_admin_counts"):null,
+    overview?db.from("nexus_support_tickets").select("id",{count:"exact",head:true}).in("status",["open","in_progress"]):null,
+    overview?null:db.from("nexus_usage_logs").select("id",{count:"exact",head:true}).gte("created_at",day+"T00:00:00Z"),
+  ]);
+  const daily=limits.error||rows.error?null:dailySummary(limits.data,rows.data,rows.count);
+  if(overview)return <AdminOverview daily={daily} accounts={accountSummary(counts?.error?null:counts?.data)}
+    tickets={support?.error?null:support?.count??null}/>;
+  const live=process.env.NEXT_PUBLIC_PADDLE_ENVIRONMENT==="production"||process.env.NEXUS_BILLING_MODE==="live";
+  return <>
+    <DailyLimits data={daily} detail/>
+    <section className="n51-card"><h2>Bugünün kayıtları</h2>
+      <p>Kota kullanan hesaplar · {rows.error?"Bilinmiyor":rows.count?.toLocaleString("tr-TR")??"Bilinmiyor"}</p>
+      <p>Kullanım kayıtları · {logs?.error?"Bilinmiyor":logs?.count?.toLocaleString("tr-TR")??"Bilinmiyor"}</p>
+      {daily && <p>Görsel istekleri · {daily.partial && "En az "}{daily.images.toLocaleString("tr-TR")}</p>}
+    </section>
+    <section className="n51-card"><h2>Ödeme ayarları</h2>
+      <p>{!configured()?"Ödeme bağlantısı kapalı.":live?"Canlı ödeme yapılandırması seçili.":"Test ortamı seçili."}</p>
+      <Link href="/plans">Üyelik planlarına bak →</Link>
+    </section>
+  </>;
+}
+
+async function UsageReport({now,owner}:{now:Date;owner:boolean}){
+  const window=utcUsageWindow(now);
+  const usage=await createAdminClient().from("nexus_usage_logs").select("created_at,model,prompt_tokens,completion_tokens,cost_microusd",{count:"exact"})
+    .gte("created_at",window.start).lt("created_at",window.end).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(1000);
+  return <>
+    {usage.error?<p role="status" className="n51-warning">Kullanım kayıtlarını alamadık. Raporu yenilemeyi dene.</p>:
+      <CostIntelligence rows={usage.data??[]} exactCount={usage.count} now={now}/>}
+    {owner&&<RouterInsights now={now} usage={usage.error?null:usage.data} partial={usage.count===null||usage.count!==usage.data?.length}/>}
+  </>;
+}
 
 function ChatHealth(){
   const stats=chatPerformance.snapshot();
-  const ms=(v:number|null)=>v===null?"—":Math.round(v)+" ms";
-  return <section className="n51-section"><div className="n51-card">
-    <h2>Sohbet performansı</h2>
+  const ms=(v:number|null)=>v===null?"Ölçüm yok":Math.round(v).toLocaleString("tr-TR")+" ms";
+  return <section className="n51-card">
+    <h2>Sohbet hızı</h2>
     <p>{stats.requests} istek · {stats.errors} hata · {stats.cancelled} iptal</p>
-    <p>İlk içerik (medyan) {ms(stats.firstTokenMs.p50)} · Toplam süre (P95) {ms(stats.totalMs.p95)}</p>
-    <small>Bu sunucu sürecinde tamamlanan son 256 istek. Yeniden başlatıldığında sıfırlanır.</small>
-    <a href="?view=performance">Ölçümleri yenile</a>
-  </div></section>;
+    <p>İlk yanıt süresi (ortanca) · {ms(stats.firstTokenMs.p50)}</p>
+    <p>İsteklerin %95’inin tamamlandığı süre · {ms(stats.totalMs.p95)}</p>
+    <small>Bu sunucudaki son 256 istek. Sunucu yeniden başladığında ölçümler sıfırlanır.</small>
+  </section>;
 }

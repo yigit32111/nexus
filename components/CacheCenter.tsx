@@ -92,7 +92,8 @@ export default function CacheCenter({ account }: { account: string }) {
         borderRadius: 18,
       }}
     >
-      <h2>NEXUS Cache Intelligence</h2>
+      <h2>Hızlı yanıtlar</h2>
+      <p>Doğrulanmış yanıtları ve inceleme bekleyen kayıtları buradan yönetebilirsin.</p>
       <button style={buttonStyle} onClick={() => run()}>
         Aç / Yenile
       </button>

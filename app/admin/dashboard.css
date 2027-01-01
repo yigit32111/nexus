@@ -1,0 +1,73 @@
+.admin-hub {
+  --admin-tint: color-mix(in srgb, var(--n51-blue) 10%, transparent);
+  --admin-edge: color-mix(in srgb, var(--n51-blue) 34%, var(--line));
+  line-height: 1.5;
+}
+.admin-hub .n51-main {grid-template-columns:minmax(0,1fr); padding-top:clamp(24px,4vw,54px)}
+.admin-hub .n51-nav {max-height:100dvh; overflow:auto; gap:26px}
+.admin-hub .n51-brand small {font-size:12px; margin-top:0; color:var(--muted)}
+.admin-menu-button {display:none}
+.admin-hub .admin-menu nav a {
+  display:flex; align-items:center; gap:10px; padding:11px 10px;
+  font-size:14px; font-weight:550; line-height:1.4;
+}
+.admin-hub svg {flex-shrink:0; vertical-align:middle}
+.admin-hub .admin-menu nav a[aria-current] {background:var(--admin-tint); color:var(--n51-blue)}
+.admin-group {margin:14px 10px 0; color:var(--muted); font-size:12px}
+.admin-hub .admin-exit {margin-top:18px; border-top:1px solid var(--line)}
+.admin-heading {display:flex; justify-content:space-between; align-items:center; gap:14px; flex-wrap:wrap}
+.admin-heading h1 {line-height:1.13; margin:6px 0 10px}
+.admin-hub .n51-card {gap:12px}
+.admin-hub .n51-card>span {display:flex; align-items:center; gap:8px; font-size:14px; color:var(--text)}
+.admin-hub .n51-overview svg {height:18px; width:18px; color:var(--n51-blue)}
+.admin-hub .n51-overview small {margin-top:auto}
+.admin-hub .n51-overview strong {letter-spacing:-.035em; font-size:clamp(20px,2.1vw,30px)}
+.admin-hub .n51-card h2 {font-size:20px; line-height:1.3}
+.admin-hub .admin-quota {padding:clamp(16px,2.2vw,32px); gap:20px}
+.admin-quota .n51-grid {gap:30px}
+.admin-quota .n51-section-head {align-items:center}
+.admin-hub .n51-card a {color:var(--n51-blue); text-underline-offset:4px}
+.admin-meter {display:grid; gap:10px; font-variant-numeric:tabular-nums}
+.admin-meter>div:first-child {display:flex; justify-content:space-between; gap:6px; flex-wrap:wrap}
+.admin-meter span {color:var(--n51-blue)}
+.admin-meter .n51-progress {height:9px}
+.admin-meter .n51-progress>div {background:var(--n51-blue)}
+.admin-meter p,.admin-hub .admin-shortcut p {font-size:13px; color:var(--muted)}
+.admin-remaining {border-top:1px solid var(--line); padding-top:16px}
+.admin-hub .admin-shortcut {
+  display:grid; grid-template-columns:auto 1fr auto; gap:6px 12px; align-items:center;
+  align-content:start; color:inherit; text-decoration:none;
+}
+.admin-hub .admin-shortcut h2 {font-size:16px}
+.admin-hub .admin-shortcut svg {color:var(--n51-blue); width:20px}
+.admin-shortcut:hover {border-color:var(--admin-edge); background:var(--admin-tint)}
+.admin-shortcut p {grid-column:2/-1}
+.admin-hub details {min-width:0}
+.admin-hub details>summary {
+  border:1px solid var(--line); border-radius:12px; background:var(--n51-surface);
+  padding:16px; cursor:pointer; font-size:16px; font-weight:650;
+}
+.admin-hub details[open]>summary {color:var(--n51-blue); border-color:var(--admin-edge)}
+.admin-hub details>section {margin-top:12px}
+.admin-hub :is(button,summary):focus-visible {outline:2px solid var(--n51-blue); outline-offset:3px}
+@media(max-width:1100px){
+  .admin-hub .n51-overview {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:700px){
+  .admin-hub .n51-nav {display:grid; grid-template-columns:1fr auto; align-items:center; gap:0; padding:12px 16px}
+  .admin-menu {display:contents}
+  .admin-menu-button {
+    display:flex; gap:8px; align-items:center; background:var(--panel-2); color:inherit;
+    font:inherit; padding:8px 12px; min-height:44px; border:1px solid var(--line); border-radius:10px;
+  }
+  .admin-hub .admin-menu nav {grid-column:1/-1; flex-direction:column; flex-wrap:nowrap; padding-top:12px}
+  .admin-hub .admin-menu nav[data-open="false"] {display:none}
+  .admin-hub .n51-overview {gap:10px}
+  .admin-hub .n51-overview .n51-card {padding:12px; gap:8px}
+  .admin-hub .n51-overview .n51-card>span {font-size:13px; gap:5px}
+  .admin-quota .n51-grid {gap:20px}
+  .admin-hub .n51-main {gap:16px}
+}
+@media(max-width:370px){
+  .admin-hub .n51-overview svg {display:none}
+}

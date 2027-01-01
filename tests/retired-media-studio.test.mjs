@@ -6,8 +6,9 @@ test("retired studio and generation endpoints remain removed",()=>{
  for(const path of ["app/studio/videos","app/api/video","app/api/admin/video-readiness","app/api/admin/video-reconciliation","components/VideoStudio.tsx","components/VideoWorkspace.tsx","lib/providers/openrouter-video-transport.ts","lib/providers/video-submit-pipeline.ts"])assert.equal(existsSync(path),false,path);
  for(const path of ["components/Sidebar.tsx","app/admin/page.tsx"])assert.doesNotMatch(readFileSync(path,"utf8"),/\/studio\/videos|VideoReadinessPanel|VideoReconciliationPanel/);
 });
-test("shared application entrypoints and image studio remain intact",()=>{
- for(const path of ["app/api/chat/route.ts","app/studio/images/page.tsx","components/ImageStudio.tsx","components/LiveVoiceModal.tsx","components/Sidebar.tsx","app/admin/page.tsx"])assert.equal(existsSync(path),true,path);
+test("shared application entrypoints remain intact without a standalone image studio",()=>{
+ for(const path of ["app/studio/images/page.tsx","components/ImageStudio.tsx","components/CommercialReadiness.tsx"])assert.equal(existsSync(path),false,path);
+ for(const path of ["app/api/chat/route.ts","app/api/image/generate/route.ts","app/api/image/edit/route.ts","components/LiveVoiceModal.tsx","components/Sidebar.tsx","app/admin/page.tsx"])assert.equal(existsSync(path),true,path);
 });
 test("no runtime import or route references the retired subsystem",()=>{
  function scan(dir){

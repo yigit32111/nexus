@@ -52,8 +52,8 @@ test("paid feature gates and account scope precede external provider calls",()=>
  assert.ok(service.includes('.eq("user_id",user.id).abortSignal'));
  assert.ok(chat.includes('preferences.openaiMemory===true&&isCoreOwnerId(user.id)'));
  assert.ok(service.includes('reserve:cost=>reserveRequest(user.id,"chat",cost)'));
- assert.ok(read("app/studio/images/page.tsx").includes("!isCoreOwnerId(user.id)"));
- assert.ok(read("components/WorkspaceToolMenu.tsx").includes('imageEnabled&&<Link href="/studio/images"'));
+ assert.ok(read("app/api/image/edit/route.ts").includes("!isCoreOwnerId(user.id)"));
+ assert.doesNotMatch(read("components/WorkspaceToolMenu.tsx"),/studio\/images/);
  assert.match(read(".env.example"),/NEXUS_MEMORY_ENABLED=false/);
  assert.match(read(".env.example"),/NEXUS_IMAGE_ENABLED=false/);
 });
