@@ -1,14 +1,23 @@
+import {processHealth} from "../scripts/service-health.mjs";
 import assert from "node:assert/strict";
 import {verifyHostedCsp} from "../scripts/hosted-csp-acceptance-lib.mjs";
 const base=process.env.SMOKE_URL||"http://127.0.0.1:3000";
-async function wait(){for(let i=0;i<40;i++){try{const r=await fetch(base+"/login",{signal:AbortSignal.timeout(1000)});if(r.ok)return}catch{}await new Promise(r=>setTimeout(r,500))}throw Error("server not ready")}
-await wait();
-if (!process.env.SMOKE_URL || new URL(base).hostname === "127.0.0.1") {
- const health=await fetch(base+"/healthz",{redirect:"error"});
- assert.equal(health.status,200);
- assert.equal(await health.text(),"ok");
- assert.match(health.headers.get("cache-control")??"",/no-store/);
- assert.equal(health.headers.has("set-cookie"),false);
+const local = !process.env.SMOKE_URL || new URL(base).hostname === "127.0.0.1";
+if (local) {
+ // A freshly spawned local process may not yet have bound its socket.
+ for (let i=0; i<40; i++) {
+  const r = await fetch(base+"/healthz",{signal:AbortSignal.timeout(1000),redirect:"error"}).catch(()=>null);
+  await r?.body?.cancel();
+  if (r?.ok) break;
+  await new Promise(resolve=>setTimeout(resolve,500));
+ }
+}
+const health = await processHealth(base);
+assert.equal(health.healthy,true);
+assert.match(health.headers.get("cache-control")??"",/no-store/);
+assert.equal(health.headers.has("set-cookie"),false);
+console.log("OK process health", health.elapsedMs, "ms");
+if (local) {
  const worker = await fetch(base+"/nexus-code-worker.js", { redirect: "manual" });
  assert.equal(worker.status,200);
  assert.match(worker.headers.get("content-type")??"",/javascript/);

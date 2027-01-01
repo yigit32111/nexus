@@ -1,17 +1,17 @@
+import {processHealth} from "./service-health.mjs";
 // Operator command, not a release bypass. Read only. Never print response data.
 import {productionUrl} from "./supabase-targets.mjs";
 import {execFileSync} from "node:child_process";
-import {readFileSync} from "node:fs";
+import {expectedRules,repository} from "./release-evidence.mjs";
 import {pathToFileURL} from "node:url";
-const spec=JSON.parse(readFileSync(new URL("../.github/rulesets/main.json",import.meta.url),"utf8"));
 const checks=rules=>rules.find(r=>r.type==="required_status_checks")?.parameters;
 export function protection(rules){
  if(!Array.isArray(rules))return false;
  const actual=checks(rules);
- return spec.rules.every(rule=>rules.some(r=>r.type===rule.type))&&
+ return expectedRules.every(rule=>rules.some(r=>r.type===rule.type))&&
   rules.some(r=>r.type==="pull_request"&&r.parameters?.required_review_thread_resolution===true)&&
   actual?.strict_required_status_checks_policy===true&&
-  checks(spec.rules).required_status_checks.every(c=>actual.required_status_checks?.some(
+  checks(expectedRules).required_status_checks.every(c=>actual.required_status_checks?.some(
    r=>r.context===c.context&&r.integration_id===c.integration_id));
 }
 const isPreview=c=>c?.app?.slug==="supabase"&&c.name==="Supabase Preview";
@@ -47,16 +47,17 @@ export function virginiaPreview(result,sha){
  return status;
 }
 function github(path){
- const output=execFileSync("gh",["api","--hostname","github.com","repos/yigit32111/nexus/"+path],
+ const output=execFileSync("gh",["api","--hostname","github.com","repos/"+repository+"/"+path],
   {timeout:15000,stdio:["ignore","pipe","ignore"],maxBuffer:4*1024*1024});
  return JSON.parse(output.toString());
 }
-export async function deployedBuild(sha,request=fetch){
+export async function deployedBuild(sha,request=fetch,observe=()=>{}){
  if(!/^[0-9a-f]{40}$/.test(sha))return false;
- const options={signal:AbortSignal.timeout(15000),redirect:"error",cache:"no-store"};
  const origin="https://nexus-ifn5.onrender.com";
- const health=await request(origin+"/healthz",options);
- if(health.status!==200||await health.text()!=="ok")return false;
+ const health=await processHealth(origin,request);
+ observe(health.elapsedMs);
+ if(!health.healthy)return false;
+ const options={signal:AbortSignal.timeout(15000),redirect:"error",cache:"no-store"};
  const manifest=await request(origin+"/manifest.webmanifest",options);
  await manifest.body?.cancel();
  return manifest.status===200&&manifest.headers.get("x-nexus-build-commit")===sha;
@@ -71,7 +72,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  if(!previewOnly)try{report.rules=protection(github("rules/branches/main"))?"OK":"INCOMPLETE";}catch{}
  if(/^[0-9a-f]{40}$/.test(sha)){
   try{report.preview=virginiaPreview(github("commits/"+sha+"/check-runs?per_page=100"),sha);}catch{}
-  if(!previewOnly)try{report.deployment=await deployedBuild(sha)?"OK":"MISMATCH_OR_UNHEALTHY";}catch{}
+  if(!previewOnly)try{report.deployment=await deployedBuild(sha,fetch,ms=>console.error("Health response (ms)",ms))?"OK":"MISMATCH_OR_UNHEALTHY";}catch{}
  }
  console.log(JSON.stringify(report));
  if(previewOnly?report.preview!=="OK":Object.values(report).some(v=>v!=="OK"))process.exitCode=1;
