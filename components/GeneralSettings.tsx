@@ -23,7 +23,7 @@ export function GeneralSettings({ accountId, prefs, onUpdatePrefs }: Props) {
   const appearance=normalizeAppearance(prefs.appearance);
   const accentNames={default:"Default",ocean:"Ocean",lavender:"Lavender",sage:"Sage"};
   const limit=normalizeChatSpendingPreference(prefs.chatSpendingPreference);
-  const budgetLabel=limit==="capped"?t("İstek başına 0,40 dolar tavanı"):limit==="account_budget"?t("Mevcut hesap bütçesi"):t("Henüz seçilmedi");
+  const budgetLabel=limit==="capped"?t("Standart istek sınırı"):limit==="account_budget"?t("Mevcut hesap bütçesi"):t("Henüz seçilmedi");
   return (
     <div className="settings-card-stack simple-preferences">
       <section className="settings-card">
@@ -170,11 +170,11 @@ export function GeneralSettings({ accountId, prefs, onUpdatePrefs }: Props) {
           if(choice)onUpdatePrefs(p=>({...p,chatSpendingPreference:choice}));
         }}>
           <option value="" disabled>{t("Henüz seçilmedi")}</option>
-          <option value="capped">{t("İstek başına 0,40 dolar tavanı")}</option>
+          <option value="capped">{t("Standart istek sınırı")}</option>
           <option value="account_budget">{t("Mevcut hesap bütçesi")}</option>
         </select>
       </label>
-      <p className="settings-description">{t("Hesap bütçesi seçeneği 0,40 dolarlık istek tavanını kaldırır; bir yanıt daha pahalı olabilir. Günlük limit, bakiye, model erişimi ve güvenlik kontrolleri değişmez. Ücretsiz modeller için ücretli erişim açılmaz. Sağlayıcının gerçek faturası tahmini rezervasyondan farklı olabilir.")}</p>
+      <p className="settings-description">{t("Standart istek sınırı Pro aylık hakkının %20’sine, Pro Plus hakkının %8’ine eşittir. Hesap bütçesi seçeneği bu sınırı kaldırır. 5 saatlik ve haftalık limitler geçerli kalır. Günlük limit, bakiye, model erişimi ve güvenlik kontrolleri değişmez. Ücretsiz modeller için ücretli erişim açılmaz. Sağlayıcının gerçek faturası tahmini rezervasyondan farklı olabilir.")}</p>
 
       </details>
       <details className="settings-card preference-fold">

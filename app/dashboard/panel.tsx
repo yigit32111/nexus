@@ -8,6 +8,8 @@ import {Activity,ArrowRight,BarChart3,Bot,ChartLine,CreditCard,FileText,KeyRound
 import {NexusLogo} from "../../components/NexusBrand";
 import {dashboardMetrics,ranges,type Range} from "../../lib/core/dashboard-metrics";
 import {formatMicrousd,type UsageRecord} from "../../lib/core/cost-intelligence";
+import {UsageMeters} from "../../components/UsageMeters";
+import {percentText,type PublicWallet} from "../../lib/core/usage-balance";
 import s from "./panel.module.css";
 const sections=[
  {id:"overview",name:"Genel bakış",icon:LayoutDashboard},
@@ -23,7 +25,7 @@ const sections=[
  {id:"credits",name:"Krediler",icon:Wallet}
 ] as const;
 type Section=typeof sections[number]["id"];
-type WalletState={pro:boolean;monthly:number;extra:number;pending:number}|null;
+type WalletState=PublicWallet|null;
 const labels:Record<Range,string>={1:"1 sa",4:"4 sa",24:"24 sa",168:"7 gün",720:"30 gün"};
 const integer=(v:unknown)=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=0;
 const money=(v:number)=>integer(v)?formatMicrousd(BigInt(v)):"—";
@@ -38,12 +40,12 @@ export function DashboardPanel({account,rows,count,available,now,wallet,initialS
  const partial=count===null||count!==rows.length;
  const max=Math.max(1,...data.buckets.map(b=>b.records));
  const top=data.models[0]?.[0]??"—";
- const credits=wallet&&integer(wallet.monthly)&&integer(wallet.extra)&&integer(wallet.monthly+wallet.extra)?money(wallet.monthly+wallet.extra):"—";
+ const credits=wallet?.owner?"Yönetici":percentText(wallet?.limits?.five);
  const choose=(id:Section)=>{setSection(id);setMenu(false);setModel("");setQuery("");};
  const display=(v:string)=>available?v:"—";
  const summary=<div className={s.cards}>
   {[
-  ["Kullanılabilir kredi",credits,"Doğrulanmış hesap bakiyesi"],
+  ["5 saatlik kalan",credits,"Sohbet kullanım hakkı"],
   ["Kullanım kayıtları",display(format(data.selected.length)),labels[hours]],
   ["Bilinen model maliyeti",display(formatMicrousd(data.cost)),data.unknownCost?data.unknownCost+" kayıtta maliyet bilinmiyor":"Kayıtlı model maliyeti"],
   ["Toplam tasarruf","—","Henüz ölçülmüyor"]
@@ -70,7 +72,7 @@ export function DashboardPanel({account,rows,count,available,now,wallet,initialS
    {section==="models"&&<>{chart}{modelList}</>}
    {section==="analytics"&&<>{summary}{chart}{modelList}</>}
    {section==="metrics"&&<>{tokens}{summary}<section className={s.box}><h2>Ölçüm kapsamı</h2><p>Bu panel kullanım kayıtlarını sayar; tüm API denemelerini, hata oranını veya gecikmeyi ölçmez. Önbellek ve tasarruf metrikleri henüz bağlanmadı.</p></section></>}
-   {section==="credits"&&<section className={s.box}><h2>Kişisel bakiye</h2>{wallet?<><p>Aylık hak: {money(wallet.monthly)}</p><p>Ek kredi: {money(wallet.extra)}</p><p>Bekleyen kullanım: {money(wallet.pending)}</p></>:<p>Ödeme yapılandırması veya bakiye doğrulaması mevcut değil.</p>}<Link className={s.outline} href="/plans">Üyelik planlarını görüntüle</Link></section>}
+   {section==="credits"&&<section className={s.box}><h2>Kullanım limitleri</h2><UsageMeters wallet={wallet}/><Link className={s.outline} href="/plans">Üyelik planlarını görüntüle</Link></section>}
    {section==="agents"&&<section className={s.box}><h2>Agent çalışma alanı</h2><p>Mevcut onaylı görev zincirlerini çalışma alanında kullan. Agent kayıt yönetimi henüz hazır değil.</p><Link className={s.outline} href="/workspace">Çalışma alanını aç</Link></section>}
    {section==="prompts"&&<section className={s.box}><h2>Prompt kütüphanesi</h2><p>Özel prompt koleksiyonları sonraki aşamada eklenecek. Mevcut Gems asistanlarını sohbet ayarlarından yönetebilirsin.</p><Link className={s.outline} href="/">Sohbeti aç</Link></section>}
    {section==="settings"&&<section className={s.box}><h2>Hesap tercihleri</h2><p>Tema, hafıza ve model ayarları mevcut sohbet ekranında yönetilir. Organizasyon ve proje ayrımı henüz desteklenmiyor.</p><Link className={s.outline} href="/">Sohbet ayarlarına dön</Link></section>}

@@ -1,28 +1,39 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {usageBalance,creditText,canSelectPaidModel} from "../lib/core/usage-balance.ts";
+import {publicWallet,usageBalance,percentText,canSelectPaidModel} from "../lib/core/usage-balance.ts";
 import {subscriptionChatBudget} from "../lib/core/chat-spending.ts";
 const accountId="a";
 const plan={accountId,plan:"free",hasExtraCredits:true};
-const wallet={pro:false,monthly:0,extra:1,pending:0};
+const limits={five:98.3,day:99,week:99.9,fiveTokens:200,fiveMax:245760,weekMax:4300800,input:300,output:100,paidFive:75,paidWeek:98,month:99.5,pack:null};
 test("the last Free microdollar locks paid selection and server spending even with a stale catalog",()=>{
  for(const extra of [1,0]){
-  const w={...wallet,extra};
-  const balance=usageBalance({accountId,wallet:w},"a");
+  const w={pro:false,monthly:0,extra,pending:0};
+  const balance=usageBalance({accountId,wallet:publicWallet(w)},"a");
   assert.equal(canSelectPaidModel("a",plan,balance),extra>0);
   assert.equal(subscriptionChatBudget(100000,w,true),extra);
   assert.equal(canSelectPaidModel("b",plan,balance),false);
  }
  assert.equal(canSelectPaidModel("a",plan,null),false);
- assert.equal(creditText(1,"tr"),"0,000001");
 });
-test("monthly credit, extra and holds are separate and Pro survives extra depletion",()=>{
- const data={accountId,wallet:{pro:true,monthlyAllowance:2000000,monthly:1300000,extra:500000,pending:200000}};
- const b=usageBalance(data,"a");
- assert.equal(b.total,1800000);
- assert.equal(b.monthlyAllowance,2000000);
- assert.equal(creditText(b.total,"tr"),"1,80");
- assert.equal(canSelectPaidModel("a",{...plan,plan:"pro",hasExtraCredits:false},{...b,extra:0}),true);
- assert.equal(usageBalance(data,"b"),null);
- for(const extra of [-1,"1",undefined,Infinity,2.1])assert.equal(usageBalance({accountId,wallet:{...wallet,extra}},"a"),null);
+test("percentage response excludes internal balances and rejects cross-account or malformed data",()=>{
+ const raw={pro:true,monthlyAllowance:2000000,monthly:1990000,extra:0,pending:10000,spendable:30000,limits:{...limits,dailyCap:150}};
+ const wallet=publicWallet(raw);
+ assert.deepEqual(wallet,{pro:true,hasExtra:false,pending:true,owner:false,limits});
+ const b=usageBalance({accountId,wallet},"a");
+ assert.deepEqual(b.limits,limits);
+ assert.equal(canSelectPaidModel("a",{...plan,plan:"pro",hasExtraCredits:false},b),true);
+ assert.equal(usageBalance({accountId,wallet},"b"),null);
+ assert.equal(usageBalance({accountId,wallet:raw},"a"),null);
+ for(const extra of [-1,"1",undefined,Infinity,2.1])assert.equal(publicWallet({...raw,extra}),null);
+ for(const five of [-1,101,NaN,Infinity,"100"])assert.equal(publicWallet({...raw,limits:{...limits,five}}).limits,null);
+ assert.equal(percentText(98.3),"%98,3");
+ assert.equal(percentText(0.1,true),"0.1%");
+ assert.equal(percentText(null),"—");
+});
+test("short limits bound model output quotes before authorization without auto-spending packs",()=>{
+ const w={pro:true,monthly:100000,extra:80000,spendable:30000};
+ assert.equal(subscriptionChatBudget(400000,w,true),30000);
+ assert.equal(subscriptionChatBudget(400000,{...w,spendable:0},true),0);
+ assert.equal(subscriptionChatBudget(400000,{...w,spendable:100000},true),180000);
+ assert.equal(subscriptionChatBudget(400000,{...w,spendable:100001}),0);
 });

@@ -270,7 +270,7 @@ export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) 
       <ChatFileDropOverlay visible={area==="work"&&isDragging}/>
 
       {workPrompt===userId&&!workEnabled&&(planStatus?.accountId===userId?<WorkSubscription close={()=>setWorkPrompt("")}/>:<div role="alert" className="n51-card">Üyelik doğrulanamadı. <button type="button" onClick={()=>{setWorkPrompt("");void refreshModels();}}>Tekrar dene</button> <button type="button" onClick={()=>setWorkPrompt("")}>Kapat</button></div>)}
-      {usageAccount===userId&&<UsageLimits balance={credits} free={planStatus?.plan==="free"} close={()=>setUsageAccount("")} refresh={refreshModels}/>}
+      {usageAccount===userId&&<UsageLimits balance={credits} free={planStatus?.plan==="free"} close={()=>setUsageAccount("")} refresh={session.refreshUsage}/>}
       <Sidebar onUsage={openUsage}
         area={area}
         mobileMenu={mobileMenu}

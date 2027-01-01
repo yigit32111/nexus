@@ -1,18 +1,19 @@
 "use client";
 import {useEffect,useRef} from "react";
-import {Wallet,X} from "lucide-react";
+import {Gauge,X} from "lucide-react";
 import {useInterfaceLanguage} from "./InterfaceLanguage";
-import {creditText,type UsageBalance} from "../lib/core/usage-balance";
+import {percentText,type UsageBalance} from "../lib/core/usage-balance";
+import {UsageMeters} from "./UsageMeters";
 import styles from "./UsageLimits.module.css";
 
 type Props={balance:UsageBalance|null};
 export function CreditButton({balance,open}:Props&{open:()=>void}){
- const {language}=useInterfaceLanguage();
- const label=language==="en"?"Remaining credit":"Kalan kredi";
- const value=balance?creditText(balance.total,language)+" USD":"—";
+ const en=useInterfaceLanguage().language==="en";
+ const label=balance?.owner?(en?"Usage":"Kullanım"):(en?"5h chat left":"5 saatlik kalan");
+ const value=balance?.owner?"":percentText(balance?.limits?.five,en);
  return <button type="button" className={styles.credit} onClick={open} aria-haspopup="dialog"
    aria-label={label+" "+value} title={label+" "+value}>
-   <Wallet size={15} aria-hidden="true"/><span>{label}</span><b>{value}</b>
+   <Gauge size={15} aria-hidden="true"/><span>{label}</span><b>{value||"↗"}</b>
  </button>;
 }
 export function UsageLimits({balance,free,close,refresh}:Props&{free:boolean;close:()=>void;refresh:()=>void}){
@@ -23,27 +24,18 @@ export function UsageLimits({balance,free,close,refresh}:Props&{free:boolean;clo
   dialog.showModal();
   return ()=>dialog.close();
  },[]);
- const money=(value:number|null)=>value===null?"—":creditText(value,en?"en":"tr")+" USD";
- const row=(label:string,value:number|null)=><div><dt>{label}</dt><dd>{money(value)}</dd></div>;
+ useEffect(()=>{
+  const timer=setInterval(()=>{if(!document.hidden)refresh();},60000);
+  return ()=>clearInterval(timer);
+ },[refresh]);
  return <dialog className={styles.panel} ref={ref} aria-labelledby="usage-title" onCancel={close}>
   <header><h2 id="usage-title">{en?"Usage limits":"Kullanım limitleri"}</h2>
    <button type="button" onClick={close} aria-label={en?"Close":"Kapat"}><X size={20}/></button>
   </header>
-  {balance?<><section aria-live="polite">
-   <span>{en?"Available credit":"Kullanılabilir kredi"}</span>
-   <strong>{money(balance.total)}</strong>
-  </section>
-  <dl>
-   {row(en?"Monthly plan allowance":"Aylık üyelik kredisi",balance.monthlyAllowance)}
-   {row(en?"Monthly credit left":"Aylık kalan kredi",balance.monthly)}
-   {row(en?"Extra credit left":"Kalan ek kredi",balance.extra)}
-   {row(en?"Pending usage":"Bekleyen kullanım",balance.pending)}
-  </dl>
-  <p>{free&&balance.extra===0
+  <UsageMeters wallet={balance}/>
+  {balance&&<p>{free&&!balance.hasExtra
    ?(en?"Paid models are locked. Auto and free models remain available.":"Ücretli modeller kilitli. Auto ve ücretsiz modelleri kullanabilirsin.")
-   :(en?"Monthly credit is used first. Extra credit requires your approval in chat.":"Önce aylık kredi kullanılır. Ek kredi yalnızca sohbette onayladığında harcanır.")}</p>
-  {balance.pending>0&&<p>{en?"Pending amounts are already excluded from available credit.":"Bekleyen tutarlar kullanılabilir krediden düşüldü."}</p>}
-  </>:<p role="status">{en?"Balance unavailable. Try refreshing.":"Bakiye doğrulanamadı. Yenilemeyi dene."}</p>}
+   :(en?"Auto does not spend paid credit. Extra credit requires your approval in chat.":"Auto ücretli hakkını harcamaz. Ek kredi yalnızca sohbette onayladığında kullanılır.")}</p>}
   <footer><button type="button" onClick={refresh}>{en?"Refresh":"Yenile"}</button>
     <a href="/plans">{en?"Plans and credits":"Planlar ve krediler"}</a></footer>
  </dialog>;

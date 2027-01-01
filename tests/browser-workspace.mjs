@@ -460,7 +460,7 @@ try {
   assert.equal(await spending.isVisible(),true);
   await page.setViewportSize({width:320,height:568});
   assert.ok(await spending.evaluate(el=>el.scrollWidth<=el.clientWidth+2));
-  await spending.getByRole("button",{name:"0,40 dolar sınırını koru",exact:true}).click();
+  await spending.getByRole("button",{name:"İstek sınırını koru",exact:true}).click();
   await spending.waitFor({state:"hidden"});
   assert.equal(await page.locator(".composer-box textarea").inputValue(),"Harcama tercihi taslağı");
   assert.equal(unexpectedSpendPromptDispatch,0);
@@ -849,14 +849,14 @@ try {
   const plans=page.getByRole("region",{name:"Üyelik seçenekleri"});
   await plans.waitFor();
   assert.equal(await plans.locator(".plans-card").count(),3);
-  for(const [title,price,allowance] of [["Free","0","Auto"],["NEXUS Pro","249","2 USD"],["NEXUS Pro Plus","499","5 USD"]]){
+  for(const [title,price,allowance] of [["Free","$0","Auto"],["NEXUS Pro","$4.99","1×"],["NEXUS Pro Plus","$9.99","2,5×"]]){
     const card=plans.getByRole("article",{name:title,exact:true});
-    assert.match(await card.locator(".plans-price").innerText(),new RegExp(price+"\\s*TL"));
+    assert.ok((await card.locator(".plans-price").innerText()).startsWith(price));
     assert.equal(await card.locator(".pass-amount").innerText(),allowance);
   }
   const extra=page.getByRole("region",{name:"Ek kredi",exact:true});
-  assert.match(await extra.locator(".plans-price").innerText(),/149\s*TL/);
-  assert.match(await extra.innerText(),/1,5 USD/);
+  assert.match(await extra.locator(".plans-price").innerText(),/\$2\.99/);
+  assert.match(await extra.innerText(),/%75/);
   assert.equal(await page.getByRole("button",{name:"Pro üyeliği",exact:true}).isDisabled(),true);
   for(const width of [320,390,1280]){
     await page.setViewportSize({width,height:740});

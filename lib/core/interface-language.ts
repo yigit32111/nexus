@@ -2,6 +2,10 @@ export const INTERFACE_LANGUAGE_KEY = "nexus-interface-language";
 export type InterfaceLanguage = "tr" | "en";
 export function normalizeInterfaceLanguage(value:unknown):InterfaceLanguage {return value==="en"?"en":"tr";}
 const english:Readonly<Record<string,string>>={
+  "Pro’nun 2,5 katı aylık model kullanım hakkı.": "2.5 times the monthly Pro model allowance.",
+  "5 saatlik ve haftalık limitler": "5-hour and weekly limits",
+  "Pro aylık hakkının %75’i kadar ek kullanım. Tüm planlarda geçerlidir. Abonelik başlatmaz. Yalnızca sohbette onayladığında kullanılır.": "75% of the monthly Pro allowance. Available on all plans without starting a subscription. Only used with your approval in chat.",
+  "Son 5 saatteki ve 7 gündeki istekler ve tokenlar sayılır. Araştırma birden fazla istek kullanabilir. Ücretli modellerde aylık hakkın en fazla %2’si 5 saatte, %25’i 7 günde kullanılabilir. Auto bu hakkı harcamaz.": "Requests and tokens count over the last 5 hours and 7 days. Research may use multiple requests. Paid models can use up to 2% of your monthly allowance in 5 hours and 25% in 7 days. Auto does not use this allowance.",
   "Taslaklar": "Drafts",
   "Taslak": "Draft",
   "Filtrele": "Filter",
@@ -331,9 +335,9 @@ const english:Readonly<Record<string,string>>={
   "Model seçimini sohbetin üstündeki menüden yapabilirsin.": "Choose a model from the menu above the chat.",
   "Sohbet harcama sınırı": "Chat spending limit",
   "Henüz seçilmedi": "Not selected",
-  "İstek başına 0,40 dolar tavanı": "$0.40 cap per request",
+  "Standart istek sınırı": "Standard request cap",
   "Mevcut hesap bütçesi": "Available account budget",
-  "Hesap bütçesi seçeneği 0,40 dolarlık istek tavanını kaldırır; bir yanıt daha pahalı olabilir. Günlük limit, bakiye, model erişimi ve güvenlik kontrolleri değişmez. Ücretsiz modeller için ücretli erişim açılmaz. Sağlayıcının gerçek faturası tahmini rezervasyondan farklı olabilir.": "The account budget option removes the $0.40 per-request cap; a response may cost more. Daily limits, balance, model access and safety controls remain unchanged. Free models do not gain paid access. Actual provider charges may differ from estimated reservations.",
+  "Standart istek sınırı Pro aylık hakkının %20’sine, Pro Plus hakkının %8’ine eşittir. Hesap bütçesi seçeneği bu sınırı kaldırır. 5 saatlik ve haftalık limitler geçerli kalır. Günlük limit, bakiye, model erişimi ve güvenlik kontrolleri değişmez. Ücretsiz modeller için ücretli erişim açılmaz. Sağlayıcının gerçek faturası tahmini rezervasyondan farklı olabilir.": "The standard cap equals 20% of the Pro monthly allowance or 8% of Pro Plus. Account budget removes this cap. Five-hour and weekly limits still apply. Daily limits, balance, model access and safety controls remain unchanged. Free models do not gain paid access. Actual provider charges may differ from estimated reservations.",
   "Yaratıcılık seviyesi": "Creativity level",
   "GELİŞMİŞ ARAÇLAR": "ADVANCED TOOLS",
   "Araştırma ve Code Lab, sol menüdeki çalışma alanından açılabilir.": "Open Research and Code Lab from Workspace in the sidebar.",

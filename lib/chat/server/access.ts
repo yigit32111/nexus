@@ -67,13 +67,13 @@ export async function authorizeChatModel(
     // Request preference is not sufficient by itself. Read only the authenticated account's saved choice.
     if(preferences.chatSpendingPreference==="account_budget"){
       accountBudgetApproved=!!saved&&!saved.error&&accountBudgetChoiceConfirmed(preferences.chatSpendingPreference,saved.data?.prefs?.chatSpendingPreference);
-      if(!accountBudgetApproved)return fail("Harcama tercihi doğrulanamadı. Ayarlardan kaydet veya 0,40 dolar sınırını kullan.",409);
+      if(!accountBudgetApproved)return fail("Harcama tercihi doğrulanamadı. Ayarlardan kaydet veya standart istek sınırını kullan.",409);
     }
     paidBudget = capChatRequestBudget(Math.min(budget,Number(remaining)),accountBudgetApproved);
     // The live credit balance excludes spent and held amounts. Never assume the
     // advertised monthly allowance is still available or silently include extra credit.
     if(subscriptionFunded||extraFunded)paidBudget=subscriptionChatBudget(paidBudget,wallet,body.useExtra===true);
-    if (paidBudget <= 0) return fail(subscriptionFunded||extraFunded?"Kullanılabilir API kredisi veya günlük bütçe yetersiz. Auto ile devam edebilirsin.":"Günlük API bütçesi doldu. UTC 00:00'da yenilenir. Auto ile devam edebilirsin.",429);
+    if (paidBudget <= 0) return fail(subscriptionFunded||extraFunded?"Ücretli kullanım sınırına ulaştın. Kullanım limitlerini kontrol et veya Auto’yu dene.":"Günlük API bütçesi doldu. UTC 00:00'da yenilenir. Auto ile devam edebilirsin.",429);
   }
   addStage("billingAccess",Date.now()-billingAccessStarted);
   const wantStream = body.stream !== false && (!paidChoice || process.env.NEXUS_PAID_STREAMING_ENABLED === "true");

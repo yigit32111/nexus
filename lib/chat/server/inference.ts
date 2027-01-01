@@ -92,7 +92,7 @@ export async function runChatInference(
     const hit=privateResponseCache.get(responseCacheKey)??await sharedCache?.get();
     input.timings.observation.lookup(hit!==undefined);
     if(hit!==undefined){
-      if(!(await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0))))return fail("Günlük istek kotası doldu.",429);
+      if(!(await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0))))return fail("İstek sınırına ulaşıldı. Kullanım limitlerini kontrol et.",429);
       return cachedChatResponse(hit,first.model.id,wantStream,Date.now()-requestStarted,{plannerMode,plannerMs,plannerModel,stageMs});
     }
   }
@@ -135,8 +135,8 @@ export async function runChatInference(
   }
   if (!response && paidChoice && !complimentary) return fail("Bu istek için Pro bakiyesi yetersiz veya kullanım limitine ulaşıldı. Auto ile devam edebilirsin.",402);
   if (!response) return fail(paidChoice
-    ? "Günlük istek veya API bütçesi sınırına ulaşıldı. Daha kısa bir yanıt, Auto veya daha ekonomik bir model dene."
-    : "Günlük istek kotası doldu. UTC 00:00'da yenilenir.",429);
+    ? "İstek veya model kullanım sınırına ulaşıldı. Daha kısa bir yanıt, Auto veya daha ekonomik bir model dene."
+    : "İstek sınırına ulaşıldı. Kullanım limitlerini kontrol et.",429);
   if (!response.ok) {
     if(paidChoice)await settle(paidRejectionCost(response.status));
     const rejection=await providerRejection(response,{paid:paidChoice,model:effectiveModel,noteRateLimit:noteFreeRateLimit,rateLimit,alreadyNoted:rateLimitNoted});

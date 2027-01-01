@@ -7,9 +7,9 @@ import {readFileSync} from "node:fs";
 import {offers} from "../lib/billing/offers.ts";
 const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 test("checkout prices and model allowances are bounded and separate",()=>{
- assert.equal(offers.pro.price,249);
- assert.ok(offers.plus.price > offers.pro.price && offers.plus.allowance > offers.pro.allowance);
- assert.ok(offers.extra.price > 0 && offers.extra.allowance > 0);
+ assert.deepEqual([offers.pro.cents,offers.plus.cents,offers.extra.cents],[499,999,299]);
+ assert.ok(offers.plus.cents > offers.pro.cents && offers.plus.allowance > offers.pro.allowance);
+ assert.ok(offers.extra.cents > 0 && offers.extra.allowance > 0);
 });
 test("retired image route has no provider integration",()=>{
  const image=read("app/api/image/route.ts");

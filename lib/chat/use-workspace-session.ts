@@ -51,6 +51,7 @@ export function useWorkspaceSession(
   const [imageReservation,setImageReservation]=useState("$0.25");
   const [credits,setCredits]=useState<UsageBalance|null>(null);
   const catalogVersion=useRef(0);
+  const usageVersion=useRef(0);
   const [planStatus, setPlanStatus] = useState<AccountPlan|null>(null);
   const [projects, setProjects] = useState<{id:string;name:string}[]>([]);
   const [canvasSaveFailed,setCanvasSaveFailed]=useState(false);
@@ -78,6 +79,7 @@ export function useWorkspaceSession(
       setEmail("");
       setProjects([]);
       catalogVersion.current++;
+      usageVersion.current++;
       setCredits(null);
       setPlanStatus(null);
       setPersonalAccount("");
@@ -167,9 +169,23 @@ export function useWorkspaceSession(
 
   usePreferenceSync({prefs, userId, loading, prefsLoaded, supabase, initialPrefs, replacePrefs, setSavedSpendingChoice, setSyncStatus});
 
+  // Auto changes the quota but not the paid catalog. Avoid reloading both
+  // provider catalogs and all entitlements after each free answer.
+  const refreshUsage=useCallback(async()=>{
+    if(!userId||canvasAccountRef.current!==userId)return;
+    const version=++usageVersion.current;
+    try{
+      const response=await fetch("/api/models?usage=only",{cache:"no-store",signal:AbortSignal.timeout(8000)});
+      const data=response.ok?await response.json():null;
+      if(version===usageVersion.current&&canvasAccountRef.current===userId)setCredits(usageBalance(data,userId));
+    }catch{
+      if(version===usageVersion.current&&canvasAccountRef.current===userId)setCredits(null);
+    }
+  },[userId]);
   const refreshModels = useCallback(async () => {
     if(!userId||canvasAccountRef.current!==userId)return;
     const version=++catalogVersion.current;
+    const usage=++usageVersion.current;
     try {
       const response = await fetch("/api/models", {cache: "no-store",signal:AbortSignal.timeout(15000)});
       const data = await response.json();
@@ -177,13 +193,13 @@ export function useWorkspaceSession(
       if (!response.ok) throw new Error(data.error || "Model listesi alınamadı.");
       const catalog=normalizeAccountModels(data,userId);
       if(!catalog.matches)throw new Error("Hesap durumu doğrulanamadı. Sayfayı yenile.");
-      setCredits(usageBalance(data,userId));
+      if(usage===usageVersion.current)setCredits(usageBalance(data,userId));
       setPlanStatus(catalog.plan);
       setModels(catalog.models);
       setModelsError(catalog.note);
     } catch (error) {
       if(version!==catalogVersion.current||canvasAccountRef.current!==userId)return;
-      setCredits(null);
+      if(usage===usageVersion.current)setCredits(null);
       setPlanStatus(null);
       setModelsError(error instanceof Error ? error.message : "Model listesi alınamadı.");
     }
@@ -209,7 +225,7 @@ export function useWorkspaceSession(
     credits:credits?.accountId===userId?credits:null,
     supabase, userId, email, loading, startupFailed, syncStatus, history, dictation, textareaRef,
     prefs, setPrefs, prefsLoaded, showSpendingChoice, setShowSpendingChoice, savedSpendingChoice,
-    provider, configured, adminAccountId, planStatus, models, modelsError, refreshModels,
+    provider, configured, adminAccountId, planStatus, models, modelsError, refreshModels,refreshUsage,
     imageStudioAccountId, imageHistoryAccountId, imageReservation, projects,
     canvasCloudAccountId, canvasAccountRef, canvasDoc, setCanvasDoc, canvasSaveFailed, setCanvasSaveFailed,
   };

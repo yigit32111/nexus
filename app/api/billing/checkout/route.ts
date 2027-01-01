@@ -59,7 +59,7 @@ export async function POST(req:Request) {
     }
     const store = process.env.LEMON_STORE_ID!, v = variant(action);
     const merchant=await lemon("stores/"+encodeURIComponent(store));
-    if(merchant.attributes.currency!=="TRY") return Response.json({error:"Mağazanın TL fiyatlandırması yapılandırılmamış."},{status:503});
+    if(merchant.attributes.currency!=="USD") return Response.json({error:"Mağazanın USD fiyatlandırması yapılandırılmamış."},{status:503});
     await checkEnvironment();
     if(action!=="extra"){
       const {data:locked,error:lockError}=await db.rpc("nexus_billing_checkout_lock",{p_user:user.id,p_token:crypto.randomUUID()});
@@ -67,7 +67,7 @@ export async function POST(req:Request) {
       if(!locked) return Response.json({error:"Açık bir ödeme işlemin var. İlk ödeme penceresini kullan veya 16 dakika sonra tekrar dene."},{status:409});
     }
     const result = await lemon("checkouts",{data:{type:"checkouts",attributes:{
-      custom_price:offers[action].price*100,
+      custom_price:offers[action].cents,
       test_mode:mode === "test",
       expires_at:new Date(Date.now()+15*60_000).toISOString(),
       product_options:{enabled_variants:[Number(v)],redirect_url:new URL("/plans",site).href},
