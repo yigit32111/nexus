@@ -4,7 +4,7 @@ import {needsWork,workAllowed} from "../lib/core/work-access.ts";
 import {canSelectPaidModel} from "../lib/core/usage-balance.ts";
 test("Free credit enables paid chat only, never Work",()=>{
  const plan={plan:"free",accountId:"a",hasExtraCredits:true};
- assert.equal(canSelectPaidModel("a",plan,{accountId:"a",extra:100}),true);
+ assert.equal(canSelectPaidModel("a",plan,{accountId:"a",hasExtra:true}),true);
  assert.equal(workAllowed("a",plan),false);
  assert.equal(workAllowed("a",null),false);
  assert.equal(workAllowed("a",{...plan,plan:"pro"}),true);

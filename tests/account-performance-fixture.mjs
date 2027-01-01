@@ -41,7 +41,7 @@ export function resetAccountFixture({pro=true,gift=true,mode="live",wait=()=>{}}
     await wait(name,arg);
     switch(name){
       case "nexus_billing_environment":return {data:{mode}};
-      case "nexus_billing_balance":return {data:{pro,monthly:200000,extra:0}};
+      case "nexus_billing_balance":return {data:{pro,monthly:200000,extra:0,pending:0,spendable:40000,monthlyAllowance:2000000}};
       case "nexus_gift_pro_status":return {data:{active:gift,remaining:200000,expiresAt:"2099-01-01T00:00:00Z"}};
       case "nexus_core_limits":return {data:{paid_enabled:true,user_budget_microusd:200000}};
       default:throw Error("Unexpected database query");

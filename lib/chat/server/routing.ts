@@ -54,7 +54,7 @@ export async function routeChat(
   if(refinement)completionSystem+=(continuation||isContinuationPrompt(latestUserQuery))?"\nÖnceki yanıtın bittiği yerden devam et; mevcut içeriği yeniden yazma. Eksik kodu veya açıklamayı tamamla.": "\nKullanıcı önceki asistan yanıtını düzenlemek istiyor. Önceki yanıtı ve asıl konuyu kullan; istenen biçimde yeniden anlat. Yeni web araştırması yapıldığını iddia etme.";
   if(linkUrl&&linkRequest){
     const researchStarted=Date.now();
-    if(!(await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0))))return fail("Günlük araştırma kotası doldu.",429);
+    if(!(await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0))))return fail("İstek sınırına ulaşıldı. Kullanım limitlerini kontrol et.",429);
     freeSearchReserved=!paidChoice;
     const page=await readPublicPage(linkRequest[0],req.signal,undefined,undefined,process.env.NEXUS_LINK_PDF_ENABLED==="true"?extractPdfText:undefined,latestUserQuery);
     if(req.signal.aborted)return fail("Bağlantı okuma iptal edildi.",499);
@@ -67,7 +67,7 @@ export async function routeChat(
   if (research) {
     const researchStarted=Date.now();
     // Search uses existing authenticated quota; paid model usage is still separately reserved.
-    if (!(await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0)))) return fail("Günlük araştırma kotası doldu.",429);
+    if (!(await (ownerChat?reserveOwnerChat(user.id,null,0):reserveRequest(user.id,"chat",0)))) return fail("İstek sınırına ulaşıldı. Kullanım limitlerini kontrol et.",429);
     freeSearchReserved = !paidChoice;
     if(research.standing){
       const table=await readStanding(research.standing,req.signal);

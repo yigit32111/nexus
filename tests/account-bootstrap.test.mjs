@@ -11,7 +11,7 @@ test("preference hydration preserves cloud precedence and legacy storage keys",(
  assert.equal(prefs.appearance.accent,"sage");assert.equal(prefs.usageStats.totalMessages,2);assert.equal(prefs.usageStats.totalImages,0);
 });
 test("status grants capabilities only to the verified account",()=>{
- const payload={accountId:"a",isAdmin:true,imageStudioEnabled:true,imageHistoryEnabled:true,canvasCloudEnabled:true,imageQuotaDisabled:true,plan:"pro",wallet:{pro:true,extra:2},model:"fixture"};
+ const payload={accountId:"a",isAdmin:true,imageStudioEnabled:true,imageHistoryEnabled:true,canvasCloudEnabled:true,imageQuotaDisabled:true,plan:"pro",wallet:{pro:true,hasExtra:true},model:"fixture"};
  const own=normalizeAccountStatus(payload,"a");
  assert.equal(own.adminAccountId,"a");assert.equal(own.imageHistoryAccountId,"a");assert.equal(own.canvasCloudAccountId,"a");assert.equal(own.imageReservation,"");assert.equal(own.plan.hasExtraCredits,true);
  for(const id of ["b",""]){
@@ -38,7 +38,7 @@ test("spending consent hydrates only recognized account choices; no default opt-
 });
 
 test("extra credits stay bound to the Free account",()=>{
- const data={accountId:"a",plan:"free",wallet:{pro:false,extra:1500000}};
+ const data={accountId:"a",plan:"free",wallet:{pro:false,hasExtra:true}};
  assert.deepEqual(normalizeAccountStatus(data,"a").plan,{accountId:"a",plan:"free",hasExtraCredits:true});
  assert.equal(normalizeAccountStatus(data,"b").plan,null);
 });

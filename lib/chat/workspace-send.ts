@@ -124,7 +124,7 @@ export function createWorkspaceSender({
     const requestModelInfo=models.find(m=>m.id===requestModel);
     if(!personal&&spendingChoice==="account_budget"&&requestModel!=="auto"&&requestModelInfo?.free!==true&&
       (savedSpendingChoice?.accountId!==userId||savedSpendingChoice.choice!==spendingChoice)){
-      setNotice("Harcama tercihi henüz buluta kaydedilmedi. Ayarlar kaydedildikten sonra gönder veya 0,40 dolar sınırını seç.");return "";
+      setNotice("Harcama tercihi henüz buluta kaydedilmedi. Ayarlar kaydedildikten sonra gönder veya standart istek sınırını seç.");return "";
     }
     if(!opts?.liveVoice&&needsAttachmentReupload(opts?.regenerateFrom,opts?.editIndex===undefined?undefined:activeChat.messages[opts.editIndex],files.length)){
       setNotice("Önceki dosyanın içeriği bu istekte mevcut değil. Görseli veya dosyayı yeniden ekleyip gönder.");return "";
@@ -277,8 +277,9 @@ export function createWorkspaceSender({
       });
       return "";
     } finally {
-      if(!personal&&requestModel!=="auto"&&requestModelInfo?.free!==true&&canvasAccountRef.current===userId){
-        void session.refreshModels();
+      if(!personal&&canvasAccountRef.current===userId){
+        if(requestModel==="auto"||requestModelInfo?.free===true)void session.refreshUsage();
+        else void session.refreshModels();
       }
       opts?.signal?.removeEventListener("abort", cancelVoiceRequest);
       batcher.cancel();

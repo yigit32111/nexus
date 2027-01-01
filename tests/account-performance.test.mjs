@@ -46,3 +46,23 @@ test("anonymous, mismatched billing environment and inactive entitlements stay c
   resetAccountFixture({gift:false,pro:false});
   assert.equal((await (await models()).json()).plan,"free");
 });
+test("neither account endpoint exposes wallet amounts or gift budgets",async()=>{
+ resetAccountFixture();
+ for(const get of [models,status]){
+  const data=await (await get()).json();
+  assert.deepEqual(data.wallet,{pro:true,owner:false,hasExtra:false,pending:false,limits:null});
+  assert.equal(data.gift?.remaining,undefined);
+ }
+});
+test("usage-only refresh reads the signed-in wallet without provider discovery",async()=>{
+ const reads=resetAccountFixture();
+ const req=new Request("https://example.invalid/api/models?usage=only&accountId=other");
+ const response=await models(req);
+ const data=await response.json();
+ assert.equal(response.headers.get("cache-control"),"private, no-store");
+ assert.equal(data.accountId,db.user.id);
+ assert.deepEqual(Object.keys(data).sort(),["accountId","wallet"]);
+ assert.deepEqual(reads.map(([name])=>name),["nexus_billing_environment","nexus_billing_balance"]);
+ db.user=null;
+ assert.equal((await models(req)).status,401);
+});

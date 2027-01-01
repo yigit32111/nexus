@@ -5,12 +5,12 @@ export function paymentDecision(sku:Offer,event:string,attributes:unknown):Payme
  if(!attributes||typeof attributes!=="object"||Array.isArray(attributes))return {action:"retry"};
  const a=attributes as Record<string,unknown>;
  const offer=offers[sku];
- if(a.currency!=="TRY")return {action:"ignore"};
+ if(a.currency!=="USD")return {action:"ignore"};
  const refundEvent=event==="order_refunded"||event==="subscription_payment_refunded";
  const full=a.refunded===true||a.status==="refunded";
  const partial=a.status==="partial_refund";
  const total=a.total;
- if(typeof total!=="number"||!Number.isSafeInteger(total)||total<offer.price*100)return {action:"ignore"};
+ if(typeof total!=="number"||!Number.isSafeInteger(total)||total<offer.cents)return {action:"ignore"};
  const returned=a.refunded_amount??0;
  if(typeof returned!=="number"||!Number.isSafeInteger(returned)||returned<0||returned>total)return {action:"retry"};
  if(full||returned===total)return {action:"grant",allowance:0,fullRefund:true};

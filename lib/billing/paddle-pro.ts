@@ -66,7 +66,7 @@ function subscriptionOwner(env:Env,data:Row):{user:string;offer:Subscription}|nu
 function proPrice(env:Env,p:Row,offer:Subscription){
  const cycle=asRow(p.billing_cycle),unit=asRow(p.unit_price);
  return p.id===priceId(env,offer)&&cycle.interval==="month"&&cycle.frequency===1&&
-  unit.currency_code==="TRY"&&money(unit.amount)===offers[offer].price*100;
+  unit.currency_code==="USD"&&money(unit.amount)===offers[offer].cents;
 }
 async function api(env:Env,path:string,send:typeof fetch,body?:Row){
  if(!livePaddle(env))throw Error("Paddle disabled");
@@ -86,13 +86,13 @@ function fixedPrice(price:Row){
 function extraPrice(env:Env,p:Row){
  const unit=asRow(p.unit_price);
  return extraConfigured(env)&&p.id===env.PADDLE_PRICE_EXTRA&&p.billing_cycle===null&&p.trial_period==null&&
-  unit.currency_code==="TRY"&&money(unit.amount)===offers.extra.price*100;
+  unit.currency_code==="USD"&&money(unit.amount)===offers.extra.cents;
 }
 function extraOwner(env:Env,t:Row){
  const line=Array.isArray(t.items)&&t.items.length===1?asRow(t.items[0]):{};
  if(asRow(t.custom_data).nexus_offer!=="extra"||t.origin!=="api"||t.subscription_id!=null||t.discount_id!=null||
-    line.quantity!==1||line.proration||!extraPrice(env,asRow(line.price))||t.currency_code!=="TRY"||
-    money(asRow(asRow(t.details).totals).total)!==offers.extra.price*100)return null;
+    line.quantity!==1||line.proration||!extraPrice(env,asRow(line.price))||t.currency_code!=="USD"||
+    money(asRow(asRow(t.details).totals).total)!==offers.extra.cents)return null;
  return owner(env,t,env.PADDLE_PRICE_EXTRA);
 }
 export async function startExtra(env:Env,user:string,send=fetch){
@@ -111,8 +111,8 @@ export async function startPro(env:Env,user:string,send=fetch,offer:Subscription
  if(!proPrice(env,price,offer)||!fixedPrice(price))throw Error("Price mismatch");
  const t=await api(env,"transactions",send,{items:[{price_id:price.id,quantity:1}],collection_mode:"automatic",
   custom_data:{nexus_account:user,nexus_offer:offer,nexus_proof:proof(env,user,priceId(env,offer))}});
- if(!txn.test(String(t.id))||subscriptionOwner(env,t)?.user!==user||subscriptionOwner(env,t)?.offer!==offer||t.currency_code!=="TRY"||
-    t.discount_id!=null||money(asRow(asRow(t.details).totals).total)!==offers[offer].price*100||!Array.isArray(t.items)||t.items.length!==1||
+ if(!txn.test(String(t.id))||subscriptionOwner(env,t)?.user!==user||subscriptionOwner(env,t)?.offer!==offer||t.currency_code!=="USD"||
+    t.discount_id!=null||money(asRow(asRow(t.details).totals).total)!==offers[offer].cents||!Array.isArray(t.items)||t.items.length!==1||
     !proPrice(env,asRow(t.items[0].price),offer)||t.items[0].quantity!==1)throw Error("Transaction mismatch");
  return Response.json({transactionId:t.id},{headers:{"Cache-Control":"private, no-store"}});
 }
@@ -142,7 +142,7 @@ export async function applyPaddleEvent(env:Env,event:Row,rpc:Rpc,send=fetch){
    // Keep processing completed purchases and refunds while new checkouts are disabled.
    const user=extraOwner(env,t);
    if(!user||!Number.isFinite(time(t.created_at)))throw Error("Invalid extra credit transaction");
-   const details=asRow(t.details),total=offers.extra.price*100;
+   const details=asRow(t.details),total=offers.extra.cents;
    const net=details.adjusted_totals==null?total:money(asRow(details.adjusted_totals).total);
    if(!(net>=0&&net<=total)||adjustment&&net===total)throw Error("Awaiting adjusted totals");
    await rpc("nexus_billing_mode",{p_mode:"live"});
@@ -174,10 +174,10 @@ export async function applyPaddleEvent(env:Env,event:Row,rpc:Rpc,send=fetch){
   p_updated:s.updated_at,p_end:eligible?period.ends_at:null});
  if(!t)return;
  const line=Array.isArray(t.items)&&t.items.length===1?t.items[0]:null;
- if(!line||line.quantity!==1||line.proration||!proPrice(env,asRow(line.price),offer)||t.currency_code!=="TRY")return;
+ if(!line||line.quantity!==1||line.proration||!proPrice(env,asRow(line.price),offer)||t.currency_code!=="USD")return;
  const details=asRow(t.details),total=money(asRow(details.totals).total);
  const net=details.adjusted_totals==null?total:money(asRow(details.adjusted_totals).total);
- if(!(total>=offers[offer].price*100&&net>=0&&net<=total)||adjustment&&net===total)throw Error("Awaiting adjusted totals");
+ if(!(total>=offers[offer].cents&&net>=0&&net<=total)||adjustment&&net===total)throw Error("Awaiting adjusted totals");
  const start=asRow(t.billing_period).starts_at??(t.origin==="api"?t.created_at:undefined);
  if(!Number.isFinite(time(start)))throw Error("Missing paid period");
  // The existing RPC applies the minimum amount by transaction, even on retry.

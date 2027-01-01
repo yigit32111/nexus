@@ -1,3 +1,4 @@
+import {publicWallet} from "../../../lib/core/usage-balance";
 import {canvasCloudRolloutAllowed} from "../../../lib/workspace/canvas-cloud";
 import {imageHistoryAccessAllowed} from "../../../lib/providers/image-assets";
 import {ownerImageQuotaDisabled,imageProviderConfig,OPENROUTER_GENERATION_RESERVATION} from "../../../lib/providers/image-provider";
@@ -45,10 +46,10 @@ export async function GET() {
   ]);
   return accountJson({
     byok: process.env.NEXUS_BYOK_ENABLED==="true",
-    gift,
+    gift:{active:gift.active,expiresAt:gift.expiresAt},
     model: "auto",
     plan: adminPro || wallet?.pro || gift.active ? "pro" : wallet ? "free" : null,
-    wallet,
+    wallet:publicWallet(wallet,isCoreOwnerId(user.id)),
     premiumEnabled: ((adminPro || wallet?.pro === true || (wallet?.extra??0)>0) && billing.premiumModels.length > 0) || giftBilling.premiumModels.length > 0,
     paymentsEnabled: billing.paymentsEnabled,
     provider,

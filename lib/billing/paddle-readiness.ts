@@ -1,5 +1,5 @@
 import type {LaunchCheck} from "./commercial-readiness.ts";
-import {offers,offerIds} from "./offers.ts";
+import {offers,offerIds,priceText} from "./offers.ts";
 import {checkoutOpen,extraCheckoutOpen,plusCheckoutOpen,paddlePrerequisites} from "./paddle-pro.ts";
 
 // The owner report is advisory. No order, customer or provider API access.
@@ -21,7 +21,7 @@ export function paddleChecks(env:Record<string,string|undefined>,available:boole
    available===undefined?"Ödeme hizmeti doğrulanamadı.":
    !available?"Satış için ortam, kota ve model kataloğu kontrollerini inceleyin.":
    "Yapılandırma uygun. Sağlayıcı fiyatı ve gerçek ödeme henüz doğrulanmadı.";
-  checks.push({id:"paddle-"+id,label:offers[id].name+" · "+offers[id].price+" TL",
+  checks.push({id:"paddle-"+id,label:offers[id].name+" · "+priceText(id),
    state:!open?"blocked":available===undefined?"unknown":available?"pass":"blocked",detail});
  }
  return checks;

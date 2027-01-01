@@ -36,11 +36,18 @@ export async function lemon(path: string, body?: object) {
   return (await response.json()).data;
 }
 async function readBalance(user: string,readMode:typeof billingMode) {
-  if (!configured()) return {pro:false, monthly:0, extra:0, pending:0};
+  if (!configured()) {
+    // Free chat windows remain available without a payment provider.
+    const free={pro:false,monthly:0,extra:0,pending:0};
+    try {
+      const {data,error}=await createAdminClient().rpc("nexus_chat_windows",{p_user:user});
+      return {...free,limits:error?null:data};
+    } catch {return {...free,limits:null};}
+  }
   if (!(await readMode())) throw new Error("Billing environment mismatch");
   const {data,error} = await createAdminClient().rpc("nexus_billing_balance",{p_user:user});
   if (error || !data) throw new Error("BILLING_DATABASE");
-  return data as {pro:boolean; monthly:number; extra:number; pending:number};
+  return data as {pro:boolean; monthly:number; extra:number; pending:number; spendable:number; limits:unknown};
 }
 
 export async function billingMode() {
