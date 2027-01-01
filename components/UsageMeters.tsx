@@ -8,11 +8,12 @@ export function UsageMeters({wallet}:{wallet:PublicWallet|null}){
  const w=wallet?.limits;
  if(!w)return <p role="status">{en?"Limits unavailable. Try refreshing.":"Limitler doğrulanamadı. Yenilemeyi dene."}</p>;
  const fmt=(n:number)=>n.toLocaleString(en?"en-US":"tr-TR");
- const bar=(label:string,left:number|null,note?:string)=>left===null?null:
+ const bar=(label:string,left:number|null,note?:string,next?:string)=>left===null?null:
   <div className={styles.meter}>
    <div><span>{label}</span><b>{percentText(left,en)}</b></div>
    <progress max={100} value={left} aria-label={label} aria-valuetext={percentText(left,en)} data-low={left<=15}/>
    {note&&<small>{note}</small>}
+   {next&&<small>{en?"Next partial refill":"İlk kısmi yenilenme"} · <time dateTime={next}>{new Date(next).toLocaleString(en?"en-GB":"tr-TR",{timeZone:"Europe/Istanbul",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}</time> {en?"(UTC+3)":"(TSİ)"}</small>}
   </div>;
  const tokens=(used:number,max:number)=>fmt(used)+" / "+fmt(max)+(en?" tokens":" token");
  return <div className={styles.meters} aria-live="polite">
@@ -21,8 +22,8 @@ export function UsageMeters({wallet}:{wallet:PublicWallet|null}){
    <b>{en?"Last 5 hours":"Son 5 saat"} · {fmt(w.fiveTokens)} token{en?"s":""}</b>
   </>:<>
    <h3>{en?"Chat · remaining":"Sohbet · kalan hak"}</h3>
-   {bar(en?"5 hours":"5 saatlik",w.five,tokens(w.fiveTokens,w.fiveMax))}
-   {bar(en?"Weekly":"Haftalık",w.week,tokens(w.input+w.output,w.weekMax))}
+   {bar(en?"5 hours":"5 saatlik",w.five,tokens(w.fiveTokens,w.fiveMax),w.nextFive)}
+   {bar(en?"Weekly":"Haftalık",w.week,tokens(w.input+w.output,w.weekMax),w.nextWeek)}
    {bar(en?"Daily requests":"Günlük istekler",w.day,en?"Resets at 00:00 UTC":"Her gün 03.00’te yenilenir (TSİ)")}
   </>}
   <div className={styles.totals}>
@@ -37,6 +38,6 @@ export function UsageMeters({wallet}:{wallet:PublicWallet|null}){
   </>}
   {bar(en?"Extra credit left":"Kalan ek kredi",w.pack)}
   {wallet.pending&&<p>{en?"Pending usage is already deducted.":"Bekleyen kullanımlar kalan haktan düşüldü."}</p>}
-  {!wallet.owner&&<p>{en?"The request or token limit reached first applies. Each request expires from the rolling totals after 5 hours and 7 days. Token counts may include estimates.":"İstek veya token sınırından hangisi önce dolarsa o geçerli olur. Her kullanım 5 saat ve 7 gün sonra ilgili hesaptan çıkar. Token sayıları tahmin içerebilir."}</p>}
+  {!wallet.owner&&<p>{en?"Only input (including conversation context) and output tokens count for 5 hours and 7 days. Counts may include estimates. Internal planning only affects daily requests.":"5 saatlik ve haftalık hak, sohbet bağlamı dahil giriş ve yanıt tokenlarına göre azalır. Sayılar tahmin içerebilir. Planlama yalnızca günlük istek sayısına dahildir."}</p>}
  </div>;
 }
