@@ -1,3 +1,4 @@
+import {answerCorrection,answerPolicy} from "../../core/answer-quality";
 import {recordAttempt} from "../../core/routing-window";
 import {observeRetrieval} from "../retrieval-metrics";
 import {verifyClaims} from "../../core/research-quality";
@@ -45,8 +46,18 @@ export async function respondToChat(
     plannerMs, plannerModel, plannerFailure, stageMs, knowledge,
   };
 
-  // Check the complete research text before exposing links across SSE chunk boundaries.
-  // Ordinary chat keeps token-level delivery. Usage and settlement use provider output.
+  // Review sensitive answers before any fragment reaches the client. The
+  // provider's actual completion still drives accounting and settlement.
+  const policy=answerPolicy(latestUserQuery);
+  const buffer=webSources.length>0||policy.review;
+  const checkAnswer=(text:string,outcome:{cacheable:boolean;healthy:boolean})=>{
+    const correction=answerCorrection(latestUserQuery,text);
+    if(correction){
+      outcome.cacheable=false;
+      outcome.healthy=false;
+    }
+    return correction;
+  };
   const reviewed=(text:string)=>{
     const result=reviewResearchAnswer(text,webSources,latestUserQuery);
     if(!plan.research?.mode||!webSources.length)return result;
@@ -88,10 +99,10 @@ export async function respondToChat(
       try {
         await consumeProviderStream(response.body!,providerState,{
           shouldStop:()=>clientCancelled&&!paidChoice,
-          onReasoning:text=>{if(!greeting)emit(encoder.encode(`data: ${JSON.stringify({type:"reasoning",text})}\n\n`));},
+          onReasoning:text=>{if(!greeting&&!policy.review)emit(encoder.encode(`data: ${JSON.stringify({type:"reasoning",text})}\n\n`));},
           onContent:text=>{
             if(firstTokenMs===undefined){firstTokenMs=Date.now()-requestStarted;stageMs.providerFirstContent=Math.max(0,Date.now()-providerStarted);}
-            if(!webSources.length)emitContent(text);
+            if(!buffer)emitContent(text);
           }
         });
       } finally {
@@ -101,12 +112,13 @@ export async function respondToChat(
         const costAnomaly=await checkUnexpectedCost(providerUsage,effectiveModel);
         const outcome=classifyChatCompletion({finishReason,streamed:true,receivedDone,clientCancelled,requestAborted:req.signal.aborted,costAnomaly,reportedCost:reportedCost(providerUsage),reply:fullReply,expectedModel:first.model.id,actualModel:effectiveModel,outputLimit:effectiveRoute.maxCompletionTokens,outputLimitReason:effectiveRoute.limitReason,paid:paidChoice});
         const observedLatency=firstTokenMs===undefined?stageMs.providerBody:Math.max(0,requestStarted+firstTokenMs-providerStarted);
+        const correction=checkAnswer(fullReply,outcome);
         if(outcome.cacheable&&responseCacheKey)privateResponseCache.put(responseCacheKey,fullReply);
         const completionTokensEst = estimateTokens(fullReply);
         const notice=(costAnomaly?costWarning:undefined)||(settlement&&settlement!=="settled"?"Bu isteğin maliyet mutabakatı henüz doğrulanamadı; rezervasyon beklemede olabilir.":undefined)||outcome.notice;
         try {
-          if(webSources.length&&fullReply){
-            const text=reviewed(fullReply);
+          if(buffer&&fullReply){
+            const text=correction??reviewed(fullReply);
             // Provider content is buffered during review. Report the first
             // content event separately from stageMs.providerFirstContent.
             firstTokenMs=Date.now()-requestStarted;
@@ -166,6 +178,7 @@ export async function respondToChat(
   const choice = payload?.choices?.[0];
   const reply = typeof choice?.message?.content==="string"?choice.message.content.trim():"";
   const outcome=classifyChatCompletion({finishReason:choice?.finish_reason,providerError:Boolean(payload?.error),streamed:false,requestAborted:req.signal.aborted,costAnomaly,reportedCost:reportedCost(payload?.usage),reply,expectedModel:first.model.id,actualModel:effectiveModel,outputLimit:effectiveRoute.maxCompletionTokens,outputLimitReason:effectiveRoute.limitReason,paid:paidChoice});
+  const correction=checkAnswer(reply,outcome);
   if(outcome.recordHealth)record(outcome.healthy,observedLatency,"total",reportedCost(payload?.usage));
   // The reservation already exists and provider usage is final. Settlement mutates
   // holds/balances; usage and health write separate telemetry records. Start them
@@ -183,10 +196,10 @@ export async function respondToChat(
     })),
   ]);
   const result=NextResponse.json({
-    reply:reviewed(reply),
+    reply:correction??reviewed(reply),
     completionStatus:outcome.status,
     completionNotice: (costAnomaly?costWarning:undefined)||(settlement&&settlement!=="settled"?"Bu isteğin maliyet mutabakatı henüz doğrulanamadı; rezervasyon beklemede olabilir.":undefined)||outcome.notice,
-    reasoning: greeting?"":choice?.message?.reasoning || "",
+    reasoning: greeting||policy.review?"":choice?.message?.reasoning || "",
     model: effectiveModel,
     usage:responseMetrics(payload?.usage,promptTokensEst,estimateTokens(reply),{outputDiagnostics:outputDiagnostics(choice?.finish_reason),costMicrousd:reportedCost(payload?.usage),latencyMs:Date.now()-requestStarted,costAnomaly,...metrics}),
     ragSources,
