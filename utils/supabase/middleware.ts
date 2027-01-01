@@ -1,5 +1,4 @@
 import {allowedBrowserWrite} from "../../lib/core/browser-write";
-import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import {landingSecurityHeaders,isPrivateNonceDocument,isSharedNonceDocument,nonceDocumentPrivacy} from "../../lib/core/content-security-policy";
 
@@ -30,6 +29,14 @@ export async function updateSession(request: NextRequest) {
     return landing;
   }
 
+  // A first visit with no cookies cannot carry a Supabase browser session.
+  // Keep the normal nonce/headers and all authenticated, callback and API checks.
+  if ((request.method === "GET" || request.method === "HEAD") &&
+      !request.headers.has("cookie") && !request.headers.has("authorization")) {
+    if (pathname === "/" || pathname === "/welcome") return nonceDocument("/welcome");
+    if (authDocument || publicInfoDocument) return nonceDocument(pathname);
+  }
+
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseKey =
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
@@ -39,6 +46,7 @@ export async function updateSession(request: NextRequest) {
     return pathname === "/" || pathname === "/welcome" ? nonceDocument("/welcome") : (authDocument||publicInfoDocument||sharedDocument) ? nonceDocument(pathname) : response;
   }
 
+  const {createServerClient} = await import("@supabase/ssr");
   const supabase = createServerClient(supabaseUrl, supabaseKey, {
     cookies: {
       getAll() {

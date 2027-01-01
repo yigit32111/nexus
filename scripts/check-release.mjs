@@ -1,3 +1,4 @@
+import {repository,verifyMerge} from "./release-evidence.mjs";
 import {assertProductionTarget} from "./supabase-targets.mjs";
 import {pathToFileURL} from "node:url";
 
@@ -16,7 +17,7 @@ export function checkRelease(sha,head,runs){
 export async function verifyMain(sha,request=fetch){
  if(!/^[a-f0-9]{40}$/.test(sha))throw Error("Provide the full release SHA");
  async function api(path){
-  const res=await request("https://api.github.com/repos/yigit32111/nexus/"+path,{
+  const res=await request("https://api.github.com/repos/"+repository+"/"+path,{
    headers:{Accept:"application/vnd.github+json","User-Agent":"Nexus-Release-Check"},
    signal:AbortSignal.timeout(15000),redirect:"error"
   });
@@ -25,6 +26,7 @@ export async function verifyMain(sha,request=fetch){
  }
  const runs=await api("actions/runs?event=push&branch=main&head_sha="+sha+"&per_page=100");
  if(runs.total_count!==runs.workflow_runs.length)throw Error("Incomplete workflow list");
+ await verifyMerge(sha,api);
  return checkRelease(sha,(await api("commits/main")).sha,runs.workflow_runs);
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){

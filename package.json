@@ -5,8 +5,8 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start",
-    "prestart": "node --experimental-strip-types scripts/cache-readiness.mjs",
+    "start": "node --experimental-strip-types --import ./scripts/startup-probe.mjs ./node_modules/next/dist/bin/next start",
+    "check:cache": "node --experimental-strip-types scripts/cache-readiness.mjs",
     "lint": "eslint app components lib utils types tests proxy.ts next.config.ts",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "check:supabase": "node scripts/audit-migrations.mjs && node scripts/check-operations.mjs --supabase",
