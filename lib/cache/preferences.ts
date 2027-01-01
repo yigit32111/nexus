@@ -43,13 +43,13 @@ export function updateQuickOption(current: QuickOptions, key: QuickOption, check
   return next;
 }
 
-// Only normal composer sends enter here. The server independently checks the
-// primary owner. An unavailable wallet must not silently change how chat works.
-export function quickTurnOptions(options: QuickOptions, owner: boolean | undefined) {
+// This marks a normal composer turn for an owner-written reply. The server
+// decides who may receive it, independently of wallet and catalog settings.
+export function quickTurnOptions(options: QuickOptions) {
   if (options.fresh) return { skipResponseCache: true };
   return {
-    ...(owner !== false ? { ownerQuickReply: true } : {}),
+    ownerQuickReply: true,
+    quickDetails: options.details,
     ...(options.verified ? { quickAnswer: true, quickSemantic: options.semantic } : {}),
-    ...(owner !== false || options.verified ? { quickDetails: options.details } : {}),
   };
 }

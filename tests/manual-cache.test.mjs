@@ -201,3 +201,73 @@ test("source-free owner reply is reviewed, exact, revocable and isolated in SSE 
   assert.equal((await submit({ action: "status", id, version: 3, status: "DISABLED" })).status, 200);
   assert.equal(await ask("Nexus nedir?"), undefined);
 });
+
+test("only the signed-in owner can change audience and stale changes cannot restart publication", async () => {
+  const policy = { enabled: false, ttl: { manual: 90 }, manual_audience: "owner", epoch: randomUUID() };
+  const initial = policy.epoch;
+  globalThis.manualStore = {
+    from(table) {
+      assert.equal(table, "nexus_cache_policies");
+      let patch, epoch;
+      return {
+        update(v) { patch = v; return this; },
+        eq(k, v) { assert.equal(k, "epoch"); epoch = v; return this; },
+        select() { return this; },
+        single() {
+          if (epoch !== policy.epoch) return { error: { code: "PGRST116" } };
+          Object.assign(policy, patch);
+          return { data: { id: true } };
+        },
+      };
+    },
+  };
+  const change = { action: "manualAudience", audience: "all", epoch: initial, enabled: true, ttl: {} };
+  globalThis.actor = randomUUID();
+  assert.equal((await submit(change, globalThis.actor)).status, 403);
+  globalThis.actor = owner;
+  assert.equal((await submit(change, randomUUID())).status, 403);
+  for (const patch of [{ audience: true }, { audience: "everyone" }, { epoch: null }, { epoch: "" }])
+    assert.equal((await submit({ ...change, ...patch })).status, 400);
+  assert.equal(policy.manual_audience, "owner");
+  assert.equal((await submit(change)).status, 200);
+  assert.notEqual(policy.epoch, initial);
+  assert.equal(policy.manual_audience, "all");
+  assert.equal(policy.enabled, false);
+  assert.deepEqual(policy.ttl, { manual: 90 });
+  assert.equal((await submit({ ...change, audience: "owner" })).status, 409);
+  assert.equal(policy.manual_audience, "all");
+  assert.equal((await submit({ ...change, audience: "owner", epoch: policy.epoch })).status, 200);
+  assert.equal(policy.manual_audience, "owner");
+});
+
+test("an opted-in Auto request cannot bypass the shared view, including revocation between reads", async () => {
+  const user = randomUUID();
+  const row = {
+    ...manualDraft(yearExample).value, id: randomUUID(), version: 1, category: "manual",
+    model: "manual-1", source: "", status: "VERIFIED", quality: 100,
+    verified_at: new Date(Date.now() - 1000).toISOString(), expires_at: new Date(Date.now() + 60000).toISOString(),
+  };
+  let access = "owner";
+  globalThis.manualStore = {
+    from(table) {
+      assert.equal(table, "nexus_cache_manual_shared");
+      let reread = false;
+      return {
+        select() { return this; },
+        eq() { reread = true; return this; },
+        abortSignal() {
+          if (reread) return { maybeSingle: () => ({ data: access === "all" ? row : null }) };
+          return { data: access === "owner" ? [] : [row] };
+        },
+      };
+    },
+  };
+  const run = () => cachedAnswer(user, {
+    model: "auto", preferences, messages: [{ role: "user", content: yearExample.question }],
+  }, new AbortController().signal);
+  assert.equal(await run(), undefined);
+  access = "revoked";
+  assert.equal(await run(), undefined);
+  access = "all";
+  assert.equal((await (await run()).json()).reply, renderAnswer(yearExample.answer));
+});

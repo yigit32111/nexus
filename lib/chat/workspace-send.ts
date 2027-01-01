@@ -197,7 +197,7 @@ export function createWorkspaceSender({
         if(quick.fresh)requestBody.preferences.skipResponseCache=true;
         if(!privateTurn&&area==="chat"&&!selectedFiles.length&&!activeChat.projectId&&!activeChat.gemId&&!activeGem&&
            opts?.editIndex===undefined&&!editingMessageId&&!opts?.regenerateFrom&&!opts?.continuationModel&&!opts?.quickRefine&&!opts?.liveVoice)
-          Object.assign(requestBody.preferences,quickTurnOptions(quick,session.credits?.owner));
+          Object.assign(requestBody.preferences,quickTurnOptions(quick));
       }
       if(serverTurn){
         // Let any earlier history write settle before the atomic server claim.

@@ -81,11 +81,13 @@ function response(hit: Hit, user: string, details: boolean, stream: boolean) {
 async function ownerAnswer(
   db: ReturnType<typeof createAdminClient>,
   raw: string,
+  owner: boolean,
   signal: AbortSignal,
 ): Promise<Hit | undefined> {
   const key = manualKey(raw);
   if (!key) return;
-  const active = () => db.from("nexus_cache_manual_active");
+  const active = () =>
+    db.from(owner ? "nexus_cache_manual_active" : "nexus_cache_manual_shared");
   const { data, error } = await active()
     .select("id,version,manual_keys")
     .abortSignal(signal);
@@ -131,22 +133,22 @@ export async function cachedAnswer(
   signal: AbortSignal,
 ) {
   const stage = process.env.NEXUS_CACHE_STAGE ?? "disabled";
-  // Publishing an exact reply also makes it available to its author, even
-  // outside a public rollout. The active view enforces the panel's stop switch,
-  // approval, revision and expiry. A client flag alone never grants access.
-  const own = isCoreOwnerId(user) ? ownerQuestion(body) : undefined;
-  const shared =
+  // The authenticated id selects the view for BOTH reads. The client marker
+  // can request an exact match but can never opt into the owner-only view.
+  const owner = isCoreOwnerId(user);
+  const exact = ownerQuestion(body);
+  const catalog =
     enabled("GLOBAL_CACHE") &&
     enabled("VERIFIED_KNOWLEDGE") &&
     (stage === "shadow" ||
-      (stage === "internal" && isCoreOwnerId(user)) ||
+      (stage === "internal" && owner) ||
       (["5", "25", "50", "100"].includes(stage) &&
         parseInt(digest(user).slice(0, 8), 16) % 100 < Number(stage)));
-  if (!own && !shared) return;
+  if (!exact && !catalog) return;
   const start = performance.now();
-  const shadow = stage === "shadow" && !own;
+  const shadow = stage === "shadow";
   const db = createAdminClient();
-  const record = (layer: string, hit?: Hit) => {
+  const record = (layer: string, hit?: Hit, shadowMode = shadow) => {
     if (!enabled("CACHE_ANALYTICS")) return;
     scheduleMetric(async () => {
       const { error } = await db
@@ -155,7 +157,7 @@ export async function cachedAnswer(
           id: crypto.randomUUID(),
           layer,
           entry: hit?.row.id,
-          shadow,
+          shadow: shadowMode,
           ms: performance.now() - start,
           tokens: hit ? Math.ceil(hit.row.answer.length / 4) : 0,
         })
@@ -164,7 +166,7 @@ export async function cachedAnswer(
     });
   };
   const match = standaloneQuestion(body);
-  const raw = own || (match.scope === "STANDALONE" ? match.raw : undefined);
+  const raw = exact || (match.scope === "STANDALONE" ? match.raw : undefined);
   if (!raw) {
     record("bypass");
     return;
@@ -172,12 +174,14 @@ export async function cachedAnswer(
   const p = body.preferences as Record<string, unknown>;
   const deadline = AbortSignal.any([
     signal,
-    AbortSignal.timeout(own ? 1500 : 450),
+    AbortSignal.timeout(exact && owner ? 1500 : 450),
   ]);
-  const manual = await ownerAnswer(db, raw, deadline);
+  const manual = await ownerAnswer(db, raw, owner, deadline);
   if (manual && !deadline.aborted) {
-    record(manual.layer, manual);
-    if (!shadow)
+    // Legacy catalog-only clients keep their shadow behavior.
+    const manualShadow = !exact && shadow;
+    record(manual.layer, manual, manualShadow);
+    if (!manualShadow)
       return response(
         manual,
         user,
@@ -186,9 +190,8 @@ export async function cachedAnswer(
       );
     return;
   }
-  // Never let the owner path widen semantic matching or public cache access.
-  if (!shared || match.scope !== "STANDALONE" || (own && stage === "shadow"))
-    return;
+  // Manual audience never widens semantic matching or catalog eligibility.
+  if (!catalog || match.scope !== "STANDALONE") return;
   const f = resolveFact(raw);
   if (!f || deadline.aborted) {
     record("bypass");

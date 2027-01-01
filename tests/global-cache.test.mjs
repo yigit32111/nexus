@@ -227,7 +227,7 @@ test("free Auto dispatch, shadow, bypass, stale revision, kill switch and no cre
       };
     },
     from(table) {
-      if (table === "nexus_cache_manual_active")
+      if (table === "nexus_cache_manual_shared")
         return {select:()=>({abortSignal:()=>({data:[]})})};
       assert.ok(["nexus_cache_entries", "nexus_cache_metrics"].includes(table));
       return {

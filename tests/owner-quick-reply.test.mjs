@@ -37,7 +37,7 @@ function compose(userId = owner, options = defaults) {
     selectedFiles: [],
     semanticImageRouting: false,
   });
-  Object.assign(body.preferences, quickTurnOptions(options, true));
+  Object.assign(body.preferences, quickTurnOptions(options));
   return JSON.parse(JSON.stringify(body));
 }
 
@@ -61,6 +61,7 @@ test("normal chat with selected model, custom style and hybrid memory returns th
     expires_at: new Date(Date.now() + 60000).toISOString(),
   };
   const reads = [];
+  let shared = false;
   fixture.adminFrom = (table) => {
     const filter = {};
     reads.push({ table, filter });
@@ -73,6 +74,7 @@ test("normal chat with selected model, custom style and hybrid memory returns th
         return this;
       },
       abortSignal() {
+        if (table === "nexus_cache_manual_shared" && !shared) return { data: [] };
         return filter.id ? { maybeSingle: () => ({ data: row }) } : { data: [row] };
       },
     };
@@ -108,13 +110,32 @@ test("normal chat with selected model, custom style and hybrid memory returns th
   fixture.user = { id: randomUUID() };
   const other = await POST(request({ ...compose(fixture.user.id), stream: false }));
   assert.ok(!(await other.text()).includes(stored));
-  assert.equal(reads.length, before);
+  assert.deepEqual(reads.slice(before), [{ table: "nexus_cache_manual_shared", filter: {} }]);
+
+  // No public rollout, opt-in or Auto selection. Only the server view changes.
+  shared = true;
+  const counts = () => [fixture.requests.length, fixture.reservations.length, fixture.routes.length];
+  const previous = counts();
+  const sharedBody = { ...compose(fixture.user.id), stream: false };
+  assert.equal(sharedBody.preferences.quickAnswer, undefined);
+  const jsonOther = await (await POST(request(sharedBody))).json();
+  assert.equal(jsonOther.reply, stored);
+  assert.equal(jsonOther.cache.credits, 0);
+  assert.deepEqual(counts(), previous);
+  assert.deepEqual(reads.slice(-2), [
+    { table: "nexus_cache_manual_shared", filter: {} },
+    { table: "nexus_cache_manual_shared", filter: { id: row.id, version: 1 } },
+  ]);
+  const after = reads.length;
+  fixture.user.is_anonymous = true;
+  assert.ok(!(await (await POST(request(sharedBody))).text()).includes(stored));
+  assert.equal(reads.length, after);
 });
 
 test("owner shortcut ignores fresh, temporary, personal, project and non-chat turns", () => {
   const body = compose();
   assert.equal(ownerQuestion(compose(owner, { ...defaults, fresh: true })), undefined);
-  assert.equal(quickTurnOptions(defaults, false).ownerQuickReply, undefined);
+  assert.equal(quickTurnOptions(defaults).ownerQuickReply, true);
   for (const patch of [
     { temporary: true },
     { projectId: "p" },

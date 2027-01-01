@@ -113,6 +113,21 @@ async function handle(req: Request) {
     if (error) return accountJson({}, 503);
     return data ? ok(true) : accountJson({}, 409);
   }
+  if (action === "manualAudience") {
+    if (
+      (b.audience !== "owner" && b.audience !== "all") ||
+      typeof b.epoch !== "string" ||
+      !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(b.epoch)
+    )
+      return invalid();
+    const { error } = await db
+      .from("nexus_cache_policies")
+      .update({ manual_audience: b.audience, epoch: crypto.randomUUID() })
+      .eq("epoch", b.epoch)
+      .select("id")
+      .single();
+    return error ? accountJson({}, error.code === "PGRST116" ? 409 : 503) : ok(true);
+  }
   if (action === "policy") {
     if (
       typeof b.enabled !== "boolean" ||
