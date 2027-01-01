@@ -2,7 +2,7 @@ import {build} from "esbuild";
 
 // Exercise the real POST through both transports. Nothing in this bundle can
 // use the machine's provider configuration or fetch a remote completion.
-export async function buildChatFixture({observe=false,routerV2=false}={}){
+export async function buildChatFixture({observe=false,routerV2=false,cacheOwner=""}={}){
 const bundle = await build({
   stdin: {resolveDir:process.cwd(), contents:`
     export {POST} from "./app/api/chat/route.ts";
@@ -12,7 +12,7 @@ const bundle = await build({
     ${observe?'export {chatPerformance} from "./lib/chat/performance.ts";':""}
   `},
   platform:"node", format:"esm", write:false, bundle:true,
-  define:{"process.env":JSON.stringify({OPENROUTER_API_KEY:"fixture",NEXUS_PAID_STREAMING_ENABLED:"true",...(routerV2?{NEXUS_ROUTER_V2:"shadow",NEXUS_PROMPT_COMPRESSION_V2:"true"}:{})})},
+  define:{"process.env":JSON.stringify({OPENROUTER_API_KEY:"fixture",NEXUS_PAID_STREAMING_ENABLED:"true",NEXUS_ADMIN_USER_ID:cacheOwner,...(routerV2?{NEXUS_ROUTER_V2:"shadow",NEXUS_PROMPT_COMPRESSION_V2:"true"}:{})})},
   banner:{js:'const fetch = () => { throw Error("Unexpected network request"); };'},
   plugins:[{name:"chat-fixtures", setup(builder){
     builder.onResolve({filter:/^(.*\/billing\/work-access|chat-fixture|next\/server|server-only|.*\/utils\/supabase\/(admin|server)|.*\/core\/(model-router|persistent-model-health|pdf-text)|.*\/billing\/(server|gift-pro))$/},
@@ -42,6 +42,7 @@ const bundle = await build({
         }
       });
       export const createAdminClient = () => ({
+        from:table=>fixture.adminFrom(table),
         rpc: (name,args) => {
           if(name==="nexus_core_chat_remaining") return {data:700000};
           if(name==="nexus_billing_settle_tracked") return {

@@ -42,3 +42,14 @@ export function updateQuickOption(current: QuickOptions, key: QuickOption, check
   if (!next.verified) next.semantic = false;
   return next;
 }
+
+// Only normal composer sends enter here. The server independently checks the
+// primary owner. An unavailable wallet must not silently change how chat works.
+export function quickTurnOptions(options: QuickOptions, owner: boolean | undefined) {
+  if (options.fresh) return { skipResponseCache: true };
+  return {
+    ...(owner !== false ? { ownerQuickReply: true } : {}),
+    ...(options.verified ? { quickAnswer: true, quickSemantic: options.semantic } : {}),
+    ...(owner !== false || options.verified ? { quickDetails: options.details } : {}),
+  };
+}

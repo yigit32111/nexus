@@ -129,7 +129,7 @@ export function QuickBadge({
   return (
     <details style={{ marginBlock: 12 }}>
       <summary style={{ cursor: "pointer", color: "var(--gold)" }}>
-        ⚡ {en ? "Quick answer" : "Hızlı yanıt"}
+        ⚡ {origin === "manual" ? (en ? "Owner-written reply" : "Yönetici yanıtı") : (en ? "Quick answer" : "Hızlı yanıt")}
       </summary>
       {details === "1" && (
         <p>
