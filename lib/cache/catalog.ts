@@ -13,6 +13,7 @@ export const ttl = {
   culture: 30,
   programming: 30,
   greeting: 7,
+  manual: 365,
 };
 export type Category = keyof typeof ttl;
 export type Fact = {

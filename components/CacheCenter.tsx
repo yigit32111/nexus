@@ -1,6 +1,17 @@
 "use client";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { CalendarDays, Check, Pencil, Plus, RefreshCw } from "lucide-react";
 import { library, resolveFact, ttl, type Entry } from "../lib/cache/catalog";
+import {
+  manualDraft,
+  manualKey,
+  manualModel,
+  renderAnswer,
+  yearExample,
+  yearToken,
+} from "../lib/cache/manual";
+import { cacheAccess } from "../lib/core/admin-operations";
+
 type Day = {
   day: string;
   layer: string;
@@ -20,409 +31,737 @@ type Panel = {
   votes: { entry: string; version: number; vote: string; n: number }[] | null;
   hits: { entry: string; n: number }[] | null;
 };
+const categories: Record<string, string> = {
+  manual: "Kendi yanıtlarım",
+  math: "Matematik",
+  language: "Dil",
+  vocabulary: "Kelime",
+  science: "Bilim",
+  history: "Tarih",
+  geography: "Coğrafya",
+  culture: "Kültür",
+  programming: "Programlama",
+  greeting: "Selamlama",
+};
+const labels: Record<string, string> = {
+  DRAFT: "Taslak",
+  PENDING_REVIEW: "Onay bekliyor",
+  VERIFIED: "Onaylı",
+  EXPIRED: "Süresi doldu",
+  DISABLED: "Kapalı",
+  QUARANTINED: "İncelemeye alındı",
+  REJECTED: "Reddedildi",
+  DELETED: "Silindi",
+};
+const actions: Record<string, string> = {
+  VERIFIED: "Onayla",
+  DISABLED: "Kapat",
+  QUARANTINED: "İncelemeye al",
+  REJECTED: "Reddet",
+  DELETED: "Sil",
+};
+const votes: Record<string, string> = {
+  helpful: "Faydalı",
+  unhelpful: "Faydasız",
+  wrong: "Yanlış",
+  irrelevant: "İlgisiz",
+  stale: "Güncel değil",
+};
+const empty: Partial<Entry> = { model: manualModel, lang: "tr", question: "", answer: "", aliases: [] };
+function alternatives(draft: Partial<Entry>) {
+  return (draft.aliases ?? []).map((a) => a.trim()).filter(Boolean);
+}
+function date(iso: string) {
+  return new Date(iso).toLocaleDateString("tr-TR", { dateStyle: "medium", timeZone: "Europe/Istanbul" });
+}
+
 export default function CacheCenter({ account }: { account: string }) {
-  const [data, set] = useState<Panel>(),
-    [message, notice] = useState(""),
-    [filter, search] = useState(""),
-    [draft, edit] = useState<Partial<Entry>>({}),
-    [days, range] = useState(1);
-  async function run(body?: object) {
-    notice("Yükleniyor…");
-    try {
-      const res = await fetch("/api/cache", {
-        method: body ? "POST" : "GET",
-        headers: {
-          "X-Nexus-Chat-Account": account,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(body),
-        cache: "no-store",
-      });
-      if (!res.ok) throw Error();
-      if (body) {
-        window.dispatchEvent(new Event("nexus-admin-updated"));
-        edit({});
-        return await run();
-      }
-      set((await res.json()).data);
+  const [data, set] = useState<Panel>();
+  const [busy, loading] = useState(false);
+  const [message, notice] = useState("");
+  const [filter, search] = useState("");
+  const [group, choose] = useState("all");
+  const [draft, edit] = useState<Partial<Entry>>(empty);
+  const [days, range] = useState(7);
+  const editor = useRef<HTMLInputElement>(null);
+  const reply = useRef<HTMLTextAreaElement>(null);
+  const sequence = useRef(0);
+  const run = useCallback(
+    async (body?: object, success = "", reset = false) => {
+      const request = ++sequence.current;
+      loading(true);
       notice("");
-    } catch {
-      notice(
-        "İşlem yapılamadı. Şemayı, yetkinizi ve kayıt sürümünü kontrol edin.",
-      );
-    }
-  }
-  const rows = data?.entries ?? [];
-  const expired = rows.filter(
-    (r) => r.status === "VERIFIED" && Date.parse(r.expires_at) <= Date.now(),
+      const headers = { "X-Nexus-Chat-Account": account, "Content-Type": "application/json" };
+      let saved = false;
+      try {
+        if (body) {
+          const result = await fetch("/api/cache", { method: "POST", headers, body: JSON.stringify(body) });
+          if (!result.ok) {
+            const detail = (await result.json().catch(() => null))?.error;
+            throw Error(
+              detail && detail !== "invalid"
+                ? detail
+                : result.status === 409
+                  ? "Kayıt değişmiş olabilir. Listeyi yenile ve tekrar dene."
+                  : result.status === 429
+                    ? "Çok fazla işlem yapıldı. Bir dakika sonra tekrar dene."
+                    : "Kaydedilemedi. Alanları ve yetkini kontrol et.",
+            );
+          }
+          if (request !== sequence.current) return;
+          saved = true;
+          window.dispatchEvent(new Event("nexus-admin-updated"));
+          if (reset) {
+            edit(empty);
+            choose("all");
+            search("");
+          }
+        }
+        const res = await fetch("/api/cache", { headers, cache: "no-store" });
+        if (!res.ok) throw Error("Liste alınamadı. Yeniden dene.");
+        const panel = await res.json();
+        if (request === sequence.current) {
+          set(panel.data);
+          notice(success);
+        }
+      } catch (err) {
+        if (request === sequence.current)
+          notice(
+            saved
+              ? "Kaydedildi. Güncel liste için yenile."
+              : err instanceof Error
+                ? err.message
+                : "Bağlantı kurulamadı.",
+          );
+      } finally {
+        if (request === sequence.current) loading(false);
+      }
+    },
+    [account],
   );
+  useEffect(() => {
+    void run();
+    return () => {
+      sequence.current++;
+    };
+  }, [run]);
+  const rows = (data?.entries ?? []).filter((r) => r.status !== "DELETED");
+  const manual = draft.model === manualModel;
+  const answer = draft.answer ?? "";
+  const checked = manualDraft({ ...draft, aliases: alternatives(draft) });
+  const collision =
+    manual &&
+    checked.value &&
+    rows.find(
+      (r) =>
+        r.model === manualModel &&
+        r.id !== draft.id &&
+        [r.question, ...r.aliases].some((a) => checked.value.manual_keys.includes(manualKey(a))),
+    );
+  const selected = resolveFact(draft.question ?? "");
+  const expires = (r: Entry) => {
+    const maxAge = data?.policy.ttl[r.category] ?? ttl[r.category];
+    return Math.min(Date.parse(r.expires_at), Date.parse(r.verified_at) + maxAge * 86400000);
+  };
+  const status = (r: Entry) => {
+    return r.status === "VERIFIED" && expires(r) <= Date.now() ? "EXPIRED" : r.status;
+  };
+  const copies = rows.filter((r) => r.model === manualModel && r.id !== draft.id && status(r) === "VERIFIED");
+  const visible = rows.filter(
+    (r) =>
+      (group === "all" ||
+        (group === "manual" && r.model === manualModel) ||
+        (group === "catalog" && r.model !== manualModel) ||
+        group === status(r)) &&
+      [r.question, r.answer, ...r.aliases, categories[r.category], labels[status(r)], r.lang]
+        .join(" ")
+        .toLocaleLowerCase("tr")
+        .includes(filter.trim().toLocaleLowerCase("tr")),
+  );
+  function open(record: Partial<Entry>) {
+    notice("");
+    edit(record);
+    editor.current?.focus();
+    editor.current?.scrollIntoView({ block: "center" });
+  }
+  function insertYear() {
+    const input = reply.current;
+    if (!input) return;
+    const pos = input.selectionStart;
+    const next = answer.slice(0, pos) + yearToken + answer.slice(input.selectionEnd);
+    if (next.length > 1500) return;
+    edit({ ...draft, answer: next });
+    requestAnimationFrame(() => {
+      input.focus();
+      input.setSelectionRange(pos + yearToken.length, pos + yearToken.length);
+    });
+  }
+  function save(publish: boolean) {
+    const aliases = alternatives(draft);
+    if (!manual) {
+      if (!selected) return;
+      void run(
+        {
+          action: "save",
+          id: draft.id,
+          version: draft.version,
+          question: selected.question,
+          answer: selected.answer,
+          source: selected.source,
+          pinned: !!draft.pinned,
+          aliases,
+        },
+        "Sözlük kaydı onay bekliyor.",
+        true,
+      );
+      return;
+    }
+    if (!checked.value || collision) return;
+    if (
+      publish &&
+      !confirm(
+        "Bu cevabı ve soru yazımlarını kontrol ettin mi? Onayladığında uygun sohbetlerde kullanılabilir.",
+      )
+    )
+      return;
+    if (
+      !publish &&
+      draft.status === "VERIFIED" &&
+      !confirm("Taslak kaydedilirse bu yanıt tekrar onaylanana kadar kullanılmaz. Devam edilsin mi?")
+    )
+      return;
+    void run(
+      {
+        action: "saveManual",
+        question: draft.question,
+        answer,
+        aliases,
+        lang: draft.lang,
+        id: draft.id,
+        version: draft.version,
+        publish,
+        reviewed: publish,
+      },
+      publish ? "Yanıt onaylandı." : "Taslak kaydedildi. Onaylamak için kaydı düzenle.",
+      true,
+    );
+  }
   const daily = (data?.days ?? []).filter(
-    (d) =>
-      Date.parse(d.day) >=
-      Date.parse(new Date().toISOString().slice(0, 10)) - (days - 1) * 86400000,
+    (d) => Date.parse(d.day) >= Date.parse(new Date().toISOString().slice(0, 10)) - (days - 1) * 86400000,
   );
   const live = daily.filter((d) => !d.shadow && d.layer !== "bypass");
-  const count = (a: Day[]) => a.reduce((n, d) => n + d.n, 0);
+  const count = (list: Day[]) => list.reduce((n, d) => n + d.n, 0);
   const hits = live.filter((d) => d.layer.startsWith("L"));
-  const breakdown = (key: "category" | "lang") => {
-    const sums = new Map<string, number>();
-    for (const h of data?.hits ?? []) {
-      const k = rows.find((r) => r.id === h.entry)?.[key] ?? "—";
-      sums.set(k, (sums.get(k) ?? 0) + h.n);
-    }
-    return [...sums].map(([k, n]) => k + " (" + n + ")").join(" · ");
-  };
-  const selected = resolveFact(draft.question ?? "");
-  const label = (id: string) =>
-    rows.find((r) => r.id === id)?.question ?? "Arşiv";
-  const buttonStyle = {
-    padding: 9,
-    border: "1px solid #bb964d66",
-    borderRadius: 10,
-    margin: 3,
-    color: "inherit",
-    background: "transparent",
-  };
+  const rowLabel = (id: string) => rows.find((r) => r.id === id)?.question ?? "Arşiv";
+  const expired = rows.filter((r) => r.status === "VERIFIED" && Date.parse(r.expires_at) <= Date.now());
+  const ready = rows.filter((r) => status(r) === "VERIFIED").length;
+  const stage =
+    data && cacheAccess(String(data.health.stage), data.policy.enabled && !!data.health.global, ready);
   return (
-    <section id="knowledge"
-      style={{
-        padding: 16,
-        overflowWrap: "anywhere",
-        border: "1px solid #bd995255",
-        borderRadius: 18,
-      }}
-    >
-      <h2>Hızlı yanıtlar</h2>
-      <p>Doğrulanmış yanıtları ve inceleme bekleyen kayıtları buradan yönetebilirsin.</p>
-      <button style={buttonStyle} onClick={() => run()}>
-        Aç / Yenile
-      </button>
-      <span role="status">{message}</span>
+    <section id="knowledge" className="quick-admin" aria-busy={busy}>
+      <div className="qa-line">
+        <div>
+          <b>Ortak yanıt havuzu</b> ·{" "}
+          {stage === "Gölge"
+            ? "Deneme modu · Yanıt gösterilmiyor"
+            : (stage?.replace("Uygun trafiğin", "Uygun sohbetlerin") ?? "Yükleniyor…")}
+          <p>
+            Yeni bir sohbette soru eşleşirse Nexus hazır cevabı gösterir. Model çağrılmaz ve kredi harcanmaz.
+          </p>
+        </div>
+        <button type="button" disabled={busy} onClick={() => run()}>
+          <RefreshCw size={15} />
+          Yenile
+        </button>
+      </div>
+      <div role="status" className="qa-notice">
+        {message}
+      </div>
       {data && (
         <>
-          <h3>Genel bakış · UTC</h3>
-          {[1, 7, 30].map((n) => (
-            <button
-              key={n}
-              style={buttonStyle}
-              aria-pressed={n === days}
-              onClick={() => range(n)}
-            >
-              {n} gün
-            </button>
-          ))}
-          <p>
-            {
-              rows.filter(
-                (r) =>
-                  r.status === "VERIFIED" &&
-                  Date.parse(r.expires_at) > Date.now(),
-              ).length
-            }{" "}
-            geçerli · {rows.filter((r) => r.status === "PENDING_REVIEW").length}{" "}
-            inceleme · {rows.filter((r) => r.status === "QUARANTINED").length}{" "}
-            karantina
-          </p>
-          <p>
-            {count(daily)} istek · {count(hits)} / {count(live)} isabet ·{" "}
-            {count(live)
-              ? ((100 * count(hits)) / count(live)).toFixed(1) + "%"
-              : "—"}{" "}
-            ·{" "}
-            {count(live)
-              ? (
-                  live.reduce((n, d) => n + d.n * d.mean, 0) / count(live)
-                ).toFixed(1) + " ms"
-              : "—"}
-          </p>
-          <details>
-            <summary>Analiz ve maliyet · {days} gün</summary>
-            <p>
-              Önlenen çıktı tahmini {hits.reduce((n, d) => n + d.tokens, 0)}{" "}
-              token · Ücretsiz Auto için brüt 0 USD. Altyapı faturası ve net
-              tutar bilinmiyor.
-            </p>
-            {daily.map((d) => (
-              <p key={d.day + d.layer + d.shadow}>
-                {d.day} {d.shadow ? "Gölge" : ""} {d.layer}{" "}
-                <meter value={d.n} max={count(daily)} /> {d.n} · P50/P95{" "}
-                {Math.round(d.p50)}/{Math.round(d.p95)} ms
-              </p>
-            ))}
-            <p>
-              Gölge isabeti{" "}
-              {count(daily.filter((x) => x.shadow && x.layer.startsWith("L")))}{" "}
-              · Model gideri tahmini 0 USD
-            </p>
-            <p>
-              İlk 100 • 30 gün · {breakdown("category")} · {breakdown("lang")}
-            </p>
-            <h4>En sık kullanılanlar · 30 gün</h4>
-            {data.hits?.map((h) => (
-              <p key={h.entry}>
-                {label(h.entry)} · {h.n}
-              </p>
-            ))}
-          </details>
-          <details>
-            <summary>Geri bildirim ve inceleme</summary>
-            {data.votes?.map((v) => (
-              <p key={v.entry + v.version + v.vote}>
-                {label(v.entry)} v{v.version} · {v.vote} × {v.n}
-              </p>
-            ))}
-          </details>
-          <details>
-            <summary>Bilgi havuzu ve sürümler</summary>
-            <input
-              style={buttonStyle}
-              placeholder="Soru, dil, kategori, durum"
-              value={filter}
-              onChange={(e) => search(e.target.value)}
-            />
-            {rows
-              .filter((r) =>
-                [r.question, r.category, r.lang, r.status]
-                  .join(" ")
-                  .toLowerCase()
-                  .includes(filter.toLowerCase()),
-              )
-              .map((r) => (
-                <article key={r.id} style={{ marginBlock: 16 }}>
-                  <strong>
-                    {r.question} · {r.status} v{r.version}
-                  </strong>
-                  <p>
-                    {r.answer} ·{" "}
-                    <a href={r.source} target="_blank" rel="noreferrer">
-                      Kaynak
-                    </a>{" "}
-                    · {r.expires_at?.slice(0, 10)}
-                  </p>
-                  <button style={buttonStyle} onClick={() => edit(r)}>
-                    Düzenle / yeniden indeksle
+          <form
+            className="n51-card qa-editor"
+            onSubmit={(event) => {
+              event.preventDefault();
+              save(false);
+            }}
+          >
+            <div className="qa-line">
+              <h2>{draft.id ? "Yanıtı düzenle" : "Yeni soru ekle"}</h2>
+              <button type="button" disabled={busy} onClick={() => open({ ...empty, ...yearExample })}>
+                <CalendarDays size={16} />
+                Yıl örneğini kullan
+              </button>
+            </div>
+            <fieldset disabled={busy} className="qa-fields">
+              <div className="qa-write">
+                <div className="qa-buttons" role="group" aria-label="Yanıt kaynağı">
+                  <button type="button" aria-pressed={manual} onClick={() => !manual && open(empty)}>
+                    Kendi yanıtım
                   </button>
-                  {[
-                    "VERIFIED",
-                    "REJECTED",
-                    "QUARANTINED",
-                    "DISABLED",
-                    "DELETED",
-                  ]
-                    .filter(
-                      (s) => s !== "VERIFIED" || r.status === "PENDING_REVIEW",
-                    )
-                    .map((status) => (
+                  <button
+                    type="button"
+                    aria-pressed={!manual}
+                    onClick={() => manual && open({ model: "concept-1" })}
+                  >
+                    Kaynaklı sözlük
+                  </button>
+                </div>
+                {!manual && (
+                  <label>
+                    Hazır sorular
+                    <select
+                      value={library.some((f) => f.question === draft.question) ? draft.question : ""}
+                      onChange={(e) => {
+                        const f = library.find((v) => v.question === e.target.value);
+                        const existing =
+                          f &&
+                          rows.find(
+                            (r) => r.model !== manualModel && r.intent === f.intent && r.lang === f.lang,
+                          );
+                        edit(existing ?? { model: "concept-1", ...f, aliases: [] });
+                      }}
+                    >
+                      <option value="">Sözlükten seç veya aşağıya işlem yaz</option>
+                      {library.map((f) => (
+                        <option key={f.lang + f.intent}>{f.question}</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <label>
+                  Soru
+                  <input
+                    ref={editor}
+                    required
+                    maxLength={180}
+                    value={draft.question ?? ""}
+                    placeholder={manual ? "Şu an hangi yıldayız?" : "5 + 5 kaçtır?"}
+                    onChange={(e) => edit({ ...draft, question: e.target.value })}
+                  />
+                </label>
+                {manual ? (
+                  <>
+                    {!!copies.length && (
+                      <label>
+                        Hazır cevap kullan
+                        <select
+                          value=""
+                          onChange={(event) => {
+                            const copy = copies.find((r) => r.id === event.target.value);
+                            if (copy) edit({ ...draft, answer: copy.answer, lang: copy.lang });
+                          }}
+                        >
+                          <option value="">Kayıtlı cevabı kopyala (isteğe bağlı)</option>
+                          {copies.map((r) => (
+                            <option key={r.id} value={r.id}>
+                              {r.question} · {renderAnswer(r.answer).slice(0, 80)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    <label>
+                      Cevap
+                      <textarea
+                        ref={reply}
+                        rows={4}
+                        required
+                        maxLength={1500}
+                        value={answer}
+                        placeholder="Kullanıcının göreceği cevabı yaz."
+                        onChange={(e) => edit({ ...draft, answer: e.target.value })}
+                      />
+                    </label>
+                    <div className="qa-buttons">
                       <button
-                        key={status}
-                        style={buttonStyle}
-                        onClick={() => {
-                          if (
-                            confirm(
-                              status === "VERIFIED"
-                                ? "Kaynağı, dili, cevabı ve alternatifleri doğruladınız mı?"
-                                : "1 kayıt • " + status + "?",
-                            )
-                          )
-                            run({
-                              action: "status",
-                              id: r.id,
-                              version: r.version,
-                              status,
-                              reviewed: true,
-                            });
-                        }}
+                        type="button"
+                        disabled={answer.length + yearToken.length > 1500}
+                        onClick={insertYear}
                       >
-                        {status}
+                        <Plus size={15} />
+                        Güncel yılı ekle
                       </button>
-                    ))}
-                  <details>
-                    <summary>Sürümler</summary>
-                    {data.versions
-                      .filter((v) => v.id === r.id)
-                      .map((v) => (
+                      <small>Yıl, Türkiye saatine göre otomatik değişir.</small>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <small>
+                      {selected
+                        ? "Cevap ve kaynak seçtiğin kayıttan alınır."
+                        : "Sözlükten bir soru seç veya iki basamaklı toplama ya da çıkarma işlemi gir."}
+                    </small>
+                    <label className="qa-pin">
+                      <input
+                        type="checkbox"
+                        checked={!!draft.pinned}
+                        onChange={(e) => edit({ ...draft, pinned: e.target.checked })}
+                      />
+                      Hızlı erişime sabitle
+                    </label>
+                  </>
+                )}
+                <label>
+                  Diğer soru yazımları <small>İsteğe bağlı · Her satıra bir tane, en fazla 10</small>
+                  <textarea
+                    rows={3}
+                    value={draft.aliases?.join("\n") ?? ""}
+                    placeholder={manual ? "Şuan hangi yıldayız?" : ""}
+                    onChange={(e) => edit({ ...draft, aliases: e.target.value.split("\n") })}
+                  />
+                </label>
+              </div>
+              <div className="qa-preview">
+                <h3>Sohbet önizlemesi</h3>
+                <p className="qa-question">{draft.question || "Soru burada görünecek."}</p>
+                <b>NEXUS</b>
+                <p className="qa-answer">
+                  {manual
+                    ? renderAnswer(answer) || "Cevabın burada görünecek."
+                    : (selected?.answer ?? "Bir soru seç.")}
+                </p>
+                {!manual && selected && (
+                  <a href={selected.source} target="_blank" rel="noreferrer">
+                    Kaynağı incele
+                  </a>
+                )}
+                <small>
+                  {manual
+                    ? "Kaynak gerekmez. Sadece kaydettiğin soru ve diğer yazımları eşleşir."
+                    : "Bu kayıt için sözlükteki kaynak ve cevap korunur."}
+                </small>
+                {manual && (
+                  <label>
+                    Yanıt dili
+                    <select
+                      value={draft.lang ?? "tr"}
+                      onChange={(e) => edit({ ...draft, lang: e.target.value === "en" ? "en" : "tr" })}
+                    >
+                      <option value="tr">Türkçe</option>
+                      <option value="en">İngilizce</option>
+                    </select>
+                  </label>
+                )}
+                {manual &&
+                  checked.value &&
+                  [checked.value.question, ...checked.value.aliases].some((q) => resolveFact(q)) && (
+                    <small>Bu yazımda kendi cevabın kaynaklı sözlüğün önüne geçer.</small>
+                  )}
+                {manual && answer && draft.question && checked.error && <p role="alert">{checked.error}</p>}
+                {collision && (
+                  <p role="alert">
+                    Bu soru zaten kayıtlı.{" "}
+                    <button type="button" onClick={() => open(collision)}>
+                      Mevcut kaydı düzenle
+                    </button>
+                  </p>
+                )}
+              </div>
+            </fieldset>
+            <div className="qa-buttons">
+              {manual && (
+                <button
+                  type="button"
+                  className="qa-main"
+                  disabled={busy || !checked.value || !!collision}
+                  onClick={() => save(true)}
+                >
+                  <Check size={17} />
+                  Onayla ve yayımla
+                </button>
+              )}
+              <button type="submit" disabled={busy || (manual ? !checked.value || !!collision : !selected)}>
+                {manual ? "Taslak kaydet" : "İncelemeye gönder"}
+              </button>
+              <button type="button" disabled={busy} onClick={() => open(empty)}>
+                {draft.id ? "Vazgeç" : "Temizle"}
+              </button>
+            </div>
+            <small>
+              Hızlı yanıtlar açık, model Auto, hafıza kapalı ve sohbet ayarları standart olmalı. Kişisel bilgi
+              ekleme.
+            </small>
+          </form>
+          <section className="n51-card">
+            <div className="qa-line">
+              <h2>Kayıtlı yanıtlar ({visible.length})</h2>
+              <span>
+                {ready} onaylı · {rows.filter((r) => r.status === "PENDING_REVIEW").length} onay bekliyor
+              </span>
+            </div>
+            <div className="qa-search">
+              <input
+                type="search"
+                aria-label="Kayıtlarda ara"
+                placeholder="Soru veya cevap ara"
+                value={filter}
+                onChange={(e) => search(e.target.value)}
+              />
+              <select aria-label="Kayıtları filtrele" value={group} onChange={(e) => choose(e.target.value)}>
+                <option value="all">Tüm kayıtlar</option>
+                <option value="manual">Kendi yanıtlarım</option>
+                <option value="catalog">Kaynaklı sözlük</option>
+                {Object.entries(labels)
+                  .filter(([k]) => k !== "DELETED")
+                  .map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ))}
+              </select>
+            </div>
+            {!visible.length && <p>{rows.length ? "Aramana uygun kayıt yok." : "Henüz soru eklenmedi."}</p>}
+            {visible.map((r) => {
+              const own = r.model === manualModel;
+              const title = status(r);
+              const history = data.versions?.filter((v) => v.id === r.id) ?? [];
+              const n = data.hits?.find((h) => h.entry === r.id)?.n;
+              return (
+                <article className="qa-record" key={r.id}>
+                  <div className="qa-line">
+                    <h3>{r.question}</h3>
+                    <span className="qa-state" data-on={title === "VERIFIED"}>
+                      {labels[title]}
+                    </span>
+                  </div>
+                  <p className="qa-answer">{own ? renderAnswer(r.answer) : r.answer}</p>
+                  <small>
+                    {own ? (
+                      "Kendi yanıtım"
+                    ) : (
+                      <a href={r.source} target="_blank" rel="noreferrer">
+                        Kaynağı aç
+                      </a>
+                    )}{" "}
+                    · {r.lang === "en" ? "İngilizce" : "Türkçe"}
+                    {r.expires_at && r.status === "VERIFIED"
+                      ? " · Son geçerlilik " + date(new Date(expires(r)).toISOString())
+                      : ""}
+                    {n ? " · Son 30 günde " + n + " kullanım" : ""}
+                  </small>
+                  {!!r.aliases.length && <small>Diğer yazımlar · {r.aliases.join(" · ")}</small>}
+                  <div className="qa-buttons">
+                    <button disabled={busy} onClick={() => open(r)}>
+                      <Pencil size={14} />
+                      {own && r.status !== "VERIFIED" ? "Düzenle ve onayla" : "Düzenle"}
+                    </button>
+                    {Object.entries(actions)
+                      .filter(
+                        ([s]) =>
+                          s !== r.status &&
+                          (s !== "VERIFIED" || (!own && r.status === "PENDING_REVIEW")) &&
+                          (s !== "QUARANTINED" || r.status === "VERIFIED") &&
+                          (s !== "REJECTED" || r.status === "PENDING_REVIEW") &&
+                          (s !== "DISABLED" || r.status === "VERIFIED"),
+                      )
+                      .map(([s, name]) => (
+                        <button
+                          key={s}
+                          disabled={busy}
+                          onClick={() => {
+                            if (
+                              confirm(
+                                s === "VERIFIED"
+                                  ? "Cevabı, alternatifleri ve kaynağı kontrol ettin mi?"
+                                  : r.question + " — " + name + " işlemi uygulansın mı?",
+                              )
+                            )
+                              void run(
+                                { action: "status", id: r.id, version: r.version, status: s, reviewed: true },
+                                "Kayıt güncellendi.",
+                                draft.id === r.id,
+                              );
+                          }}
+                        >
+                          {name}
+                        </button>
+                      ))}
+                  </div>
+                  {!!history.length && (
+                    <details>
+                      <summary>Önceki sürümler</summary>
+                      {history.map((v) => (
                         <p key={v.version}>
-                          v{v.version} {v.status} {v.answer}{" "}
+                          v{v.version} · {labels[v.status]} · {v.answer}{" "}
                           {v.status === "VERIFIED" && (
                             <button
-                              style={buttonStyle}
-                              onClick={() => edit({ ...v, version: r.version })}
+                              disabled={busy}
+                              onClick={() => open({ ...v, version: r.version, status: r.status })}
                             >
-                              İncelemeye geri al
+                              Düzenleyiciye al
                             </button>
                           )}
                         </p>
                       ))}
-                  </details>
+                    </details>
+                  )}
                 </article>
-              ))}
-            <h4>Yeni kayıt / değişiklik</h4>
-            <p>
-              Onaylı sözlükten veya iki basamaklı toplama ve çıkarma
-              sorularından seçin. Her kayıt yeniden incelenir.
-            </p>
-            {library.map((f) => (
-              <button
-                style={buttonStyle}
-                key={f.lang + f.intent}
-                onClick={() => edit({ ...f, aliases: [] })}
-              >
-                {f.question}
-              </button>
-            ))}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                run({ ...draft, action: "save", aliases: draft.aliases ?? [] });
-              }}
-            >
-              {(["question", "answer", "source"] as const).map((k) => (
-                <label style={{ display: "block" }} key={k}>
-                  {k}
-                  <input
-                    required
-                    style={{ ...buttonStyle, width: "90%" }}
-                    value={draft[k] ?? ""}
-                    onChange={(e) => edit({ ...draft, [k]: e.target.value })}
-                  />
-                </label>
-              ))}
-              {selected && (
-                <button
-                  style={buttonStyle}
-                  type="button"
-                  onClick={() => edit({ ...draft, ...selected })}
-                >
-                  Kanonik cevap ve kaynak öner
-                </button>
+              );
+            })}
+          </section>
+          <details>
+            <summary>Kullanım istatistikleri</summary>
+            <div className="n51-card">
+              <h3>Genel bakış · UTC</h3>
+              <div className="qa-buttons">
+                {[1, 7, 30].map((n) => (
+                  <button key={n} aria-pressed={days === n} onClick={() => range(n)}>
+                    {n} gün
+                  </button>
+                ))}
+              </div>
+              <p>
+                {count(live)} uygun isteğin {count(hits)} tanesi hazır yanıtla karşılandı.{" "}
+                {count(live) > 0 &&
+                  "Oran %" +
+                    ((count(hits) * 100) / count(live)).toFixed(1) +
+                    " · Ortalama kontrol süresi " +
+                    (live.reduce((n, d) => n + d.n * d.mean, 0) / count(live)).toFixed(1) +
+                    " ms"}
+              </p>
+              <p>
+                Tahmini çıktı tasarrufu {hits.reduce((n, d) => n + d.tokens, 0)} token. Ücretsiz Auto
+                kullanımı doğrudan model maliyeti oluşturmaz.
+              </p>
+              <small>
+                {count(daily.filter((d) => d.shadow && d.layer.startsWith("L")))} deneme eşleşmesi ·{" "}
+                {count(daily)} toplam istek
+              </small>
+              <h3>En sık kullanılanlar · Son 30 gün</h3>
+              {data.hits?.length ? (
+                data.hits.map((h) => (
+                  <p key={h.entry}>
+                    {rowLabel(h.entry)} · {h.n}
+                  </p>
+                ))
+              ) : (
+                <p>Henüz kullanım yok.</p>
               )}
-              <label>
-                Alternatifler (satır başına bir soru)
-                <textarea
-                  style={buttonStyle}
-                  value={draft.aliases?.join("\n") ?? ""}
-                  onChange={(e) =>
-                    edit({
-                      ...draft,
-                      aliases: e.target.value ? e.target.value.split("\n") : [],
-                    })
-                  }
-                />
-              </label>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={!!draft.pinned}
-                  onChange={() => edit({ ...draft, pinned: !draft.pinned })}
-                />
-                L0 sabitle
-              </label>
-              <button style={buttonStyle}>İncelemeye gönder</button>
-              <button
-                type="button"
-                style={buttonStyle}
-                onClick={() => edit({})}
-              >
-                Temizle
-              </button>
-            </form>
+              <h3>Geri bildirimler</h3>
+              {data.votes?.length ? (
+                data.votes.map((v) => (
+                  <p key={v.entry + v.version + v.vote}>
+                    {rowLabel(v.entry)} · v{v.version} · {votes[v.vote]} × {v.n}
+                  </p>
+                ))
+              ) : (
+                <p>Henüz geri bildirim yok.</p>
+              )}
+              <details>
+                <summary>Günlük ölçümler</summary>
+                {daily.map((d) => (
+                  <p key={d.day + d.layer + d.shadow}>
+                    {d.day} {d.shadow ? "Deneme" : ""} {d.layer} · {d.n} istek · P50/P95 {Math.round(d.p50)}/
+                    {Math.round(d.p95)} ms
+                  </p>
+                ))}
+              </details>
+            </div>
           </details>
           <details>
-            <summary>Semantik arama, sistem sağlığı ve bakım</summary>
-            {Object.entries(data.health).map(([k, v]) => (
-              <span key={k}>
-                {k} · {String(v)}　
-              </span>
-            ))}
-            <button
-              style={buttonStyle}
-              onClick={() =>
-                run({
-                  action: "policy",
-                  ...data.policy,
-                  enabled: !data.policy.enabled,
-                })
-              }
-            >
-              {data.policy.enabled ? "Acil durdur" : "DB iznini aç"}
-            </button>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                run({
-                  action: "policy",
-                  ...data.policy,
-                  ttl: Object.fromEntries(
-                    [...new FormData(e.currentTarget)].map(([k, v]) => [
-                      k,
-                      Number(v),
-                    ]),
-                  ),
-                });
-              }}
-            >
-              {Object.entries({ ...ttl, ...data.policy.ttl }).map(([k, n]) => (
-                <label key={k}>
-                  {k}
-                  <input
-                    style={buttonStyle}
-                    name={k}
-                    required
-                    type="number"
-                    min={1}
-                    max={365}
-                    defaultValue={n}
-                  />
-                </label>
-              ))}
-              <button style={buttonStyle}>TTL günlerini kaydet</button>
-            </form>
-            {Object.keys(ttl).map((c) => {
-              const active = rows.filter(
-                (r) => r.category === c && r.status === "VERIFIED",
-              );
-              return active.length ? (
+            <summary>Yayın ayarları ve bakım</summary>
+            <div className="n51-card">
+              <h3>Hızlı yanıtlar · {data.policy.enabled ? "İzin açık" : "Durduruldu"}</h3>
+              <p>
+                Yayını durdurursan kayıtlar korunur ve sorular normal model akışına döner. Yayın ayrıca sunucu
+                ayarlarına bağlıdır.
+              </p>
+              <div>
                 <button
-                  key={c}
-                  style={buttonStyle}
+                  disabled={busy}
                   onClick={() => {
-                    if (
-                      confirm(
-                        c + " • " + active.length + " kaydı devre dışı bırak?",
-                      )
-                    )
-                      run({
-                        action: "category",
-                        category: c,
-                        expected: Object.fromEntries(
-                          active.map((r) => [r.id, r.version]),
-                        ),
-                      });
+                    if (confirm("Tüm hızlı yanıtların yayın ayarını değiştirmek istiyor musun?"))
+                      void run(
+                        { action: "policy", ...data.policy, enabled: !data.policy.enabled },
+                        "Yayın ayarı kaydedildi.",
+                      );
                   }}
                 >
-                  {c} · {active.length} kaydı kapat
+                  {data.policy.enabled ? "Yayını durdur" : "Yayına izin ver"}
                 </button>
-              ) : null;
-            })}
-            <p>
-              <button
-                style={buttonStyle}
-                disabled={!expired.length}
-                onClick={() => {
-                  if (confirm(expired.length + " süresi geçmiş kaydı arşivle?"))
-                    run({
-                      action: "expire",
-                      expected: Object.fromEntries(
-                        expired.map((r) => [r.id, r.version]),
+              </div>
+              <p>
+                Sunucu · {data.health.global ? "Açık" : "Kapalı"} · Anlamsal eşleşme ·{" "}
+                {data.health.semantic ? "Açık" : "Kapalı"} · Redis ·{" "}
+                {data.health.redis ? "Bağlı" : "Kullanılmıyor"} · Vektör araması ·{" "}
+                {data.health.vector ? "Hazır" : "Kullanılamıyor"} · Ölçümler ·{" "}
+                {data.health.analytics ? "Açık" : "Kapalı"}
+              </p>
+              <h3>Yanıtların geçerlilik süresi</h3>
+              <p>
+                Süresi dolan cevaplar tekrar onaylanana kadar kullanılmaz. Süre uzatmak eski kayıtları
+                otomatik yenilemez.
+              </p>
+              <form
+                key={data.policy.epoch}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void run(
+                    {
+                      action: "policy",
+                      ...data.policy,
+                      ttl: Object.fromEntries(
+                        [...new FormData(e.currentTarget)].map(([k, v]) => [k, Number(v)]),
                       ),
-                    });
+                    },
+                    "Süreler kaydedildi.",
+                  );
                 }}
               >
-                Süresi geçenleri arşivle ({expired.length})
-              </button>
-              Süresi geçmiş kayıtlar okuma sırasında elenir. Arşiv temizliği
-              sunucu bakım görevidir.
-            </p>
+                <div className="qa-ttl">
+                  {Object.entries({ ...ttl, ...data.policy.ttl }).map(([k, n]) => (
+                    <label key={k}>
+                      {categories[k]} (gün)
+                      <input name={k} required type="number" min={1} max={365} defaultValue={n} />
+                    </label>
+                  ))}
+                </div>
+                <button disabled={busy}>Süreleri kaydet</button>
+              </form>
+              <details>
+                <summary>Toplu işlemler</summary>
+                <div className="qa-buttons">
+                  {Object.keys(ttl).map((c) => {
+                    const active = rows.filter((r) => r.category === c && r.status === "VERIFIED");
+                    return active.length ? (
+                      <button
+                        key={c}
+                        disabled={busy}
+                        onClick={() => {
+                          if (confirm(categories[c] + " · " + active.length + " kaydı kapat?"))
+                            void run(
+                              {
+                                action: "category",
+                                category: c,
+                                expected: Object.fromEntries(active.map((r) => [r.id, r.version])),
+                              },
+                              "Kayıtlar kapatıldı.",
+                            );
+                        }}
+                      >
+                        {categories[c]} · {active.length} kaydı kapat
+                      </button>
+                    ) : null;
+                  })}
+                  <button
+                    disabled={busy || !expired.length}
+                    onClick={() => {
+                      if (confirm(expired.length + " süresi dolmuş kaydı arşivle?"))
+                        void run(
+                          {
+                            action: "expire",
+                            expected: Object.fromEntries(expired.map((r) => [r.id, r.version])),
+                          },
+                          "Kayıtlar arşivlendi.",
+                        );
+                    }}
+                  >
+                    Süresi geçenleri arşivle ({expired.length})
+                  </button>
+                </div>
+              </details>
+            </div>
           </details>
         </>
       )}

@@ -6,10 +6,12 @@ import { isCoreOwnerId } from "../core/permissions";
 import {
   embedding,
   normalizeQuestion,
+  resolveFact,
   vectorVersion,
   type Entry,
 } from "./catalog";
-import { classifyRequest } from "./eligibility";
+import { standaloneQuestion } from "./eligibility";
+import { manualDraft, manualKey, manualModel, renderAnswer } from "./manual";
 import {
   digest,
   enabled,
@@ -30,14 +32,15 @@ export const fields =
   "id,intent,lang,category,question,answer,source,aliases,pinned,status,verified_at,expires_at,quality,version,model";
 function response(hit: Hit, user: string, details: boolean, stream: boolean) {
   const r = hit.row;
-  const model = [
-    "verified",
-    r.id,
-    r.version,
-    Date.parse(r.verified_at),
-    receipt(user, r.id, r.version),
-    details ? 1 : 0,
-  ].join("/");
+  const model =
+    [
+      "verified",
+      r.id,
+      r.version,
+      Date.parse(r.verified_at),
+      receipt(user, r.id, r.version),
+      details ? 1 : 0,
+    ].join("/") + (r.model === manualModel ? "/manual" : "");
   if (stream) {
     const frames = [
       { type: "response_model", model },
@@ -63,7 +66,9 @@ function response(hit: Hit, user: string, details: boolean, stream: boolean) {
       cache: {
         layer: hit.layer,
         verifiedAt: r.verified_at,
-        source: r.source,
+        ...(r.model === manualModel
+          ? { origin: "manual" }
+          : { source: r.source }),
         credits: 0,
         tokens: 0,
       },
@@ -71,6 +76,54 @@ function response(hit: Hit, user: string, details: boolean, stream: boolean) {
     { headers: { "Cache-Control": "private, no-store" } },
   );
 }
+// Match locally. No unrecognized question, digest or vector from the user's
+// message goes to the shared store. Only the selected id/version leaves here.
+async function ownerAnswer(
+  db: ReturnType<typeof createAdminClient>,
+  raw: string,
+  signal: AbortSignal,
+): Promise<Hit | undefined> {
+  const key = manualKey(raw);
+  if (!key) return;
+  const active = () => db.from("nexus_cache_manual_active");
+  const { data, error } = await active()
+    .select("id,version,manual_keys")
+    .abortSignal(signal);
+  if (error || signal.aborted || !data) return;
+  const matches = data.filter(
+    (row) => Array.isArray(row.manual_keys) && row.manual_keys.includes(key),
+  );
+  if (matches.length !== 1) return;
+  const { id, version } = matches[0];
+  const lookup = await active()
+    .select(fields)
+    .eq("id", id)
+    .eq("version", version)
+    .abortSignal(signal)
+    .maybeSingle();
+  const row = lookup.data as Entry | null;
+  if (
+    lookup.error ||
+    signal.aborted ||
+    !row ||
+    row.id !== id ||
+    row.version !== version ||
+    row.model !== manualModel ||
+    row.status !== "VERIFIED" ||
+    row.category !== "manual" ||
+    row.source !== "" ||
+    !(
+      row.quality >= 95 &&
+      Date.parse(row.verified_at) <= Date.now() &&
+      Date.parse(row.expires_at) > Date.now()
+    )
+  )
+    return;
+  const draft = manualDraft(row).value;
+  if (!draft?.manual_keys.includes(key)) return;
+  return { layer: "L0", row: { ...row, answer: renderAnswer(draft.answer) } };
+}
+
 let vectorRetry = 0;
 export async function cachedAnswer(
   user: string,
@@ -96,27 +149,44 @@ export async function cachedAnswer(
     if (!enabled("CACHE_ANALYTICS")) return;
     scheduleMetric(async () => {
       const { error } = await db
-      .from("nexus_cache_metrics")
-      .insert({
-        id: crypto.randomUUID(),
-        layer,
-        entry: hit?.row.id,
-        shadow,
-        ms: performance.now() - start,
-        tokens: hit ? Math.ceil(hit.row.answer.length / 4) : 0,
-      })
-      .abortSignal(AbortSignal.timeout(1500));
+        .from("nexus_cache_metrics")
+        .insert({
+          id: crypto.randomUUID(),
+          layer,
+          entry: hit?.row.id,
+          shadow,
+          ms: performance.now() - start,
+          tokens: hit ? Math.ceil(hit.row.answer.length / 4) : 0,
+        })
+        .abortSignal(AbortSignal.timeout(1500));
       if (error) throw new Error("metric");
     });
   };
-  const match = classifyRequest(body);
-  if (match.scope !== "PUBLIC_CACHEABLE") {
+  const match = standaloneQuestion(body);
+  if (match.scope !== "STANDALONE") {
     record("bypass");
     return;
   }
-  const { raw, fact: f } = match;
+  const { raw } = match;
   const p = body.preferences as Record<string, unknown>;
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(450)]);
+  const manual = await ownerAnswer(db, raw, deadline);
+  if (manual && !deadline.aborted) {
+    record(manual.layer, manual);
+    if (!shadow)
+      return response(
+        manual,
+        user,
+        p.quickDetails !== false,
+        body.stream === true,
+      );
+    return;
+  }
+  const f = resolveFact(raw);
+  if (!f || deadline.aborted) {
+    record("bypass");
+    return;
+  }
   const head = async () =>
     (
       await db

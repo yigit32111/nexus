@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { build } from "esbuild";
 import { chromium, webkit } from "playwright";
 const result = await build({
@@ -10,7 +11,7 @@ import {createRoot} from "react-dom/client";
 import {QuickBadge,QuickSettings} from "./components/QuickAnswers";
 import CacheCenter from "./components/CacheCenter";
 const en=location.search==="?en";
-createRoot(document.body).render(<><QuickSettings account="fixture" en={en}/><QuickBadge model="verified/id/1/1700000000000/example/1" en={en} question="Fotosentez nedir?" regenerate={()=>document.title="fresh"}/><CacheCenter account="fixture"/></>);`,
+createRoot(document.body).render(<><QuickSettings account="fixture" en={en}/><QuickBadge model="verified/id/1/1700000000000/example/1" en={en} question="Fotosentez nedir?" regenerate={()=>document.title="fresh"}/><main className="n51-admin admin-hub"><div className="n51-main"><CacheCenter account="fixture"/></div></main></>);`,
   },
   bundle: true,
   jsx: "automatic",
@@ -26,20 +27,32 @@ for (const engine of [chromium, webkit]) {
       });
       const page = await context.newPage();
       page.setDefaultTimeout(5000);
-      let votes = 0;
+      let votes = 0, record;
+      page.on("dialog", d=>d.accept());
       await page.route("**/*", (route) => {
         const r = route.request();
         if (new URL(r.url()).pathname === "/api/cache") {
           if (r.method() === "POST") {
+            const body=r.postDataJSON();
+            if(body.action==="saveManual"){
+              assert.equal(body.reviewed,true);
+              assert.equal(body.publish,true);
+              assert.equal(body.source,undefined);
+              assert.equal(body.aliases[0],"Şuan hangi yıldayız?");
+              assert.equal(r.headers()["x-nexus-chat-account"],"fixture");
+              record={...body,model:"manual-1",category:"manual",id:"a",version:1,status:"VERIFIED",
+                verified_at:new Date().toISOString(),expires_at:new Date(Date.now()+86400000).toISOString()};
+              return route.fulfill({json:{data:true}});
+            }
             assert.equal(r.postDataJSON().vote, "wrong");
             if (++votes === 1) return route.fulfill({ status: 503, json: {} });
           }
           return route.fulfill({
             json: {
               data: {
-                policy: { ttl: {} },
-                entries: [],
-                health: { stage: "shadow" },
+                policy: { ttl: {},enabled:true },
+                entries: record?[record]:[], versions:[],
+                health: { stage: "100",global:true },
               },
             },
           });
@@ -50,6 +63,7 @@ for (const engine of [chromium, webkit]) {
         });
       });
       await page.goto("https://example.invalid/" + (en ? "?en" : ""));
+      await page.addStyleTag({content:":root{--panel:#13171a;--text:#fafafa;--muted:#abb5be;--line:#353b42;--panel-2:#20262c;--bg:#0c1014;font:15px Arial;background:var(--bg);color:var(--text)}"+readFileSync("app/styles/workspace/welcome-admin.css","utf8")+readFileSync("app/admin/dashboard.css","utf8")});
       await page.addScriptTag({ content: result.outputFiles[0].text });
       const pref = page.getByRole("checkbox").first();
       await pref.waitFor();
@@ -91,7 +105,19 @@ for (const engine of [chromium, webkit]) {
         .click();
       assert.equal(votes,2);
       assert.equal(await page.title(), "fresh");
-      await page.getByText("Aç / Yenile").click();
+      const panel=page.locator("#knowledge");
+      await panel.getByText("Yıl örneğini kullan").click();
+      const preview=panel.locator(".qa-preview .qa-answer");
+      const year=new Intl.DateTimeFormat("tr-TR",{year:"numeric",timeZone:"Europe/Istanbul"}).format(new Date());
+      assert.equal(await preview.textContent(),"Şu an "+year+" yılındayız.");
+      await panel.getByText("Onayla ve yayımla").click();
+      await panel.getByText("Yanıt onaylandı.").waitFor();
+      assert.equal(await panel.locator(".qa-record a").count(),0);
+      await panel.getByLabel("Hazır cevap kullan").selectOption("a");
+      assert.equal(await preview.textContent(),"Şu an "+year+" yılındayız.");
+      await panel.getByRole("button",{name:"Düzenle",exact:true}).click();
+      assert.equal(await panel.locator(".qa-write textarea").first().inputValue(),"Şu an {{yıl}} yılındayız.");
+      await panel.getByText("Kullanım istatistikleri").click();
       await page.getByText("Genel bakış · UTC").waitFor();
       assert.ok(
         await page.evaluate(

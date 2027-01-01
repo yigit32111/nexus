@@ -1,20 +1,26 @@
 import { resolveFact, type Fact } from "./catalog.ts";
 type Fields = Record<string, unknown>;
 const fields = (s: string) => new Set(s.split(" "));
-const keys = (o: Fields, permitted: Set<string>) =>
-  Object.keys(o).every((k) => permitted.has(k));
+const keys = (o: Fields, permitted: Set<string>) => Object.keys(o).every((k) => permitted.has(k));
 const messageFields = fields("role content");
-const requestFields = fields("stream model messages preferences attachments chatId projectId memory semanticImageRouting useExtra modelSupportsVision modelSupportsTemperature");
+const requestFields = fields(
+  "stream model messages preferences attachments chatId projectId memory semanticImageRouting useExtra modelSupportsVision modelSupportsTemperature",
+);
 const preferenceFields = fields(
   "quickAnswer quickSemantic quickDetails chatSpendingPreference thinkingMode style tone temperature memoryMode memoryForgetBefore skipHistorySummary projectResearch cloudMemory cloudMemoryAccountId openaiMemory historyRecall workspaceArea smartContext semanticEmbeddings systemPrompt gemId gemInstruction webSearch webAccess skipResponseCache codeExecution liveVoice",
 );
-const privateContext = "projectResearch cloudMemory openaiMemory historyRecall semanticEmbeddings systemPrompt gemId gemInstruction webSearch webAccess skipResponseCache codeExecution liveVoice".split(" ");
+const privateContext =
+  "projectResearch cloudMemory openaiMemory historyRecall semanticEmbeddings systemPrompt gemId gemInstruction webSearch webAccess skipResponseCache codeExecution liveVoice".split(
+    " ",
+  );
 
 type Classification =
-  | { scope: "PUBLIC_CACHEABLE"; fact: Fact; raw: string }
-  | { scope: "NEVER_CACHE" | "PRIVATE_ONLY" };
+  { scope: "PUBLIC_CACHEABLE"; fact: Fact; raw: string } | { scope: "NEVER_CACHE" | "PRIVATE_ONLY" };
 
-export function classifyRequest(body: Fields): Classification {
+// Share the same opt-in and isolation rules across both public collections.
+export function standaloneQuestion(
+  body: Fields,
+): { scope: "STANDALONE"; raw: string } | { scope: "NEVER_CACHE" | "PRIVATE_ONLY" } {
   const p = body.preferences as Fields,
     rows = body.messages;
   if (
@@ -29,8 +35,7 @@ export function classifyRequest(body: Fields): Classification {
     !keys(rows[0], messageFields) ||
     !p ||
     p.quickAnswer !== true ||
-    (body.attachments &&
-      (!Array.isArray(body.attachments) || body.attachments.length))
+    (body.attachments && (!Array.isArray(body.attachments) || body.attachments.length))
   )
     return { scope: "NEVER_CACHE" };
   if (
@@ -46,10 +51,16 @@ export function classifyRequest(body: Fields): Classification {
     p.tone !== "natural" ||
     p.thinkingMode !== "balanced" ||
     p.temperature !== 0.7 ||
-    privateContext.some(k => p[k])
+    privateContext.some((k) => p[k])
   )
     return { scope: "PRIVATE_ONLY" };
-  const raw = rows[0].content;
+  return { scope: "STANDALONE", raw: rows[0].content };
+}
+
+export function classifyRequest(body: Fields): Classification {
+  const request = standaloneQuestion(body);
+  if (request.scope !== "STANDALONE") return request;
+  const { raw } = request;
   const fact = resolveFact(raw);
   return fact ? { scope: "PUBLIC_CACHEABLE", fact, raw } : { scope: "NEVER_CACHE" };
 }

@@ -13,6 +13,7 @@ import {
   vectorVersion,
 } from "../../../lib/cache/catalog";
 import { enabled, redis } from "../../../lib/cache/layers";
+import { manualDraft, manualModel } from "../../../lib/cache/manual";
 import { fields, receipt } from "../../../lib/cache/engine";
 const gate = new FixedWindowRateGate(40);
 const invalid = () => accountJson({ error: "invalid" }, 400);
@@ -32,7 +33,9 @@ async function handle(req: Request) {
   )
     return accountJson({}, 403);
   const parsed =
-    req.method === "POST" ? await readJsonLimited(req, 8192, 4000) : null;
+    req.method === "POST"
+      ? await readJsonLimited(req, admin ? 16384 : 8192, 4000)
+      : null;
   if (parsed && !parsed.ok) return invalid();
   const b = parsed?.value ?? {};
   if (!b || typeof b !== "object") return invalid();
@@ -80,7 +83,7 @@ async function handle(req: Request) {
         redis: probe !== undefined,
         vector: !vector.error,
         stage: process.env.NEXUS_CACHE_STAGE || "disabled",
-        global: enabled("GLOBAL_CACHE"),
+        global: enabled("GLOBAL_CACHE") && enabled("VERIFIED_KNOWLEDGE"),
         semantic: enabled("SEMANTIC_CACHE"),
         analytics: enabled("CACHE_ANALYTICS"),
       },
@@ -97,7 +100,9 @@ async function handle(req: Request) {
       receipt(user.id, id, version) !== b.signature
     )
       return accountJson({}, 403);
-    if (!["helpful", "unhelpful", "wrong", "stale", "irrelevant"].includes(b.vote))
+    if (
+      !["helpful", "unhelpful", "wrong", "stale", "irrelevant"].includes(b.vote)
+    )
       return invalid();
     const { data, error } = await db.rpc("nexus_cache_vote", {
       e: id,
@@ -145,6 +150,56 @@ async function handle(req: Request) {
     });
     return error ? accountJson({}, 409) : ok(data);
   }
+  if (action === "saveManual") {
+    const draft = manualDraft(b);
+    if (!draft.value) return accountJson({ error: draft.error }, 400);
+    if (b.publish !== true && b.publish !== false) return invalid();
+    if (b.publish && b.reviewed !== true) return invalid();
+    if (
+      id !== undefined &&
+      (typeof id !== "string" || !id || !Number.isInteger(version))
+    )
+      return invalid();
+    // A zero vector keeps owner text out of cosine search. Only explicit
+    // approval can replace a live answer. All lifecycle fields are server-set.
+    const row = {
+      ...draft.value,
+      model: manualModel,
+      category: "manual",
+      source: "",
+      lang: b.lang === "en" ? "en" : "tr",
+      pinned: false,
+      embedding: JSON.stringify(Array(32).fill(0)),
+      status: b.publish ? "VERIFIED" : "PENDING_REVIEW",
+      verified_at: b.publish ? new Date().toISOString() : null,
+      verified_by: b.publish ? user.id : null,
+      quality: b.publish ? 100 : 0,
+      expires_at: null,
+    };
+    const { error } = await (
+      id
+        ? entries()
+            .update(row)
+            .eq("model", manualModel)
+            .neq("status", "DELETED")
+            .eq("id", id)
+            .eq("version", version)
+        : entries().insert({ ...row, intent: "manual-" + crypto.randomUUID() })
+    )
+      .select("id")
+      .single();
+    if (error?.code === "23505")
+      return accountJson(
+        {
+          error:
+            "Bu soru veya alternatiflerinden biri zaten kayıtlı. Mevcut kaydı düzenle.",
+        },
+        409,
+      );
+    return error
+      ? accountJson({}, error.code === "PGRST116" ? 409 : 503)
+      : ok(true);
+  }
   if (action === "save") {
     const f = typeof b.question === "string" && resolveFact(b.question);
     if (
@@ -178,7 +233,11 @@ async function handle(req: Request) {
     };
     const { error } = await (
       id
-        ? entries().update(row).eq("id", id).eq("version", version)
+        ? entries()
+            .update(row)
+            .eq("model", vectorVersion)
+            .eq("id", id)
+            .eq("version", version)
         : entries().insert(row)
     )
       .select("id")
@@ -201,6 +260,7 @@ async function handle(req: Request) {
       const f = data && resolveFact(data.question);
       if (
         !f ||
+        data.model !== vectorVersion ||
         data.status !== "PENDING_REVIEW" ||
         data.answer !== f.answer ||
         data.source !== f.source ||

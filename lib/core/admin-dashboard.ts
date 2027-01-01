@@ -4,7 +4,7 @@ export const sections = {
   limits: "Kotalar ve üyelik",
   operations: "Sistem durumu",
   providers: "Kişisel API’ler",
-  knowledge: "Bilgi havuzu",
+  knowledge: "Hızlı yanıtlar",
   settings: "Teknik kontroller",
 } as const;
 export type AdminView = keyof typeof sections;
