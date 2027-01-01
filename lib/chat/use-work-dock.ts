@@ -1,6 +1,7 @@
-import {useState,useRef,useEffect,type MouseEvent} from "react";
+import {useState,useRef,useEffect,useMemo,type MouseEvent} from "react";
 import {workspaceTools} from "../../components/WorkspaceToolCatalog";
 import {useInterfaceLanguage} from "../../components/InterfaceLanguage";
+import {workFollowUp,type WorkFollowUp} from "../workspace/work-delivery";
 import {uid} from "../nexus-utils";
 import type {WorkPlan} from "../workspace/work-plan";
 import type {WebSource} from "../core/web-source";
@@ -11,21 +12,19 @@ type Area="work"|"chat";
 type Options={
   legacyWork:boolean;area:Area;session:WorkspaceSession;activeChat:Chat|null;
   attachments:WorkspaceAttachments;busy:boolean;changeArea:(area:Area)=>void;
-  setNotice:(s:string)=>void;setMobileMenu:(open:boolean)=>void;send:()=>Promise<string>;
+  setNotice:(s:string)=>void;setMobileMenu:(open:boolean)=>void;
 };
-export function useWorkDock({legacyWork,area,session,activeChat,attachments,busy,changeArea,setNotice,setMobileMenu,send}:Options){
-  const {t}=useInterfaceLanguage();
-  const {userId,loading,history:{activeId,composer:{input,setInput,editingMessageId},updateChat}}=session;
+export function useWorkDock({legacyWork,area,session,activeChat,attachments,busy,changeArea,setNotice,setMobileMenu}:Options){
+  const {t,language}=useInterfaceLanguage();
+  const {userId,loading,history:{activeId,composer:{consume,editingMessageId},updateChat}}=session;
   const {files,attachmentReadRef}=attachments;
-  const [dock,setDock]=useState<{plan:WorkPlan;chat:string;account:string;key:string;pdf?:WorkspaceAttachments["files"][number]}|null>(null);
+  const [dock,setDock]=useState<{plan:WorkPlan;chat:string;account:string;key:string;source?:WorkFollowUp;pdf?:WorkspaceAttachments["files"][number]}|null>(null);
   const [mini,setMini]=useState(false);
   const [incoming,setIncoming]=useState<WorkPlan|null>(null);
   const currentDock=dock&&dock.account===userId&&dock.chat===activeId&&area==="work"?dock:null;
   const taskBusy=useRef(false);
-  const routing=useRef<AbortController|null>(null);
-  const [routingNow,setRoutingNow]=useState(false);
-  useEffect(()=>()=>{routing.current?.abort();routing.current=null},[activeId,userId,input,area,files,busy]);
-  useEffect(()=>{if(!routing.current)setRoutingNow(false)},[activeId,userId,input,area,files,busy]);
+  const followUp=useMemo(()=>area==="work"&&!busy?workFollowUp(activeChat,language==="en"):null,
+    [activeChat,area,busy,language]);
   useEffect(()=>{
     if(legacyWork){
       const tool=workspaceTools.find(item=>"#"+item.id===location.hash)?.id;
@@ -39,34 +38,28 @@ export function useWorkDock({legacyWork,area,session,activeChat,attachments,busy
       setDock({plan:incoming,chat:activeChat.id,account:userId,key:uid()});setMini(false);setIncoming(null);
     }
   },[incoming,area,activeChat,userId,loading]);
-  function openWork(plan:WorkPlan){
-    if(area!=="work")return;
+  function openWork(plan:WorkPlan,source?:WorkFollowUp){
+    if(area!=="work"||busy||!userId||!activeChat||activeChat.id!==activeId||attachmentReadRef.current||editingMessageId)return;
+    if(source){
+      if(source.messageId!==activeChat.messages.at(-1)?.id)return;
+      if(currentDock?.source?.messageId===source.messageId){setMini(false);return}
+    }
     if(taskBusy.current){setMini(false);return}
     if(currentDock?.plan.manual&&plan.manual){
       setDock({...currentDock,plan});setMini(false);setMobileMenu(false);
-      if(plan.request)setInput("");
+      if(plan.request)consume();
       return;
     }
     if(currentDock&&!window.confirm(t("Açık çalışmanın kaydedilmemiş düzenlemeleri kapanacak. Devam edilsin mi?")))return;
-    setDock({plan,chat:activeId,account:userId,key:uid(),pdf:plan.tool==="pdf-reader"?files[0]:undefined});
+    setDock({plan,source,chat:activeId,account:userId,key:uid(),pdf:plan.tool==="pdf-reader"?files[0]:undefined});
     setMini(false);setNotice("");setMobileMenu(false);
-    if(!plan.manual||plan.request){
-      setInput("");
+    if(!source&&(!plan.manual||plan.request)){
+      consume();
       if(files.length){
         attachments.setFiles([]);
         session.history.composer.setNeedsFiles(false);
       }
     }
-  }
-  function suggestWork(){
-    if(routing.current)return;
-    const controller=new AbortController();
-    routing.current=controller;setRoutingNow(true);
-    void import("../workspace/work-run").then(m=>m.suggest(userId,input,controller.signal)).catch(()=>null).then(plan=>{
-      if(controller.signal.aborted)return;
-      routing.current=null;setRoutingNow(false);
-      if(plan)openWork(plan);else void send();
-    });
   }
   function saveResult(text:string,webSources?:WebSource[],search?:string){
     if(!currentDock)return;
@@ -93,5 +86,5 @@ export function useWorkDock({legacyWork,area,session,activeChat,attachments,busy
     if(taskBusy.current){setNotice(t("Önce açık çalışmayı tamamla veya durdur."));setMini(false);return}
     action();
   }
-  return {allowSubmit,taskBusy,currentDock,openWork,mini,setMini,routingNow,suggestWork,saveResult,navigate};
+  return {followUp,allowSubmit,taskBusy,currentDock,openWork,mini,setMini,saveResult,navigate};
 }

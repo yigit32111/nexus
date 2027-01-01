@@ -7,7 +7,6 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import "./nexus-brand.css";
 import "./nexus-mobile.css";
-import "./nexus-tool-menu.css";
 import "./nexus-chat.css";
 import "./nexus-intro.css";
 import "./nexus-workspace-motion.css";

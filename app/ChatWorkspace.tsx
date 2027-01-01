@@ -175,12 +175,15 @@ export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) 
     }
     switchArea(next);
   }
-  const {allowSubmit,taskBusy,currentDock,openWork,mini,setMini,routingNow,suggestWork,saveResult,navigate}=useWorkDock({
-    legacyWork:legacyWork&&workEnabled,area,session,activeChat,attachments,busy,changeArea,setNotice,setMobileMenu,send});
+  const {followUp,allowSubmit,taskBusy,currentDock,openWork,mini,setMini,saveResult,navigate}=useWorkDock({
+    legacyWork:legacyWork&&workEnabled,area,session,activeChat,attachments,busy,changeArea,setNotice,setMobileMenu});
   const {submitComposer, recoverTurn} = composerActions({
     composer, area, activeChat, userId, activeId, busy, files, abortRef, attachmentReadRef,
-    forwardWorkDraft, textareaRef, recovery, openWork, suggestWork, setNotice, setModelPickerOpen,
-    send,
+    forwardWorkDraft, textareaRef, recovery, openWork, setNotice, setModelPickerOpen,
+    send:(text,options)=>{
+      if(currentDock)setMini(true);
+      return send(text,options);
+    },
   });
 
   const brandHome = useMemo(() => Boolean(activeChat && !activeGem && !busy &&
@@ -311,7 +314,6 @@ export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) 
           {header}
 
           <StudentWorkspaceNav area={area} onAreaChange={changeArea} disabled={busy||attachmentReadRef.current}/>
-          {routingNow&&<div role="status" className="nx-resume">{t("Uygun araç seçiliyor…")}</div>}
           {currentDock&&mini&&<button type="button" className="nx-resume" onClick={()=>setMini(false)}>{t("Çalışmaya dön")} ↗</button>}
           {area==="work"&&Boolean(projectFilter||activeChat?.projectId)&&<ChatProjectTools projects={projects} filter={projectFilter} activeProjectId={activeChat?.projectId}
             hasActiveChat={Boolean(activeChat)} busy={busy} onFilter={setProjectFilter}
@@ -325,9 +327,13 @@ export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) 
           )}
           <MessageList
             workActive={Boolean(currentDock&&!mini)}
-            workContent={currentDock?<div hidden={mini} key={currentDock.key}>
-              <WorkPanel webAccess={prefs.webAccess!==false} taskBusy={taskBusy} chatBusy={busy} plan={currentDock.plan} uid={userId} pdf={currentDock.pdf} models={models} close={()=>setMini(true)} saveResult={saveResult}/>
-            </div>:null}
+            workContent={<>
+              {followUp&&!editingMessageId&&(!currentDock||mini)&&<button type="button" className="nx-work-follow-up"
+                onClick={()=>openWork(followUp.plan,followUp)}>{followUp.label}</button>}
+              {currentDock&&<div hidden={mini} key={currentDock.key}>
+              <WorkPanel answer={currentDock.source?.answer} webAccess={prefs.webAccess!==false} taskBusy={taskBusy} chatBusy={busy} plan={currentDock.plan} uid={userId} pdf={currentDock.pdf} models={models} close={()=>setMini(true)} saveResult={saveResult}/>
+            </div>}
+            </>}
             area={area}
             searchTarget={searchTarget}
             onCloseFind={findOpen?()=>setFindOpen(false):undefined}

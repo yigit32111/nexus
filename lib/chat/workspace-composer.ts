@@ -1,10 +1,11 @@
-import {planWorkMessage,wantsCurrentWeb} from "../workspace/work-message.ts";
+import {workDelivery} from "../workspace/work-delivery.ts";
+import {planWorkMessage} from "../workspace/work-message.ts";
 import {imageCreationPrompt} from "./tool-intent.ts";
 
 import type {Chat, UploadAttachment} from "../../types/nexus.ts";
 import type {ChatSendOptions} from "./chat-request.ts";
 import type {WorkspaceArea} from "../workspace/student-workspace.ts";
-import {planWork,semanticCandidate,type WorkPlan} from "../workspace/work-plan.ts";
+import {planWork,type WorkPlan} from "../workspace/work-plan.ts";
 import type {RefObject} from "react";
 import type {WorkspaceSession} from "./use-workspace-session.ts";
 
@@ -22,7 +23,6 @@ type ComposerOptions = {
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   recovery: {assistantId: string} | null;
   openWork:(plan:WorkPlan)=>void;
-  suggestWork:()=>void;
   setNotice: (message: string) => void;
   setModelPickerOpen: (value: boolean) => void;
 
@@ -31,7 +31,7 @@ type ComposerOptions = {
 
 export function composerActions({
   composer, area, activeChat, activeId, busy, files, abortRef, attachmentReadRef,
-  forwardWorkDraft, textareaRef, recovery, openWork, suggestWork, setNotice, setModelPickerOpen,
+  forwardWorkDraft, textareaRef, recovery, openWork, setNotice, setModelPickerOpen,
   send,
 }: ComposerOptions) {
   const {input, editingMessageId} = composer;
@@ -61,7 +61,7 @@ export function composerActions({
       }
       if(files.length===1&&["text/plain","text/csv"].includes(files[0].type)){
         const intent=planWork(input);
-        if(intent?.steps&&!intent.steps.includes("research")){
+        if(intent?.steps&&workDelivery(intent)==="inline"&&!intent.steps.includes("research")){
           try{
             const bytes=Uint8Array.from(atob(files[0].dataUrl.split(",")[1]),c=>c.charCodeAt(0));
             const context=new TextDecoder("utf-8",{fatal:true}).decode(bytes);
@@ -71,8 +71,7 @@ export function composerActions({
       }
       if(!files.length){
         const intent=planWorkMessage(input,activeChat.messages);
-        if(intent){openWork(intent);return;}
-        if(!wantsCurrentWeb(input)&&semanticCandidate(input)){suggestWork();return;}
+        if(intent&&workDelivery(intent)!=="conversation"){openWork(intent);return;}
       }
     }
     if (editingMessageId && activeChat) {

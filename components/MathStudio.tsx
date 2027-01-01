@@ -7,7 +7,7 @@ import s from "./MathStudio.module.css";
 const fmt=(n:number)=>Number.isFinite(n)?Number(n.toPrecision(10)).toString():"—";
 const w=640,h=340,pad=36;
 type Mode="graph"|"equation"|"calculator"|"geometry";
-export function MathStudio({exportText,initialExpression="x^2-4"}:{exportText:(text:string)=>void;initialExpression?:string}){
+export function MathStudio({exportText,initialExpression="x^2-4"}:{exportText?:(text:string)=>void;initialExpression?:string}){
  const {language}=useInterfaceLanguage(),en=language==="en",l=(tr:string,eng:string)=>en?eng:tr;
  const [mode,setMode]=useState<Mode>("graph"),[expression,setExpression]=useState(initialExpression),[second,setSecond]=useState(""),[range,setRange]=useState(10),[cursor,setCursor]=useState(0);
  const [a,setA]=useState("1"),[b,setB]=useState("0"),[c,setC]=useState("-4"),[calc,setCalc]=useState("sqrt(81)+2^3"),[calcX,setCalcX]=useState("0"),[legA,setLegA]=useState("3"),[legB,setLegB]=useState("4");
@@ -46,12 +46,16 @@ export function MathStudio({exportText,initialExpression="x^2-4"}:{exportText:(t
  const field=(label:string,value:string,change:(v:string)=>void)=><label>{label}<input value={value} maxLength={256} onChange={e=>{change(e.target.value);setReport("")}}/></label>;
  const ticks=Array.from({length:11},(_,i)=>-range+i*range/5);
  const y=graph?.f(cursor),z=graph?.g?.(cursor);
- return <section className={"nx-tool-card "+s.studio}>
+ return <section className={(exportText?"nx-tool-card ":s.inline+" ")+s.studio}>
+  {exportText&&<>
   <h2>Math Studio</h2><p>{l("Fonksiyonları keşfet, denklemleri çöz ve hesaplamaları kontrol et. Tüm hesaplamalar cihazda yapılır; model isteği gönderilmez.","Explore functions, solve equations and check calculations. All computations run on your device without model requests.")}</p>
   <div className={s.tabs} role="group" aria-label={l("Matematik araçları","Math tools")}>{([["graph",l("Grafik","Graph")],["equation",l("Denklem","Equation")],["calculator",l("Hesap makinesi","Calculator")],["geometry",l("Geometri","Geometry")]] as const).map(([id,label])=><button key={id} type="button" aria-pressed={mode===id} onClick={()=>{setMode(id);setReport("")}}>{label}</button>)}</div>
+  </>}
   {mode==="graph"?<>
+   {exportText&&<>
    {field("f(x)",expression,setExpression)}{field(l("g(x) — isteğe bağlı","g(x) — optional"),second,setSecond)}
    <div className={s.tabs}>{["x^2-4","sin(x)","1/x","sqrt(x)","2*x+1"].map(v=><button key={v} type="button" onClick={()=>setExpression(v)}>{v}</button>)}</div>
+   </>}
    <label>{l("Eksen aralığı","Axis range")} ±{range}<input type="range" min={2} max={30} step={1} value={range} onChange={e=>{setRange(Number(e.target.value));setCursor(0)}}/></label>
    {graph?<><svg className={s.graph} viewBox={"0 0 "+w+" "+h} role="img" aria-label={l("Fonksiyon grafiği","Function graph")}>
     <title>{l("Fonksiyon grafiği","Function graph")}</title>
@@ -60,9 +64,9 @@ export function MathStudio({exportText,initialExpression="x^2-4"}:{exportText:(t
     {graph.lines.map((line,i)=><path key={"f"+i} d={path(line)} stroke="#eab308" strokeWidth={2.5} fill="none"/>)}{graph.other.map((line,i)=><path key={"g"+i} d={path(line)} stroke="#60a5fa" strokeWidth={2.5} fill="none"/>)}
     <line x1={sx(cursor)} x2={sx(cursor)} y1={pad} y2={h-pad} stroke="currentColor" strokeDasharray="4 4"/>
     {typeof y==="number"&&Number.isFinite(y)&&Math.abs(y)<=range&&<circle cx={sx(cursor)} cy={sy(y)} r={4} fill="#eab308"/>}{typeof z==="number"&&Number.isFinite(z)&&Math.abs(z)<=range&&<circle cx={sx(cursor)} cy={sy(z)} r={4} fill="#60a5fa"/>}
-   </svg><label>x = {fmt(cursor)}<input type="range" min={-range} max={range} step={0.1} value={cursor} onChange={e=>setCursor(Number(e.target.value))}/></label><p>f(x) = {fmt(y??NaN)}{graph.g&&" · g(x) = "+fmt(z??NaN)}</p><small>{l("Grafik örnekleme yoluyla çizilir; kesiklikler ve küçük ayrıntılar her zaman tam gösterilemeyebilir.","Graph uses numerical sampling; discontinuities and small details may not always be represented exactly.")}</small><button type="button" onClick={()=>exportText("x\tf(x)"+(graph.g?"\tg(x)":"")+"\n"+Array.from({length:21},(_,i)=>{const x=-range+2*range*i/20;return [fmt(x),fmt(graph.f(x)),...(graph.g?[fmt(graph.g(x))]:[])].join("\t")}).join("\n"))}>{l("Değer tablosunu aktar","Export value table")}</button></>:<p role="alert">{l("Fonksiyon ifadesi geçersiz.","Invalid function expression.")}</p>}
+   </svg><label>x = {fmt(cursor)}<input type="range" min={-range} max={range} step={0.1} value={cursor} onChange={e=>setCursor(Number(e.target.value))}/></label><p>f(x) = {fmt(y??NaN)}{graph.g&&" · g(x) = "+fmt(z??NaN)}</p><small>{l("Grafik örnekleme yoluyla çizilir; kesiklikler ve küçük ayrıntılar her zaman tam gösterilemeyebilir.","Graph uses numerical sampling; discontinuities and small details may not always be represented exactly.")}</small>{exportText&&<button type="button" onClick={()=>exportText("x\tf(x)"+(graph.g?"\tg(x)":"")+"\n"+Array.from({length:21},(_,i)=>{const x=-range+2*range*i/20;return [fmt(x),fmt(graph.f(x)),...(graph.g?[fmt(graph.g(x))]:[])].join("\t")}).join("\n"))}>{l("Değer tablosunu aktar","Export value table")}</button>}</>:<p role="alert">{l("Fonksiyon ifadesi geçersiz.","Invalid function expression.")}</p>}
   </>:mode==="equation"?<><h3>ax² + bx + c = 0</h3><div className={s.fields}>{field("a",a,setA)}{field("b",b,setB)}{field("c",c,setC)}</div><small>{l("Birinci derece için a = 0 gir. Katsayılar en fazla 10⁹; sıfır olmayan değerlerin mutlak değeri en az 10⁻⁹.","For a linear equation set a = 0. Coefficients: up to 10⁹; nonzero magnitudes at least 10⁻⁹.")}</small></>:mode==="calculator"?<>{field(l("İfade","Expression"),calc,setCalc)}{field("x",calcX,setCalcX)}<p>{l("İşlemler: + − * / ^, sin, cos, tan (radyan), sqrt, abs, ln, log, exp, pi ve e. Çarpma işareti zorunludur.","Operations: + − * / ^, sin, cos, tan (radians), sqrt, abs, ln, log, exp, pi and e. Explicit multiplication required.")}</p></>:<><h3>{l("Dik üçgen","Right triangle")}</h3><div className={s.fields}>{field("a",legA,setLegA)}{field("b",legB,setLegB)}</div><svg className={s.triangle} viewBox="0 0 240 160" role="img" aria-label={l("Dik üçgen şeması, ölçekli değil","Right triangle diagram, not to scale")}><path d="M30 20 V130 H210 Z" stroke="currentColor" fill="none" strokeWidth={2}/><path d="M30 115 H45 V130" stroke="currentColor" fill="none"/><text x="12" y="80">a</text><text x="115" y="150">b</text><text x="125" y="65">c</text></svg></>}
   {mode!=="graph"&&<button type="button" onClick={calculate}>{l("Hesapla ve çöz","Calculate and solve")}</button>}
-  {mode!=="graph"&&report&&<article><pre className={s.report} aria-live="polite">{report}</pre><button type="button" onClick={()=>exportText(report)}>{l("Çözümü belgeye aktar","Export solution")}</button></article>}
+  {mode!=="graph"&&exportText&&report&&<article><pre className={s.report} aria-live="polite">{report}</pre><button type="button" onClick={()=>exportText(report)}>{l("Çözümü belgeye aktar","Export solution")}</button></article>}
  </section>
 }

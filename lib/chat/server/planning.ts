@@ -1,4 +1,5 @@
-import {wantsCurrentWeb} from "../../workspace/work-message";
+import {functionReply} from "../../workspace/function-reply";
+import {planWorkMessage,wantsCurrentWeb} from "../../workspace/work-message";
 import {standingIntent} from "../../core/league-table";
 import {hostingQuery,referencesPrivateProject} from "../../core/research-scope";
 import {researchNeed} from "../../core/research-plan";
@@ -44,6 +45,13 @@ export async function planChat(
     if(semanticImageRouting&&latestUserQuery.length<=800)return imageHandoffResponse();
     recordImageDispatch("blocked","wrong_endpoint");
     return localChatResponse("Görsel isteği sohbet kanalına ulaştı; görsel oluşturulmadı. Sayfayı yenile ve isteği tekrar gönder.",body.stream!==false);
+  }
+  const plainWork=preferences.workspaceArea==="work"&&lastUserIndex===messages.length-1&&
+    !attachments.length&&body.comparison!==true&&!projectId&&!preferences.gemId&&!preferences.gemInstruction&&
+    !preferences.systemPrompt&&preferences.liveVoice!==true&&preferences.webSearch!==true&&preferences.codeExecution!==true;
+  if(plainWork){
+    const graph=functionReply(latestUserQuery);
+    if(graph)return localChatResponse(graph,body.stream!==false);
   }
   // Explicit, authenticated, rate-limited local file-count chart. Never invokes a model.
   if(lastUserIndex===messages.length-1&&attachments.length===1&&model==="auto"&&
@@ -109,7 +117,14 @@ export async function planChat(
   }
   const workLookup=preferences.workspaceArea==="work"&&!scope.attachments&&!scope.specialContext&&!scope.live&&!scope.comparison&&
     !refinement&&!linkRequest&&!input.privateProject&&fallback.webAllowed&&fallback.publicShort&&wantsCurrentWeb(latestUserQuery);
-  if(workLookup){
+  // Explicit Work searches use the same streaming, privacy and quota checks as
+  // other chat searches. Classify only the current message, never history.
+  const workPlan=plainWork&&!input.privateProject&&!refinement&&!linkRequest?planWorkMessage(latestUserQuery):null;
+  const workResearch=fallback.publicShort&&workPlan?.tool==="research"&&!workPlan.manual&&workPlan.steps?.length===1?workPlan:null;
+  if(workResearch&&!fallback.webAllowed)return localChatResponse("Web erişimi kapalı olduğu için araştırma başlatmadım.",body.stream!==false);
+  if(workResearch&&!workResearch.query)return localChatResponse(/\b(?:research|investigate|search)\b/i.test(latestUserQuery)
+    ?"What topic should I research?":"Hangi konuyu araştırmamı istersin?",body.stream!==false);
+  if(workLookup||workResearch){
     fallback.plannerAllowed=false;
     fallback.expandResearch=true;
     fallback.avoidAutomaticWeb=false;
@@ -188,6 +203,12 @@ export async function planChat(
   const research=!linkRequest&&canResearch?integratedResearchRequest(messages.slice(0,lastUserIndex+1),intelligence.forceWeb||intelligence.expandResearch):null;
   if(research&&preferences.workspaceArea==="work"){
     research.work=true;
+    // Keep the full request for privacy checks and the final response. Only
+    // shorten an already approved query, and check the subject independently.
+    if(research.query&&workResearch?.query&&!research.standing){
+      const subject=integratedResearchRequest([{role:"user",content:workResearch.query}],true);
+      research.query=subject?.query??"";
+    }
     if(workLookup)research.fresh=true;
     if(!advanced&&(input.privateProject||referencesPrivateProject(research.query,body.memory)))research.query="";
     if(!advanced)research.mode=preferences.thinkingMode==="deep"?"DEEP":"STANDARD";
@@ -199,12 +220,14 @@ export async function planChat(
     research.mode=need==="DEEP_RESEARCH"||need==="HIGH_STAKES"||preferences.thinkingMode==="deep"?"DEEP":need==="REQUIRED"?"STANDARD":"QUICK";
     research.locale=/[ğüşöçıİ]|\b(?:nedir|ara|bul|hangi)\b/iu.test(latestUserQuery)?"tr":"en";
   }
+  if(research&&workResearch?.deep)research.mode="DEEP";
   if(research&&intelligence.expandResearch&&!intelligence.forceWeb)research.manual=false;
   if (research && !research.query) return localChatResponse("Webde aramak için kişisel veya gizli bilgi içermeyen kısa ve açık bir konu yaz. Kişisel sohbet bilgileri arama sağlayıcısına gönderilmez.", body.stream !== false);
 
   return {
     messages, lastUserIndex, checkIn, greeting, continuation, refinement, routingHint,
     scope, linkRequest, linkUrl, intelligence, key, earlyCatalog, ownerChat,
+    studyMode:workPlan?.tool==="study"&&!workPlan.manual?workPlan.studyMode:undefined,
     definition, research, plannerMode, plannerMs, plannerModel, plannerFailure,
   };
 }

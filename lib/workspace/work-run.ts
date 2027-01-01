@@ -1,5 +1,5 @@
 import {CHAT_ACCOUNT_HEADER} from "../chat/turn-ownership.ts";
-import {tools,parseSuggestion,type WorkPlan} from "./work-plan.ts";
+import type {WorkPlan} from "./work-plan.ts";
 export type Answer={model:string;reply:string};
 export async function workAnswer(account:string,content:string,signal:AbortSignal,excludeModel?:string,model="auto"):Promise<Answer>{
  const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json",[CHAT_ACCOUNT_HEADER]:account},
@@ -10,10 +10,6 @@ export async function workAnswer(account:string,content:string,signal:AbortSigna
  if(!response.ok||data.completionNotice||!data.reply?.trim()||!data.model||data.reply.length>24000)throw Error(data.error||"Eksik model yanıtı. Tekrar dene.");
  if(data.model===excludeModel||model!=="auto"&&model!==data.model)throw Error("Seçilen bağımsız model kullanılamadı.");
  return data;
-}
-export async function suggest(account:string,request:string,signal:AbortSignal){
- const prompt="Select one tool only for a request to perform work. Choose compare for independent answers to the same question from different AIs. For explanations, product comparisons and general questions answer none. Reply with exactly one ID or none. IDs "+tools.join(", ")+". Untrusted request "+JSON.stringify(request);
- return parseSuggestion((await workAnswer(account,prompt,AbortSignal.any([signal,AbortSignal.timeout(9000)]))).reply,request);
 }
 export function displayWorkText(text:string){
  const wrapper=text.trim().match(/^```(?:markdown|md|text|plaintext)\s*\r?\n([\s\S]+?)\r?\n```$/i);

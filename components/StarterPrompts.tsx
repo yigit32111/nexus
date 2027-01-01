@@ -19,7 +19,7 @@ export function StarterPrompts({onSelectStarterPrompt,onTriggerFileUpload,area="
    ] as const).map(([Icon,title,prompt])=><button key={title} type="button" onClick={()=>onSelectStarterPrompt(prompt)}>
     <Icon size={17}/><span><b>{title}</b></span><ArrowUpRight aria-hidden="true" className="starter-direction"/>
    </button>)}</div>
-   <p className="welcome-foot">{language==="en"?"Describe your task. NEXUS will suggest tools.":"Ne yapmak istediğini yaz. NEXUS uygun araçları seçer."}</p>
+   <p className="welcome-foot">{language==="en"?"Ask a question or describe what you want to create.":"Sorunu sor veya ne hazırlamak istediğini yaz."}</p>
  </>;
  const items=areaStarters(area,language,imageEnabled);
  return <>
