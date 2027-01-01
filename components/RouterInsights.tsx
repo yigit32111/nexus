@@ -26,8 +26,8 @@ export function RouterInsights({
   return (
     <section className="n51-section" aria-labelledby="routing-title">
       <div className="n51-section-head">
-        <h2 id="routing-title">Smart Router 2.0</h2>
-        <span>{mode === "shadow" ? "Gölge" : "Aktif"}</span>
+        <h2 id="routing-title">Otomatik model seçimi</h2>
+        <span>{mode === "shadow" ? "Deneme modu" : "Aktif"}</span>
       </div>
       <p className="n51-note">
         Bu sunucu sürecinde son 15 dakika, model başına son 64 gözlem. Hızlı

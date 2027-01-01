@@ -12,7 +12,8 @@ test("explicit chat image intent dispatches directly to the existing image endpo
  assert.match(composer,/imageCreationPrompt\(input\)/);
  assert.match(read("lib/chat/workspace-image.ts"),/fetch\("\/api\/image\/generate"/);
  assert.match(read("lib/chat/workspace-image.ts"),/JSON\.stringify\(\{prompt,size:chatImageSize\(prompt\)\}\)/);
- assert.match(menu,/e\.preventDefault\(\);onGenerateImage\(\)/);
+ assert.match(menu,/imageEnabled&&onGenerateImage&&<button type="button" onClick=\{onGenerateImage\}/);
+ assert.doesNotMatch(menu,/href=/);
 });
 test("chat preview stays in the session and requires the authorized account and explicit action",()=>{
  const page=read("lib/chat/workspace-image.ts"),route=read("app/api/image/generate/route.ts");

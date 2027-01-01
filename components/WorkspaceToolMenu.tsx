@@ -1,5 +1,4 @@
 "use client";
-import Link from "next/link";
 import {ImageIcon} from "lucide-react";
 import {useInterfaceLanguage} from "./InterfaceLanguage";
 
@@ -9,9 +8,8 @@ export function WorkspaceImageAction({imageEnabled,onGenerateImage,imageReservat
 }){
  const {t,language}=useInterfaceLanguage();
  const price=imageReservation===""?"OpenRouter":(imageReservation??"$0.25");
- return imageEnabled&&<Link href="/studio/images" prefetch={false}
-   onClick={e=>{if(onGenerateImage){e.preventDefault();onGenerateImage();}}}>
+ return imageEnabled&&onGenerateImage&&<button type="button" onClick={onGenerateImage}>
    <ImageIcon size={16}/>{t("Görsel üret")}
-   {onGenerateImage&&<small>{language==="en"?"May be saved in private history. Reservation":"Özel geçmişe kaydedilebilir. Rezerv"} · {price}</small>}
- </Link>;
+   <small>{language==="en"?"May be saved in private history. Reservation":"Özel geçmişe kaydedilebilir. Rezerv"} · {price}</small>
+ </button>;
 }

@@ -5,10 +5,10 @@ export function CostIntelligence({rows,exactCount,now}:{rows:UsageRecord[];exact
   const report=summarizeUsage(rows,now,exactCount),t=report.total;
   const max=report.days.reduce((m,d)=>d.input+d.output>m?d.input+d.output:m,BigInt(0));
   return <section id="cost" aria-labelledby="cost-heading" className="n51-section">
-    <div className="n51-section-head"><div><span className="n51-kicker">COST INTELLIGENCE</span><h2 id="cost-heading">Kullanım ve maliyet</h2></div><span className="n51-period">{report.window.days[0]} – {report.window.days[6]} · UTC</span></div>
-    <p className="n51-note">Son 7 UTC takvim günü, bugün dahil. Token değerleri sağlayıcı sayımı veya tahmin olabilir. Bunlar kullanım kayıtlarıdır, fatura değildir.</p>
-    {report.partial&&<p role="status" className="n51-warning">Veri kısmi: {number(t.records)} kayıt işlendi{exactCount===null?"":` / ${number(exactCount)} kayıt`}. Gösterilen değerler tam dönem toplamı değildir.</p>}
-    {t.invalidTokens>0&&<p className="n51-warning">{t.invalidTokens} kayıtta eksik/geçersiz token değeri var; yalnızca geçerli değerler toplandı.</p>}
+    <div className="n51-section-head"><div><span className="n51-kicker">SON 7 GÜN</span><h2 id="cost-heading">Model kullanımı</h2></div><span className="n51-period">{report.window.days[0]} – {report.window.days[6]} · UTC</span></div>
+    <p className="n51-note">Her gün Türkiye saatiyle 03.00’te başlar. Tokenlar, modellerin okuduğu ve ürettiği metin parçalarıdır. Sayılar tahmini olabilir. Kesin ücret için sağlayıcının faturasına bak.</p>
+    {report.partial&&<p role="status" className="n51-warning">Kayıtların yalnızca bir bölümü gösteriliyor. {number(t.records)} kayıt işlendi{exactCount===null?"":` / ${number(exactCount)} kayıt`}. Gösterilen değerler tam dönem toplamı değildir.</p>}
+    {t.invalidTokens>0&&<p className="n51-warning">{t.invalidTokens} kayıtta eksik veya geçersiz token değeri var. Yalnızca geçerli değerler toplandı.</p>}
     <div className="n51-grid">
       <div className="n51-card"><span>Kullanım kaydı</span><strong>{number(t.records)}</strong><small>{report.partial?"Kısmi veri":"Son 7 UTC gün"}</small></div>
       <div className="n51-card"><span>Toplam token</span><strong>{number(t.input+t.output)}</strong><small>Girdi {number(t.input)} · Çıktı {number(t.output)}</small></div>

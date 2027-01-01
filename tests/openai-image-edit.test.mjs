@@ -31,5 +31,6 @@ test("edit and generation share owner authorization, quotas and concurrency gate
   assert.ok(route.includes(path.includes("/generate/")?'await reserveRequest(user.id,"image",provider.name==="openrouter"?OPENROUTER_GENERATION_RESERVATION:IMAGE_RESERVATION)':'await reserveRequest(user.id,"image",IMAGE_RESERVATION)'));
   assert.ok(route.includes("const {rate,work}=imageGates"));
  }
- assert.ok(read("components/ImageStudio.tsx").includes('mode==="edit"?"/api/image/edit":"/api/image/generate"'));
+ assert.match(read("lib/chat/workspace-image.ts"),/fetch\("\/api\/image\/generate"/);
+ assert.doesNotMatch(read("lib/chat/workspace-image.ts"),/\/api\/image\/edit/);
 });

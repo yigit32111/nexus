@@ -69,7 +69,7 @@ export default function PersonalUsage({account,admin=false}:{account:string;admi
   }
  }
  return <section id={admin?"personal-api":undefined} className={s.panel}>
-  <h3>{admin?"BYOK":l("Kişisel API Kullanımım","Personal API usage")}</h3>
+  <h3>{admin?"Sağlayıcılar ve kullanım":l("Kişisel API Kullanımım","Personal API usage")}</h3>
   <p>{l("Bu değerler NEXUS üzerinden gerçekleştirilen kişisel API kullanımlarının tahmini maliyetlerini gösterir. Kesin ücretlendirme için sağlayıcının faturalandırma panelini kontrol et.","Estimates cover only personal API calls made through NEXUS. Check your provider’s billing dashboard for final charges.")}</p>
   <div className={s.actions}>
    <label>{l("Başlangıç","From")}<input type="date" value={from} max={to} onChange={e=>start(e.target.value)}/></label>
