@@ -19,6 +19,7 @@ psql_test "$source_db" < tests/virginia-assert.sql
 psql_test "$source_db" < tests/usage-windows.sql
 psql_test "$source_db" < tests/manual-cache.sql
 psql_test "$source_db" < tests/contributions.sql
+psql_test "$source_db" < tests/free-model-trial.sql
 docker exec "$container" pg_dump -U postgres --no-owner "$source_db" | psql_test "$dest_db"
 psql_test "$dest_db" < tests/virginia-assert.sql
 echo "Empty bootstrap, retention, BYOK defaults, grants and restore passed"

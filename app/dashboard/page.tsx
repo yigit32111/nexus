@@ -1,8 +1,7 @@
 import {redirect} from "next/navigation";
 import {createClient} from "../../utils/supabase/server";
 import {createAdminClient} from "../../utils/supabase/admin";
-import {publicWallet} from "../../lib/core/usage-balance";
-import {isCoreOwnerId} from "../../lib/core/permissions";
+import {accountWallet} from "../../lib/billing/free-trial";
 import {balance} from "../../lib/billing/server";
 import {DashboardPanel} from "./panel";
 export const dynamic="force-dynamic";
@@ -18,5 +17,5 @@ export default async function DashboardPage({searchParams}:{searchParams:Promise
   return error?null:{rows:data??[],count};
  }catch{return null}})();
  const wallet=await balance(user.id).catch(()=>null);
- return <DashboardPanel account={user.id} rows={usage?.rows??[]} count={usage?.count??null} available={usage!==null} now={now.toISOString()} wallet={publicWallet(wallet,isCoreOwnerId(user.id))} initialSection={initialSection}/>;
+ return <DashboardPanel account={user.id} rows={usage?.rows??[]} count={usage?.count??null} available={usage!==null} now={now.toISOString()} wallet={await accountWallet(user.id,wallet)} initialSection={initialSection}/>;
 }

@@ -148,6 +148,7 @@ export async function runChatInference(
     return NextResponse.json({...rejection.body,code:recoverable?"auto_unavailable":rejection.body.code},{status:rejection.status,headers:rejection.headers});
   }
 
+  if(!paidChoice)input.trial.dispatched();
   return {
     providerStarted, effectiveRoute, effectiveModel, outputDiagnostics, responseCacheKey, sharedCache, response, contribution,
   };

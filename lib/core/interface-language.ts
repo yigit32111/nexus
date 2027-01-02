@@ -2,6 +2,12 @@ export const INTERFACE_LANGUAGE_KEY = "nexus-interface-language";
 export type InterfaceLanguage = "tr" | "en";
 export function normalizeInterfaceLanguage(value:unknown):InterfaceLanguage {return value==="en"?"en":"tr";}
 const english:Readonly<Record<string,string>>={
+  "5 ücretsiz denemeni kullandın. Sohbete devam etmek için Pro veya Pro Plus abonesi ol.": "You've used your 5 free trials. Subscribe to Pro or Pro Plus to keep chatting.",
+  "Auto ve ücretsiz modelleri dene.": "Try Auto and free models.",
+  "Hesap başına toplam 5 deneme.": "5 trials per account in total.",
+  "Denemeler yenilenmez.": "Trials do not reset.",
+  "Devam etmek için Pro veya Pro Plus": "Subscribe to Pro or Pro Plus to continue",
+  "Auto, uygun ücretsiz modeller arasından seçim yapar. Ücretli modele kendiliğinden geçmez. Free hesaplarda Auto ve ücretsiz modeller için toplam 5 deneme var. Devam etmek için abone ol.": "Auto chooses an eligible free model. It never switches to a paid model on its own. Free accounts get five trials in total across Auto and free models. Subscribe to continue.",
   "Pro’nun 2,5 katı aylık model kullanım hakkı.": "2.5 times the monthly Pro model allowance.",
   "5 saatlik ve haftalık limitler": "5-hour and weekly limits",
   "Pro aylık hakkının %75’i kadar ek kullanım. Tüm planlarda geçerlidir. Abonelik başlatmaz. Yalnızca sohbette onayladığında kullanılır.": "75% of the monthly Pro allowance. Available on all plans without starting a subscription. Only used with your approval in chat.",

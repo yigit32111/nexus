@@ -5,6 +5,11 @@ import styles from "./UsageLimits.module.css";
 
 export function UsageMeters({wallet}:{wallet:PublicWallet|null}){
  const en=useInterfaceLanguage().language==="en";
+ if(wallet?.trialLeft!==undefined)return <div className={styles.meters} role="status">
+  <strong>{en?"Free trials left":"Kalan ücretsiz deneme"} · {wallet.trialLeft??"—"} / 5</strong>
+  <p>{en?"Auto and free models share five trials per account. Subscribe to Pro or Pro Plus to continue after the fifth trial.":"Auto ve ücretsiz modeller için hesap başına toplam 5 deneme var. Beşinci denemeden sonra devam etmek için Pro veya Pro Plus abonesi ol."}</p>
+  {wallet.hasExtra&&<p>{en?"You can still use extra credits for paid models.":"Ek kredilerini ücretli modellerde kullanabilirsin."}</p>}
+ </div>;
  const w=wallet?.limits;
  if(!w)return <p role="status">{en?"Limits unavailable. Try refreshing.":"Limitler doğrulanamadı. Yenilemeyi dene."}</p>;
  const fmt=(n:number)=>n.toLocaleString(en?"en-US":"tr-TR");

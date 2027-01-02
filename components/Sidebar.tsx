@@ -201,7 +201,7 @@ export function Sidebar({
           </Link>
 
           <button type="button" className="sidebar-workspace" aria-haspopup="dialog" onClick={()=>{setAccountOpen(false);onCloseMobile();onUsage();}}>
-            <Wallet size={18}/><span>{language==="en"?"Usage limits":"Kullanım limitleri"}</span>
+            <Wallet size={18}/><span>{accountPlan==="free"?(language==="en"?"Free trial":"Ücretsiz deneme"):(language==="en"?"Usage limits":"Kullanım limitleri")}</span>
           </button>
           {isAdmin&&<Link href="/admin" className="sidebar-workspace" onClick={onCloseMobile}><ShieldCheck size={18}/><span>{t("Yönetici")}</span></Link>}
           <button type="button" className="sidebar-workspace" onClick={()=>{onOpenSettings("general");onCloseMobile();}}><Settings size={18}/> {t("Ayarlar")}</button>
