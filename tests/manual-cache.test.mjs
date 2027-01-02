@@ -38,7 +38,7 @@ const bundle = await build({
   stdin: {
     resolveDir: process.cwd(),
     contents:
-      'export { POST } from "./app/api/cache/route";export { cachedAnswer } from "./lib/cache/engine";',
+      'export { GET, POST } from "./app/api/cache/route";export { cachedAnswer } from "./lib/cache/engine";',
   },
   bundle: true,
   platform: "node",
@@ -54,7 +54,7 @@ const bundle = await build({
         );
         b.onLoad({ filter: /.*/, namespace: "fixture" }, () => ({
           contents: `
-      export const createClient=()=>({auth:{getUser:()=>({data:{user:{id:globalThis.actor}}})}});
+      export const createClient=()=>({auth:{getUser:()=>({data:{user:{id:globalThis.actor,created_at:globalThis.signedUp}}})}});
       export const createAdminClient=()=>globalThis.manualStore;
       export const isCoreOwnerId=id=>id===${JSON.stringify(owner)};
     `,
@@ -63,7 +63,7 @@ const bundle = await build({
     },
   ],
 });
-const { POST, cachedAnswer } = await import(
+const { GET, POST, cachedAnswer } = await import(
   "data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].contents).toString("base64")
 );
 const submit = (patch = {}, account = owner) =>
@@ -270,4 +270,62 @@ test("an opted-in Auto request cannot bypass the shared view, including revocati
   assert.equal(await run(), undefined);
   access = "all";
   assert.equal((await (await run()).json()).reply, renderAnswer(yearExample.answer));
+});
+
+test("consent requires a verified account, notice revision and explicit choice, review is owner-only",async()=>{
+  const account=randomUUID(),revision=randomUUID();
+  const get=(scope,as=account)=>GET(new Request(site+"/api/cache?scope="+scope,{headers:{"X-Nexus-Chat-Account":as}}));
+  globalThis.actor=account;
+  globalThis.signedUp="2027-01-03T09:00:00Z";
+  let consent=null;
+  globalThis.manualStore={
+    from(table){
+      assert.equal(table,"nexus_contribution_grants");
+      return {select(){return this},eq(k,v){assert.equal(k,"account_id");assert.equal(v,account);return this},
+        maybeSingle:async()=>({data:consent})};
+    },
+    rpc(fn,args){
+      assert.equal(fn,"nexus_contribution_consent");assert.equal(args.p_user,account);
+      if(args.p_previous!==(consent?.id??null))return {data:null};
+      consent={id:revision,enabled:args.p_enabled,notice_version:1};
+      return {data:revision};
+    }
+  };
+  assert.equal((await get("review")).status,403);
+  assert.equal((await get("consent",owner)).status,403);
+  assert.equal((await submit({action:"reviewContribution"},account)).status,403);
+  assert.equal((await get("consent").then(r=>r.json())).data.prompt,true);
+  globalThis.signedUp="2026-01-01T00:00:00Z";
+  assert.equal((await get("consent").then(r=>r.json())).data.prompt,false);
+  const opt={action:"contributionConsent",revision:null,enabled:false,noticeVersion:1};
+  assert.equal((await submit({...opt,noticeVersion:0},account)).status,400);
+  assert.equal((await submit({...opt,enabled:"true"},account)).status,400);
+  assert.equal((await submit(opt,owner)).status,403);
+  assert.equal((await submit(opt,account)).status,200);
+  assert.deepEqual((await get("consent").then(r=>r.json())).data,{revision,enabled:false,prompt:false});
+  assert.equal((await submit({...opt,enabled:true},account)).status,409);
+  assert.equal((await submit({...opt,revision,enabled:true},account)).status,200);
+  assert.equal((await get("consent").then(r=>r.json())).data.enabled,true);
+});
+
+test("admin approval enforces math, version and model, omitting account links and vote secrets",async()=>{
+  const {createHash}=await import("node:crypto");
+  const row={id:randomUUID(),question:"2+3",question_key:createHash("sha256").update("2+3").digest("hex"),answer:"7",model_id:"luna",status:"pending",version:1};
+  globalThis.actor=owner;
+  globalThis.manualStore={from(table){
+    assert.equal(table,"nexus_contributions");
+    let ok=true,patch;
+    return {eq(k,v){ok&&=row[k]===v;return this},in(k,values){ok&&=values.includes(row[k]);return this},
+      gt(){return this},order(){return this},select(s,options){if(options)assert.doesNotMatch(s,/grant|voter|account|token|user|question_key/);return this},
+      range(){return {data:[row],count:1}},update(change){patch=change;return this},
+      maybeSingle(){if(ok&&patch)Object.assign(row,patch);return {data:ok?row:null}}};
+  }};
+  const get=()=>GET(new Request(site+"/api/cache?scope=review",{headers:{"X-Nexus-Chat-Account":owner}}));
+  assert.equal((await get().then(r=>r.json())).data.entries[0].expected,5);
+  const review={action:"reviewContribution",id:row.id,version:1,decision:"approve",answer:"5",model_id:"other"};
+  assert.equal((await submit({...review,reviewed:false})).status,400);
+  assert.equal((await submit({...review,answer:"7"})).status,400);
+  assert.equal((await submit(review)).status,200);
+  assert.equal(row.status,"approved");assert.equal(row.model_id,"luna");assert.equal(row.answer,"5");
+  assert.equal((await submit(review)).status,409);
 });

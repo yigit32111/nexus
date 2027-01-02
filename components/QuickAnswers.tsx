@@ -1,4 +1,5 @@
 "use client";
+import ContributionConsent from "./ContributionConsent";
 import { useEffect, useState } from "react";
 import { preferenceKey, quickOptions, updateQuickOption } from "../lib/cache/preferences";
 import { resolveFact } from "../lib/cache/catalog";
@@ -29,7 +30,6 @@ export function QuickSettings({
       ? "Always generate fresh answers"
       : "Her zaman yeni cevap oluştur",
     details: en ? "Show dictionary sources" : "Sözlük kaynaklarını göster",
-    contribute: en ? "Allow future contributions" : "Gelecekte katkı izni ver",
   };
   return (
     <fieldset
@@ -74,6 +74,7 @@ export function QuickSettings({
           {en ? "Storage unavailable" : "Tercih kaydedilemedi"}
         </p>
       )}
+      <ContributionConsent account={account} en={en}/>
     </fieldset>
   );
 }
@@ -116,7 +117,7 @@ export function AnswerExtras({
       signal: AbortSignal.timeout(8000),
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        action: "vote",
+        action: origin==="community" ? "contributionVote" : "vote",
         vote,
         id,
         version: Number(v),

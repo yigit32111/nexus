@@ -94,6 +94,8 @@ export async function planChat(
   const routingHint=lastUserIndex===messages.length-1&&!greeting?contextualRoutingHint(messages,refinement):"";
   const scope={attachments:attachments.length>0,comparison:body.comparison===true,live:preferences.liveVoice===true,specialContext:Boolean(projectId||preferences.gemId||preferences.gemInstruction||preferences.systemPrompt||lastUserIndex!==messages.length-1),contextual:Boolean(projectId||preferences.gemId||preferences.gemInstruction||preferences.systemPrompt||lastUserIndex!==messages.length-1||messages.filter(m=>m.role==="user").length!==1||messages.some(m=>m.role==="assistant"))};
   const fallback=automaticIntelligence(latestUserQuery,{...preferences,intelligenceMode:"auto",multiStepResearch:false,compressWebContext:false,searchCache:false,responseCache:false},scope);
+  // A screened, standalone textbook question needs no external classification.
+  if(input.contribution?.standalone)fallback.plannerAllowed=false;
   const linkRequest=lastUserIndex===messages.length-1?requestedPageLinks(latestUserQuery):null;
   const linkUrl=linkRequest?.length===1?publicPageUrl(linkRequest[0]):null;
   if(linkRequest){
