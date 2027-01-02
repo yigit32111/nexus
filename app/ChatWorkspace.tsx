@@ -38,6 +38,7 @@ import {NexusSplash} from "../components/NexusBrand";
 import {NexusMobileNav} from "../components/NexusMobileNav";
 import {StudentWorkspaceNav} from "../components/StudentWorkspaceNav";
 import type {WorkspaceArea} from "../lib/workspace/student-workspace";
+const ContributionConsent=dynamic(()=>import("../components/ContributionConsent"),{ssr:false});
 const LiveVoiceModal=dynamic(()=>import("../components/LiveVoiceModal").then(m=>m.LiveVoiceModal),{ssr:false});
 const CanvasPanel=dynamic(()=>import("../components/CanvasPanel").then(m=>m.CanvasPanel),{ssr:false});
 const GemModal=dynamic(()=>import("../components/GemModal").then(m=>m.GemModal),{ssr:false});
@@ -267,8 +268,8 @@ export default function ChatWorkspace({legacyWork=false}:{legacyWork?:boolean}) 
         if(area==="work")void handleFiles(e.dataTransfer.files);else setNotice("Dosya eklemek için Çalışma moduna geç.");
       }}
     >
+      <ContributionConsent first key={userId} account={userId} en={language==="en"}/>
       <ChatFileDropOverlay visible={area==="work"&&isDragging}/>
-
       {workPrompt===userId&&!workEnabled&&(planStatus?.accountId===userId?<WorkSubscription close={()=>setWorkPrompt("")}/>:<div role="alert" className="n51-card">Üyelik doğrulanamadı. <button type="button" onClick={()=>{setWorkPrompt("");void refreshModels();}}>Tekrar dene</button> <button type="button" onClick={()=>setWorkPrompt("")}>Kapat</button></div>)}
       {usageAccount===userId&&<UsageLimits balance={credits} free={planStatus?.plan==="free"} close={()=>setUsageAccount("")} refresh={session.refreshUsage}/>}
       <Sidebar onUsage={openUsage}

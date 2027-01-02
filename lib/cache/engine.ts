@@ -41,10 +41,18 @@ function response(hit: Hit, user: string, details: boolean, stream: boolean) {
       receipt(user, r.id, r.version),
       details ? 1 : 0,
     ].join("/") + (r.model === manualModel ? "/manual" : "");
+  return quickResponse(model, r.answer, stream, {
+    layer: hit.layer,
+    verifiedAt: r.verified_at,
+    ...(r.model === manualModel ? { origin: "manual" } : { source: r.source }),
+  });
+}
+
+export function quickResponse(model: string, answer: string, stream: boolean, metadata: Record<string,unknown>) {
   if (stream) {
     const frames = [
       { type: "response_model", model },
-      { type: "content", text: r.answer },
+      { type: "content", text: answer },
       { type: "completion_status", status: "complete" },
     ];
     return new Response(
@@ -61,14 +69,10 @@ function response(hit: Hit, user: string, details: boolean, stream: boolean) {
   return Response.json(
     {
       model,
-      reply: r.answer,
+      reply: answer,
       completionStatus: "complete",
       cache: {
-        layer: hit.layer,
-        verifiedAt: r.verified_at,
-        ...(r.model === manualModel
-          ? { origin: "manual" }
-          : { source: r.source }),
+        ...metadata,
         credits: 0,
         tokens: 0,
       },

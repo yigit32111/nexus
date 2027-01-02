@@ -284,7 +284,7 @@ export const MessageRow=memo(function MessageRow({
                   )}
                 </div>
 
-                {message.modelId?.startsWith("verified/") && (message.feedback || !message.modelId.endsWith("/manual")) &&
+                {message.modelId?.startsWith("verified/") && (message.feedback || !/\/(manual|community)$/.test(message.modelId)) &&
                   <AnswerExtras key={message.modelId} model={message.modelId} question={previous?.content??""} en={language==="en"} feedback={message.feedback}/>}
                 {isLastAssistant && !busy && !message.imageUrl && !message.imageAssetId && (
                   <div className="refine-pills">

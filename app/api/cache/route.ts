@@ -1,3 +1,4 @@
+import { consentApi, contributionVote, listContributions, reviewContribution } from "../../../lib/cache/contribution-api";
 import { createClient } from "../../../utils/supabase/server";
 import { createAdminClient } from "../../../utils/supabase/admin";
 import { accountJson } from "../../../lib/core/account-http";
@@ -40,14 +41,18 @@ async function handle(req: Request) {
   const b = parsed?.value ?? {};
   if (!b || typeof b !== "object") return invalid();
   const { action, id, version } = b;
-  if (
-    (!admin || req.headers.get("X-Nexus-Chat-Account") !== user.id) &&
-    action !== "vote"
-  )
+  const search = new URL(req.url).searchParams;
+  const consent = req.method === "GET" ? search.get("scope")==="consent" : action==="contributionConsent";
+  const voting = req.method==="POST" && (action==="vote" || action==="contributionVote");
+  if (!voting && ((!admin && !consent) || req.headers.get("X-Nexus-Chat-Account") !== user.id))
     return accountJson({}, 403);
   const db = createAdminClient((url, o) =>
     fetch(url, { ...o, cache: "no-store", signal: AbortSignal.timeout(3500) }),
   );
+  if (consent) return consentApi(db,user,req.method==="POST" ? b : undefined);
+  if (action==="contributionVote") return contributionVote(db,user.id,b);
+  if (action==="reviewContribution") return reviewContribution(db,b);
+  if (req.method==="GET" && search.get("scope")==="review") return listContributions(db,search);
   const entries = () => db.from("nexus_cache_entries");
   const ok = (data: unknown) => accountJson({ data });
   if (req.method === "GET") {

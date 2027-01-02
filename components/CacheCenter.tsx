@@ -1,4 +1,5 @@
 "use client";
+import ContributionReview from "./ContributionReview";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CalendarDays, Check, Pencil, Plus, RefreshCw } from "lucide-react";
 import { library, resolveFact, ttl, type Entry } from "../lib/cache/catalog";
@@ -328,7 +329,7 @@ export default function CacheCenter({ account }: { account: string }) {
             </p>
             <small>
               Son mesaj kayıtlı soruyla veya alternatiflerinden biriyle eşleşirse model çağrılmaz ve kredi harcanmaz.
-              Bu seçim kaynaklı sözlüğü etkilemez.
+              Bu seçim kaynaklı sözlüğü ve kullanıcı katkılarını etkilemez.
             </small>
             {fresh && <small>Bu cihazda “Her zaman yeni cevap oluştur” açık. Kendi yanıtlarını denemek için bu tercihi kapat.</small>}
           </>
@@ -336,6 +337,7 @@ export default function CacheCenter({ account }: { account: string }) {
           <p>{busy ? "Yükleniyor…" : "Yayın kapsamı okunamadı. Ayarları yenile."}</p>
         )}
       </section>
+      <ContributionReview key={account} account={account}/>
       <div role="status" className="qa-notice">
         {message}
       </div>

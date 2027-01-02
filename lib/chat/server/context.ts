@@ -134,6 +134,7 @@ export async function prepareChatContext(
 
   return {
     messages, lastUserIndex, imageParts, pdfs, nativeClips, clipReferences,
+    hasPersonalContext:Boolean(memory||recalledHistory||oldHistory||projectContext||ragContext),
     gemId, knowledge, ragSources, isLiveVoice, systemPrompt, gemInstruction, memoryMode,
     compact, compactCasual, temperature, comparison, excludedModel, profile, completionSystem, useCodeExecution,
   };

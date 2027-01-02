@@ -1,3 +1,4 @@
+import {screenTurn} from "../../cache/contribution-policy";
 import {needsWork} from "../../core/work-access";
 import {hasWorkAccess,workRequired} from "../../billing/work-access";
 import {needsMemorySettings,memoryConsent} from "../../workspace/memory-consent";
@@ -83,6 +84,8 @@ export async function validateChatRequest(
     const cached=await import("../../cache/engine").then(({cachedAnswer})=>cachedAnswer(user.id,body,req.signal)).catch(()=>undefined);
     if(cached)return cached;
   }
+  // Check the original context before memory consent sanitizes the request.
+  const contribution=!user.is_anonymous && req.headers.get("X-Nexus-Chat-Account")===user.id ? screenTurn(body) : undefined;
   const wantsMemory=needsMemorySettings(preferences,body.memory,body.messages.length);
   const memorySettings=wantsMemory?await timed("memoryRead",()=>readMemorySettings(supabase,user,req.signal)):undefined;
   const privateProject=referencesPrivateProject(latestUserQuery,body.memory);
@@ -95,7 +98,7 @@ export async function validateChatRequest(
   return {
     req, timings, requestStarted, requestId, user, supabase,
     body, messages, lastUserIndex, latestUserQuery, attachments, preferences,
-    projectId, chatId, model, memorySettings, privateProject,
+    projectId, chatId, model, memorySettings, privateProject, contribution,
   };
 }
 

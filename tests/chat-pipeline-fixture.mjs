@@ -44,6 +44,7 @@ const bundle = await build({
       export const createAdminClient = () => ({
         from:table=>fixture.adminFrom(table),
         rpc: (name,args) => {
+          if(name.startsWith("nexus_contribution_"))return fixture.contribution?.(name,args)??{error:true};
           if(name==="nexus_core_chat_remaining") return {data:700000};
           if(name==="nexus_billing_settle_tracked") return {
             abortSignal:async()=>{fixture.settlements.push(args);return {error:null};}

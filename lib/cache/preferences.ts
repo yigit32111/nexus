@@ -3,7 +3,6 @@ export const defaults = {
   semantic: false,
   fresh: false,
   details: true,
-  contribute: false,
 };
 type QuickOptions = typeof defaults;
 export type QuickOption = keyof QuickOptions;
@@ -20,7 +19,6 @@ export function parseQuickOptions(raw: string | null): QuickOptions {
       semantic: verified && data?.semantic === true,
       fresh,
       details: data?.details !== false,
-      contribute: data?.contribute === true,
     };
   } catch {
     return { ...defaults };

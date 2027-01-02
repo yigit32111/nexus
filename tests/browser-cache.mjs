@@ -10,6 +10,7 @@ const result = await build({
 import {createRoot} from "react-dom/client";
 import {AnswerExtras,QuickSettings} from "./components/QuickAnswers";
 import {MessageRow} from "./components/MessageRow";
+import ContributionConsent from "./components/ContributionConsent";
 import CacheCenter from "./components/CacheCenter";
 const en=location.search==="?en";
 const model = "verified/id/1/1700000000000/example/1";
@@ -17,6 +18,8 @@ const message = {role:"assistant", content:"Örnek cevap.", createdAt:1700000000
 const props = {area:"chat", isLastAssistant:true, previous:{role:"user", content:"Fotosentez nedir?"},
   onRegenerate:()=>document.title="fresh"};
 createRoot(document.body).render(<>
+  <ContributionConsent first account="fixture" en={en}/>
+  <div id="community"><MessageRow {...props} message={{...message,modelId:model+"/community"}}/></div>
   <QuickSettings account="fixture" en={en}/>
   <div id="normal"><MessageRow {...props} message={message}/></div>
   <div id="manual"><MessageRow {...props} message={{...message,modelId:model+"/manual"}}/></div>
@@ -47,14 +50,39 @@ for (const engine of [chromium, webkit]) {
       });
       const page = await context.newPage();
       page.setDefaultTimeout(5000);
+      let permission={prompt:true,revision:null,enabled:false};
+      let review={id:"entry",version:1,model_id:"fixture/luna",category:"math",status:"pending",question:"8 × 4",answer:"30",expected:32,occurrences:2,hits:0};
       let votes = 0, record, accept = false;
       const policy = { ttl: {}, enabled: true, manual_audience: "owner", epoch: crypto.randomUUID() };
       page.on("dialog", d=>accept ? d.accept() : d.dismiss());
       await page.route("**/*", (route) => {
         const r = route.request();
         if (new URL(r.url()).pathname === "/api/cache") {
+          const scope=new URL(r.url()).searchParams.get("scope");
+          if(scope==="consent"){
+            assert.equal(r.headers()["x-nexus-chat-account"],"fixture");
+            if(r.method()==="POST"){
+              const data=r.postDataJSON();
+              assert.equal(data.action,"contributionConsent");
+              assert.equal(data.noticeVersion,1);assert.equal(data.revision,permission.revision);
+              permission={enabled:data.enabled,prompt:false,revision:crypto.randomUUID()};
+            }
+            return route.fulfill({json:{data:permission}});
+          }
+          if(scope==="review"){
+            const show=new URL(r.url()).searchParams.get("status")===review?.status;
+            return route.fulfill({json:{data:{entries:show?[review]:[],count:show?1:0}}});
+          }
           if (r.method() === "POST") {
             const body=r.postDataJSON();
+            if(body.action==="reviewContribution"){
+              assert.equal(body.id,"entry");assert.equal(body.version,review.version);
+              if(body.decision==="approve"){
+                assert.equal(body.answer,"32");assert.equal(body.reviewed,true);
+                review={...review,status:"approved",answer:"32",version:2};
+              }else{assert.equal(body.decision,"remove");review=null;}
+              return route.fulfill({json:{data:true}});
+            }
             if (body.action === "manualAudience") {
               assert.equal(r.headers()["x-nexus-chat-account"], "fixture");
               assert.equal(body.epoch, policy.epoch);
@@ -94,6 +122,28 @@ for (const engine of [chromium, webkit]) {
       await page.goto("https://example.invalid/" + (en ? "?en" : ""));
       await page.addStyleTag({content:":root{--panel:#13171a;--text:#fafafa;--muted:#abb5be;--line:#353b42;--panel-2:#20262c;--bg:#0c1014;font:15px Arial;background:var(--bg);color:var(--text)}"+readFileSync("app/styles/workspace/welcome-admin.css","utf8")+readFileSync("app/admin/dashboard.css","utf8")});
       await page.addScriptTag({ content: result.outputFiles[0].text });
+      const modal=page.getByRole("dialog");
+      await modal.waitFor();
+      assert.ok(await modal.evaluate(el=>el.scrollWidth<=el.clientWidth));
+      assert.match(await modal.textContent(),en?/same rules/:/aynı kural/);
+      await modal.getByRole("button",{name:en?"Allow":"Reddet",exact:true}).click();
+      await modal.waitFor({state:"hidden"});
+      assert.equal(permission.enabled,en);
+      accept=true;
+      if(!en)await page.getByRole("button",{name:"Katkı izni ver"}).click();
+      await page.getByRole("button",{name:en?"Withdraw permission":"İznimi geri çek"}).click();
+      await page.getByText(en?"Sharing off":"Katkı izni kapalı",{exact:true}).waitFor();
+      assert.equal(permission.enabled,false);assert.equal(permission.prompt,false);
+      const queue=page.getByRole("region",{name:"Kullanıcı katkıları"});
+      await queue.getByLabel("İncelenecek yanıt").fill("32");
+      await queue.getByText("Bu modelde yayımla").click();
+      await queue.getByText("Yanıt onaylandı · fixture/luna").waitFor();
+      await queue.getByText("Yayımlananlar").click();
+      await queue.getByText("Yayından kaldır ve sil").click();
+      await queue.getByText("Yanıt yayından kaldırıldı.").waitFor();
+      assert.equal(review,null);
+      accept=false;
+      assert.equal(await page.locator("#community").innerHTML(),await page.locator("#normal").innerHTML());
       const pref = page.getByRole("checkbox").first();
       await pref.waitFor();
       assert.equal(await pref.isChecked(), false);

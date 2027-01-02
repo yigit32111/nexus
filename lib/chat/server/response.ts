@@ -144,6 +144,10 @@ export async function respondToChat(
         if(outcome.recordHealth&&!disconnected)record(outcome.healthy,observedLatency,stageMs.providerFirstContent===undefined?"total":"first",reportedCost(providerUsage));
         // Emit final metrics before bounded telemetry I/O; still await persistence before closing.
         await persistStreamEffects({
+          contribution:async()=>{
+            if(inference.contribution && receivedDone && outcome.healthy && outcome.status==="complete" && !clientCancelled && !disconnected && !correction && (!paidChoice||settlement==="settled"))
+              await inference.contribution(effectiveModel,buffer?reviewed(fullReply):fullReply);
+          },
           cache:async()=>{if(outcome.cacheable&&!clientCancelled)await sharedCache?.put(fullReply);},
           health:async()=>{if(outcome.recordHealth&&!clientCancelled)await observeModelHealth(effectiveModel,outcome.healthy,observedLatency);},
           usage:()=>persistChatUsage(input, {
@@ -195,8 +199,11 @@ export async function respondToChat(
       cost_microusd:reportedCost(payload?.usage), generationId: payload?.id,
     })),
   ]);
+  const visible=correction??reviewed(reply);
+  if(inference.contribution && outcome.healthy && outcome.status==="complete" && !correction && (!paidChoice||settlement==="settled"))
+    await inference.contribution(effectiveModel,visible);
   const result=NextResponse.json({
-    reply:correction??reviewed(reply),
+    reply:visible,
     completionStatus:outcome.status,
     completionNotice: (costAnomaly?costWarning:undefined)||(settlement&&settlement!=="settled"?"Bu isteğin maliyet mutabakatı henüz doğrulanamadı; rezervasyon beklemede olabilir.":undefined)||outcome.notice,
     reasoning: greeting||policy.review?"":choice?.message?.reasoning || "",

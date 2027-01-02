@@ -83,6 +83,10 @@ export async function runChatInference(
     return providerResponse;
   }
 
+  const contribution = input.contribution && !plan.research && !linkRequest && !refinement && !selection.webSources.length && !context.ragSources.length
+    ? await import("../../cache/contributions").then(({prepareContribution})=>prepareContribution(input,first.model.id,wantStream,context.hasPersonalContext)).catch(()=>undefined)
+    : undefined;
+  if(contribution instanceof Response)return contribution;
   const cacheEligible=responseCacheEligible({optIn:!!definition&&!refinement&&intelligence.exactCache&&preferences.skipResponseCache!==true,paid:paidChoice,research:Boolean(research||linkRequest),attachments:attachments.length>0,project:Boolean(projectId),gem:Boolean(gemId||gemInstruction),live:isLiveVoice,comparison,memoryOff:memoryMode==="off",singleQuestion:body.messages.filter((m:any)=>m?.role==="user").length===1,customPrompt:Boolean(systemPrompt)});
   const responseCacheKey=cacheEligible?privateResponseCache.key(user.id,JSON.stringify([first.model.id,equivalentPayload(textOnly,latestUserQuery),temperature,first.maxCompletionTokens])):undefined;
   // Shared cache is narrower than the existing local cache: explicitly opted in,
@@ -145,7 +149,7 @@ export async function runChatInference(
   }
 
   return {
-    providerStarted, effectiveRoute, effectiveModel, outputDiagnostics, responseCacheKey, sharedCache, response,
+    providerStarted, effectiveRoute, effectiveModel, outputDiagnostics, responseCacheKey, sharedCache, response, contribution,
   };
 }
 
