@@ -1,5 +1,5 @@
 "use client";
-import {usageBalance,type UsageBalance} from "../core/usage-balance";
+import {trialNotice,usageBalance,type UsageBalance} from "../core/usage-balance";
 import {usePreferenceSync} from "./use-preference-sync";
 import {readCanvasDraft, writeCanvasDraft} from "../workspace/canvas-draft";
 import {normalizeChatSpendingPreference, type ChatSpendingPreference} from "../core/chat-spending";
@@ -177,11 +177,15 @@ export function useWorkspaceSession(
     try{
       const response=await fetch("/api/models?usage=only",{cache:"no-store",signal:AbortSignal.timeout(8000)});
       const data=response.ok?await response.json():null;
-      if(version===usageVersion.current&&canvasAccountRef.current===userId)setCredits(usageBalance(data,userId));
+      if(version===usageVersion.current&&canvasAccountRef.current===userId){
+        const next=usageBalance(data,userId);
+        setCredits(next);
+        if(next?.trialLeft===0)setNotice(trialNotice);
+      }
     }catch{
       if(version===usageVersion.current&&canvasAccountRef.current===userId)setCredits(null);
     }
-  },[userId]);
+  },[userId,setNotice]);
   const refreshModels = useCallback(async () => {
     if(!userId||canvasAccountRef.current!==userId)return;
     const version=++catalogVersion.current;

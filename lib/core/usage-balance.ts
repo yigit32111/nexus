@@ -1,10 +1,11 @@
+export const trialNotice="5 ücretsiz denemeni kullandın. Sohbete devam etmek için Pro veya Pro Plus abonesi ol.";
 export type UsageWindows={
  nextFive?:string; nextWeek?:string;
  five:number; week:number; day:number;
  fiveTokens:number; fiveMax:number; weekMax:number; input:number; output:number;
  paidFive:number|null; paidWeek:number|null; month:number|null; pack:number|null;
 };
-export type PublicWallet={pro:boolean;hasExtra:boolean;pending:boolean;limits:UsageWindows|null;owner:boolean};
+export type PublicWallet={trialLeft?:number|null;pro:boolean;hasExtra:boolean;pending:boolean;limits:UsageWindows|null;owner:boolean};
 export type UsageBalance=PublicWallet&{accountId:string};
 const count=(n:unknown):n is number=>typeof n==="number"&&Number.isSafeInteger(n)&&n>=0;
 const percent=(n:unknown):n is number=>typeof n==="number"&&Number.isFinite(n)&&n>=0&&n<=100;
@@ -26,7 +27,9 @@ export function usageBalance(payload:unknown,id:string):UsageBalance|null{
  const {accountId,wallet}=payload as {accountId:string;wallet:PublicWallet};
  if(accountId!==id||!wallet||typeof wallet.pro!=="boolean"||typeof wallet.hasExtra!=="boolean"||
    typeof wallet.pending!=="boolean"||typeof wallet.owner!=="boolean")return null;
- return {accountId,pro:wallet.pro,hasExtra:wallet.hasExtra,pending:wallet.pending,limits:windows(wallet.limits),owner:wallet.owner};
+ const trial=!wallet.owner&&!wallet.pro&&wallet.trialLeft!==undefined;
+ const left=count(wallet.trialLeft)&&wallet.trialLeft<=5?wallet.trialLeft:null;
+ return {accountId,...(trial?{trialLeft:left}:{}),pro:wallet.pro,hasExtra:wallet.hasExtra,pending:wallet.pending,limits:trial?null:windows(wallet.limits),owner:wallet.owner};
 }
 export function canSelectPaidModel(id:string|null|undefined,plan:{accountId:string;plan:string;hasExtraCredits:boolean}|null,balance:UsageBalance|null){
  if(!id||plan?.accountId!==id)return false;

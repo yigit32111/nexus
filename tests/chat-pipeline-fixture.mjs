@@ -15,7 +15,7 @@ const bundle = await build({
   define:{"process.env":JSON.stringify({OPENROUTER_API_KEY:"fixture",NEXUS_PAID_STREAMING_ENABLED:"true",NEXUS_ADMIN_USER_ID:cacheOwner,...(routerV2?{NEXUS_ROUTER_V2:"shadow",NEXUS_PROMPT_COMPRESSION_V2:"true"}:{})})},
   banner:{js:'const fetch = () => { throw Error("Unexpected network request"); };'},
   plugins:[{name:"chat-fixtures", setup(builder){
-    builder.onResolve({filter:/^(.*\/billing\/work-access|chat-fixture|next\/server|server-only|.*\/utils\/supabase\/(admin|server)|.*\/core\/(model-router|persistent-model-health|pdf-text)|.*\/billing\/(server|gift-pro))$/},
+    builder.onResolve({filter:/^(.*\/billing\/work-access|chat-fixture|^\.\/(gift-pro|server)$|next\/server|server-only|.*\/utils\/supabase\/(admin|server)|.*\/core\/(model-router|persistent-model-health|pdf-text)|.*\/billing\/(server|gift-pro))$/},
       ()=>({path:"fixture",namespace:"fixture"}));
     builder.onResolve({filter:/\/provider-request$/},()=>({path:"provider",namespace:"fixture"}));
     builder.onLoad({filter:/^provider$/,namespace:"fixture"},()=>({resolveDir:process.cwd(),contents:`
@@ -44,6 +44,7 @@ const bundle = await build({
       export const createAdminClient = () => ({
         from:table=>fixture.adminFrom(table),
         rpc: (name,args) => {
+          if(name==="nexus_free_trial")return fixture.trial?.(args)??{data:-2};
           if(name.startsWith("nexus_contribution_"))return fixture.contribution?.(name,args)??{error:true};
           if(name==="nexus_core_chat_remaining") return {data:700000};
           if(name==="nexus_billing_settle_tracked") return {
@@ -61,9 +62,10 @@ const bundle = await build({
         fixture.logged?.();
       };
       export const createRequestBillingReader = () => ({
-        balance:async()=>({pro:fixture.pro,monthly:500000}),
+        balance:async()=>({pro:fixture.pro,monthly:fixture.pro?500000:0,extra:fixture.extra??0}),
         billingAvailability:async()=>({premiumModels:[{id:"fixture/paid"}],budget:600000}),
       });
+      export const giftEnabled = () => true;
       export const inactiveGift = {active:false};
       export const giftStatus = async () => inactiveGift;
       export const giftAvailability = async () => null;

@@ -1,3 +1,4 @@
+import {trialNotice} from "../core/usage-balance";
 import {quickOptions,quickTurnOptions} from "../cache/preferences";
 import {personalTarget,names,messages} from "../ai/types";
 import {wireChatMessages} from "./stream-message-state";
@@ -85,6 +86,12 @@ export function createWorkspaceSender({
     const personal=personalTarget(requestModel);
     if(requestModel.startsWith("byok/")&&(!personal||!personalReady)){
       setNotice(messages.CONNECTION_DISABLED[en?1:0]);return "";
+    }
+    if(!personal && session.credits?.accountId===userId && session.credits.trialLeft===0 &&
+       !(requestModel!=="auto"&&session.credits.hasExtra&&extraAccount===userId&&models.some(m=>m.id===requestModel&&!m.free))){
+      setNotice(trialNotice);
+      void session.refreshUsage();
+      return "";
     }
     const transfer=Boolean(personal||activeChat.messages.some(m=>m.modelId?.startsWith("byok/")));
     if((personal&&(area==="work"||activeGem||activeChat.projectId||opts?.liveVoice))||(transfer&&files.length)){

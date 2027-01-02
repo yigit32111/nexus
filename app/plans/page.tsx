@@ -4,7 +4,7 @@ import {InterfaceText,LanguageSwitch} from "../../components/InterfaceLanguage";
 import {NexusWordmark} from "../../components/NexusBrand";
 import {ArrowLeft, Check, ShieldCheck, Wallet} from "lucide-react";
 import {BillingButton} from "../../components/ProPaymentPreview";
-import {publicWallet} from "../../lib/core/usage-balance";
+import {accountWallet} from "../../lib/billing/free-trial";
 import {UsageMeters} from "../../components/UsageMeters";
 import {balance,billingAvailability} from "../../lib/billing/server";
 import {offers,offerIds,priceText} from "../../lib/billing/offers";
@@ -49,19 +49,19 @@ export default async function PlansPage(){
   </section>}
   {user && <section className="plans-notice"><h2><InterfaceText text="Hesabım"/></h2>
     {adminPro && <p><InterfaceText text="Pro · Yönetici erişimi. Ücretli modeller günlük kullanım kotasına bağlıdır."/></p>}
-    {wallet ? <UsageMeters wallet={publicWallet(wallet,isCoreOwnerId(user.id))}/>
+    {wallet ? <UsageMeters wallet={await accountWallet(user.id,wallet)}/>
       : mode && <p role="status"><InterfaceText text="Hesap bakiyesi şu anda doğrulanamıyor."/></p>}
     {mode && <BillingButton offer="portal" enabled label="Aboneliği, faturaları ve iptali yönet"/>}
   </section>}
   <section className="plans-grid" aria-label="Üyelik seçenekleri">
     <article className="plans-card" aria-labelledby="free-title">
       <div className="pass-header"><span><InterfaceText text="NEXUS · ÜYELİK KARTI"/></span><span>NX-FR</span></div>
-      <div className="pass-main"><h2 id="free-title">Free</h2><p><InterfaceText text="Günlük sohbet ve temel AI araçları."/></p>
+      <div className="pass-main"><h2 id="free-title">Free</h2><p><InterfaceText text="Auto ve ücretsiz modelleri dene."/></p>
         <div className="plans-price">$0<span><InterfaceText text="/ ay"/></span></div>
-        <div className="pass-value"><span className="pass-amount">Auto</span><p><InterfaceText text="Günlük ücretsiz model kotası dahilinde."/></p></div>
-        <div className="pass-detail"><InterfaceText text="Ücretsiz modeller · Abonelik gerekmez"/></div>
+        <div className="pass-value"><span className="pass-amount">Auto</span><p><InterfaceText text="Hesap başına toplam 5 deneme."/></p></div>
+        <div className="pass-detail"><InterfaceText text="Denemeler yenilenmez."/></div>
       </div>
-      <div className="pass-benefits"><Features items={["NEXUS Auto ve ücretsiz modeller","Sohbet ve Gems asistanları","5 saatlik ve haftalık limitler","Günlük kullanım kotası","Aboneliksiz ek kredi seçeneği"]}/><DocumentLink href="/" className="plans-action plans-secondary"><InterfaceText text="Auto ile sohbet et"/></DocumentLink><p className="pass-note"><InterfaceText text="Ücretli model kullanım hakkı dahil değildir."/></p></div>
+      <div className="pass-benefits"><Features items={["NEXUS Auto ve ücretsiz modeller","Sohbet ve Gems asistanları","Devam etmek için Pro veya Pro Plus","Aboneliksiz ek kredi seçeneği"]}/><DocumentLink href="/" className="plans-action plans-secondary"><InterfaceText text="Auto ile sohbet et"/></DocumentLink><p className="pass-note"><InterfaceText text="Ücretli model kullanım hakkı dahil değildir."/></p></div>
       <PassFooter code="FREE" period="ÜCRETSİZ"/>
     </article>
     {offerIds.filter(id=>id!=="extra").map(id=>{

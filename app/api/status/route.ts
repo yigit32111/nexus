@@ -1,4 +1,4 @@
-import {publicWallet} from "../../../lib/core/usage-balance";
+import {accountWallet} from "../../../lib/billing/free-trial";
 import {canvasCloudRolloutAllowed} from "../../../lib/workspace/canvas-cloud";
 import {imageHistoryAccessAllowed} from "../../../lib/providers/image-assets";
 import {ownerImageQuotaDisabled,imageProviderConfig,OPENROUTER_GENERATION_RESERVATION} from "../../../lib/providers/image-provider";
@@ -49,7 +49,7 @@ export async function GET() {
     gift:{active:gift.active,expiresAt:gift.expiresAt},
     model: "auto",
     plan: adminPro || wallet?.pro || gift.active ? "pro" : wallet ? "free" : null,
-    wallet:publicWallet(wallet,isCoreOwnerId(user.id)),
+    wallet:await accountWallet(user.id,wallet),
     premiumEnabled: ((adminPro || wallet?.pro === true || (wallet?.extra??0)>0) && billing.premiumModels.length > 0) || giftBilling.premiumModels.length > 0,
     paymentsEnabled: billing.paymentsEnabled,
     provider,

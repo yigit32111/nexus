@@ -9,7 +9,7 @@ import {priceText} from "../../lib/billing/offers";
 import "../plans/plans.css";
 const groups=[
  {title:"Hesap ve sohbet",items:[
-  ["NEXUS Auto nedir?","Auto, uygun ücretsiz modeller arasından seçim yapar. Ücretli modele kendiliğinden geçmez. Kullanım günlük kota ve sağlayıcı kapasitesine bağlıdır."],
+  ["NEXUS Auto nedir?","Auto, uygun ücretsiz modeller arasından seçim yapar. Ücretli modele kendiliğinden geçmez. Free hesaplarda Auto ve ücretsiz modeller için toplam 5 deneme var. Devam etmek için abone ol."],
   ["Yanıt alamıyorum. Ne yapabilirim?","Yeni bir sohbet açmayı veya başka bir kullanılabilir ücretsiz modeli seçmeyi dene. Kota veya sağlayıcı limiti bildiriliyorsa sistemde gösterilen açıklamaya göre hareket et."],
   ["Hafıza ayarlarını nasıl yönetirim?","Sohbet ekranındaki hesap menüsünden ayarları aç. Hafıza ve geçmişi hatırlama tercihlerini kontrol et."]
  ]},

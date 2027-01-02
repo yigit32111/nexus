@@ -1,3 +1,4 @@
+import type {createFreeTrial} from "../../billing/free-trial";
 import {screenTurn} from "../../cache/contribution-policy";
 import {needsWork} from "../../core/work-access";
 import {hasWorkAccess,workRequired} from "../../billing/work-access";
@@ -26,6 +27,7 @@ export async function validateChatRequest(
   timings: ReturnType<typeof createChatTimings>,
   requestStarted: number,
   requestId: string,
+  trial: ReturnType<typeof createFreeTrial>,
 ) {
   const {timed} = timings;
   const supabase = await createClient();
@@ -76,6 +78,8 @@ export async function validateChatRequest(
   const target=parseChatTarget(body);
   if(!target.ok)return fail(target.error);
   const {projectId,chatId,model}=target;
+  const denied=await trial.admit(user.id,model,body.useExtra===true && body.comparison!==true);
+  if(denied)return denied;
   const preferences =
     body.preferences && typeof body.preferences === "object" ? {...body.preferences} : {};
   // The engine checks the audience for exact replies separately from the
@@ -96,7 +100,7 @@ export async function validateChatRequest(
   for(const field of ["systemPrompt","gemInstruction"]){if(typeof preferences[field]==="string"&&!preferences[field].trim())preferences[field]="";}
 
   return {
-    req, timings, requestStarted, requestId, user, supabase,
+    req, timings, requestStarted, requestId, user, supabase, trial,
     body, messages, lastUserIndex, latestUserQuery, attachments, preferences,
     projectId, chatId, model, memorySettings, privateProject, contribution,
   };

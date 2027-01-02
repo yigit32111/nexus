@@ -9,8 +9,9 @@ import styles from "./UsageLimits.module.css";
 type Props={balance:UsageBalance|null};
 export function CreditButton({balance,open}:Props&{open:()=>void}){
  const en=useInterfaceLanguage().language==="en";
- const label=balance?.owner?(en?"Usage":"Kullanım"):(en?"5h chat left":"5 saatlik kalan");
- const value=balance?.owner?"":percentText(balance?.limits?.five,en);
+ const trial=balance?.trialLeft!==undefined;
+ const label=trial?(en?"Trials left":"Kalan deneme"):balance?.owner?(en?"Usage":"Kullanım"):(en?"5h chat left":"5 saatlik kalan");
+ const value=trial?String(balance?.trialLeft??"—"):balance?.owner?"":percentText(balance?.limits?.five,en);
  return <button type="button" className={styles.credit} onClick={open} aria-haspopup="dialog"
    aria-label={label+" "+value} title={label+" "+value}>
    <Gauge size={15} aria-hidden="true"/><span>{label}</span><b>{value||"↗"}</b>
@@ -29,11 +30,11 @@ export function UsageLimits({balance,free,close,refresh}:Props&{free:boolean;clo
   return ()=>clearInterval(timer);
  },[refresh]);
  return <dialog className={styles.panel} ref={ref} aria-labelledby="usage-title" onCancel={close}>
-  <header><h2 id="usage-title">{en?"Usage limits":"Kullanım limitleri"}</h2>
+  <header><h2 id="usage-title">{balance?.trialLeft!==undefined?(en?"Free trial":"Ücretsiz deneme"):(en?"Usage limits":"Kullanım limitleri")}</h2>
    <button type="button" onClick={close} aria-label={en?"Close":"Kapat"}><X size={20}/></button>
   </header>
   <UsageMeters wallet={balance}/>
-  {balance&&<p>{free&&!balance.hasExtra
+  {balance&&balance.trialLeft===undefined&&<p>{free&&!balance.hasExtra
    ?(en?"Paid models are locked. Auto and free models remain available.":"Ücretli modeller kilitli. Auto ve ücretsiz modelleri kullanabilirsin.")
    :(en?"Auto does not spend paid credit. Extra credit requires your approval in chat.":"Auto ücretli hakkını harcamaz. Ek kredi yalnızca sohbette onayladığında kullanılır.")}</p>}
   <footer><button type="button" onClick={refresh}>{en?"Refresh":"Yenile"}</button>

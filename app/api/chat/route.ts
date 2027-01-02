@@ -1,3 +1,4 @@
+import {createFreeTrial} from "../../../lib/billing/free-trial";
 import type {NextRequest} from "next/server";
 import {fail} from "../../../lib/chat/route-error";
 import {createChatTimings} from "../../../lib/chat/timings";
@@ -15,10 +16,11 @@ export const dynamic = "force-dynamic";
 export async function POST(req: NextRequest) {
   const requestStarted=Date.now();
   const requestId = crypto.randomUUID();
+  const trial = createFreeTrial(requestId);
   const timings = createChatTimings();
   const {failureStage, observation:{buffered}} = timings;
   try {
-    const input = await validateChatRequest(req, timings, requestStarted, requestId);
+    const input = await validateChatRequest(req, timings, requestStarted, requestId, trial);
     if (input instanceof Response) return buffered(input);
 
     const plan = await planChat(input);
@@ -47,5 +49,7 @@ export async function POST(req: NextRequest) {
       return buffered(fail("İstek zaman aşımına uğradı.", 504));
     }
     return buffered(fail("Beklenmeyen sunucu hatası oluştu.", 500));
+  } finally {
+    await trial.release();
   }
 }

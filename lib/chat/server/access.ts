@@ -27,6 +27,7 @@ export async function authorizeChatModel(
   const verifiedFree = manualChoice ? (earlyCatalog!==undefined?await earlyCatalog:await timed("catalog",()=>getFreeCatalog(base,key)).catch(()=>null)) : [];
   if (manualChoice && !verifiedFree) return fail("Model kataloğu doğrulanamadı.",503);
   const paidChoice = manualChoice && !verifiedFree?.some(m=>m.id===model);
+  if(input.trial.requiresPaid()&&!paidChoice)return fail("Ücretli model doğrulanamadı.",403);
   const adminPro = isCoreAdminId(user.id);
   const billingAccessStarted=Date.now();
   const {balance,billingAvailability}=createRequestBillingReader(ownerChat?user.id:undefined);

@@ -103,8 +103,8 @@ export function Composer({
   return (
     <div className="composer-zone">
       {notice && (
-        <div className="notice-bar">
-          <span>{notice}</span>
+        <div className="notice-bar" role="status">
+          <span>{t(notice)}</span>
           <button type="button" aria-label={t("Bildirimi kapat")} onClick={onClearNotice}>
             <X size={14} />
           </button>
